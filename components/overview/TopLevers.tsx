@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { GeoDigest } from "@/lib/api/pending";
+import type { GeoDigest } from "@/lib/api/contract";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 

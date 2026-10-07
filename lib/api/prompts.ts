@@ -1,7 +1,8 @@
 "use server";
 
-import type { ActivatePromptsResult, ApiResult, CreatePromptResult, GeneratePromptsResult, Matrix, PromptList, PromptListItem, ResultDocument, UpdatePromptBody } from "./contract";
-import type { Displacement, ReparseDiff, Topic } from "./pending";
+import type { ActivatePromptsResult, ApiResult, CreatePromptResult, GeneratePromptsResult, Matrix, PromptList, PromptListItem, ResultDocument, Topic, UpdatePromptBody } from "./contract";
+import type { Displacement, ReparseDiff } from "./pending";
+
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 export async function listPrompts(projectId: string): Promise<ApiResult<PromptList>> {
@@ -60,5 +61,5 @@ export async function getDisplacements(projectId: string): Promise<ApiResult<Dis
 }
 
 export async function renameTopic(topicId: string, label: string): Promise<ApiResult<Topic>> {
-  return pending<Topic>("PATCH", `/topics/${topicId}`, { label });
+  return settle((await client()).PATCH("/v1/topics/{id}", { ...params({ id: topicId }), body: { label } }));
 }

@@ -2,12 +2,13 @@
 
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
-import type { ProjectSummaryRow, Severity } from "@/lib/api/pending";
+import type { Severity } from "@/lib/api/pending";
+import type { ProjectSummaryRow } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt, fmtScore } from "@/lib/format";
 import { PLAN_NAME, type Tier } from "@/lib/plans/snapshot";
 import type { ProjectSort } from "@/lib/stores/useWorkspaceStore";
-import { ConfidenceTag, Delta, MetricLabel, SentimentPill } from "@/components/metrics";
+import { ConfidenceTag, DataSourceTag, Delta, MetricLabel, SentimentPill } from "@/components/metrics";
 import { Sparkline } from "@/components/metrics/Sparkline";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
@@ -20,13 +21,27 @@ export interface MatrixControls {
   view: "grid" | "list";
 }
 
+/** Nothing measured yet (`confidence: null`) is treated as low, which suppresses every trend arrow. */
+const confidenceOf = (r: ProjectSummaryRow): "low" | "medium" | "high" => r.confidence ?? "low";
+
+/** `sparkline_30d` is `unknown | null` on the contract; anything that is not a number series is "no measurements". */
+export function sparklineOf(v: unknown): (number | null)[] {
+  return Array.isArray(v) ? v.map((x) => (typeof x === "number" ? x : null)) : [];
+}
+
+/** engine_scores arrive sorted by score, best first; with one engine there is no best/worst contrast. */
+function bestWorst(r: ProjectSummaryRow, engines: string[]) {
+  const xs = (r.engine_scores ?? []).filter((e) => engines.length === 0 || engines.includes(e.engine_key));
+  return xs.length > 1 ? { best: xs[0]!, worst: xs.at(-1)! } : { best: null, worst: null };
+}
+
 export function sortRows(rows: ProjectSummaryRow[], sort: ProjectSort): ProjectSummaryRow[] {
   const tasks = (r: ProjectSummaryRow) => Object.values(r.open_tasks_by_severity).reduce((a, b) => a + b, 0);
   return [...rows].sort((a, b) =>
     sort === "name"
       ? a.name.localeCompare(b.name)
       : sort === "recency"
-        ? (b.last_run_at ?? "").localeCompare(a.last_run_at ?? "")
+        ? b.created_at.localeCompare(a.created_at)
         : sort === "tasks"
           ? tasks(b) - tasks(a)
           : (b.visibility_blended ?? -1) - (a.visibility_blended ?? -1),
@@ -38,7 +53,7 @@ function taskLine(t: Record<Severity, number>) {
   return `${total} task${total === 1 ? "" : "s"}${t.critical ? ` · ${t.critical} critical` : ""}`;
 }
 
-export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; set: (p: Partial<MatrixControls>) => void; engineOptions: string[] }) {
+export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; set: (p: Partial<MatrixControls>) => void; engineOptions: { engine_key: string; data_source: "live" | "demo" }[] }) {
   const trigger = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface pl-3 pr-2.5 text-[12px] text-fg-2 hover:border-line-strong";
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -57,13 +72,13 @@ export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; se
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Content align="start" sideOffset={4} className="z-50 min-w-[200px] rounded-lg border border-line bg-surface p-1 shadow-pop">
-            {engineOptions.map((e) => (
+            {engineOptions.map((o) => o.engine_key).map((e) => (
               <Menu.CheckboxItem
                 key={e}
                 checked={c.engines.length === 0 || c.engines.includes(e)}
                 onSelect={(ev) => ev.preventDefault()}
                 onCheckedChange={(on) => {
-                  const base = c.engines.length === 0 ? engineOptions : c.engines;
+                  const base = c.engines.length === 0 ? engineOptions.map((o) => o.engine_key) : c.engines;
                   const next = on ? [...base, e] : base.filter((x) => x !== e);
                   set({ engines: next.length === engineOptions.length || next.length === 0 ? [] : next });
                 }}
@@ -75,6 +90,7 @@ export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; se
                   </Menu.ItemIndicator>
                 </span>
                 {engineLabel(e)}
+                <DataSourceTag source={engineOptions.find((o) => o.engine_key === e)?.data_source} />
               </Menu.CheckboxItem>
             ))}
           </Menu.Content>
@@ -83,10 +99,9 @@ export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; se
       <label className="sr-only" htmlFor="cc-tf">
         Timeframe
       </label>
-      <Select id="cc-tf" value={c.timeframe} onChange={(e) => set({ timeframe: e.target.value as MatrixControls["timeframe"] })}>
-        <option value="7d">7d</option>
+      {/* The summary payload is a fixed 30-day window (contract: window_days is the literal 30), so the control states that instead of offering windows it cannot honour. */}
+      <Select id="cc-tf" value="30d" disabled title="The Command Center reads 30-day figures" onChange={() => undefined}>
         <option value="30d">30d</option>
-        <option value="90d">90d</option>
       </Select>
       <div role="group" aria-label="View" className="ml-1 inline-flex rounded-md border border-line bg-surface p-0.5">
         {(["grid", "list"] as const).map((v) => (
@@ -99,7 +114,16 @@ export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; se
   );
 }
 
-function ProjectCard({ r, href }: { r: ProjectSummaryRow; href: string }) {
+function EngineScore({ e }: { e: NonNullable<ProjectSummaryRow["engine_scores"]>[number] }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {engineLabel(e.engine_key)} {fmtScore(e.score)}
+      <DataSourceTag source={e.data_source} />
+    </span>
+  );
+}
+
+function ProjectCard({ r, href, engines }: { r: ProjectSummaryRow; href: string; engines: string[] }) {
   const tf = "30d";
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong">
@@ -111,11 +135,11 @@ function ProjectCard({ r, href }: { r: ProjectSummaryRow; href: string }) {
           <MetricLabel k="visibility_score" className="text-[13px]" />
         </span>
         <span className="tnum text-xl font-semibold text-fg">{fmtScore(r.visibility_blended)}</span>
-        <Delta value={r.visibility_delta_30d} confidence={r.confidence} />
+        <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} />
       </div>
-      <ConfidenceTag confidence={r.confidence} />
+      <ConfidenceTag confidence={confidenceOf(r)} />
       <div className="flex items-center gap-2">
-        <Sparkline values={r.sparkline_30d} label={`${r.name} visibility, ${tf}`} />
+        <Sparkline values={sparklineOf(r.sparkline_30d)} label={`${r.name} visibility, ${tf}`} />
         <span className="text-[11px] text-muted">{tf}</span>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
@@ -130,14 +154,14 @@ function ProjectCard({ r, href }: { r: ProjectSummaryRow; href: string }) {
         <dt className="text-muted">Rendering</dt>
         <dd className="flex items-center gap-2">
           <span className="tnum text-fg-2">{r.rendering_quality === null ? "—" : fmtInt(r.rendering_quality)}</span>
-          <Delta value={r.rendering_delta_30d} confidence={r.confidence} digits={0} />
+          <Delta value={r.rendering_delta_30d} confidence={confidenceOf(r)} digits={0} />
         </dd>
         <dt className="text-muted">Best</dt>
-        <dd className="tnum text-fg-2">{r.best_engine ? `${engineLabel(r.best_engine.engine_key)} ${fmtScore(r.best_engine.visibility_score)}` : "—"}</dd>
+        <dd className="tnum text-fg-2">{bestWorst(r, engines).best ? <EngineScore e={bestWorst(r, engines).best!} /> : "—"}</dd>
         <dt className="text-muted">Worst</dt>
         <dd className="tnum flex items-center gap-1.5 text-fg-2">
-          {r.worst_engine ? `${engineLabel(r.worst_engine.engine_key)} ${fmtScore(r.worst_engine.visibility_score)}` : "—"}
-          {r.worst_engine && <Delta value={r.worst_engine.delta} confidence={r.confidence} />}
+          {bestWorst(r, engines).worst ? <EngineScore e={bestWorst(r, engines).worst!} /> : "—"}
+          {bestWorst(r, engines).worst && <Delta value={bestWorst(r, engines).worst!.delta_30d} confidence={confidenceOf(r)} />}
         </dd>
       </dl>
       <p className="mt-auto flex items-center gap-1.5 border-t border-line pt-2 text-[12px] text-fg-2">
@@ -170,18 +194,18 @@ export function NewProjectTile({ atLimit, used, max, unlockPlan }: { atLimit: bo
   );
 }
 
-export function ProjectGrid({ rows, hrefFor, tile }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; tile: React.ReactNode }) {
+export function ProjectGrid({ rows, hrefFor, tile, engines }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; tile: React.ReactNode; engines: string[] }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {rows.map((r) => (
-        <ProjectCard key={r.project_id} r={r} href={hrefFor(r)} />
+        <ProjectCard key={r.id} r={r} href={hrefFor(r)} engines={engines} />
       ))}
       {tile}
     </div>
   );
 }
 
-export function ProjectTable({ rows, hrefFor }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string }) {
+export function ProjectTable({ rows, hrefFor, engines }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; engines: string[] }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full min-w-[900px] text-[13px]">
@@ -202,18 +226,18 @@ export function ProjectTable({ rows, hrefFor }: { rows: ProjectSummaryRow[]; hre
         </thead>
         <tbody className="divide-y divide-line">
           {rows.map((r) => (
-            <tr key={r.project_id}>
+            <tr key={r.id}>
               <td className="px-4 py-2.5">
                 <Link href={hrefFor(r)} className="font-medium text-fg hover:text-primary-ink">
                   {r.name}
                 </Link>
               </td>
               <td className="tnum px-3 py-2.5">
-                {fmtScore(r.visibility_blended)} <Delta value={r.visibility_delta_30d} confidence={r.confidence} />
+                {fmtScore(r.visibility_blended)} <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} />
               </td>
               <td className="px-3 py-2.5 text-muted">{r.confidence}</td>
               <td className="w-28 px-3 py-2.5">
-                <Sparkline values={r.sparkline_30d} label={`${r.name} visibility, 30d`} />
+                <Sparkline values={sparklineOf(r.sparkline_30d)} label={`${r.name} visibility, 30d`} />
               </td>
               <td className="tnum px-3 py-2.5 text-fg-2">
                 {r.aux_score_current ?? "—"} · {r.source_coverage === null ? "—" : `${r.source_coverage}%`}
@@ -222,11 +246,11 @@ export function ProjectTable({ rows, hrefFor }: { rows: ProjectSummaryRow[]; hre
                 <SentimentPill score={r.sentiment_score} />
               </td>
               <td className="tnum px-3 py-2.5 text-fg-2">
-                {r.rendering_quality ?? "—"} <Delta value={r.rendering_delta_30d} confidence={r.confidence} digits={0} />
+                {r.rendering_quality ?? "—"} <Delta value={r.rendering_delta_30d} confidence={confidenceOf(r)} digits={0} />
               </td>
               <td className="tnum px-3 py-2.5 text-fg-2">
-                {r.best_engine ? `${engineLabel(r.best_engine.engine_key)} ${fmtScore(r.best_engine.visibility_score)}` : "—"} /{" "}
-                {r.worst_engine ? `${engineLabel(r.worst_engine.engine_key)} ${fmtScore(r.worst_engine.visibility_score)}` : "—"}
+                {bestWorst(r, engines).best ? <EngineScore e={bestWorst(r, engines).best!} /> : "—"} /{" "}
+                {bestWorst(r, engines).worst ? <EngineScore e={bestWorst(r, engines).worst!} /> : "—"}
               </td>
               <td className="px-3 py-2.5 text-fg-2">{taskLine(r.open_tasks_by_severity)}</td>
             </tr>

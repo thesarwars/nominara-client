@@ -38,11 +38,11 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
   const degraded = useLiveStore((s) => s.degradedEngines);
   // The plan's engine set (filter options) — the default Command Center summary, shared from cache.
   const planEngines = useQuery({
-    queryKey: qk.summary(ws ?? "", { timeframe: "30d", engines: "" }),
-    queryFn: async () => unwrap(await getWorkspaceSummary(ws!, { timeframe: "30d", engines: "" })),
+    queryKey: qk.summary(ws ?? ""),
+    queryFn: async () => unwrap(await getWorkspaceSummary(ws!)),
     enabled: !!ws,
     staleTime: 60_000,
-    select: (d) => d.engines,
+    select: (d) => d.engines.map((e) => e.engine_key),
   });
   const topics = useQuery({ queryKey: qk.topics(project?.id ?? "", project?.id ?? ""), queryFn: async () => unwrap(await getTopics(project!.id)), enabled: !!project });
 

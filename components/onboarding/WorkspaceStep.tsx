@@ -83,7 +83,7 @@ export function WorkspaceStep() {
         setBusy(false);
         return setError(c.error.message);
       }
-      next = c.data.url;
+      next = c.data.checkout_url;
     }
     const failed: string[] = [];
     for (const inv of invites) {

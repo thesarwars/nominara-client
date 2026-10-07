@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import type { GeoAction, GeoAnalysisSummary } from "@/lib/api/pending";
+import type { GeoAction, GeoAnalysisSummary } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { createTask } from "@/lib/api/tasks";
 import { engineLabel } from "@/lib/engines";

@@ -87,7 +87,7 @@ function engineScore(p: DemoProject, e: string): number {
 }
 
 export function cellFor(p: DemoProject, prompt: DemoPrompt, engine: string, timeframe: string): MatrixCell {
-  const base = { engine_key: engine, error_code: null, last_success_at: null, cache_layer: null, cache_age_ms: null } as const;
+  const base = { engine_key: engine, error_code: null, last_success_at: null, cache_layer: null, cache_age_ms: null, data_source: null } as const;
   if (!p.profile || !p.lastRunAt)
     return { ...base, result_id: null, status: "pending", captured_at: null, brand_present: null, brand_rank_position: null, sov: null, sentiment_label: null };
   const r = rng(hash(`${prompt.id}|${engine}|${timeframe}`));
@@ -118,6 +118,7 @@ export function cellFor(p: DemoProject, prompt: DemoPrompt, engine: string, time
     ...base,
     result_id: uuidFrom(p.id, prompt.id, engine, timeframe),
     status: "parsed",
+    data_source: "demo",
     captured_at: new Date(capturedAt - ageMs).toISOString(),
     last_success_at: new Date(capturedAt - ageMs).toISOString(),
     cache_layer: cached ? "l1" : "live",
@@ -136,6 +137,7 @@ export function matrixFor(p: DemoProject, plan: Tier, timeframe: string, engines
     project_id: p.id,
     timeframe: timeframe as Matrix["timeframe"],
     engine_keys: keys,
+    engines: keys.map((k) => ({ engine_key: k, data_source: p.profile && p.lastRunAt ? "demo" : null })),
     prompts: rows.map((x) => ({
       prompt_id: x.id,
       text: x.text,

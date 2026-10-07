@@ -1,11 +1,20 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { AgencyTheme, MethodologyFooter } from "@/lib/api/pending";
+import type { MethodologyFooter } from "@/lib/api/pending";
+import type { AgencyTheme } from "@/lib/api/contract";
 import { fmtDateTime, fmtInt, fmtPct, fmtScore } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
 
 /** Theme tokens for the portal tree — the same CSS custom properties the stored theme drives (§2). */
 export function themeStyle(t: Pick<AgencyTheme, "color_primary" | "color_accent" | "color_bg" | "color_fg">): CSSProperties {
-  return { "--pt-primary": t.color_primary, "--pt-accent": t.color_accent, "--pt-bg": t.color_bg, "--pt-fg": t.color_fg, background: "var(--pt-bg)", color: "var(--pt-fg)" } as CSSProperties;
+  // A null colour means "inherit the default theme" (D6): the variable is left unset and the fallback applies.
+  return {
+    "--pt-primary": t.color_primary ?? undefined,
+    "--pt-accent": t.color_accent ?? undefined,
+    "--pt-bg": t.color_bg ?? undefined,
+    "--pt-fg": t.color_fg ?? undefined,
+    background: "var(--pt-bg, var(--n-surface))",
+    color: "var(--pt-fg, var(--n-fg))",
+  } as CSSProperties;
 }
 
 /** The client portal frame: agency header, read-only body, the methodology footer. Used by /r/{token} and the theme preview. */

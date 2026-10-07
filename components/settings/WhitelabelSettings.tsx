@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import type { AgencyTheme } from "@/lib/api/pending";
+import { PICKER_FALLBACK } from "@/lib/design/theme-defaults";
+import type { AgencyTheme } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { getShareTokenViews, listSchedules, listShareTokens, listThemes, revokeShareToken } from "@/lib/api/reports";
 import { saveTheme } from "@/lib/api/settings";
@@ -84,8 +85,8 @@ export function WhitelabelSettings() {
                   <label key={c.key} className="block">
                     <span className="mb-1 block text-fg-2">{c.label}</span>
                     <span className="flex items-center gap-2">
-                      <input type="color" value={theme[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className="size-8 cursor-pointer rounded border border-line" aria-label={`${c.label} colour`} />
-                      <input value={theme[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className={`${field} font-mono`} aria-label={`${c.label} hex`} />
+                      <input type="color" value={theme[c.key] ?? PICKER_FALLBACK[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className="size-8 cursor-pointer rounded border border-line" aria-label={`${c.label} colour`} />
+                      <input value={theme[c.key] ?? ""} placeholder="Default" onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className={`${field} font-mono`} aria-label={`${c.label} hex`} />
                     </span>
                   </label>
                 ))}
@@ -175,7 +176,7 @@ export function WhitelabelSettings() {
           <ul className="mt-3 space-y-1 rounded-md bg-surface-2 px-3 py-2 text-[12px] text-fg-2">
             {views.data.map((v, i) => (
               <li key={i}>
-                {fmtDateTime(v.at, tz)} · {v.geo} · {v.user_agent} · {v.pages} pages · {Math.round(v.duration_s / 60)} min
+                {fmtDateTime(v.at, tz)} · {v.geo ?? "—"} · {v.user_agent ?? "—"} · {v.pages === null ? "—" : `${v.pages} pages`} · {v.duration_s === null ? "—" : `${Math.round(v.duration_s / 60)} min`}
               </li>
             ))}
           </ul>

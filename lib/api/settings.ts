@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, Invitations, Ledger, LedgerQuery, OauthLinks, Passkeys } from "./contract";
+import type { AgencyTheme, AgencyThemeBody, ApiResult, BillingPortalSession, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceUpdated } from "./contract";
 import type { Addon, ApiKey, AuditEntry, AutoTopup, CreditPack, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "./pending";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
@@ -9,8 +9,8 @@ export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetai
 }
 
 /** Region is fixed at creation; only name and timezone change here. */
-export async function updateWorkspace(id: string, body: { name?: string; timezone?: string }): Promise<ApiResult<WorkspaceDetail>> {
-  return pending<WorkspaceDetail>("PATCH", `/workspaces/${id}`, body);
+export async function updateWorkspace(id: string, body: { name?: string; timezone?: string }): Promise<ApiResult<WorkspaceUpdated>> {
+  return settle((await client()).PATCH("/v1/workspaces/{id}", { ...params({ id }), body }));
 }
 
 /** One-way: typed confirmation, then a 30-day grace period (FR-SET-01). */
@@ -22,8 +22,8 @@ export async function transferOwnership(id: string, toUserId: string): Promise<A
   return pending("POST", `/workspaces/${id}/transfer-ownership`, { to_user_id: toUserId }, { "Idempotency-Key": idempotencyKey("transfer") });
 }
 
-export async function changeRole(memberId: string, role: "admin" | "manager" | "analyst" | "viewer"): Promise<ApiResult<{ id: string; role: string }>> {
-  return pending("PATCH", `/members/${memberId}`, { role });
+export async function changeRole(memberId: string, role: "admin" | "manager" | "analyst" | "viewer"): Promise<ApiResult<MemberUpdated>> {
+  return settle((await client()).PATCH("/v1/members/{id}", { ...params({ id: memberId }), body: { role } }));
 }
 
 export async function removeMember(memberId: string): Promise<ApiResult<null>> {
@@ -114,8 +114,8 @@ export async function disconnectGsc(): Promise<ApiResult<null>> {
   return pending<null>("DELETE", "/integrations/gsc");
 }
 
-export async function saveTheme(body: Record<string, unknown>): Promise<ApiResult<unknown>> {
-  return pending("PUT", "/agency/theme", body);
+export async function saveTheme(body: AgencyThemeBody): Promise<ApiResult<AgencyTheme>> {
+  return settle((await client()).PUT("/v1/agency/theme", { body }));
 }
 
 export async function listDomains(): Promise<ApiResult<CustomDomain[]>> {
@@ -148,6 +148,6 @@ export async function getUsage(): Promise<ApiResult<{ pdf_exports: { used: numbe
 }
 
 /** The Stripe customer portal: plan changes, cards, cancellation. */
-export async function openBillingPortal(): Promise<ApiResult<{ url: string }>> {
-  return pending("POST", "/billing/portal-session", {});
+export async function openBillingPortal(): Promise<ApiResult<BillingPortalSession>> {
+  return settle((await client()).POST("/v1/billing/portal-session", { body: {} }));
 }

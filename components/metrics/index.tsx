@@ -114,3 +114,35 @@ export function StatusPill({ tone, children }: { tone: "ok" | "warn" | "critical
     </span>
   );
 }
+
+export type DataSource = "live" | "demo" | "mixed" | null;
+
+/**
+ * Provenance marker (NEW-A-5). `demo` and `mixed` are always labelled — glyph plus word, never
+ * colour alone — and `null` means nothing was measured, so it renders nothing rather than a value.
+ */
+export function DataSourceTag({ source, className }: { source: DataSource | undefined; className?: string }) {
+  if (source !== "demo" && source !== "mixed") return null;
+  const word = source === "demo" ? "Demo" : "Mixed";
+  return (
+    <span
+      title={source === "demo" ? METRIC_COPY.data_source_demo : METRIC_COPY.data_source_mixed}
+      data-data-source={source}
+      className={cx("inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase", className)}
+    >
+      <Icon name="dot" size={6} />
+      {word}
+    </span>
+  );
+}
+
+/** The blend's disclosure: names how many demo/mixed engines fed the headline number. */
+export function BlendDisclosure({ blend }: { blend: { live_engines: number; demo_engines: number; mixed_engines: number } }) {
+  const n = blend.demo_engines + blend.mixed_engines;
+  if (n === 0) return null;
+  return (
+    <p className="text-[12px] text-accent" data-blend-disclosure>
+      {METRIC_COPY.blend_includes_demo} ({blend.demo_engines} demo, {blend.mixed_engines} mixed, {blend.live_engines} live)
+    </p>
+  );
+}

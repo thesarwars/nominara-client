@@ -2,7 +2,8 @@
  * DEMO ONLY. In-memory state behind the demo backend. Lives on the dev server (one process), kept
  * on globalThis so hot reloads do not reset it. Restart `pnpm dev` to reset the demo.
  */
-import type { Lever, Persona, Severity, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { Severity, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { Lever, Persona } from "@/lib/api/contract";
 import type { Run } from "@/lib/api/contract";
 import type { Tier } from "./plans";
 import { seed } from "./seed";

@@ -29,9 +29,10 @@ export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: s
       </span>
     );
   const cached = cell.cache_layer && cell.cache_layer !== "live";
+  const demo = cell.data_source === "demo" || cell.data_source === "mixed" ? ` ${cell.data_source === "demo" ? "Demo" : "Mixed"} data.` : "";
   const label = cell.brand_present
-    ? `Rank ${cell.brand_rank_position}, share of voice ${Math.round((cell.sov ?? 0) * 100)}%, ${cell.sentiment_label}${cached ? `, cached ${age(cell.cache_age_ms ?? 0)}` : ""}. Open the answer.`
-    : `Not mentioned${cached ? `, cached ${age(cell.cache_age_ms ?? 0)}` : ""}. Open the answer.`;
+    ? `Rank ${cell.brand_rank_position}, share of voice ${Math.round((cell.sov ?? 0) * 100)}%, ${cell.sentiment_label}${cached ? `, cached ${age(cell.cache_age_ms ?? 0)}` : ""}. Open the answer.${demo}`
+    : `Not mentioned${cached ? `, cached ${age(cell.cache_age_ms ?? 0)}` : ""}. Open the answer.${demo}`;
   const s = cell.sentiment_label && cell.sentiment_label !== "absent" ? SENT[cell.sentiment_label] : null;
   return (
     <button

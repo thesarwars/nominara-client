@@ -1,15 +1,16 @@
 "use server";
 
 import type { ApiResult, Entitlements, Wallet, WorkspaceList } from "./contract";
-import type { AccessGrant, Me, Persona } from "./pending";
+import type { AccessGrant } from "./pending";
+import type { Me, Persona } from "./contract";
 import { client, pending, settle } from "./transport";
 
 export async function getMe(): Promise<ApiResult<Me>> {
-  return pending<Me>("GET", "/me");
+  return settle((await client()).GET("/v1/me"));
 }
 
 export async function savePersona(persona: Persona): Promise<ApiResult<Me>> {
-  return pending<Me>("PATCH", "/me", { persona });
+  return settle((await client()).PATCH("/v1/me", { body: { persona } }));
 }
 
 export async function listWorkspaces(): Promise<ApiResult<WorkspaceList>> {

@@ -1,7 +1,8 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectList } from "./contract";
-import type { Fingerprint, RenderingAttributes, Topic } from "./pending";
+import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectList, Topic, Topics } from "./contract";
+import type { Fingerprint, RenderingAttributes } from "./pending";
+
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 export async function listProjects(): Promise<ApiResult<ProjectList>> {
@@ -30,7 +31,8 @@ export async function generatePrompts(projectId: string, batchSize: number): Pro
 }
 
 export async function getTopics(projectId: string): Promise<ApiResult<Topic[]>> {
-  return pending<Topic[]>("GET", `/projects/${projectId}/topics`);
+  const r = await settle<Topics>((await client()).GET("/v1/projects/{id}/topics", params({ id: projectId })));
+  return r.ok ? { ...r, data: r.data.topics } : r;
 }
 
 export async function getRenderingAttributes(projectId: string): Promise<ApiResult<RenderingAttributes>> {

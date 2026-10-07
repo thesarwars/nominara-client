@@ -67,14 +67,19 @@ export function PlanSettings() {
   };
   const upgrade = useMutation({
     mutationFn: async (t: Tier) => unwrap(await startCheckout(t)),
-    onSuccess: () => {
+    onSuccess: (r) => {
+      // Real hosted Checkout (absolute URL): the plan changes once the webhook lands, so leave the app for it.
+      if (/^https?:\/\//.test(r.checkout_url)) {
+        window.location.assign(r.checkout_url);
+        return;
+      }
       refresh();
       qc.invalidateQueries({ queryKey: qk.workspaces() });
       push({ title: "Plan changed", body: "New limits apply now; included credits are topped up pro rata." });
     },
     onError: (e: Error) => push({ title: "Couldn't change the plan", body: e.message, tone: "critical" }),
   });
-  const portal = useMutation({ mutationFn: async () => unwrap(await openBillingPortal()), onSuccess: (r) => window.open(r.url, "_blank", "noopener") });
+  const portal = useMutation({ mutationFn: async () => unwrap(await openBillingPortal()), onSuccess: (r) => window.open(r.portal_url, "_blank", "noopener") });
   const add = useMutation({ mutationFn: async (k: "extra_project" | "extra_seat") => unwrap(await addAddon(k)), onSuccess: refresh, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
   const remove = useMutation({ mutationFn: async (k: "extra_project" | "extra_seat") => unwrap(await removeAddon(k)), onSuccess: refresh });
   const live = (key: string) => (ents.data?.entitlements as Record<string, { live: boolean }> | undefined)?.[key]?.live !== false;

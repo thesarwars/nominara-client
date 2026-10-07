@@ -394,7 +394,7 @@ export const settingsRoutes: Route[] = [
       return json({ pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length });
     },
   ],
-  ["POST", /^\/v1\/billing\/portal-session$/, () => json({ url: "https://billing.stripe.com/p/session/demo" }, 201)],
+  ["POST", /^\/v1\/billing\/portal-session$/, () => json({ portal_url: "https://billing.stripe.com/p/session/demo" })],
   // integrations
   [
     "GET",
@@ -432,8 +432,8 @@ export const settingsRoutes: Route[] = [
       const t = themesOf(ws).find((x) => x.theme_id === b.theme_id) ?? themesOf(ws)[0]!;
       const hex = /^#[0-9a-f]{6}$/i;
       for (const k of ["color_primary", "color_accent", "color_bg", "color_fg"] as const) if (b[k] !== undefined && !hex.test(b[k]!)) return problem(400, "validation_failed", `${k} must be a 6-digit hex colour.`);
-      const ratio = contrast(b.color_fg ?? t.color_fg, b.color_bg ?? t.color_bg);
-      const pRatio = contrast(b.color_primary ?? t.color_primary, b.color_bg ?? t.color_bg);
+      const ratio = contrast(b.color_fg ?? t.color_fg ?? "#0f172a", b.color_bg ?? t.color_bg ?? "#ffffff");
+      const pRatio = contrast(b.color_primary ?? t.color_primary ?? "#0f766e", b.color_bg ?? t.color_bg ?? "#ffffff");
       if (ratio < 4.5 || pRatio < 3) return problem(422, "validation_failed", `This palette fails WCAG AA — ${ratio < 4.5 ? `text on background is ${ratio.toFixed(2)}:1 (needs 4.5:1)` : `the primary colour on background is ${pRatio.toFixed(2)}:1 (needs 3:1)`}.`, { measured: Math.min(ratio, pRatio), suggestion: ratio < 4.5 ? "#0f172a" : "#0f766e" });
       if (b.hide_nominara_brand && planValue(ws.plan, "whitelabel.remove_branding") !== true) return problem(403, "feature_not_in_plan", "Removing Nominara branding is not in your plan.", { key: "whitelabel.remove_branding", min_plan: "business" });
       Object.assign(t, { ...b, theme_id: t.theme_id, name: b.name?.trim() || t.name });

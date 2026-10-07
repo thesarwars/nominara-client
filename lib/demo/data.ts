@@ -2,8 +2,9 @@
  * DEMO ONLY. Derives every analytics payload from a project's Profile, applying the same rules
  * the API applies: deltas are null below n=30, unmeasured values are null, gaps are null points.
  */
-import type { GrowthMap, Scorecards, ScorecardEntry } from "@/lib/api/contract";
-import type { ProjectSummaryRow, Severity } from "@/lib/api/pending";
+import type { GrowthMap, Scorecards, ScorecardEntry, Topic } from "@/lib/api/contract";
+import type { Severity } from "@/lib/api/pending";
+import type { ProjectSummaryRow } from "@/lib/api/contract";
 import { ENGINE_LABEL, type EngineKey } from "@/lib/engines";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { cadenceRuns, PLAN_ENGINES, type Tier } from "./plans";
@@ -88,8 +89,13 @@ function emptyEntry(engine: string, display: string | null, runs: number | null)
     metrics_delta: { presence_rate: null, share_of_voice: null, sentiment_score: null, citation_share: null, rendering_quality: null },
     last_captured_at: null,
     next_run_at: null,
+    data_source: null,
   };
 }
+
+/** Everything the demo backend serves is fabricated, so a measured figure is `demo`; nothing measured stays null. */
+const DEMO_BLEND_NONE: Scorecards["blend"] = { policy: "all_measured_engines", live_engines: 0, demo_engines: 0, mixed_engines: 0 };
+const seriesSource = (points: { visibility_score: number | null }[]): "demo" | null => (points.some((x) => x.visibility_score !== null) ? "demo" : null);
 
 export function scorecards(p: DemoProject, plan: Tier, f: Filters, timezone: string, now = Date.now()): Scorecards {
   const days = TF_DAYS[f.timeframe] ?? 30;
@@ -98,7 +104,7 @@ export function scorecards(p: DemoProject, plan: Tier, f: Filters, timezone: str
   const prof = p.profile;
   if (!prof) {
     const list = engines.map((e) => ({ ...emptyEntry(e, ENGINE_LABEL[e as EngineKey], cadenceRuns(plan, e)), next_run_at: nextRun(now, cadenceRuns(plan, e)) }));
-    return { project_id: p.id, timeframe: f.timeframe as Scorecards["timeframe"], window, engines: list, blended: emptyEntry("all", null, null) };
+    return { project_id: p.id, timeframe: f.timeframe as Scorecards["timeframe"], window, engines: list, blended: emptyEntry("all", null, null), blend: DEMO_BLEND_NONE };
   }
   const tf = TF_N[f.timeframe] ?? 1;
   const dm = TF_DELTA[f.timeframe] ?? 1;
@@ -143,6 +149,7 @@ export function scorecards(p: DemoProject, plan: Tier, f: Filters, timezone: str
       },
       last_captured_at: key === "all" ? (p.lastRunAt ? new Date(p.lastRunAt).toISOString() : null) : lastCaptured(p, now, runs),
       next_run_at: key === "all" ? null : nextRun(now, runs),
+      data_source: n > 0 ? "demo" : null,
     };
   };
   function avgScore() {
@@ -181,7 +188,7 @@ export function scorecards(p: DemoProject, plan: Tier, f: Filters, timezone: str
     citations_total: totals.cit,
     citations_owned: totals.own,
   };
-  return { project_id: p.id, timeframe: f.timeframe as Scorecards["timeframe"], window, engines: list, blended };
+  return { project_id: p.id, timeframe: f.timeframe as Scorecards["timeframe"], window, engines: list, blended, blend: { policy: "all_measured_engines", live_engines: 0, demo_engines: list.filter((x) => x.data_source === "demo").length, mixed_engines: 0 } };
 }
 
 export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: string, now = Date.now()): GrowthMap {
@@ -213,16 +220,18 @@ export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: stri
 
   const cellsPerDay = prof ? Math.max(1, Math.round((sc.blended.measured_cells || 0) / Math.max(dates.length, 1))) : 0;
   const series: GrowthMap["series"] = [];
+  const brandPoints = dates.map((t) => {
+      const v = brandAt(t);
+      const rr = rng(hash(`lr|${p.id}|${t}`));
+      return { d: isoDay(t), visibility_score: v, sov: v === null ? null : round1(v / 2.2) / 100, cells: v === null ? 0 : cellsPerDay, live_ratio: v === null ? null : round1(0.55 + rr() * 0.3) };
+    });
   series.push({
     series_id: "brand",
     label: p.name,
     entity_type: "brand",
     color_role: "primary",
-    points: dates.map((t) => {
-      const v = brandAt(t);
-      const rr = rng(hash(`lr|${p.id}|${t}`));
-      return { d: isoDay(t), visibility_score: v, sov: v === null ? null : round1(v / 2.2) / 100, cells: v === null ? 0 : cellsPerDay, live_ratio: v === null ? null : round1(0.55 + rr() * 0.3) };
-    }),
+    points: brandPoints,
+    data_source: seriesSource(brandPoints),
   });
   const compValues: (number | null)[][] = [];
   for (const c of p.competitors) {
@@ -233,25 +242,29 @@ export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: stri
       return round1(clamp(c.base + c.drift * idx + (r() - 0.5) * 2.2, 0, 100));
     });
     compValues.push(vals);
+    const compPoints = dates.map((t, i) => ({ d: isoDay(t), visibility_score: vals[i] ?? null, sov: null, cells: vals[i] === null ? 0 : cellsPerDay, live_ratio: null }));
     series.push({
       series_id: `competitor:${hash(c.name).toString(16)}`,
       label: c.name,
       entity_type: "competitor",
       color_role: "comparison",
-      points: dates.map((t, i) => ({ d: isoDay(t), visibility_score: vals[i] ?? null, sov: null, cells: vals[i] === null ? 0 : cellsPerDay, live_ratio: null })),
+      points: compPoints,
+      data_source: seriesSource(compPoints),
     });
   }
   if (p.competitors.length) {
+    const baselinePoints = dates.map((t, i) => {
+      const xs = compValues.map((v) => v[i]).filter((x): x is number => x !== null && x !== undefined).sort((a, b) => a - b);
+      const m = xs.length ? (xs.length % 2 ? xs[(xs.length - 1) / 2]! : (xs[xs.length / 2 - 1]! + xs[xs.length / 2]!) / 2) : null;
+      return { d: isoDay(t), visibility_score: m === null ? null : round1(m), sov: null, cells: m === null ? 0 : cellsPerDay, live_ratio: null };
+    });
     series.push({
       series_id: "competitor_baseline",
       label: "Competitor Baseline (median)",
       entity_type: "derived",
       color_role: "baseline",
-      points: dates.map((t, i) => {
-        const xs = compValues.map((v) => v[i]).filter((x): x is number => x !== null && x !== undefined).sort((a, b) => a - b);
-        const m = xs.length ? (xs.length % 2 ? xs[(xs.length - 1) / 2]! : (xs[xs.length / 2 - 1]! + xs[xs.length / 2]!) / 2) : null;
-        return { d: isoDay(t), visibility_score: m === null ? null : round1(m), sov: null, cells: m === null ? 0 : cellsPerDay, live_ratio: null };
-      }),
+      points: baselinePoints,
+      data_source: seriesSource(baselinePoints),
     });
   }
 
@@ -305,6 +318,7 @@ export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: stri
     granularity: "day",
     timeframe: { from: isoDay(start), to: isoDay(today), timezone },
     series,
+    engines: sc.engines.map((e) => ({ engine_key: e.engine_key, data_source: e.data_source })),
     milestones,
     annotations: { data_gaps: gaps, cadence_changes: [] },
     summary: {
@@ -328,34 +342,62 @@ export function openBySeverity(p: DemoProject): Record<Severity, number> {
   return out;
 }
 
-export function summaryRow(p: DemoProject, plan: Tier, timeframe: string, engines: string[], timezone: string): ProjectSummaryRow {
-  const sc = scorecards(p, plan, { timeframe, engines, topics: [] }, timezone);
-  const gm = growthMap(p, plan, { timeframe: "30d", engines, topics: [] }, timezone);
-  const ranked = sc.engines.filter((e) => e.visibility_score !== null).sort((a, b) => b.visibility_score! - a.visibility_score!);
-  const best = ranked[0];
-  const worst = ranked.at(-1);
+export function summaryRow(p: DemoProject, plan: Tier, timezone: string): ProjectSummaryRow {
+  const sc = scorecards(p, plan, { timeframe: "30d", engines: [], topics: [] }, timezone);
+  const gm = growthMap(p, plan, { timeframe: "30d", engines: [], topics: [] }, timezone);
+  const t = openBySeverity(p);
   const prof = p.profile;
+  const score = sc.blended.metrics.sentiment_score;
+  const engineScores = sc.engines
+    .filter((e) => e.visibility_score !== null)
+    .sort((a, b) => b.visibility_score! - a.visibility_score!)
+    .map((e) => ({ engine_key: e.engine_key, score: e.visibility_score!, delta_30d: e.visibility_delta, data_source: "demo" as const }));
   return {
-    project_id: p.id,
-    slug: p.slug,
+    id: p.id,
     name: p.name,
+    slug: p.slug,
     root_domain: p.rootDomain,
+    kind: "brand",
     status: p.status,
+    discovery_status: p.discoveryStatus,
+    prompts_active: p.promptsActive,
+    prompts_cap: p.promptsCap,
+    open_task_count: t.critical + t.high + t.medium + t.low,
+    open_tasks_by_severity: t,
+    domain_verified_at: null,
+    created_at: new Date(p.createdAt).toISOString(),
     visibility_blended: sc.blended.visibility_score,
     visibility_delta_30d: sc.blended.visibility_delta,
-    confidence: sc.blended.confidence,
-    measured_cells: sc.blended.measured_cells,
-    sparkline_30d: gm.series[0]?.points.map((x) => x.visibility_score) ?? [],
-    aux_score_current: auxScoreOf(p),
-    source_coverage: prof ? sourceIndex(p, "30d").source_coverage : null,
-    sentiment_score: sc.blended.metrics.sentiment_score,
-    sentiment_delta_30d: sc.blended.metrics_delta.sentiment_score,
     rendering_quality: sc.blended.metrics.rendering_quality,
     rendering_delta_30d: sc.blended.metrics_delta.rendering_quality,
-    best_engine: best && best !== worst ? { engine_key: best.engine_key, visibility_score: best.visibility_score! } : null,
-    worst_engine: worst && best !== worst ? { engine_key: worst.engine_key, visibility_score: worst.visibility_score!, delta: worst.visibility_delta } : null,
-    open_tasks_by_severity: openBySeverity(p),
-    last_run_at: p.lastRunAt ? new Date(p.lastRunAt).toISOString() : null,
+    source_coverage: prof ? sourceIndex(p, "30d").source_coverage : null,
+    aux_score_current: auxScoreOf(p),
+    sentiment_score: score,
+    sentiment_delta_30d: sc.blended.metrics_delta.sentiment_score,
+    // Same bands as the API's sentimentBand (section 6); null exactly when the score is.
+    sentiment_band: score === null ? null : score >= 70 ? "positive" : score >= 45 ? "neutral" : "negative",
+    confidence: sc.blended.measured_cells > 0 ? sc.blended.confidence : null,
+    engine_scores: engineScores.length ? engineScores : null,
+    sparkline_30d: gm.series[0]?.points.map((x) => x.visibility_score) ?? [],
+    demo_seeded: true,
+  };
+}
+
+/** A topic as `GET /projects/{id}/topics` serves it. Only what the demo can derive is set; the rest is unmeasured, so null (never 0). */
+export function topicWire(p: DemoProject, t: { topic_id: string; label: string; prompt_count: number }, visibility: number | null): Topic {
+  return {
+    topic_id: t.topic_id,
+    project_id: p.id,
+    label: t.label,
+    label_source: "auto",
+    prompt_count: t.prompt_count,
+    commercial_intent: 0.5,
+    visibility_score: visibility,
+    authority_rank: null,
+    leader_entity_id: null,
+    gap_priority: null,
+    achievability: null,
+    computed_at: null,
   };
 }
 

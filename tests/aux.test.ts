@@ -23,8 +23,8 @@ describe("AUX Health (page-inventory §10)", () => {
     expect(a.aux_score).toBeCloseTo(weighted, 0);
     expect(a.capped).toBe(false);
     expect(a.delta).toBeGreaterThan(0);
-    const summary = (await call("GET", `/v1/workspaces/${DEMO_WORKSPACE_ID}/summary?timeframe=30d`, cookie)).json.data;
-    expect(summary.projects.find((p: { project_id: string }) => p.project_id === hub.id).aux_score_current).toBe(a.aux_score);
+    const summary = (await call("GET", `/v1/workspaces/${DEMO_WORKSPACE_ID}/summary`, cookie)).json.data;
+    expect(summary.projects.find((p: { id: string }) => p.id === hub.id).aux_score_current).toBe(a.aux_score);
 
     const [z] = (await call("GET", `/v1/projects/${zen.id}/aux-audits?limit=1`, cookie)).json.data;
     expect(z.capped).toBe(true);

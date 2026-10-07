@@ -2,7 +2,8 @@
 
 import type { CSSProperties } from "react";
 import type { GrowthMap, Scorecards } from "@/lib/api/contract";
-import type { AgencyTheme, AuxAudit, MethodologyFooter, ReportSection, SourceIndex, Task } from "@/lib/api/pending";
+import type { AuxAudit, MethodologyFooter, ReportSection, Task } from "@/lib/api/pending";
+import type { AgencyTheme, SourceIndex } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
 import { fmtDateTime, fmtPct, fmtScore } from "@/lib/format";
 import { Skeleton } from "@/components/ui/States";

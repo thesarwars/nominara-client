@@ -41,7 +41,7 @@ export const competitorRoutes: Route[] = [
     /^\/v1\/projects\/([^/]+)\/competitors\/panel$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
-      return p ? json(competitorPanel(p, workspaceOf(ctx)!.plan)) : problem(404, "not_found", "Project not found.");
+      return p ? json(competitorPanel(p, workspaceOf(ctx)!.plan, (["7d", "30d", "90d"].includes(ctx.url.searchParams.get("timeframe") ?? "") ? ctx.url.searchParams.get("timeframe") : "30d") as "7d" | "30d" | "90d", workspaceOf(ctx)!.timezone)) : problem(404, "not_found", "Project not found.");
     },
   ],
   [

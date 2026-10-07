@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Scorecards } from "@/lib/api/contract";
 import { cadenceLabel, engineLabel } from "@/lib/engines";
 import { fmtDateTime, fmtInt, fmtScore, fmtUtc } from "@/lib/format";
-import { ConfidenceTag, Delta, MetricLabel } from "@/components/metrics";
+import { BlendDisclosure, ConfidenceTag, DataSourceTag, Delta, MetricLabel } from "@/components/metrics";
 import { cx } from "@/components/ui/cx";
 
 /**
@@ -25,7 +25,9 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
       </header>
       <div className="grid gap-4 p-4 md:grid-cols-[220px_1fr]">
         <div className="rounded-md border border-line p-4">
-          <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Blended</p>
+          <p className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-muted uppercase">
+            Blended <DataSourceTag source={b.data_source} />
+          </p>
           <p className={cx("tnum mt-2 text-4xl font-semibold tracking-tight", b.confidence === "low" ? "text-subtle" : "text-fg")}>{fmtScore(b.visibility_score)}</p>
           <div className="mt-1 flex items-center gap-1.5">
             <Delta value={b.visibility_delta} confidence={b.confidence} />
@@ -33,6 +35,7 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
           </div>
           <div className="mt-3 space-y-0.5">
             <ConfidenceTag confidence={b.confidence} />
+            <BlendDisclosure blend={sc.blend} />
             <p className="tnum text-[12px] text-muted">n = {fmtInt(b.measured_cells)} cells</p>
             {b.confidence === "low" && (
               <Link href={promptsHref} className="text-[12px] font-medium text-primary-ink hover:underline">
@@ -59,7 +62,9 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
             <tbody className="divide-y divide-line">
               {sc.engines.map((e) => (
                 <tr key={e.engine_key}>
-                  <td className="py-2 font-medium text-fg">{engineLabel(e.engine_key, e.display_name)}</td>
+                  <td className="py-2 font-medium text-fg"><span className="mr-2">{engineLabel(e.engine_key, e.display_name)}</span>
+                    <DataSourceTag source={e.data_source} />
+                  </td>
                   <td className={cx("tnum py-2 text-right font-semibold", e.confidence === "low" ? "text-subtle" : "text-fg")}>{fmtScore(e.visibility_score)}</td>
                   <td className="py-2 pl-3">
                     <Delta value={e.visibility_delta} confidence={e.confidence} />

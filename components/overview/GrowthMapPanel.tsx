@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { GrowthMap } from "@/lib/api/contract";
 import { GrowthMapChart } from "@/lib/charts/GrowthMapChart";
 import { METRIC_COPY } from "@/lib/copy/metrics";
+import { DataSourceTag } from "@/components/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtScore, fmtSigned } from "@/lib/format";
 import type { Tier } from "@/lib/plans/snapshot";
@@ -168,6 +169,7 @@ export function GrowthMapPanel({
                   </svg>
                   {s.label}
                   {s.entity_type === "brand" && " (you)"}
+                  <DataSourceTag source={s.data_source} />
                 </li>
               ))}
             </ul>

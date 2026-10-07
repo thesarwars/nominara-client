@@ -1,4 +1,4 @@
-import type { Persona } from "@/lib/api/pending";
+import type { Persona } from "@/lib/api/contract";
 
 /**
  * Persona answers set visible, reversible defaults (page-inventory §2 step 2): an agency reveals

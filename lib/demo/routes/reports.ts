@@ -1,5 +1,6 @@
 /** DEMO ONLY. Report exports, share tokens, scheduled reports, theme (api-specification §3 Agency, sharing & portal). */
-import type { PortalTab, ReportExport, ReportSection, ScheduledReport, ShareTokenView } from "@/lib/api/pending";
+import type { ReportExport, ReportSection, ScheduledReport } from "@/lib/api/pending";
+import type { PortalTab, ShareTokenView } from "@/lib/api/contract";
 import { APP_URL, json, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
 import { DAY } from "../random";
@@ -107,7 +108,7 @@ export const reportRoutes: Route[] = [
     (ctx, m) => {
       const t = tokensOf(workspaceOf(ctx) as WsExt).find((x) => x.id === m[1]);
       if (!t) return problem(404, "not_found", "Share link not found.");
-      const views: ShareTokenView[] = Array.from({ length: t.view_count }, (_, i) => ({ at: new Date(Date.now() - i * 2 * DAY).toISOString(), ip: "203.0.113.x", geo: "US · NY", user_agent: "Chrome on macOS", pages: 3 + (i % 3), duration_s: 140 + i * 25 }));
+      const views: ShareTokenView[] = Array.from({ length: t.view_count }, (_, i) => ({ at: new Date(Date.now() - i * 2 * DAY).toISOString(), ip: "203.0.113.x", geo: "US · NY", user_agent: "Chrome on macOS", pages: 3 + (i % 3), duration_s: 140 + i * 25, authenticated: false }));
       return json(views);
     },
   ],

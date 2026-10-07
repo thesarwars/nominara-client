@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import type { PortalTab } from "@/lib/api/pending";
+import type { PortalTab } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalSources, getPortalTasks } from "@/lib/api/portal";
 import { engineLabel } from "@/lib/engines";

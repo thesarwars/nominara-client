@@ -1,7 +1,9 @@
 /** DEMO ONLY. Prompts, matrix, results (api-specification §3 Prompts, Tracking; §6). */
 import type { ActivatePromptsResult, GeneratePromptsResult, PromptList } from "@/lib/api/contract";
-import type { ReparseDiff, Topic } from "@/lib/api/pending";
+import type { ReparseDiff } from "@/lib/api/pending";
+import type { Topic } from "@/lib/api/contract";
 import { displacementsOf } from "../competitive";
+import { topicWire } from "../data";
 import { available, debit, json, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
 import { locateResult, matrixFor, promptsOf, resultDocument, uuidFrom, type DemoPrompt } from "../prompts";
@@ -256,7 +258,7 @@ export const promptRoutes: Route[] = [
         const label = String((ctx.body as { label?: string }).label ?? "").trim();
         if (!label) return problem(400, "validation_failed", "A topic needs a name.");
         t.label = label;
-        return json(t satisfies Topic);
+        return json(topicWire(p, t, null) satisfies Topic);
       }
       return problem(404, "not_found", "Topic not found.");
     },

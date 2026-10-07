@@ -3,118 +3,20 @@
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
- *   GET   /me                                  identity · persona
- *   PATCH /me                                  persona answers (onboarding step 2)
- *   GET   /workspaces/{id}/summary             Command Center matrix (FR-DASH-01)
- *   GET   /projects/{id}/geo-insights          digest with the Top Three Levers (FR-OVW-04)
- *   GET   /projects/{id}/topics                topic clusters for the filter bar
  *   GET   /projects/{id}/rendering-quality     attribute coverage (D4)
  *   GET   /trust/access-grants                 support-access banner
  *   GET   /tools/runs                          shared tools history timeline
  *   POST  /command/parse                       server-side command parse
- *   POST  /billing/checkout-session            paid plan choice at onboarding
  *
  * Not documented anywhere yet (a request to the docs repo): a pre-creation URL fingerprint for
  * onboarding step 4 (FR-ONB-04 asks for suggestions on URL blur, before a project id exists).
  */
 
+import type { GeoAction, GeoAnalysisSummary } from "./contract";
+
 export type Severity = "critical" | "high" | "medium" | "low";
 
-export interface Persona {
-  org_type: "in_house" | "agency" | null;
-  /** How many brands the workspace will track (the spec names the question "volume" only). */
-  volume: "one" | "2_5" | "6_20" | "gt_20" | null;
-  focus: "ecommerce" | "technical_seo" | "corporate_pr" | "mixed" | null;
-  skipped: boolean;
-}
-
-export interface Me {
-  user: { user_id: string; name: string; email: string };
-  /** The session token's `ws` claim — the workspace every call is scoped to. */
-  active_workspace_id: string | null;
-  persona: Persona | null;
-  locale: string;
-  timezone: string;
-}
-
-export interface ProjectSummaryRow {
-  project_id: string;
-  slug: string;
-  name: string;
-  root_domain: string;
-  status: string;
-  visibility_blended: number | null;
-  visibility_delta_30d: number | null;
-  confidence: "low" | "medium" | "high";
-  measured_cells: number;
-  /** projects.sparkline_30d, denormalised — never a per-project query (FR-DASH-02). */
-  sparkline_30d: (number | null)[];
-  aux_score_current: number | null;
-  source_coverage: number | null;
-  sentiment_score: number | null;
-  sentiment_delta_30d: number | null;
-  rendering_quality: number | null;
-  rendering_delta_30d: number | null;
-  best_engine: { engine_key: string; visibility_score: number } | null;
-  worst_engine: { engine_key: string; visibility_score: number; delta: number | null } | null;
-  open_tasks_by_severity: Record<Severity, number>;
-  last_run_at: string | null;
-}
-
-export interface WorkspaceSummary {
-  workspace_id: string;
-  /** Engine keys the plan enables — the options of the engine filter. */
-  engines: string[];
-  projects_used: number;
-  prompts_used: number;
-  projects: ProjectSummaryRow[];
-}
-
-export interface Lever {
-  rank: 1 | 2 | 3;
-  headline: string;
-  analysis: string;
-  analysis_href: string;
-  task: { task_id: string; label: string; href: string } | null;
-}
-
-export interface GeoDigest {
-  /** False when no analysis has the evidence it needs; the panel then says what it needs. */
-  sufficient: boolean;
-  needs: string | null;
-  levers: Lever[];
-  /** Page-inventory §9 header and digest (pending fields on the same endpoint). */
-  evidence?: { passages: number; cells: number };
-  analyses?: GeoAnalysisSummary[];
-}
-
 /** The seven analyses with a slug (product-spec §16). A8 has none and is never shown. */
-export type GeoSlug = "alignment" | "entity" | "structure" | "divergence" | "topics" | "sentiment" | "freshness";
-
-export interface GeoAnalysisSummary {
-  slug: GeoSlug;
-  code: "A1" | "A2" | "A3" | "A4" | "A5" | "A6" | "A7";
-  title: string;
-  /** `insufficient`: below its stated minimum, so it renders no number (FR-GEO-UI-02). */
-  status: "ready" | "low_confidence" | "insufficient" | "post_launch";
-  evidence: { passages: number | null; cells: number; window_days: number };
-  minimum: string;
-  headline: string | null;
-  score: number | null;
-  /** Every analysis ends in a task or an explicit "no action needed" (FR-GEO-01). */
-  verdict: "action" | "no_action" | null;
-  /** The digest promotes the highest-lever analysis to the top (FR-GEO-UI-01). */
-  lever_rank: number | null;
-}
-
-/** One thing to do: an auto-generated task, a task to create, or a link (playbook, AUX finding). */
-export interface GeoAction {
-  label: string;
-  task_title: string | null;
-  task_id: string | null;
-  href: string | null;
-  engines: string[];
-}
 
 export interface GeoEvidenceSnippet {
   domain: string;
@@ -242,16 +144,6 @@ export interface GeoPatch {
   created_at: string;
 }
 
-export interface Topic {
-  topic_id: string;
-  label: string;
-  prompt_count: number;
-  /** Per-topic Visibility Score; null until measured. */
-  visibility_score?: number | null;
-  /** The entity with the highest topical authority (scoring-models §10 A5). */
-  owner?: { label: string; is_brand: boolean } | null;
-}
-
 /** A displacement event (scoring-models §9, page-inventory §7). */
 export interface Displacement {
   event_id: string;
@@ -372,68 +264,6 @@ export interface Goal {
   tasks_total: number;
 }
 
-/** One row of the competitive panel (page-inventory §7, scoring-models §12). */
-export interface CompetitorRow {
-  entity_id: string | null;
-  label: string;
-  root_domain: string | null;
-  is_brand: boolean;
-  tracked: boolean;
-  /** Detected-not-tracked only: appearances in the last 30 days. */
-  appearances: number | null;
-  blended: number | null;
-  per_engine: Record<string, number | null>;
-  sov: number | null;
-  sentiment: number | null;
-  citation_share: number | null;
-  /** Share of cells where both appear and you rank higher. Null for yourself. */
-  h2h_win_rate: number | null;
-}
-
-export interface CompetitorPanel {
-  engines: string[];
-  competitors_cap: number;
-  tracked_count: number;
-  rows: CompetitorRow[];
-}
-
-/** A domain in the Source Citation Index (scoring-models §5, aux-and-geo-analysis §10). */
-export interface SourceDomain {
-  domain: string;
-  /** context_weight in [0,1], normalised across domains. */
-  influence: number;
-  citations: number;
-  prompts: number;
-  source_class: "community_forum" | "review_marketplace" | "developer_platform" | "encyclopedic" | "news_media" | "blog" | "vendor_owned" | "academic" | "government";
-  /** Verified by fetching the cited URL and matching; null where it does not apply (a competitor's own site). */
-  brand_present: boolean | null;
-  verified_at: string | null;
-  gap_severity: "critical" | "high" | "medium" | "low" | "none";
-  seedable: boolean;
-  top_urls: { url: string; citations: number }[];
-  /** Tracked competitors present on this domain. */
-  competitors_present: string[];
-}
-
-export interface SourceIndex {
-  window: { from: string; to: string };
-  /** Source Coverage, 0–100, reported beside AUX and never folded into a composite. */
-  source_coverage: number | null;
-  domains: SourceDomain[];
-}
-
-/** A seeding playbook (aux-and-geo-analysis §10). Nominara never posts on the customer's behalf. */
-export interface Playbook {
-  domain: string;
-  target_url: string;
-  why: string;
-  rules: { quote: string; url: string }[];
-  outline: string[];
-  disclosure: string;
-  do_not: string[];
-  verification: string;
-}
-
 /** AUX Health (page-inventory §10, aux-and-geo-analysis §2–§5). */
 export type AuxCategory = "crawler_access" | "structured_data" | "context_fitness" | "render_mode" | "entity_clarity" | "freshness";
 
@@ -540,7 +370,6 @@ export interface Attribution {
 
 /** Reports, sharing and themes (page-inventory §13, integrations-and-sharing §2–§5). */
 export type ReportSection = "overview" | "growth_map" | "matrix" | "competitors" | "sources" | "tasks" | "aux";
-export type PortalTab = "overview" | "growth_map" | "matrix" | "sources" | "tasks";
 
 /** Generated server-side into every artifact; survives branding removal (NFR-AGY-05). */
 export interface MethodologyFooter {
@@ -561,55 +390,6 @@ export interface ReportExport {
   download_url: string;
   footer: MethodologyFooter;
   pdf: { used: number; cap: number | null };
-}
-
-export interface AgencyTheme {
-  theme_id: string;
-  name: string;
-  is_default: boolean;
-  color_primary: string;
-  color_accent: string;
-  color_bg: string;
-  color_fg: string;
-  font_family: string;
-  logo_url: string | null;
-  hide_nominara_brand: boolean;
-}
-
-export interface ShareToken {
-  id: string;
-  label: string;
-  token_prefix: string;
-  scope_project_ids: string[];
-  scope_tabs: PortalTab[];
-  hide_competitors: boolean;
-  hide_costs: boolean;
-  timeframe_lock: "30d" | "90d" | null;
-  theme_id: string | null;
-  password_required: boolean;
-  allowed_email_domains: string[];
-  max_views: number | null;
-  view_count: number;
-  expires_at: string | null;
-  revoked_at: string | null;
-  created_at: string;
-  last_viewed_at: string | null;
-}
-
-/** The secret is returned once, at mint time, and never again (FR-AGY-01k). */
-export interface MintedShareToken {
-  token: ShareToken;
-  secret: string;
-  url: string;
-}
-
-export interface ShareTokenView {
-  at: string;
-  ip: string;
-  geo: string;
-  user_agent: string;
-  pages: number;
-  duration_s: number;
 }
 
 export interface ScheduledReport {

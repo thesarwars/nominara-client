@@ -31,12 +31,12 @@ export function ConvertModal({ open, onOpenChange, runId, prefill }: { open: boo
   const [name, setName] = useState(prefill.project_name);
   const [url, setUrl] = useState(prefill.root_url ?? "");
   const [competitors, setCompetitors] = useState(prefill.competitors.join(", "));
-  const summary = useQuery({ queryKey: qk.summary(ws ?? "", { convert: true }), queryFn: async () => unwrap(await getWorkspaceSummary(ws!, { timeframe: "30d", engines: "" })), enabled: open && !!ws });
+  const summary = useQuery({ queryKey: qk.summary(ws ?? ""), queryFn: async () => unwrap(await getWorkspaceSummary(ws!)), enabled: open && !!ws });
   const projectsMax = entNumber(ents.data, "projects.max");
   const promptsMax = entNumber(ents.data, "prompts.max_total");
   const freePrompts = entNumber(ents.data, "prompts.free_at_creation") ?? 0;
-  const projectsLeft = projectsMax === null || !summary.data ? null : projectsMax - summary.data.projects_used;
-  const promptsLeft = promptsMax === null || !summary.data ? null : promptsMax - summary.data.prompts_used;
+  const projectsLeft = projectsMax === null || !summary.data ? null : projectsMax - summary.data.health.projects_used;
+  const promptsLeft = promptsMax === null || !summary.data ? null : promptsMax - summary.data.health.prompts_used;
   const convert = useMutation({
     mutationFn: async () => unwrap(await convertRun(runId, { name: name.trim(), root_url: url.trim(), competitors: competitors.split(",").map((c) => c.trim()).filter(Boolean), prompts: prefill.prompts })),
     onSuccess: async (r) => {

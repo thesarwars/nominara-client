@@ -5,16 +5,17 @@
  * api-specification.md, so switching NEXT_PUBLIC_NOMINARA_DATA to "api" changes no screen code.
  */
 import type { CreateProjectBody, CreateProjectResult, CreateWorkspaceBody, Discovery, Entitlements, ProjectList, Run, RunEstimate, Wallet, Workspace, WorkspaceList } from "@/lib/api/contract";
-import type { AccessGrant, CommandParse, Fingerprint, Me, Persona, RenderingAttributes, WorkspaceSummary } from "@/lib/api/pending";
+import type { Topics } from "@/lib/api/contract";
+import type { AccessGrant, CommandParse, Fingerprint, RenderingAttributes } from "@/lib/api/pending";
+import type { Me, Persona, WorkspaceSummary } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
 import { requiresConfirmation } from "@/lib/credits/escalation";
-import { growthMap, openBySeverity, scorecards, summaryRow } from "./data";
+import { growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
 import { hash, rng, round1 } from "./random";
 import { DEMO_EMAIL } from "./seed";
 import { findingsOf } from "./aux";
-import { topicLeaders } from "./geo";
 import { sectionRoutes } from "./routes";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
 
@@ -351,13 +352,22 @@ const coreRoutes: Route[] = [
       const ws = workspaceOf(ctx);
       if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
       const projects = [...state().projects.values()].filter((p) => p.workspaceId === ws.id);
-      const f = filters(ctx.url);
+      const projectsLimit = planValue(ws.plan, "projects.max");
+      const promptsLimit = planValue(ws.plan, "prompts.max_total");
       const body: WorkspaceSummary = {
         workspace_id: ws.id,
-        engines: PLAN_ENGINES[ws.plan],
-        projects_used: projects.length,
-        prompts_used: projects.reduce((a, p) => a + p.promptsActive, 0),
-        projects: projects.map((p) => summaryRow(p, ws.plan, f.timeframe, f.engines, ws.timezone)),
+        plan_key: ws.plan,
+        window_days: 30,
+        projects: projects.map((p) => summaryRow(p, ws.plan, ws.timezone)),
+        // Everything the demo backend serves is fabricated, so every engine is `demo`.
+        engines: PLAN_ENGINES[ws.plan].map((engine_key) => ({ engine_key, data_source: "demo" as const })),
+        health: {
+          projects_used: projects.length,
+          projects_limit: typeof projectsLimit === "number" ? projectsLimit : null,
+          prompts_used: projects.reduce((a, p) => a + p.promptsActive, 0),
+          prompts_limit: typeof promptsLimit === "number" ? promptsLimit : null,
+          credits: null,
+        },
       };
       return json(body);
     },
@@ -441,7 +451,8 @@ const coreRoutes: Route[] = [
       ws.plan = plan;
       const w = state().wallets.get(ws.id)!;
       w.included = Number(planValue(plan, "credits.included_per_cycle") ?? 0) || 0;
-      return json({ url: Number(planValue(plan, "projects.max")) === 0 ? "/tools" : "/onboarding/project" }, 201);
+      // The demo backend completes "checkout" in place; a real hosted Checkout URL is absolute.
+      return json({ checkout_url: Number(planValue(plan, "projects.max")) === 0 ? "/tools" : "/onboarding/project", session_id: `cs_demo_${crypto.randomUUID()}` }, 201);
     },
   ],
   // projects
@@ -455,41 +466,8 @@ const coreRoutes: Route[] = [
         [...state().projects.values()]
           .filter((p) => p.workspaceId === ws.id)
           .map((p) => {
-            const row = summaryRow(p, ws.plan, "30d", [], ws.timezone);
-            const t = openBySeverity(p);
-            const engineScores = scorecards(p, ws.plan, { timeframe: "30d", engines: [], topics: [] }, ws.timezone)
-              .engines.filter((e) => e.visibility_score !== null)
-              .sort((a, b) => b.visibility_score! - a.visibility_score!)
-              .map((e) => ({ engine_key: e.engine_key, score: e.visibility_score!, delta_30d: e.visibility_delta }));
-            return {
-              id: p.id,
-              name: p.name,
-              slug: p.slug,
-              root_domain: p.rootDomain,
-              kind: "brand" as const,
-              status: p.status,
-              discovery_status: p.discoveryStatus,
-              prompts_active: p.promptsActive,
-              prompts_cap: p.promptsCap,
-              open_task_count: t.critical + t.high + t.medium + t.low,
-              open_tasks_by_severity: t,
-              domain_verified_at: null,
-              created_at: new Date(p.createdAt).toISOString(),
-              visibility_blended: row.visibility_blended,
-              visibility_delta_30d: row.visibility_delta_30d,
-              rendering_quality: row.rendering_quality,
-              rendering_delta_30d: row.rendering_delta_30d,
-              source_coverage: row.source_coverage,
-              aux_score_current: row.aux_score_current,
-              sentiment_score: row.sentiment_score,
-              sentiment_delta_30d: row.sentiment_delta_30d,
-              // Same bands as the API's sentimentBand (section 6); null exactly when the score is.
-              sentiment_band: row.sentiment_score === null ? null : row.sentiment_score >= 70 ? ("positive" as const) : row.sentiment_score >= 45 ? ("neutral" as const) : ("negative" as const),
-              confidence: row.confidence,
-              engine_scores: engineScores.length ? engineScores : null,
-              sparkline_30d: row.sparkline_30d,
-              demo_seeded: true,
-            };
+            const { engine_scores, ...rest } = summaryRow(p, ws.plan, ws.timezone);
+            return { ...rest, engine_scores: engine_scores?.map(({ data_source: _source, ...e }) => e) ?? null };
           }) satisfies ProjectList,
       );
     },
@@ -594,14 +572,12 @@ const coreRoutes: Route[] = [
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
       const ws = workspaceOf(ctx)!;
-      // Per-topic visibility and the entity with the most topical authority (scoring-models §10 A5).
-      const leaders = topicLeaders(p, ws.plan);
-      return json(
-        p.topics.map((t) => {
+      return json({
+        topics: p.topics.map((t) => {
           const sc = scorecards(p, ws.plan, { timeframe: "30d", engines: [], topics: [t.topic_id] }, ws.timezone);
-          return { ...t, visibility_score: sc.blended.visibility_score, owner: p.profile ? (leaders.get(t.topic_id) ?? null) : null };
+          return topicWire(p, t, sc.blended.visibility_score);
         }),
-      );
+      } satisfies Topics);
     },
   ],
   [

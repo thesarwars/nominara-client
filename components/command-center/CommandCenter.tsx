@@ -63,10 +63,9 @@ export function CommandCenter() {
     router.replace(`${pathname}?${q}`, { scroll: false });
   };
 
-  const filters = { timeframe: c.timeframe, engines: c.engines.join(",") };
   const summary = useQuery({
-    queryKey: qk.summary(ws ?? "", filters),
-    queryFn: async () => unwrap(await getWorkspaceSummary(ws!, filters), sink),
+    queryKey: qk.summary(ws ?? ""),
+    queryFn: async () => unwrap(await getWorkspaceSummary(ws!), sink),
     enabled: !!ws && !zeroProjectTier,
     staleTime: STALE.summary,
     placeholderData: (prev) => prev,
@@ -97,7 +96,7 @@ export function CommandCenter() {
       </button>
 
       {ents.data && wallet.data ? (
-        <HealthStrip ws={ws!} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.projects_used ?? 0} promptsUsed={summary.data?.prompts_used ?? 0} />
+        <HealthStrip ws={ws!} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
       ) : (
         <Skeleton className="h-14 w-full" />
       )}
@@ -139,9 +138,9 @@ export function CommandCenter() {
             />
           </div>
         ) : c.view === "grid" ? (
-          <ProjectGrid rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} tile={<NewProjectTile atLimit={atLimit} used={rows.length} max={projectsMax} unlockPlan={unlockPlan} />} />
+          <ProjectGrid engines={c.engines} rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} tile={<NewProjectTile atLimit={atLimit} used={rows.length} max={projectsMax} unlockPlan={unlockPlan} />} />
         ) : (
-          <ProjectTable rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} />
+          <ProjectTable engines={c.engines} rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} />
         )}
       </section>
 

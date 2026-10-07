@@ -1,8 +1,9 @@
 "use server";
 
-import type { ActionItem, ApiResult, CreateInvitationBody, CreateWorkspaceBody, Workspace } from "./contract";
-import type { MemberRow, WorkspaceSummary } from "./pending";
-import { client, idempotencyKey, params, pending, settle } from "./transport";
+import type { ActionItem, ApiResult, CheckoutSession, CreateInvitationBody, CreateWorkspaceBody, Workspace } from "./contract";
+import type { MemberRow } from "./pending";
+import type { WorkspaceSummary } from "./contract";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function createWorkspace(body: CreateWorkspaceBody): Promise<ApiResult<Workspace>> {
   const c = await client();
@@ -14,9 +15,9 @@ export async function inviteMember(workspaceId: string, body: CreateInvitationBo
   return settle(c.POST("/v1/workspaces/{id}/invitations", { ...params({ id: workspaceId }), body }));
 }
 
-export async function getWorkspaceSummary(workspaceId: string, q: { timeframe: string; engines: string }): Promise<ApiResult<WorkspaceSummary>> {
-  const qs = new URLSearchParams({ timeframe: q.timeframe, ...(q.engines ? { engines: q.engines } : {}) });
-  return pending<WorkspaceSummary>("GET", `/workspaces/${workspaceId}/summary?${qs}`);
+/** One request renders the whole Command Center (FR-DASH-01). The payload is a fixed 30-day window and takes no filters. */
+export async function getWorkspaceSummary(workspaceId: string): Promise<ApiResult<WorkspaceSummary>> {
+  return settle((await client()).GET("/v1/workspaces/{id}/summary", params({ id: workspaceId })));
 }
 
 export type ActionItemPage = { items: ActionItem[]; next: string | null };
@@ -28,8 +29,8 @@ export async function getActionItems(workspaceId: string, cursor?: string): Prom
 }
 
 /** Paid plan choice at onboarding (page-inventory §2 step 3). Returns where to continue. */
-export async function startCheckout(planKey: string): Promise<ApiResult<{ url: string }>> {
-  return pending<{ url: string }>("POST", "/billing/checkout-session", { plan_key: planKey }, { "Idempotency-Key": idempotencyKey("checkout") });
+export async function startCheckout(planKey: string, billingInterval: "monthly" | "annual" = "monthly"): Promise<ApiResult<CheckoutSession>> {
+  return settle((await client()).POST("/v1/billing/checkout-session", { body: { plan_key: planKey, billing_interval: billingInterval }, headers: { "Idempotency-Key": idempotencyKey("checkout") } }));
 }
 
 /** Members, for assignee pickers and Team & Access. `name`/`email` are pending on the contract row. */

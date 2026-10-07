@@ -2,7 +2,9 @@
  * DEMO ONLY. Reports, share tokens, scheduled reports and the agency theme
  * (integrations-and-sharing §2–§5). Exports are real files: CSV text and a minimal valid PDF.
  */
-import type { AgencyTheme, MethodologyFooter, PortalTab, ReportSection, ScheduledReport, ShareToken } from "@/lib/api/pending";
+import type { MethodologyFooter, ReportSection, ScheduledReport } from "@/lib/api/pending";
+import type { PortalTab, ShareToken } from "@/lib/api/contract";
+import type { AgencyTheme } from "@/lib/api/contract";
 import { ENGINE_LABEL, type EngineKey } from "@/lib/engines";
 import { scorecards } from "./data";
 import { PLAN_ENGINES, planValue, type Tier } from "./plans";

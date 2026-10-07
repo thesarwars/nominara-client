@@ -3,7 +3,8 @@
  * the digest, the seven analyses with a slug, and the alignment session. Numbers derive from the
  * project's profile and the same matrix cells the Prompts section shows, so views agree.
  */
-import type { GeoAction, GeoAlignment, GeoAnalysis, GeoAnalysisSummary, GeoDetail, GeoDigest, GeoPatch, GeoSlug, Lever } from "@/lib/api/pending";
+import type { GeoAlignment, GeoAnalysis, GeoDetail, GeoPatch } from "@/lib/api/pending";
+import type { GeoAction, GeoAnalysisSummary, GeoDigest, GeoSlug, Lever } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { PLAN_ENGINES, type Tier } from "./plans";
 import { cellFor, promptsOf, uuidFrom } from "./prompts";
@@ -278,7 +279,7 @@ function sentimentDetail(p: DemoProject): Extract<GeoDetail, { slug: "sentiment"
 // ── analyses ────────────────────────────────────────────────────────────────────────────────────
 export function geoAnalysis(p: Ext, plan: Tier, slug: GeoSlug): GeoAnalysis {
   const m = META[slug];
-  const base = { slug, code: m.code, title: m.title, evidence: evidence(p, slug), minimum: m.minimum, lever_rank: null } as const;
+  const base = { slug, code: m.code, title: m.title, evidence: evidence(p, slug), minimum: m.minimum, needs: null, lever_rank: null } as const;
   const none = (status: GeoAnalysisSummary["status"]): GeoAnalysis => ({ summary: { ...base, status, headline: null, score: null, verdict: null }, detail: slug === "freshness" ? { slug } : null, actions: [] });
   if (!p.profile) return none("insufficient");
   if (slug === "freshness") return none("post_launch");
@@ -361,7 +362,7 @@ export function geoAnalysis(p: Ext, plan: Tier, slug: GeoSlug): GeoAnalysis {
 export function geoDigest(p: Ext, plan: Tier): GeoDigest {
   if (!p.profile) {
     const days = Math.floor((Date.now() - p.createdAt) / DAY);
-    return { sufficient: false, needs: `GEO Insights need 14 days of answers before they rank levers. This project has ${Math.max(days, 0)}.`, levers: [] };
+    return { sufficient: false, needs: `GEO Insights need 14 days of answers before they rank levers. This project has ${Math.max(days, 0)}.`, levers: [], evidence: { passages: 0, cells: 0 }, analyses: [] };
   }
   const analyses = ORDER.map((s) => geoAnalysis(p, plan, s).summary);
   const ranked = analyses.filter((a) => a.lever_rank !== null && a.headline).sort((a, b) => a.lever_rank! - b.lever_rank!);

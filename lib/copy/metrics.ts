@@ -61,6 +61,10 @@ export const METRIC_COPY = {
   scheduled_tracking_continues: "Your scheduled tracking is unaffected.",
   scheduled_runs_free:
     "Your scheduled runs are already included and cost 0 credits. This one runs immediately, outside that schedule, and updates every metric the same way.",
+  data_source_demo: "Demo data — seeded example answers, not measured from a live engine.",
+  data_source_mixed: "Mixed — this figure combines live and demo answers.",
+  data_source_live: "Live — measured from a real engine capture.",
+  blend_includes_demo: "This blend includes demo engines, so it is not a purely measured figure.",
   deep_scan_scope:
     "A deep scan re-runs every prompt on every engine, re-runs the AUX audit, and refreshes every metric — exactly like a scheduled run.",
 } as const;
@@ -75,4 +79,8 @@ export type MetricKey = Exclude<
   | "scheduled_tracking_continues"
   | "scheduled_runs_free"
   | "deep_scan_scope"
+  | "data_source_demo"
+  | "data_source_mixed"
+  | "data_source_live"
+  | "blend_includes_demo"
 >;

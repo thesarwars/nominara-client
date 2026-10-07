@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { PortalTab, ReportSection, ScheduledReport, ShareToken } from "@/lib/api/pending";
+import type { ReportSection, ScheduledReport } from "@/lib/api/pending";
+import type { PortalTab, ShareToken } from "@/lib/api/contract";
 import { getGrowthMap, getScorecards } from "@/lib/api/analytics";
 import { getLatestAudit } from "@/lib/api/aux";
 import { getCompetitorPanel } from "@/lib/api/competitors";

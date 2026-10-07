@@ -109,3 +109,34 @@ export function parseWalletHeaders(h: Headers): WalletHeaders | null {
     plan: h.get("x-nominara-plan"),
   };
 }
+
+export type Me = DataOf<paths["/v1/me"]["get"]>;
+export type WorkspaceSummary = DataOf<paths["/v1/workspaces/{id}/summary"]["get"]>;
+export type ProjectSummaryRow = WorkspaceSummary["projects"][number];
+export type GeoDigest = DataOf<paths["/v1/projects/{id}/geo-insights"]["get"]>;
+export type GeoAnalysisSummary = NonNullable<GeoDigest["analyses"]>[number];
+export type GeoSlug = GeoAnalysisSummary["slug"];
+export type Lever = GeoDigest["levers"][number];
+export type GeoAction = DataOf<paths["/v1/projects/{id}/geo-insights/{analysis}"]["get"]>["actions"][number];
+export type Persona = NonNullable<Me["persona"]>;
+export type Topic = Topics["topics"][number];
+export type CompetitorRow = CompetitorPanel["rows"][number];
+export type SourceDomain = SourceIndex["domains"][number];
+export type Topics = DataOf<paths["/v1/projects/{id}/topics"]["get"]>;
+export type CompetitorPanel = DataOf<paths["/v1/projects/{id}/competitors/panel"]["get"]>;
+export type SourceIndex = DataOf<paths["/v1/projects/{id}/sources"]["get"]>;
+export type Playbook = DataOf<paths["/v1/projects/{id}/sources/{domain}/playbook"]["get"]>;
+export type AgencyThemes = DataOf<paths["/v1/agency/theme"]["get"]>;
+export type AgencyTheme = AgencyThemes[number];
+export type CheckoutSessionBody = BodyOf<paths["/v1/billing/checkout-session"]["post"]>;
+export type CheckoutSession = DataOf<paths["/v1/billing/checkout-session"]["post"]>;
+export type ShareToken = DataOf<paths["/v1/share-tokens"]["get"]>[number];
+export type MintedShareToken = DataOf<paths["/v1/share-tokens"]["post"]>;
+export type MintShareTokenBody = BodyOf<paths["/v1/share-tokens"]["post"]>;
+export type ShareTokenView = DataOf<paths["/v1/share-tokens/{id}/views"]["get"]>[number];
+export type PortalTab = ShareToken["scope_tabs"][number];
+export type WorkspaceUpdated = DataOf<paths["/v1/workspaces/{id}"]["patch"]>;
+export type TrackedCompetitor = DataOf<paths["/v1/projects/{id}/competitors"]["post"]>;
+export type BillingPortalSession = DataOf<paths["/v1/billing/portal-session"]["post"]>;
+export type AgencyThemeBody = BodyOf<paths["/v1/agency/theme"]["put"]>;
+export type MemberUpdated = DataOf<paths["/v1/members/{id}"]["patch"]>;

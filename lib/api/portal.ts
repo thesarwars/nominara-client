@@ -1,7 +1,9 @@
 "use server";
 
 import type { ApiResult, GrowthMap } from "./contract";
-import type { AgencyTheme, MethodologyFooter, PortalTab, SourceIndex, Task } from "./pending";
+import type { MethodologyFooter, Task } from "./pending";
+import type { PortalTab } from "./contract";
+import type { AgencyTheme, SourceIndex } from "./contract";
 import { pending } from "./transport";
 
 /** The portal's read surface (api-specification §3 Agency, sharing & portal). GET only. */

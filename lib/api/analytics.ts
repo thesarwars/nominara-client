@@ -1,8 +1,8 @@
 "use server";
 
 import type { ApiResult, GrowthMap, Scorecards } from "./contract";
-import type { GeoDigest } from "./pending";
-import { client, params, pending, settle } from "./transport";
+import type { GeoDigest } from "./contract";
+import { client, params, settle } from "./transport";
 
 export interface AnalyticsQuery {
   timeframe: string;
@@ -26,5 +26,5 @@ export async function getGrowthMap(projectId: string, q: AnalyticsQuery): Promis
 }
 
 export async function getGeoDigest(projectId: string): Promise<ApiResult<GeoDigest>> {
-  return pending<GeoDigest>("GET", `/projects/${projectId}/geo-insights`);
+  return settle((await client()).GET("/v1/projects/{id}/geo-insights", params({ id: projectId })));
 }

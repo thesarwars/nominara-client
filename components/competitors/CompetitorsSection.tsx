@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import type { CompetitorRow, Displacement } from "@/lib/api/pending";
+import type { Displacement } from "@/lib/api/pending";
+import type { CompetitorRow } from "@/lib/api/contract";
 import { createRecoveryPlan, dismissDisplacement, getCompetitorPanel, trackCompetitor, untrackCompetitor } from "@/lib/api/competitors";
 import { unwrap } from "@/lib/api/errors";
 import { getDisplacements } from "@/lib/api/prompts";
@@ -12,7 +13,7 @@ import { fmtPct, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { useWalletSink } from "@/lib/session";
-import { MetricLabel } from "@/components/metrics";
+import { DataSourceTag, MetricLabel } from "@/components/metrics";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { useToasts } from "@/components/feedback/toast";
 import { Button } from "@/components/ui/Button";
@@ -100,7 +101,7 @@ export function CompetitorsSection() {
 
   const feed = (disp.data ?? []).filter((d) => (!engineF || d.engine_key === engineF) && (showRecovered || !d.recovered_at)).sort((a, b) => b.impact_score - a.impact_score);
   const shown = showAll || focus ? feed : feed.slice(0, 3);
-  const atCap = panel.data ? panel.data.tracked_count >= panel.data.competitors_cap : false;
+  const atCap = panel.data ? panel.data.competitors_cap !== null && panel.data.tracked_count >= panel.data.competitors_cap : false;
   const capPlan = minPlanFor("competitors.max_per_project", (v) => typeof v === "number" && v > (panel.data?.competitors_cap ?? 0));
 
   const th = (key: SortKey, label: React.ReactNode, name: string, cls = "") => (
@@ -152,7 +153,7 @@ export function CompetitorsSection() {
                     {view === "engine" &&
                       panel.data!.engines.map((e) => (
                         <th key={e} className="px-3 py-2 text-right font-medium">
-                          {engineLabel(e)}
+                          {engineLabel(e)} <DataSourceTag source={panel.data!.engine_data_source[e]} />
                         </th>
                       ))}
                     {th("sov", <MetricLabel k="share_of_voice" />, "share of voice", "text-right")}
