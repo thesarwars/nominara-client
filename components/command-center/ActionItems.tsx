@@ -39,12 +39,19 @@ export function ActionItems({
   error,
   onRetry,
   limit,
+  hasMore,
+  loadingMore,
+  onLoadMore,
 }: {
   items: ActionItem[] | undefined;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
   limit?: number;
+  /** More pages exist behind the cursor; the count is then a lower bound. */
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
 }) {
   const [sev, setSev] = useState<string>("");
   const [kind, setKind] = useState<string>("");
@@ -61,9 +68,9 @@ export function ActionItems({
         </span>
         <div className="mr-auto">
           <h2 id="ai-h" className="text-[13px] font-semibold text-fg">
-            Cross-project action items <span className="tnum font-normal text-muted">({items?.length ?? "—"})</span>
+            Cross-project action items <span className="tnum font-normal text-muted">({items ? `${items.length}${hasMore ? "+" : ""}` : "—"})</span>
           </h2>
-          <p className="text-xs text-muted">Ranked by severity, then impact</p>
+          <p className="text-xs text-muted">Ranked by impact, then severity, then age</p>
         </div>
         <label className="sr-only" htmlFor="ai-sev">
           Severity
@@ -113,7 +120,7 @@ export function ActionItems({
         ) : error ? (
           <ErrorState message={error} onRetry={onRetry} />
         ) : shown.length === 0 ? (
-          <EmptyState title="Nothing to act on" body="New findings from scans, audits and alerts land here." />
+          <EmptyState title="Nothing to act on" body="Open tasks from every project you can see appear here. Tasks you create by hand are included." />
         ) : (
           <ul className="divide-y divide-line">
             {shown.map((i) => {
@@ -128,7 +135,7 @@ export function ActionItems({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] text-fg">
-                      <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-fg-2 uppercase">{i.project_name.split(" ")[0]}</span>
+                      <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-fg-2 uppercase">{i.project_name}</span>
                       {i.title}
                     </p>
                     <p className="tnum mt-0.5 text-[12px] text-muted">
@@ -149,6 +156,18 @@ export function ActionItems({
               );
             })}
           </ul>
+        )}
+        {!loading && !error && onLoadMore && hasMore && (
+          <div className="pt-3">
+            <button
+              type="button"
+              onClick={onLoadMore}
+              disabled={loadingMore}
+              className="inline-flex h-8 items-center rounded-md border border-line px-3 text-[12px] font-medium text-fg-2 hover:bg-surface-2 disabled:opacity-60"
+            >
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          </div>
         )}
       </div>
     </section>

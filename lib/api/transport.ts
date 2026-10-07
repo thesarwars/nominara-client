@@ -9,7 +9,7 @@
 import { cookies } from "next/headers";
 import { createNominaraClient, isErrorCode, type NominaraClient } from "@nominara/client";
 import { demoFetch } from "@/lib/demo/backend";
-import { parseWalletHeaders, type ApiResult, type Problem, type ResponseMeta } from "./contract";
+import { parseWalletHeaders, type ApiResult, type Pagination, type Problem, type ResponseMeta } from "./contract";
 
 import { DATA_SOURCE } from "@/lib/env";
 import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
@@ -98,7 +98,7 @@ export async function settle<T>(call: Promise<{ data?: { data: T } | unknown; er
     const { data, error, response } = await call;
     const wallet = parseWalletHeaders(response.headers);
     if (error !== undefined || !response.ok) return { ok: false, status: response.status, error: toProblem(error, response.status), wallet };
-    return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta };
+    return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta, pagination: (data as { pagination?: Pagination }).pagination };
   } catch {
     return { ok: false, status: 503, error: { code: "degraded", message: "The service could not be reached.", request_id: "" }, wallet: null };
   }

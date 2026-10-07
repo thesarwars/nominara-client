@@ -19,8 +19,12 @@ export async function getWorkspaceSummary(workspaceId: string, q: { timeframe: s
   return pending<WorkspaceSummary>("GET", `/workspaces/${workspaceId}/summary?${qs}`);
 }
 
-export async function getActionItems(workspaceId: string): Promise<ApiResult<ActionItem[]>> {
-  return settle((await client()).GET("/v1/workspaces/{id}/action-items", params({ id: workspaceId })));
+export type ActionItemPage = { items: ActionItem[]; next: string | null };
+
+/** One page of the cross-project queue (cursor-paginated, NFR-API-03). `next` is null on the last page. */
+export async function getActionItems(workspaceId: string, cursor?: string): Promise<ApiResult<ActionItemPage>> {
+  const r = await settle<ActionItem[]>((await client()).GET("/v1/workspaces/{id}/action-items", params({ id: workspaceId }, { cursor })));
+  return r.ok ? { ...r, data: { items: r.data, next: r.pagination?.cursor_next ?? null } } : r;
 }
 
 /** Paid plan choice at onboarding (page-inventory §2 step 3). Returns where to continue. */

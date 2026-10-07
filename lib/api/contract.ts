@@ -81,6 +81,13 @@ export interface WalletHeaders {
   plan: string | null;
 }
 
+/** List envelope `pagination` member (contracts/common/pagination.schema.ts). */
+export interface Pagination {
+  cursor_next: string | null;
+  has_more: boolean;
+  limit: number;
+}
+
 export interface ResponseMeta {
   request_id: string;
   scoring_version: string;
@@ -88,7 +95,7 @@ export interface ResponseMeta {
 }
 
 export type ApiResult<T> =
-  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta }
+  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta; pagination?: Pagination }
   | { ok: false; status: number; error: Problem; wallet: WalletHeaders | null };
 
 export function parseWalletHeaders(h: Headers): WalletHeaders | null {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import { unwrap } from "@/lib/api/errors";
-import { getActionItems, getWorkspaceSummary } from "@/lib/api/workspaces";
+import { getWorkspaceSummary } from "@/lib/api/workspaces";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { personaDefaults } from "@/lib/persona";
 import { qk, STALE } from "@/lib/query/keys";
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { ActionItems } from "./ActionItems";
+import { useActionItems } from "./useActionItems";
 import { HealthStrip } from "./HealthStrip";
 import { MatrixToolbar, NewProjectTile, ProjectGrid, ProjectTable, sortRows, type MatrixControls } from "./ProjectMatrix";
 import { ToolsStrip } from "./ToolsStrip";
@@ -70,7 +71,7 @@ export function CommandCenter() {
     staleTime: STALE.summary,
     placeholderData: (prev) => prev,
   });
-  const items = useQuery({ queryKey: qk.actionItems(ws ?? ""), queryFn: async () => unwrap(await getActionItems(ws!), sink), enabled: !!ws && !zeroProjectTier });
+  const items = useActionItems(ws, !zeroProjectTier, sink);
 
   useEffect(() => {
     if (zeroProjectTier) router.replace("/tools"); // FR-DASH-07: /tools becomes the home route
@@ -144,7 +145,7 @@ export function CommandCenter() {
         )}
       </section>
 
-      <ActionItems items={items.data} loading={items.isLoading} error={items.isError ? items.error.message : null} onRetry={() => items.refetch()} limit={6} />
+      <ActionItems items={items.items} loading={items.loading} error={items.error} onRetry={items.retry} hasMore={items.hasMore} limit={6} />
       <ToolsStrip available={wallet.data?.available ?? null} />
     </div>
   );

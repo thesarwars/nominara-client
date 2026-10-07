@@ -15,8 +15,8 @@ export type Handler = (ctx: Ctx, m: string[]) => Response | Promise<Response>;
 
 export const meta = () => ({ request_id: `req_${crypto.randomUUID().slice(0, 12)}`, scoring_version: "v1", computed_at: new Date().toISOString() });
 
-export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
-  return new Response(JSON.stringify({ data, meta: meta() }), { status, headers: { "content-type": "application/json", ...headers } });
+export function json(data: unknown, status = 200, headers: HeadersInit = {}, pagination?: { cursor_next: string | null; has_more: boolean; limit: number }): Response {
+  return new Response(JSON.stringify({ data, ...(pagination ? { pagination } : {}), meta: meta() }), { status, headers: { "content-type": "application/json", ...headers } });
 }
 
 export function problem(status: number, code: ErrorCode, message: string, details?: Record<string, unknown>, remediation?: Record<string, unknown>): Response {

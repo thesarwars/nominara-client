@@ -3,13 +3,10 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { unwrap } from "@/lib/api/errors";
-import { getActionItems } from "@/lib/api/workspaces";
+import { useActionItems } from "@/components/command-center/useActionItems";
 import { fmtScore } from "@/lib/format";
 import { personaDefaults } from "@/lib/persona";
 import { minPlanFor } from "@/lib/plans/snapshot";
-import { qk } from "@/lib/query/keys";
 import { useWorkspaces } from "@/lib/session";
 import { useWorkspaceStore, type ProjectSort } from "@/lib/stores/useWorkspaceStore";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -27,7 +24,7 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
   const { me, ws, projects, zeroProjectTier, projectsMax } = useShell();
   const sort = useWorkspaceStore((s) => s.projectSort);
   const setSort = useWorkspaceStore((s) => s.setProjectSort);
-  const items = useQuery({ queryKey: qk.actionItems(ws ?? ""), queryFn: async () => unwrap(await getActionItems(ws!)), enabled: !!ws && !zeroProjectTier });
+  const items = useActionItems(ws, !zeroProjectTier);
   const label = rail ? "sr-only" : "";
   const defaults = personaDefaults(me.data?.persona);
 
@@ -42,7 +39,7 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
   );
   const atLimit = projectsMax !== null && (projects.data?.length ?? 0) >= projectsMax;
 
-  const nav = (href: string, icon: IconName, text: string, count?: number) => {
+  const nav = (href: string, icon: IconName, text: string, count?: string) => {
     const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
     return (
       <Link
@@ -71,7 +68,7 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
       <div className="my-2 h-px bg-line" />
       {nav("/", "home", "Command Center")}
       {nav("/tools", "tools", "Tools")}
-      {!zeroProjectTier && nav("/action-items", "tasks", "Action Items", items.data?.length)}
+      {!zeroProjectTier && nav("/action-items", "tasks", "Action Items", items.items ? `${items.items.length}${items.hasMore ? "+" : ""}` : undefined)}
       {!zeroProjectTier && (
         <>
           <div className="my-2 h-px bg-line" />

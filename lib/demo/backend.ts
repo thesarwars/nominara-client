@@ -368,12 +368,19 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const ws = workspaceOf(ctx);
       if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
+      // FR-GD-02 order: impact, then severity, then age (oldest first). Cursor = opaque base64 offset.
       const SEV = ["critical", "high", "medium", "low"];
       const rank = (v: string | null) => (v === null ? SEV.length : SEV.indexOf(v));
       const items = [...state().projects.values()]
         .filter((p) => p.workspaceId === ws.id)
         .flatMap((p) => tasksOf(p).filter((t) => t.status === "todo" || t.status === "in_progress").map((t) => toActionItem(p, t)));
-      return json(items.sort((a, b) => rank(a.severity) - rank(b.severity) || (b.impact ?? 0) - (a.impact ?? 0)));
+      items.sort((a, b) => (b.impact ?? 0) - (a.impact ?? 0) || rank(a.severity) - rank(b.severity) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+      const limit = Math.min(200, Math.max(1, Number(ctx.url.searchParams.get("limit") ?? 50) || 50));
+      const cursor = ctx.url.searchParams.get("cursor");
+      const start = cursor ? Number(Buffer.from(cursor, "base64").toString()) : 0;
+      if (!Number.isInteger(start) || start < 0) return problem(400, "validation_failed", "Invalid cursor.");
+      const end = start + limit;
+      return json(items.slice(start, end), 200, {}, { cursor_next: end < items.length ? Buffer.from(String(end)).toString("base64") : null, has_more: end < items.length, limit });
     },
   ],
   // billing

@@ -108,3 +108,21 @@ describe("demo backend follows api-specification.md", () => {
     expect(sc.data.engines).toHaveLength(4);
   });
 });
+
+describe("STORY-147-R: action-items follow actionItemListResponseSchema (FR-GD-02, NFR-API-03)", () => {
+  it("FR-GD-02: ranks impact, then severity; pages by opaque cursor with the pagination envelope", async () => {
+    const cookie = await signInDemo();
+    const path = `/v1/workspaces/${DEMO_WORKSPACE_ID}/action-items`;
+    const first = await call("GET", `${path}?limit=2`, { cookie });
+    expect(first.json.data).toHaveLength(2);
+    expect(first.json.pagination.limit).toBe(2);
+    expect(first.json.pagination.has_more).toBe(true);
+    const all = await call("GET", path, { cookie });
+    expect(all.json.pagination.cursor_next).toBeNull();
+    const impacts = all.json.data.map((i: { impact: number | null }) => i.impact ?? 0);
+    expect(impacts).toEqual([...impacts].sort((a: number, b: number) => b - a));
+    const second = await call("GET", `${path}?limit=2&cursor=${encodeURIComponent(first.json.pagination.cursor_next)}`, { cookie });
+    expect(first.json.data.map((i: { id: string }) => i.id)).toEqual(all.json.data.slice(0, 2).map((i: { id: string }) => i.id));
+    expect(second.json.data[0].id).toBe(all.json.data[2].id);
+  });
+});
