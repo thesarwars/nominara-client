@@ -7,7 +7,7 @@
 import type { CreateProjectBody, CreateProjectResult, CreateWorkspaceBody, Discovery, Entitlements, ProjectList, Run, RunEstimate, Wallet, Workspace, WorkspaceList } from "@/lib/api/contract";
 import type { Topics } from "@/lib/api/contract";
 import type { AccessGrant, CommandParse, Fingerprint, RenderingAttributes } from "@/lib/api/pending";
-import type { Me, Persona, WorkspaceSummary } from "@/lib/api/contract";
+import type { Me, Persona, WorkspaceSummaryWire } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
 import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
 import { growthMap, scorecards, summaryRow, topicWire } from "./data";
@@ -354,7 +354,7 @@ const coreRoutes: Route[] = [
       const projects = [...state().projects.values()].filter((p) => p.workspaceId === ws.id);
       const projectsLimit = planValue(ws.plan, "projects.max");
       const promptsLimit = planValue(ws.plan, "prompts.max_total");
-      const body: WorkspaceSummary = {
+      const body: WorkspaceSummaryWire = {
         workspace_id: ws.id,
         plan_key: ws.plan,
         window_days: 30,

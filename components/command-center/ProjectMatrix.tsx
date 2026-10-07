@@ -4,6 +4,7 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import type { Severity } from "@/lib/api/pending";
 import type { ProjectSummaryRow } from "@/lib/api/contract";
+import { METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt, fmtScore } from "@/lib/format";
 import { PLAN_NAME, type Tier } from "@/lib/plans/snapshot";
@@ -29,9 +30,9 @@ export function sparklineOf(v: unknown): (number | null)[] {
   return Array.isArray(v) ? v.map((x) => (typeof x === "number" ? x : null)) : [];
 }
 
-/** engine_scores arrive sorted by score, best first; with one engine there is no best/worst contrast. */
+/** Best and worst are derived here from engine_scores (the API does not order or name them); with one engine there is no contrast. */
 function bestWorst(r: ProjectSummaryRow, engines: string[]) {
-  const xs = (r.engine_scores ?? []).filter((e) => engines.length === 0 || engines.includes(e.engine_key));
+  const xs = (r.engine_scores ?? []).filter((e) => engines.length === 0 || engines.includes(e.engine_key)).sort((a, b) => b.score - a.score || a.engine_key.localeCompare(b.engine_key));
   return xs.length > 1 ? { best: xs[0]!, worst: xs.at(-1)! } : { best: null, worst: null };
 }
 
@@ -53,7 +54,7 @@ function taskLine(t: Record<Severity, number>) {
   return `${total} task${total === 1 ? "" : "s"}${t.critical ? ` · ${t.critical} critical` : ""}`;
 }
 
-export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; set: (p: Partial<MatrixControls>) => void; engineOptions: { engine_key: string; data_source: "live" | "demo" }[] }) {
+export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; set: (p: Partial<MatrixControls>) => void; engineOptions: { engine_key: string; data_source?: "live" | "demo" }[] }) {
   const trigger = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface pl-3 pr-2.5 text-[12px] text-fg-2 hover:border-line-strong";
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -123,6 +124,17 @@ function EngineScore({ e }: { e: NonNullable<ProjectSummaryRow["engine_scores"]>
   );
 }
 
+/** A seeded (fabricated) project is marked wherever it is listed; a real one never is. */
+function ProjectDemoBadge({ r }: { r: ProjectSummaryRow }) {
+  if (!r.demo_seeded) return null;
+  return (
+    <span data-demo-project title={METRIC_COPY.data_source_demo} className="ml-2 inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase">
+      <Icon name="dot" size={6} />
+      Demo
+    </span>
+  );
+}
+
 function ProjectCard({ r, href, engines }: { r: ProjectSummaryRow; href: string; engines: string[] }) {
   const tf = "30d";
   return (
@@ -130,6 +142,7 @@ function ProjectCard({ r, href, engines }: { r: ProjectSummaryRow; href: string;
       <Link href={href} className="text-[12px] font-semibold tracking-wide text-fg uppercase hover:text-primary-ink">
         {r.name}
       </Link>
+      <ProjectDemoBadge r={r} />
       <div className="flex items-baseline gap-2">
         <span className="text-[13px] text-fg-2">
           <MetricLabel k="visibility_score" className="text-[13px]" />
@@ -231,6 +244,7 @@ export function ProjectTable({ rows, hrefFor, engines }: { rows: ProjectSummaryR
                 <Link href={hrefFor(r)} className="font-medium text-fg hover:text-primary-ink">
                   {r.name}
                 </Link>
+                <ProjectDemoBadge r={r} />
               </td>
               <td className="tnum px-3 py-2.5">
                 {fmtScore(r.visibility_blended)} <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} />

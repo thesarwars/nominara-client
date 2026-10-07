@@ -83,7 +83,10 @@ describe("NEW-A-11: demo_seeded marker, best/worst derived, absence is a dash", 
 
   it("null metrics render a dash, never 0", () => {
     const { container } = render(<ProjectGrid rows={[project({ visibility_blended: null, rendering_quality: null })]} hrefFor={() => "/"} tile={tile} engines={[]} />);
-    expect(container.textContent).not.toMatch(/\b0\b/);
+    const text = container.textContent ?? "";
+    expect(text).toContain("Visibility Score—");
+    expect(text).toContain("Rendering—");
+    expect(text).toContain("AUX · Sources— · —");
   });
 });
 

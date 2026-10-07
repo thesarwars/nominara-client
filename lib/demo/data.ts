@@ -4,7 +4,7 @@
  */
 import type { GrowthMap, Scorecards, ScorecardEntry, Topic } from "@/lib/api/contract";
 import type { Severity } from "@/lib/api/pending";
-import type { ProjectSummaryRow } from "@/lib/api/contract";
+import type { WorkspaceSummaryWire } from "@/lib/api/contract";
 import { ENGINE_LABEL, type EngineKey } from "@/lib/engines";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { cadenceRuns, PLAN_ENGINES, type Tier } from "./plans";
@@ -341,6 +341,8 @@ export function openBySeverity(p: DemoProject): Record<Severity, number> {
   for (const t of tasksOf(p)) if (t.status === "todo" || t.status === "in_progress") out[t.severity] += 1;
   return out;
 }
+
+type ProjectSummaryRow = WorkspaceSummaryWire["projects"][number];
 
 export function summaryRow(p: DemoProject, plan: Tier, timezone: string): ProjectSummaryRow {
   const sc = scorecards(p, plan, { timeframe: "30d", engines: [], topics: [] }, timezone);

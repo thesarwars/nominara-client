@@ -24,7 +24,8 @@ import { ToolsStrip } from "./ToolsStrip";
 
 /**
  * Command Center — `/` (page-inventory §3, FR-DASH-01..08). The matrix renders from ONE
- * GET /workspaces/{id}/summary; sparklines come from the denormalised series in that payload.
+ * GET /v1/projects (composed in lib/api/summary.ts; the
+ * summary endpoint is not called); sparklines come from each row's sparkline_30d.
  * Controls persist per user and mirror to the URL, which wins on load.
  */
 export function CommandCenter() {

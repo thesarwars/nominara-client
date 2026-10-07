@@ -1,8 +1,8 @@
 "use server";
 
-import type { ActionItem, ApiResult, CheckoutSession, CreateInvitationBody, CreateWorkspaceBody, Workspace } from "./contract";
+import type { ActionItem, ApiResult, CheckoutSession, CreateInvitationBody, CreateWorkspaceBody, ProjectListItem, Workspace, WorkspaceSummary } from "./contract";
+import { composeSummary } from "./summary";
 import type { MemberRow } from "./pending";
-import type { WorkspaceSummary } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function createWorkspace(body: CreateWorkspaceBody): Promise<ApiResult<Workspace>> {
@@ -15,9 +15,25 @@ export async function inviteMember(workspaceId: string, body: CreateInvitationBo
   return settle(c.POST("/v1/workspaces/{id}/invitations", { ...params({ id: workspaceId }), body }));
 }
 
-/** One request renders the whole Command Center (FR-DASH-01). The payload is a fixed 30-day window and takes no filters. */
-export async function getWorkspaceSummary(workspaceId: string): Promise<ApiResult<WorkspaceSummary>> {
-  return settle((await client()).GET("/v1/workspaces/{id}/summary", params({ id: workspaceId })));
+const MAX_PROJECT_PAGES = 20;
+
+/**
+ * The Command Center view model, composed from GET /v1/projects (cursor-followed to the end). The
+ * workspace summary endpoint is deliberately not called (NEW-A-11); plan limits come from the
+ * entitlements the shell already holds.
+ */
+export async function getWorkspaceSummary(_workspaceId: string): Promise<ApiResult<WorkspaceSummary>> {
+  const c = await client();
+  const rows: ProjectListItem[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PROJECT_PAGES; page += 1) {
+    const r = await settle<ProjectListItem[]>(c.GET("/v1/projects", params({}, { cursor })));
+    if (!r.ok) return r;
+    rows.push(...r.data);
+    cursor = r.pagination?.cursor_next ?? undefined;
+    if (!cursor) return { ...r, data: composeSummary(rows) };
+  }
+  return { ok: false, status: 502, error: { code: "internal_error", message: "The project list did not end.", request_id: "" }, wallet: null };
 }
 
 export type ActionItemPage = { items: ActionItem[]; next: string | null };
