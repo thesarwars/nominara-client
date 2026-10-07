@@ -1,8 +1,10 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RUN_COPY } from "@/lib/copy/metrics";
 import { unwrap } from "@/lib/api/errors";
-import { getRun } from "@/lib/api/tracking";
+import { cancelRun, getRun } from "@/lib/api/tracking";
+import { useState } from "react";
 import { fmtCredits, fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
@@ -19,8 +21,19 @@ export function RunStatus({ ws, runId, onClose }: { ws: string; runId: string; o
     queryFn: async () => unwrap(await getRun(runId)),
     refetchInterval: (q) => (q.state.data && ["completed", "partial", "failed", "canceled"].includes(q.state.data.status) ? false : live ? false : 4000),
   });
+  const qc = useQueryClient();
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const r = run.data;
   if (!r) return null;
+  const cancel = async () => {
+    setCancelling(true);
+    setCancelError(null);
+    const res = await cancelRun(runId);
+    setCancelling(false);
+    if (res.ok) qc.setQueryData(qk.run(ws, runId), res.data);
+    else setCancelError(RUN_COPY.cancel_failed);
+  };
   const done = ["completed", "partial", "failed", "canceled"].includes(r.status) || live?.state === "completed";
   const pct = live?.pct ?? r.pct;
   return (
@@ -36,6 +49,16 @@ export function RunStatus({ ws, runId, onClose }: { ws: string; runId: string; o
       ) : (
         <p className="flex-1 text-fg-2">
           {r.status === "queued" ? "Queued" : "Running"} · {fmtInt(live?.captured ?? r.captured)} of {fmtInt(r.planned)} answers · <span className="tnum">{pct}%</span>
+        </p>
+      )}
+      {!done && (
+        <button type="button" onClick={() => void cancel()} disabled={cancelling} className="rounded-md border border-line px-2.5 py-1 text-[12px] font-medium text-fg-2 hover:bg-surface-2 disabled:opacity-50">
+          Cancel scan
+        </button>
+      )}
+      {cancelError && (
+        <p role="alert" className="w-full text-[12px] text-critical">
+          {cancelError}
         </p>
       )}
       <button type="button" onClick={onClose} aria-label="Dismiss" className="rounded p-1 text-muted hover:bg-surface-2">

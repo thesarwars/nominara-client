@@ -63,13 +63,19 @@ describe("NEW-A-9: 422 precondition_unmet reasons are distinct and never a purch
       const msg = await screen.findByRole("alert");
       expect(screen.queryByRole("link", { name: /buy|top up/i })).toBeNull();
       expect(msg.textContent).not.toMatch(/buy credits|insufficient/i);
-      (globalThis as Record<string, unknown>)[`__msg_${reason}`] = msg.textContent;
     });
   }
-  it("NEW-A-9 AC4: the two reasons read differently", () => {
-    const g = globalThis as Record<string, string>;
-    expect(g.__msg_no_capturable_scope).toBeTruthy();
-    expect(g.__msg_no_capturable_scope).not.toEqual(g.__msg_price_not_agreed);
+  it("NEW-A-9 AC4: the two reasons read differently", async () => {
+    const texts: string[] = [];
+    for (const reason of ["no_capturable_scope", "price_not_agreed"]) {
+      cleanup();
+      t.estimateRun.mockResolvedValue(ok(est()));
+      t.triggerDeepScan.mockResolvedValue(fail(422, "precondition_unmet", { reason }));
+      panel();
+      await userEvent.click(trigger());
+      texts.push((await screen.findByRole("alert")).textContent ?? "");
+    }
+    expect(texts[0]).not.toEqual(texts[1]);
   });
   it("NEW-A-9 AC4: 402 keeps its own purchase state", async () => {
     t.estimateRun.mockResolvedValue(ok(est()));
@@ -168,17 +174,15 @@ describe("NEW-A-9: the demo backend keeps undo and cancel in step with the API s
     expect(json.data.status).toBe("canceled");
     expect((await call(c, "POST", `/v1/runs/${id}/cancel`)).res.status).toBe(409);
   });
-  it("NEW-A-9: undo returns 200 {run, credits_refunded, refusal}; the refusal is a code, not an error", async () => {
+  it("NEW-A-9 AC2/AC4: a seeded deep scan above the threshold refuses undo with a 200 {run, credits_refunded:0, refusal}, then cancel still works", async () => {
     const c = await session();
     const id = await start(c);
-    const first = await call(c, "POST", `/v1/runs/${id}/undo`);
-    expect(first.res.status).toBe(200);
-    expect(Object.keys(first.json.data).sort()).toEqual(["credits_refunded", "refusal", "run"]);
-    expect(first.json.data.refusal).toBeNull();
-    expect(first.json.data.run.status).toBe("canceled");
-    const again = await call(c, "POST", `/v1/runs/${id}/undo`);
-    expect(again.res.status).toBe(200);
-    expect(again.json.data.credits_refunded).toBe(0);
-    expect(["action_was_confirmed", "work_started", "window_closed"]).toContain(again.json.data.refusal);
+    const refused = await call(c, "POST", `/v1/runs/${id}/undo`);
+    expect(refused.res.status).toBe(200);
+    expect(Object.keys(refused.json.data).sort()).toEqual(["credits_refunded", "refusal", "run"]);
+    expect(refused.json.data.refusal).toBe("action_was_confirmed");
+    expect(refused.json.data.credits_refunded).toBe(0);
+    expect(refused.json.data.run.status).not.toBe("canceled");
+    expect((await call(c, "POST", `/v1/runs/${id}/cancel`)).json.data.status).toBe("canceled");
   });
 });

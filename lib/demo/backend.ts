@@ -9,7 +9,7 @@ import type { Topics } from "@/lib/api/contract";
 import type { AccessGrant, CommandParse, Fingerprint, RenderingAttributes } from "@/lib/api/pending";
 import type { Me, Persona, WorkspaceSummary } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
-import { requiresConfirmation } from "@/lib/credits/escalation";
+import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
 import { growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
@@ -663,15 +663,36 @@ const coreRoutes: Route[] = [
   ],
   [
     "POST",
+    /^\/v1\/runs\/([^/]+)\/cancel$/,
+    (ctx, m) => {
+      const r = state().runs.get(m[1]!);
+      if (!r || r.workspaceId !== ctx.workspaceId) return problem(404, "not_found", "Run not found.");
+      if (r.settled) return problem(409, "conflict", "The scan has already finished or been cancelled.", { current_state: r.run.status });
+      r.settled = true;
+      r.run.status = "canceled";
+      r.run.finished_at = new Date().toISOString();
+      r.run.eta_ms = null;
+      state().wallets.get(r.workspaceId)!.reserved -= r.reservation;
+      return json(runPublic(r), 200, walletHeaders(r.workspaceId));
+    },
+  ],
+  // The API answers an undo with 200 {run, credits_refunded, refusal}: a refusal is a code, not an error.
+  [
+    "POST",
     /^\/v1\/runs\/([^/]+)\/undo$/,
     (ctx, m) => {
       const r = state().runs.get(m[1]!);
       if (!r || r.workspaceId !== ctx.workspaceId) return problem(404, "not_found", "Run not found.");
-      if (Date.now() >= r.startsAt || r.settled) return problem(409, "conflict", "The scan has started, so it can no longer be undone.", { current_state: r.run.status });
+      const refuse = (refusal: "action_was_confirmed" | "work_started" | "window_closed") => json({ run: runPublic(r), credits_refunded: 0, refusal }, 200, walletHeaders(r.workspaceId));
+      if (r.reservation > ESCALATION.absoluteCredits) return refuse("action_was_confirmed");
+      if (r.settled && r.run.status !== "canceled") return refuse("work_started");
+      if (r.settled) return refuse("window_closed");
+      if (Date.now() >= r.startsAt) return refuse("work_started");
       r.settled = true;
       r.run.status = "canceled";
+      r.run.finished_at = new Date().toISOString();
       state().wallets.get(r.workspaceId)!.reserved -= r.reservation;
-      return json({ run_id: r.run.run_id, status: "canceled", released_credits: r.reservation } as never);
+      return json({ run: runPublic(r), credits_refunded: r.reservation, refusal: null }, 200, walletHeaders(r.workspaceId));
     },
   ],
   // trust, tools, command

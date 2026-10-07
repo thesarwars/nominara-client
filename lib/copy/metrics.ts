@@ -69,6 +69,22 @@ export const METRIC_COPY = {
     "A deep scan re-runs every prompt on every engine, re-runs the AUX audit, and refreshes every metric — exactly like a scheduled run.",
 } as const;
 
+/** Deep-scan refusals and outcomes (NEW-A-9). Each reason has its own remedy; none is a purchase prompt. */
+export const RUN_COPY = {
+  not_capturable:
+    "Nothing capturable is in scope: this project has no active prompt on an engine that can capture right now. Nothing was reserved or charged.",
+  no_capturable_scope:
+    "The server found nothing capturable in scope, so no scan was started. Activate a prompt on a tracked engine, then try again. Nothing was reserved or charged.",
+  price_not_agreed:
+    "The price for this plan's deep scan has not been agreed yet, so the scan cannot start and nothing was charged. Contact support or your account manager to settle it. More credits will not help.",
+  precondition_unknown: "The scan could not start because a precondition was not met. Nothing was reserved or charged.",
+  undo_action_was_confirmed: "This scan needed your confirmation, so it cannot be undone. Cancel it from the run status instead.",
+  undo_work_started: "Work on this scan has already started, so it cannot be undone. You can cancel it from the run status.",
+  undo_window_closed: "The 5-second undo window has closed. You can cancel the scan from the run status.",
+  undo_failed: "The undo did not go through. The scan is unchanged.",
+  cancel_failed: "The scan could not be cancelled. It is unchanged.",
+} as const;
+
 export type MetricKey = Exclude<
   keyof typeof METRIC_COPY,
   | "milestone_caveat"
