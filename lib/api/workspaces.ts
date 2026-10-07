@@ -1,7 +1,7 @@
 "use server";
 
-import type { ApiResult, CreateInvitationBody, CreateWorkspaceBody, Workspace } from "./contract";
-import type { ActionItem, MemberRow, WorkspaceSummary } from "./pending";
+import type { ActionItem, ApiResult, CreateInvitationBody, CreateWorkspaceBody, Workspace } from "./contract";
+import type { MemberRow, WorkspaceSummary } from "./pending";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 export async function createWorkspace(body: CreateWorkspaceBody): Promise<ApiResult<Workspace>> {
@@ -20,7 +20,7 @@ export async function getWorkspaceSummary(workspaceId: string, q: { timeframe: s
 }
 
 export async function getActionItems(workspaceId: string): Promise<ApiResult<ActionItem[]>> {
-  return pending<ActionItem[]>("GET", `/workspaces/${workspaceId}/action-items`);
+  return settle((await client()).GET("/v1/workspaces/{id}/action-items", params({ id: workspaceId })));
 }
 
 /** Paid plan choice at onboarding (page-inventory §2 step 3). Returns where to continue. */

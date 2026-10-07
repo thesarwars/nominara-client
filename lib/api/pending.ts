@@ -6,7 +6,6 @@
  *   GET   /me                                  identity · persona
  *   PATCH /me                                  persona answers (onboarding step 2)
  *   GET   /workspaces/{id}/summary             Command Center matrix (FR-DASH-01)
- *   GET   /workspaces/{id}/action-items        cross-project queue
  *   GET   /projects/{id}/geo-insights          digest with the Top Three Levers (FR-OVW-04)
  *   GET   /projects/{id}/topics                topic clusters for the filter bar
  *   GET   /projects/{id}/rendering-quality     attribute coverage (D4)
@@ -69,19 +68,6 @@ export interface WorkspaceSummary {
   projects_used: number;
   prompts_used: number;
   projects: ProjectSummaryRow[];
-}
-
-export interface ActionItem {
-  task_id: string;
-  severity: Severity;
-  /** content · technical · authority · monitoring (task_generation_rules.kind). */
-  kind: "content" | "technical" | "authority" | "monitoring";
-  project: { project_id: string; slug: string; name: string };
-  title: string;
-  rule_code: string;
-  impact_score: number;
-  effort: "XS" | "S" | "M" | "L" | "XL";
-  primary_action: { label: string; href: string } | null;
 }
 
 export interface Lever {

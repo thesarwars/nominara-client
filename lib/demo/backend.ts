@@ -174,6 +174,7 @@ function estimate(ws: DemoWorkspace, p: DemoProject): RunEstimate {
     forecast: { planned_cells: planned, live_cells: planned - cached, cached_cells: cached, cached_by_layer: { l1: cached, l2: 0 } },
     prompt_count: p.promptsActive,
     engine_keys: engines,
+    capturable: planned > 0,
     credits_charged: 0,
     wallet: { available: avail, after: avail - price, shortfall: avail < price ? price - avail : null, cycle_end: w.cycleEnd },
     scans_affordable: price > 0 ? Math.floor(avail / price) : 0,
@@ -368,10 +369,11 @@ const coreRoutes: Route[] = [
       const ws = workspaceOf(ctx);
       if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
       const SEV = ["critical", "high", "medium", "low"];
+      const rank = (v: string | null) => (v === null ? SEV.length : SEV.indexOf(v));
       const items = [...state().projects.values()]
         .filter((p) => p.workspaceId === ws.id)
         .flatMap((p) => tasksOf(p).filter((t) => t.status === "todo" || t.status === "in_progress").map((t) => toActionItem(p, t)));
-      return json(items.sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity) || b.impact_score - a.impact_score));
+      return json(items.sort((a, b) => rank(a.severity) - rank(b.severity) || (b.impact ?? 0) - (a.impact ?? 0)));
     },
   ],
   // billing
@@ -448,6 +450,10 @@ const coreRoutes: Route[] = [
           .map((p) => {
             const row = summaryRow(p, ws.plan, "30d", [], ws.timezone);
             const t = openBySeverity(p);
+            const engineScores = scorecards(p, ws.plan, { timeframe: "30d", engines: [], topics: [] }, ws.timezone)
+              .engines.filter((e) => e.visibility_score !== null)
+              .sort((a, b) => b.visibility_score! - a.visibility_score!)
+              .map((e) => ({ engine_key: e.engine_key, score: e.visibility_score!, delta_30d: e.visibility_delta }));
             return {
               id: p.id,
               name: p.name,
@@ -459,12 +465,23 @@ const coreRoutes: Route[] = [
               prompts_active: p.promptsActive,
               prompts_cap: p.promptsCap,
               open_task_count: t.critical + t.high + t.medium + t.low,
+              open_tasks_by_severity: t,
               domain_verified_at: null,
               created_at: new Date(p.createdAt).toISOString(),
               visibility_blended: row.visibility_blended,
               visibility_delta_30d: row.visibility_delta_30d,
+              rendering_quality: row.rendering_quality,
+              rendering_delta_30d: row.rendering_delta_30d,
+              source_coverage: row.source_coverage,
               aux_score_current: row.aux_score_current,
+              sentiment_score: row.sentiment_score,
+              sentiment_delta_30d: row.sentiment_delta_30d,
+              // Same bands as the API's sentimentBand (section 6); null exactly when the score is.
+              sentiment_band: row.sentiment_score === null ? null : row.sentiment_score >= 70 ? ("positive" as const) : row.sentiment_score >= 45 ? ("neutral" as const) : ("negative" as const),
+              confidence: row.confidence,
+              engine_scores: engineScores.length ? engineScores : null,
               sparkline_30d: row.sparkline_30d,
+              demo_seeded: true,
             };
           }) satisfies ProjectList,
       );

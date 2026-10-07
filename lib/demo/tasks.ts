@@ -1,8 +1,9 @@
 /** DEMO ONLY. The action plan: tasks (generated from findings) and goals, per project. */
-import type { ActionItem, Goal, Task } from "@/lib/api/pending";
+import type { ActionItem } from "@/lib/api/contract";
+import type { Goal, Task } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { PATCHES } from "./aux";
-import { actionItems } from "./data";
+import { actionItems, type DemoActionItem } from "./data";
 import { uuidFrom } from "./prompts";
 import { DAY } from "./random";
 import type { DemoProject } from "./state";
@@ -24,7 +25,7 @@ export function tasksOf(p: WithPlan): Task[] {
   const open = actionItems([p]);
   const prefix = p.name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
   const now = p.lastRunAt ?? Date.now();
-  const tasks: Task[] = open.map((a: ActionItem, i) => ({
+  const tasks: Task[] = open.map((a: DemoActionItem, i) => ({
     task_id: a.task_id,
     project_id: p.id,
     short_ref: `${prefix}-${140 + i}`,
@@ -120,19 +121,30 @@ export function goalsOf(p: WithPlan): Goal[] {
   return goals;
 }
 
-/** Open tasks in the shape of the cross-project queue. */
+/** Open tasks in the wire shape of the cross-project queue (contract ActionItem). */
 export function toActionItem(p: DemoProject, t: Task): ActionItem {
-  const primary =
-    t.patch ? { label: "Copy patch", href: `/p/${p.slug}/plan?task=${t.task_id}` } : t.playbook_domain ? { label: "Playbook", href: `/p/${p.slug}/sources?playbook=${t.playbook_domain}` } : t.source.type === "displacement" ? { label: "Diagnose", href: `/p/${p.slug}/competitors` } : null;
+  const primary: ActionItem["primary_action"] = t.playbook_domain
+    ? { kind: "open_playbook", target: t.playbook_domain }
+    : t.source.type === "displacement"
+      ? { kind: "diagnose", target: t.task_id }
+      : t.patch || t.rule_code === "AUX-R-001"
+        ? { kind: "copy_patch", target: t.rule_code }
+        : { kind: "open_task", target: t.task_id };
+  const source: ActionItem["source"] = t.rule_code.startsWith("AUX") ? "aux" : t.source.type === "displacement" ? "displacement" : t.playbook_domain ? "source" : "content";
   return {
-    task_id: t.task_id,
-    severity: t.severity,
-    kind: t.kind,
-    project: { project_id: p.id, slug: p.slug, name: p.name },
+    id: t.task_id,
+    short_ref: t.short_ref,
+    project_id: p.id,
+    project_name: p.name,
+    project_slug: p.slug,
+    code: t.rule_code,
     title: t.title,
-    rule_code: t.rule_code,
-    impact_score: t.impact_score,
-    effort: t.effort,
-    primary_action: t.rule_code === "AUX-R-001" ? { label: "Fix now", href: `/p/${p.slug}/aux` } : primary,
+    severity: t.severity,
+    source,
+    kind: t.kind,
+    impact: t.impact_score,
+    effort: t.effort.toLowerCase() as NonNullable<ActionItem["effort"]>,
+    primary_action: primary,
+    created_at: t.created_at,
   };
 }

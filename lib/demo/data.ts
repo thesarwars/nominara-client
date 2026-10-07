@@ -3,7 +3,7 @@
  * the API applies: deltas are null below n=30, unmeasured values are null, gaps are null points.
  */
 import type { GrowthMap, Scorecards, ScorecardEntry } from "@/lib/api/contract";
-import type { ActionItem, ProjectSummaryRow, Severity } from "@/lib/api/pending";
+import type { ProjectSummaryRow, Severity } from "@/lib/api/pending";
 import { ENGINE_LABEL, type EngineKey } from "@/lib/engines";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { cadenceRuns, PLAN_ENGINES, type Tier } from "./plans";
@@ -359,14 +359,27 @@ export function summaryRow(p: DemoProject, plan: Tier, timeframe: string, engine
   };
 }
 
-function kindOf(rule: string): ActionItem["kind"] {
+/** The demo's internal queue row; the wire shape (contract ActionItem) is built from it in tasks.ts. */
+export interface DemoActionItem {
+  task_id: string;
+  severity: Severity;
+  kind: "content" | "technical" | "authority" | "monitoring";
+  project: { project_id: string; slug: string; name: string };
+  title: string;
+  rule_code: string;
+  impact_score: number;
+  effort: "XS" | "S" | "M" | "L" | "XL";
+  primary_action: { label: string; href: string } | null;
+}
+
+function kindOf(rule: string): DemoActionItem["kind"] {
   if (rule.startsWith("AUX")) return "technical";
   if (/SOURCE|ENTITY/.test(rule)) return "authority";
   if (/RENDER|TOPIC|CONTENT/.test(rule)) return "content";
   return "monitoring";
 }
 
-const NAMED: Record<string, Omit<ActionItem, "task_id" | "project" | "kind">[]> = {
+const NAMED: Record<string, Omit<DemoActionItem, "task_id" | "project" | "kind">[]> = {
   "zendesk-service-hub": [
     { severity: "critical", title: "robots.txt blocks GPTBot and ClaudeBot on the entire domain", rule_code: "AUX-R-001", impact_score: 96, effort: "XS", primary_action: { label: "Fix now", href: "aux" } },
     { severity: "critical", title: "Share of voice −21.5% on 4 high-intent Perplexity prompts (7d)", rule_code: "TG-SOV-DROP-ENGINE", impact_score: 91, effort: "M", primary_action: { label: "Diagnose", href: "competitors" } },
@@ -379,7 +392,7 @@ const NAMED: Record<string, Omit<ActionItem, "task_id" | "project" | "kind">[]> 
   ],
 };
 
-const GENERIC: Record<Severity, { title: string; rule: string; effort: ActionItem["effort"] }[]> = {
+const GENERIC: Record<Severity, { title: string; rule: string; effort: DemoActionItem["effort"] }[]> = {
   critical: [{ title: "Negative sentiment spike on ChatGPT answers about pricing", rule: "TG-SENTIMENT-NEGATIVE", effort: "M" }],
   high: [
     { title: "Rendering Quality down on AI Mode — price no longer shown", rule: "TG-RENDER-SCHEMA", effort: "S" },
@@ -394,8 +407,8 @@ const GENERIC: Record<Severity, { title: string; rule: string; effort: ActionIte
 
 const SEV_ORDER: Severity[] = ["critical", "high", "medium", "low"];
 
-export function actionItems(projects: DemoProject[]): ActionItem[] {
-  const out: ActionItem[] = [];
+export function actionItems(projects: DemoProject[]): DemoActionItem[] {
+  const out: DemoActionItem[] = [];
   for (const p of projects) {
     if (!p.profile) continue;
     const named = NAMED[p.slug] ?? [];
