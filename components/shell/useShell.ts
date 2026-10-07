@@ -1,0 +1,48 @@
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useCallback } from "react";
+import { unwrap } from "@/lib/api/errors";
+import { listProjects } from "@/lib/api/projects";
+import { qk } from "@/lib/query/keys";
+import { entNumber, useEntitlements, useMe, useWallet, useWalletSink } from "@/lib/session";
+
+/** Everything the global shell needs, from the documented endpoints. */
+export function useShell() {
+  const me = useMe();
+  const ws = me.data?.active_workspace_id ?? null;
+  const ents = useEntitlements(ws);
+  const wallet = useWallet(ws);
+  const sink = useWalletSink(ws);
+  const projects = useQuery({ queryKey: qk.projects(ws ?? ""), queryFn: async () => unwrap(await listProjects(), sink), enabled: !!ws, staleTime: 60_000 });
+  const projectsMax = entNumber(ents.data, "projects.max");
+  return { me, ws, ents, wallet, projects, zeroProjectTier: projectsMax === 0, projectsMax };
+}
+
+/** Workspace switch: new token, FULL cache reset, socket re-subscribes (ui-ux §2). */
+export function useSwitchWorkspace() {
+  const qc = useQueryClient();
+  const router = useRouter();
+  return useCallback(
+    async (id: string) => {
+      const res = await fetch(`/api/auth/switch/${id}`, { method: "POST" });
+      if (!res.ok) return false;
+      qc.clear();
+      router.push("/");
+      router.refresh();
+      return true;
+    },
+    [qc, router],
+  );
+}
+
+export function useSignOut() {
+  const qc = useQueryClient();
+  const router = useRouter();
+  return useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    qc.clear();
+    router.push("/onboarding/auth?mode=sign_in");
+  }, [qc, router]);
+}

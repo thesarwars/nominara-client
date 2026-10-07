@@ -1,0 +1,134 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import type { ActionItem, Severity } from "@/lib/api/pending";
+import { Icon } from "@/components/ui/Icon";
+import { Select } from "@/components/ui/Select";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
+import { cx } from "@/components/ui/cx";
+
+const SEV: Record<Severity, { label: string; cls: string }> = {
+  critical: { label: "Critical", cls: "bg-critical-bg text-critical" },
+  high: { label: "High", cls: "bg-warn-bg text-warn" },
+  medium: { label: "Medium", cls: "bg-info-bg text-info" },
+  low: { label: "Low", cls: "bg-surface-2 text-fg-2" },
+};
+
+/** Cross-project action items (page-inventory §3): severity, project, rule, impact, effort, actions. */
+export function ActionItems({
+  items,
+  loading,
+  error,
+  onRetry,
+  limit,
+}: {
+  items: ActionItem[] | undefined;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  limit?: number;
+}) {
+  const [sev, setSev] = useState<string>("");
+  const [kind, setKind] = useState<string>("");
+  const [project, setProject] = useState<string>("");
+  const projects = useMemo(() => [...new Map((items ?? []).map((i) => [i.project.slug, i.project.name])).entries()], [items]);
+  const filtered = (items ?? []).filter((i) => (!sev || i.severity === sev) && (!kind || i.kind === kind) && (!project || i.project.slug === project));
+  const shown = limit ? filtered.slice(0, limit) : filtered;
+
+  return (
+    <section aria-labelledby="ai-h" className="rounded-lg border border-line bg-surface">
+      <header className="flex flex-wrap items-center gap-2 px-4 pt-4">
+        <span className="grid size-8 place-items-center rounded-md border border-line bg-surface-2 text-fg-2">
+          <Icon name="tasks" size={15} />
+        </span>
+        <div className="mr-auto">
+          <h2 id="ai-h" className="text-[13px] font-semibold text-fg">
+            Cross-project action items <span className="tnum font-normal text-muted">({items?.length ?? "—"})</span>
+          </h2>
+          <p className="text-xs text-muted">Ranked by severity, then impact</p>
+        </div>
+        <label className="sr-only" htmlFor="ai-sev">
+          Severity
+        </label>
+        <Select id="ai-sev" value={sev} onChange={(e) => setSev(e.target.value)}>
+          <option value="">All severities</option>
+          {(["critical", "high", "medium", "low"] as const).map((s) => (
+            <option key={s} value={s}>
+              {SEV[s].label}
+            </option>
+          ))}
+        </Select>
+        <label className="sr-only" htmlFor="ai-kind">
+          Type
+        </label>
+        <Select id="ai-kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">All types</option>
+          <option value="technical">Technical</option>
+          <option value="content">Content</option>
+          <option value="authority">Authority</option>
+          <option value="monitoring">Monitoring</option>
+        </Select>
+        <label className="sr-only" htmlFor="ai-proj">
+          Project
+        </label>
+        <Select id="ai-proj" value={project} onChange={(e) => setProject(e.target.value)}>
+          <option value="">All projects</option>
+          {projects.map(([slug, name]) => (
+            <option key={slug} value={slug}>
+              {name}
+            </option>
+          ))}
+        </Select>
+        {limit && (
+          <Link href="/action-items" className="inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+            All items <Icon name="arrowRight" size={12} />
+          </Link>
+        )}
+      </header>
+      <div className="p-4 pt-3">
+        {loading ? (
+          <div className="space-y-2">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-14 w-full" />
+            ))}
+          </div>
+        ) : error ? (
+          <ErrorState message={error} onRetry={onRetry} />
+        ) : shown.length === 0 ? (
+          <EmptyState title="Nothing to act on" body="New findings from scans, audits and alerts land here." />
+        ) : (
+          <ul className="divide-y divide-line">
+            {shown.map((i) => (
+              <li key={i.task_id} className="flex flex-wrap items-center gap-3 py-3">
+                <span className={cx("inline-flex w-20 shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold uppercase", SEV[i.severity].cls)}>
+                  <Icon name={i.severity === "critical" || i.severity === "high" ? "alert" : "flag"} size={11} />
+                  {SEV[i.severity].label}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] text-fg">
+                    <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-fg-2 uppercase">{i.project.name.split(" ")[0]}</span>
+                    {i.title}
+                  </p>
+                  <p className="tnum mt-0.5 text-[12px] text-muted">
+                    {i.rule_code} · impact {i.impact_score} · effort {i.effort}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Link href={`/p/${i.project.slug}/plan?task=${i.task_id}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+                    Open task
+                  </Link>
+                  {i.primary_action && (
+                    <Link href={i.primary_action.href} className="inline-flex h-7 items-center gap-1 rounded-md border border-primary-soft bg-primary-soft px-2.5 text-[12px] font-medium text-primary-ink hover:bg-primary hover:text-on-primary">
+                      {i.primary_action.label} <Icon name="arrowRight" size={12} />
+                    </Link>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,71 @@
+/** DEMO ONLY. GEO Insights and the alignment session (api-specification §3 Analytics, §8). */
+import type { GeoSlug } from "@/lib/api/pending";
+import { geoAnalysis, geoDigest, alignmentFor, editAlignment, openAlignment, patchAlignment } from "../geo";
+import { json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
+import { state } from "../state";
+
+const SLUGS: GeoSlug[] = ["alignment", "entity", "structure", "divergence", "topics", "sentiment", "freshness"];
+
+function projectOfAlignment(ctx: Ctx, id: string) {
+  for (const p of state().projects.values()) if (p.workspaceId === ctx.workspaceId && alignmentFor(p, id)) return p;
+  return null;
+}
+
+export const geoRoutes: Route[] = [
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/geo-insights$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      return p ? json(geoDigest(p, workspaceOf(ctx)!.plan)) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/geo-insights\/([a-z]+)$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      if (!SLUGS.includes(m[2] as GeoSlug)) return problem(404, "not_found", "Unknown analysis.");
+      return json(geoAnalysis(p, workspaceOf(ctx)!.plan, m[2] as GeoSlug));
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/geo\/alignment$/,
+    (ctx) => {
+      const b = ctx.body as { project_id?: string; target_url?: string };
+      const p = b.project_id ? projectOf(ctx, b.project_id) : null;
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const a = openAlignment(p, b.target_url ?? "");
+      return a ? json(a, 201) : problem(422, "validation_failed", "That URL is not one of this project's analysed pages.");
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/geo\/alignment\/([^/]+)$/,
+    (ctx, m) => {
+      const p = projectOfAlignment(ctx, m[1]!);
+      return p ? json(alignmentFor(p, m[1]!)) : problem(404, "not_found", "Alignment not found.");
+    },
+  ],
+  [
+    "PATCH",
+    /^\/v1\/geo\/alignment\/([^/]+)$/,
+    (ctx, m) => {
+      const p = projectOfAlignment(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Alignment not found.");
+      const draft = (ctx.body as { draft_content_md?: string }).draft_content_md;
+      if (typeof draft !== "string" || draft.length > 200_000) return problem(400, "validation_failed", "draft_content_md must be a string under 200 KB.");
+      return json(editAlignment(p, m[1]!, draft));
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/geo\/alignment\/([^/]+)\/patch$/,
+    (ctx, m) => {
+      const p = projectOfAlignment(ctx, m[1]!);
+      return p ? json(patchAlignment(p, m[1]!), 201) : problem(404, "not_found", "Alignment not found.");
+    },
+  ],
+];

@@ -1,0 +1,102 @@
+/**
+ * Response types derived from the generated @nominara/client — never hand-written
+ * (project-structure §6). Each alias is the `data` field of the documented envelope.
+ */
+import type { ErrorCode, paths } from "@nominara/client";
+
+type JsonOf<R> = R extends { content: { "application/json": infer B } } ? B : never;
+type Success<Op> = Op extends { responses: infer R }
+  ? R extends { 200: infer S }
+    ? JsonOf<S>
+    : R extends { 201: infer S }
+      ? JsonOf<S>
+      : R extends { 202: infer S }
+        ? JsonOf<S>
+        : never
+  : never;
+type DataOf<Op> = Success<Op> extends { data: infer D } ? D : never;
+type BodyOf<Op> = Op extends { requestBody?: { content: { "application/json": infer B } } } ? B : never;
+
+export type Entitlements = DataOf<paths["/v1/billing/entitlements"]["get"]>;
+export type Wallet = DataOf<paths["/v1/billing/wallet"]["get"]>;
+export type WorkspaceList = DataOf<paths["/v1/workspaces"]["get"]>;
+export type Workspace = DataOf<paths["/v1/workspaces"]["post"]>;
+export type CreateWorkspaceBody = BodyOf<paths["/v1/workspaces"]["post"]>;
+export type CreateInvitationBody = BodyOf<paths["/v1/workspaces/{id}/invitations"]["post"]>;
+export type ProjectList = DataOf<paths["/v1/projects"]["get"]>;
+export type ProjectListItem = ProjectList[number];
+export type CreateProjectBody = BodyOf<paths["/v1/projects"]["post"]>;
+export type CreateProjectResult = DataOf<paths["/v1/projects"]["post"]>;
+export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
+export type GeneratePromptsBody = BodyOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
+export type GeneratePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
+export type Scorecards = DataOf<paths["/v1/projects/{id}/scorecards"]["get"]>;
+export type ScorecardEntry = Scorecards["blended"];
+export type GrowthMap = DataOf<paths["/v1/projects/{id}/growth-map"]["get"]>;
+export type GrowthSeries = GrowthMap["series"][number];
+export type Milestone = GrowthMap["milestones"][number];
+export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;
+export type Run = DataOf<paths["/v1/runs/{id}"]["get"]>;
+export type OauthStart = DataOf<paths["/v1/auth/oauth/{provider}/start"]["post"]>;
+export type PromptList = DataOf<paths["/v1/projects/{id}/prompts"]["get"]>;
+export type PromptListItem = PromptList["prompts"][number];
+export type CreatePromptBody = BodyOf<paths["/v1/projects/{id}/prompts"]["post"]>;
+export type CreatePromptResult = DataOf<paths["/v1/projects/{id}/prompts"]["post"]>;
+export type UpdatePromptBody = BodyOf<paths["/v1/prompts/{id}"]["patch"]>;
+export type ActivatePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/activate"]["post"]>;
+export type Matrix = DataOf<paths["/v1/projects/{id}/matrix"]["get"]>;
+export type MatrixRow = Matrix["prompts"][number];
+export type MatrixCell = MatrixRow["cells"][number];
+export type ResultDocument = DataOf<paths["/v1/results/{id}"]["get"]>;
+export type Ledger = DataOf<paths["/v1/billing/wallet/ledger"]["get"]>;
+export type LedgerEntry = Ledger[number];
+export type Members = DataOf<paths["/v1/workspaces/{id}/members"]["get"]>;
+export type Invitations = DataOf<paths["/v1/workspaces/{id}/invitations"]["get"]>;
+export type Passkeys = DataOf<paths["/v1/me/passkeys"]["get"]>;
+export type OauthLinks = DataOf<paths["/v1/me/oauth"]["get"]>;
+export type LedgerQuery = NonNullable<paths["/v1/billing/wallet/ledger"]["get"]["parameters"]["query"]>;
+export type DomainVerification = DataOf<paths["/v1/projects/{id}/domain-verification"]["get"]>;
+export type VerificationState = DataOf<paths["/v1/projects/{id}/domain-verification"]["post"]>;
+export type VerificationMethod = VerificationState["method"];
+
+export type { ErrorCode };
+
+/** RFC 9457 problem `error` member (api-specification §2). */
+export interface Problem {
+  code: ErrorCode;
+  message: string;
+  details?: Record<string, unknown>;
+  remediation?: { kind: string; [k: string]: unknown };
+  request_id: string;
+}
+
+/** Wallet state carried on every authenticated response (NFR-API-12). */
+export interface WalletHeaders {
+  available: number;
+  reserved: number;
+  expiring: number;
+  cycleEnd: string | null;
+  plan: string | null;
+}
+
+export interface ResponseMeta {
+  request_id: string;
+  scoring_version: string;
+  computed_at: string;
+}
+
+export type ApiResult<T> =
+  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta }
+  | { ok: false; status: number; error: Problem; wallet: WalletHeaders | null };
+
+export function parseWalletHeaders(h: Headers): WalletHeaders | null {
+  const available = h.get("x-nominara-credits-available");
+  if (available === null) return null;
+  return {
+    available: Number(available),
+    reserved: Number(h.get("x-nominara-credits-reserved") ?? 0),
+    expiring: Number(h.get("x-nominara-credits-expiring") ?? 0),
+    cycleEnd: h.get("x-nominara-credits-cycle-end"),
+    plan: h.get("x-nominara-plan"),
+  };
+}

@@ -1,0 +1,264 @@
+/** DEMO ONLY. Prompts, matrix, results (api-specification §3 Prompts, Tracking; §6). */
+import type { ActivatePromptsResult, GeneratePromptsResult, PromptList } from "@/lib/api/contract";
+import type { ReparseDiff, Topic } from "@/lib/api/pending";
+import { displacementsOf } from "../competitive";
+import { available, debit, json, problem, projectOf, workspaceOf, type Route } from "../http";
+import { planValue } from "../plans";
+import { locateResult, matrixFor, promptsOf, resultDocument, uuidFrom, type DemoPrompt } from "../prompts";
+import { hash } from "../random";
+import { state } from "../state";
+
+const strip = ({ topic: _t, ...rest }: DemoPrompt) => rest;
+
+function list(p: Parameters<typeof promptsOf>[0]): PromptList {
+  const all = promptsOf(p);
+  return {
+    prompts: all.map(strip),
+    summary: {
+      active: all.filter((x) => x.status === "active").length,
+      paused: all.filter((x) => x.status === "paused").length,
+      archived: all.filter((x) => x.status === "archived").length,
+      cap: p.promptsCap,
+    },
+  };
+}
+
+const ARCH = ["recommendation", "head_to_head", "alternatives", "use_case_fit", "pricing_value", "integration_capability", "objection_risk", "migration_switching", "compliance_security", "scale_fit", "vertical_fit", "feature_specific", "implementation_effort", "support_quality", "buyer_shortlist"] as const;
+const STEMS = ["which tools", "what is the best option", "recommended platforms", "how to choose", "top picks"];
+
+export const promptRoutes: Route[] = [
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/prompts$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      return p ? json(list(p) satisfies PromptList) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/prompts$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const text = String((ctx.body as { text?: string }).text ?? "").trim();
+      if (!text) return problem(400, "validation_failed", "Write the prompt first.", { issues: [{ path: ["text"], message: "Required" }] });
+      const all = promptsOf(p);
+      const active = all.filter((x) => x.status !== "archived").length;
+      if (active >= p.promptsCap)
+        return problem(403, "entitlement_exceeded", `All ${p.promptsCap} prompt slots on this project are in use.`, { key: "prompts.max_per_project", limit: p.promptsCap, current: active });
+      const prompt: DemoPrompt = {
+        id: uuidFrom(p.id, "manual", text, Date.now()),
+        text,
+        text_hash: `sha256:${(hash(text).toString(16) + "0".repeat(64)).slice(0, 64)}`,
+        intent_archetype: "custom",
+        funnel_stage: "consideration",
+        status: "active",
+        is_priority: false,
+        generation_source: "manual",
+        generation_batch_id: null,
+        cluster_id: null,
+        stability_score: null,
+        last_captured_at: null,
+        created_at: new Date().toISOString(),
+        topic: null,
+      };
+      all.push(prompt);
+      p.promptsActive += 1;
+      return json(strip(prompt), 201);
+    },
+  ],
+  [
+    "PATCH",
+    /^\/v1\/prompts\/([^/]+)$/,
+    (ctx, m) => {
+      for (const p of state().projects.values()) {
+        if (p.workspaceId !== ctx.workspaceId) continue;
+        const prompt = promptsOf(p).find((x) => x.id === m[1]);
+        if (!prompt) continue;
+        const b = ctx.body as { status?: DemoPrompt["status"]; is_priority?: boolean; text?: string };
+        if (b.status === "active" && prompt.status === "archived" && promptsOf(p).filter((x) => x.status !== "archived").length >= p.promptsCap)
+          return problem(403, "entitlement_exceeded", "No prompt slots left on this project.", { key: "prompts.max_per_project", limit: p.promptsCap });
+        if (b.status) prompt.status = b.status;
+        if (b.is_priority !== undefined) prompt.is_priority = b.is_priority;
+        if (b.text) prompt.text = b.text;
+        p.promptsActive = promptsOf(p).filter((x) => x.status !== "archived").length;
+        return json(strip(prompt));
+      }
+      return problem(404, "not_found", "Prompt not found.");
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/prompts\/generate$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const n = Math.min(Math.max((ctx.body as { batch_size?: number }).batch_size ?? 15, 1), 60);
+      const hint = (ctx.body as { topic_hint?: string }).topic_hint?.trim();
+      const batch = crypto.randomUUID();
+      const all = promptsOf(p);
+      const variants: GeneratePromptsResult["variants"] = [];
+      for (let i = 0; i < n; i++) {
+        const a = ARCH[i % ARCH.length]!;
+        const text = `${STEMS[i % STEMS.length]} for ${hint || p.name.split(" ")[0]!.toLowerCase()} — ${a.replace(/_/g, " ")} angle (${Date.now().toString(36).slice(-3)}${i})`;
+        const id = uuidFrom(p.id, batch, i);
+        const prompt: DemoPrompt = {
+          id,
+          text,
+          text_hash: `sha256:${(hash(text).toString(16) + "0".repeat(64)).slice(0, 64)}`,
+          intent_archetype: a,
+          funnel_stage: i % 3 === 0 ? "decision" : i % 3 === 1 ? "consideration" : "awareness",
+          status: "archived",
+          is_priority: false,
+          generation_source: "generated",
+          generation_batch_id: batch,
+          cluster_id: null,
+          stability_score: null,
+          last_captured_at: null,
+          created_at: new Date().toISOString(),
+          topic: null,
+        };
+        all.push(prompt);
+        variants.push({
+          prompt_id: id,
+          text,
+          text_hash: prompt.text_hash,
+          intent_archetype: a,
+          funnel_stage: prompt.funnel_stage,
+          template_id: `tpl_${a}_1`,
+          naturalized: true,
+          brand_named: i % 4 === 1,
+          competitor_named: i % 4 === 2,
+          slots: {},
+          novelty: { max_cosine_to_existing: 0.6, nearest_prompt_id: null },
+          is_priority: false,
+          status: "archived",
+        });
+      }
+      const body: GeneratePromptsResult = {
+        generation_batch_id: batch,
+        variants,
+        rejected: [],
+        coverage: ARCH.map((a) => ({ intent_archetype: a, represented: variants.some((v) => v.intent_archetype === a), variant_count: variants.filter((v) => v.intent_archetype === a).length, used_anonymous_fallback: false })),
+        summary: { requested: n, generated: n, accepted: n, rejected_duplicate: 0, activated: 0, priority_flagged: 0 },
+        cached: false,
+      };
+      return json(body);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/prompts\/activate$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const ws = workspaceOf(ctx)!;
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const ids = (ctx.body as { prompt_ids?: string[] }).prompt_ids ?? [];
+      const all = promptsOf(p);
+      const chosen = all.filter((x) => ids.includes(x.id) && x.status === "archived");
+      const activeNow = all.filter((x) => x.status !== "archived").length;
+      const slots = p.promptsCap - activeNow;
+      if (chosen.length > slots)
+        return problem(403, "entitlement_exceeded", `Only ${slots} prompt slot${slots === 1 ? "" : "s"} left.`, { key: "prompts.max_per_project", limit: p.promptsCap, current: activeNow, remaining: slots });
+      const price = Number(planValue(ws.plan, "prompts.credits_per_generated") ?? 1) * chosen.length;
+      const w = state().wallets.get(ws.id)!;
+      if (available(w) < price) return problem(402, "insufficient_credits", `This needs ${price} credits.`, { required: price, available: available(w), packs: [] });
+      for (const x of chosen) x.status = "active";
+      debit(ws.id, price, "prompt_activate", p.id, "prompt_batch");
+      p.promptsActive = all.filter((x) => x.status !== "archived").length;
+      const body: ActivatePromptsResult = {
+        activated_prompt_ids: chosen.map((x) => x.id),
+        summary: { requested: ids.length, activated: chosen.length, already_active: ids.length - chosen.length, slots_remaining: p.promptsCap - p.promptsActive },
+        coverage: { activated: all.filter((x) => x.status === "active" && x.generation_batch_id).length, generated: all.filter((x) => x.generation_batch_id).length },
+        prompts_active: p.promptsActive,
+        prompts_cap: p.promptsCap,
+        credits_charged: 0,
+      };
+      return json(body);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/matrix$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const ws = workspaceOf(ctx)!;
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const eng = ctx.url.searchParams.get("engines");
+      return json(matrixFor(p, ws.plan, ctx.url.searchParams.get("timeframe") ?? "30d", eng ? eng.split(",") : []));
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/results\/([^/]+)$/,
+    (ctx, m) => {
+      for (const p of state().projects.values()) {
+        if (p.workspaceId !== ctx.workspaceId) continue;
+        const hit = locateResult(p, m[1]!);
+        if (hit) return json(resultDocument(p, hit.prompt, hit.engine, hit.timeframe));
+        const d = displacementsOf(p, state().workspaces.get(p.workspaceId)!.plan, true).find((x) => x.before_result_id === m[1]);
+        if (d) {
+          const prompt = promptsOf(p).find((x) => x.id === d.prompt_id)!;
+          return json(resultDocument(p, prompt, d.engine_key, "30d", { present: true, rank: d.before.rank ?? 2, resultId: d.before_result_id, capturedAt: d.previous_at }));
+        }
+      }
+      return problem(404, "not_found", "Result not found.");
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/results\/([^/]+)\/raw$/,
+    (ctx, m) => {
+      for (const p of state().projects.values()) {
+        if (p.workspaceId !== ctx.workspaceId) continue;
+        const hit = locateResult(p, m[1]!);
+        if (hit) {
+          const doc = resultDocument(p, hit.prompt, hit.engine, hit.timeframe);
+          return json({ url: `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(doc, null, 2))}`, expires_in_s: 60 });
+        }
+      }
+      return problem(404, "not_found", "Result not found.");
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/results\/([^/]+)\/reparse$/,
+    (ctx, m) => {
+      for (const p of state().projects.values()) {
+        if (p.workspaceId !== ctx.workspaceId) continue;
+        const hit = locateResult(p, m[1]!);
+        if (!hit) continue;
+        const d = resultDocument(p, hit.prompt, hit.engine, hit.timeframe).metrics;
+        const snap = { brand_present: d.brand_present, rank: d.brand_rank_position, share_of_voice: d.share_of_voice, sentiment_label: d.sentiment_label };
+        const body: ReparseDiff = { scoring_version: "v1", changed: false, before: snap, after: snap };
+        return json(body);
+      }
+      return problem(404, "not_found", "Result not found.");
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/displacements$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      return p ? json(displacementsOf(p, workspaceOf(ctx)!.plan)) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  [
+    "PATCH",
+    /^\/v1\/topics\/([^/]+)$/,
+    (ctx, m) => {
+      for (const p of state().projects.values()) {
+        if (p.workspaceId !== ctx.workspaceId) continue;
+        const t = p.topics.find((x) => x.topic_id === m[1]);
+        if (!t) continue;
+        const label = String((ctx.body as { label?: string }).label ?? "").trim();
+        if (!label) return problem(400, "validation_failed", "A topic needs a name.");
+        t.label = label;
+        return json(t satisfies Topic);
+      }
+      return problem(404, "not_found", "Topic not found.");
+    },
+  ],
+];

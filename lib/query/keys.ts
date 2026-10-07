@@ -1,0 +1,58 @@
+/**
+ * TanStack Query keys and staleTime table (ui-ux §2). Every key starts with the workspace id, so a
+ * workspace switch can drop the whole cache in one call and no row survives into another tenant.
+ */
+export const qk = {
+  me: () => ["me"] as const,
+  workspaces: () => ["workspaces"] as const,
+  ws: (ws: string) => ["ws", ws] as const,
+  entitlements: (ws: string) => ["ws", ws, "entitlements"] as const,
+  wallet: (ws: string) => ["ws", ws, "wallet"] as const,
+  accessGrants: (ws: string) => ["ws", ws, "access-grants"] as const,
+  summary: (ws: string, f?: object) => (f ? (["ws", ws, "summary", f] as const) : (["ws", ws, "summary"] as const)),
+  actionItems: (ws: string) => ["ws", ws, "action-items"] as const,
+  projects: (ws: string) => ["ws", ws, "projects"] as const,
+  toolRuns: (ws: string, f?: object) => (f ? (["ws", ws, "tool-runs", f] as const) : (["ws", ws, "tool-runs"] as const)),
+  toolRun: (ws: string, id: string) => ["ws", ws, "tool-run", id] as const,
+  project: (ws: string, id: string) => ["ws", ws, "project", id] as const,
+  scorecards: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "scorecards", f] as const) : (["ws", ws, "project", id, "scorecards"] as const)),
+  growthMap: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "growth-map", f] as const) : (["ws", ws, "project", id, "growth-map"] as const)),
+  geo: (ws: string, id: string) => ["ws", ws, "project", id, "geo"] as const,
+  geoAnalysis: (ws: string, id: string, slug: string) => ["ws", ws, "project", id, "geo", slug] as const,
+  alignment: (ws: string, alignmentId: string) => ["ws", ws, "alignment", alignmentId] as const,
+  auxAudit: (ws: string, id: string) => ["ws", ws, "project", id, "aux", "audit"] as const,
+  auxFindings: (ws: string, id: string) => ["ws", ws, "project", id, "aux", "findings"] as const,
+  verification: (ws: string, id: string) => ["ws", ws, "project", id, "verification"] as const,
+  topics: (ws: string, id: string) => ["ws", ws, "project", id, "topics"] as const,
+  rendering: (ws: string, id: string) => ["ws", ws, "project", id, "rendering"] as const,
+  discovery: (ws: string, id: string) => ["ws", ws, "project", id, "discovery"] as const,
+  run: (ws: string, runId: string) => ["ws", ws, "run", runId] as const,
+  prompts: (ws: string, id: string) => ["ws", ws, "project", id, "prompts"] as const,
+  matrix: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "matrix", f] as const) : (["ws", ws, "project", id, "matrix"] as const)),
+  result: (ws: string, resultId: string) => ["ws", ws, "result", resultId] as const,
+  displacements: (ws: string, id: string) => ["ws", ws, "project", id, "displacements"] as const,
+  competitors: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "competitors", f] as const) : (["ws", ws, "project", id, "competitors"] as const)),
+  sources: (ws: string, id: string, tf?: string) => (tf ? (["ws", ws, "project", id, "sources", tf] as const) : (["ws", ws, "project", id, "sources"] as const)),
+  playbook: (ws: string, id: string, domain: string) => ["ws", ws, "project", id, "playbook", domain] as const,
+  tasks: (ws: string, id: string) => ["ws", ws, "project", id, "tasks"] as const,
+  goals: (ws: string, id: string) => ["ws", ws, "project", id, "goals"] as const,
+  taskEvents: (ws: string, taskId: string) => ["ws", ws, "task", taskId, "events"] as const,
+  members: (ws: string) => ["ws", ws, "members"] as const,
+  themes: (ws: string) => ["ws", ws, "themes"] as const,
+  methodology: (ws: string, id: string, tf: string) => ["ws", ws, "project", id, "methodology", tf] as const,
+  shareTokens: (ws: string) => ["ws", ws, "share-tokens"] as const,
+  shareViews: (ws: string, id: string) => ["ws", ws, "share-tokens", id, "views"] as const,
+  schedules: (ws: string) => ["ws", ws, "scheduled-reports"] as const,
+  attributionConfig: (ws: string, id: string) => ["ws", ws, "project", id, "attribution", "config"] as const,
+  attribution: (ws: string, id: string, tf: string) => ["ws", ws, "project", id, "attribution", tf] as const,
+};
+
+/** staleTime per surface (ui-ux §2). */
+export const STALE = {
+  scorecards: 60_000,
+  matrix: 30_000,
+  growthMap: 120_000,
+  summary: 60_000,
+  session: 300_000,
+  wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
+} as const;

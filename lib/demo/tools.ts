@@ -1,0 +1,309 @@
+/**
+ * DEMO ONLY. The six tools (product-spec F9, page-inventory §14). Deterministic per input, so the
+ * same scan run twice differs only where the demo deliberately varies it (for Compare Runs).
+ * Tool results never touch a project's scored data (FR-TL-11).
+ */
+import type { AuxFinding, CompareResult, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import { METRIC_COPY } from "@/lib/copy/metrics";
+import { TOOLS_ENGINE_ORDER } from "@/lib/engines";
+import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
+import { findingsOf, isVerified, latestAudit, scoreOf } from "./aux";
+import { planValue, type Tier } from "./plans";
+import { ARCHETYPES, uuidFrom } from "./prompts";
+import { clamp, DAY, hash, rng } from "./random";
+import { state, type DemoProject, type DemoWorkspace } from "./state";
+
+export function toolEngines(plan: Tier): string[] {
+  return TOOLS_ENGINE_ORDER.slice(0, Number(planValue(plan, "tools.engine_set") ?? 2));
+}
+
+export const price = {
+  scan: () => TOOL_SCHEDULE.find((t) => t.key === "visibility_scan")!.parts[0]!.credits,
+  keep: (plan: Tier) => Number(planValue(plan, "prompts.credits_per_generated") ?? 1),
+  answer: () => TOOL_SCHEDULE.find((t) => t.key === "prompt_research")!.parts[1]!.credits,
+  finder: () => TOOL_SCHEDULE.find((t) => t.key === "competitor_finder")!.parts[0]!.credits,
+  audit: (pages: number) => TOOL_SCHEDULE.find((t) => t.key === "aux_audit")!.parts[1]!.credits + Math.max(0, pages - 25),
+};
+
+const POOLS: [RegExp, string[], string][] = [
+  [/crm|sales|pipeline/i, ["Salesforce", "Pipedrive", "Zoho CRM", "HubSpot CRM"], "CRM"],
+  [/billing|payment|subscription|checkout/i, ["Chargebee", "Recurly", "Paddle", "Stripe Billing"], "subscription billing"],
+  [/help ?desk|support|ticket|service/i, ["Freshdesk", "Intercom", "Help Scout", "Zendesk"], "help desk software"],
+];
+const DOMAINS = ["g2.com", "reddit.com", "capterra.com", "techcrunch.com", "forbes.com"];
+
+function poolFor(text: string): { names: string[]; category: string } {
+  const hit = POOLS.find(([re]) => re.test(text));
+  return hit ? { names: hit[1], category: hit[2] } : { names: ["Northwind", "Contoso", "Fabrikam", "Tailspin"], category: "software" };
+}
+
+const domainOf = (url: string | null, brand: string) => {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, "") : `${brand.toLowerCase().replace(/[^a-z0-9]+/g, "")}.com`;
+  } catch {
+    return `${brand.toLowerCase().replace(/[^a-z0-9]+/g, "")}.com`;
+  }
+};
+
+export function scanEngine(brand: string, url: string | null, query: string, engine: string, variant: number): ScanEngineResult {
+  const r = rng(hash(`${brand}|${query}|${engine}|${variant}`));
+  if (r() < 0.06) return { engine, status: "failed", error: "engine_timeout", cache_layer: null, captured_at: null, latency_ms: null, brand_present: null, rank_position: null, sov: null, sentiment: null, citations: [], excerpt: null };
+  const cached = engine === "perplexity" && variant === 0;
+  const present = r() < 0.82;
+  const rank = present ? 1 + Math.floor(r() * 3) : null;
+  const sov = present ? Math.round(clamp(0.48 - (rank! - 1) * 0.1 + (r() - 0.5) * 0.1, 0.05, 0.9) * 100) / 100 : 0;
+  const owned = domainOf(url, brand);
+  const others = [...DOMAINS].sort(() => r() - 0.5).slice(0, 2);
+  const label = r() < 0.7 ? "positive" : "neutral";
+  const comp = poolFor(query).names.filter((n) => n !== brand)[Math.floor(r() * 3)]!;
+  return {
+    engine,
+    status: "ok",
+    error: null,
+    cache_layer: cached ? "l1" : "live",
+    captured_at: new Date(Date.now() - (cached ? 8 * 3_600_000 : 0)).toISOString(),
+    latency_ms: cached ? 41 : Math.round(1800 + r() * 7000),
+    brand_present: present,
+    rank_position: rank,
+    sov,
+    sentiment: present ? { label, score: label === "positive" ? 0.62 : 0.1 } : null,
+    citations: (present ? [{ slot: 1, domain: owned, is_owned: true }] : []).concat(others.map((d, i) => ({ slot: i + (present ? 2 : 1), domain: d, is_owned: false }))),
+    excerpt: present
+      ? `For ${query.replace(/^best /i, "")}, **${brand}** ${rank === 1 ? "is the most common choice" : "is a strong option"} because of its integrations and reporting; **${comp}** is often compared.`
+      : `Teams usually shortlist **${comp}** for ${query.replace(/^best /i, "")}.`,
+  };
+}
+
+export function aggregate(rows: ScanEngineResult[]): ScanAggregate {
+  const ok = rows.filter((x) => x.status === "ok");
+  const cites = ok.flatMap((x) => x.citations);
+  const pos = ok.filter((x) => x.sentiment?.label === "positive").length;
+  const counts = new Map<string, number>();
+  for (const c of cites) counts.set(c.domain, (counts.get(c.domain) ?? 0) + 1);
+  return {
+    sov_estimate: ok.length ? Math.round((ok.reduce((a, x) => a + (x.sov ?? 0), 0) / ok.length) * 1000) / 1000 : null,
+    citation_count: cites.length,
+    owned_citation_count: cites.filter((c) => c.is_owned).length,
+    sentiment_label: ok.some((x) => x.sentiment) ? (pos * 2 >= ok.length ? "positive" : "neutral") : null,
+    brand_present: ok.some((x) => x.brand_present),
+    best_rank: ok.reduce<number | null>((a, x) => (x.rank_position !== null && (a === null || x.rank_position < a) ? x.rank_position : a), null),
+    top_domains: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([d]) => d),
+    engines_succeeded: ok.map((x) => x.engine),
+    engines_failed: rows.filter((x) => x.status === "failed").map((x) => x.engine),
+  };
+}
+
+export function prefillFor(brand: string, url: string | null, prompts: string[], text: string): ConvertPrefill {
+  return { project_name: brand, root_url: url, prompts, competitors: poolFor(text).names.filter((n) => n !== brand).slice(0, 2) };
+}
+
+// ── storage ─────────────────────────────────────────────────────────────────────────────────────
+export function retentionDays(plan: Tier): number {
+  return Number(planValue(plan, "retention.raw_captures_days") ?? 30);
+}
+
+export function store(ws: DemoWorkspace, row: Omit<ToolRun, "tool_run_id" | "created_at" | "pinned">, detail: Pick<ToolRunDetail, "engines" | "notes" | "result">, id = crypto.randomUUID()): ToolRunDetail {
+  const now = new Date().toISOString();
+  const run: ToolRun = { tool_run_id: id, created_at: now, pinned: false, ...row };
+  const list = state().toolRuns.get(ws.id) ?? [];
+  list.unshift(run);
+  state().toolRuns.set(ws.id, list);
+  const d: ToolRunDetail = { ...run, ...detail, expires_at: new Date(Date.now() + retentionDays(ws.plan) * DAY).toISOString(), converted_project_id: null };
+  state().toolDetails.set(id, d);
+  return d;
+}
+
+/** Seeded timeline rows get their snapshot the first time they are opened. */
+export function detailOf(ws: DemoWorkspace, id: string): ToolRunDetail | null {
+  const row = (state().toolRuns.get(ws.id) ?? []).find((r) => r.tool_run_id === id);
+  if (!row) return null;
+  const have = state().toolDetails.get(id);
+  if (have) return { ...have, pinned: row.pinned };
+  const engines = toolEngines(ws.plan);
+  let result: ToolResult;
+  if (row.tool_key === "visibility_scan") {
+    const rows = engines.map((e) => scanEngine("Intercom", "https://intercom.com", "best help desk for startups", e, 0));
+    result = { tool_key: "visibility_scan", brand: "Intercom", url: "https://intercom.com", query: "best help desk for startups", engines: rows, aggregate: aggregate(rows), duration_ms: 9012, prefill: prefillFor("Intercom", "https://intercom.com", ["best help desk for startups"], "help desk") };
+  } else {
+    result = { tool_key: "schema_builder", url: "https://hubspot.com/products/crm", findings: [] };
+  }
+  const d: ToolRunDetail = { ...row, engines, notes: notesFor(result), result, expires_at: new Date(Date.parse(row.created_at) + retentionDays(ws.plan) * DAY).toISOString(), converted_project_id: null };
+  state().toolDetails.set(id, d);
+  return d;
+}
+
+export function notesFor(r: ToolResult): string[] {
+  const nt = METRIC_COPY.tools_not_tracked;
+  switch (r.tool_key) {
+    case "visibility_scan":
+      return [nt, `One question, asked once, on ${r.engines.length} engines. This is a snapshot, not a score — which is why share of voice shows "≈". A tracked project asks 30–50 questions, repeatedly, over weeks.`, "Not checked: other phrasings of the question, repeat samples, your site's AUX health."];
+    case "prompt_research":
+      return r.mode === "discover" ? [nt, "Generated from archetype patterns — not estimated search volume. Generating and discarding are free; you pay only for prompts you keep."] : [nt, "Brand-agnostic: every entity is listed on the same footing. Not checked: repeat samples or other engines."];
+    case "competitor_finder":
+      return [nt, `Scope: one engine, one category query ("${r.query}"), one moment. Every name comes from that answer — none is recalled.`];
+    case "aux_audit":
+      return [nt, r.mode === "site_files" ? "Site files only: robots.txt, llms.txt and sitemap.xml. Pages were not fetched." : r.verified ? "Full audit of key pages, raw and rendered." : "Unverified domain: the supplied URL plus site files. The rules that need ownership were not run — they are named below."];
+    case "schema_builder":
+      return [nt, "Checked against the structured-data rules. Nothing was fetched."];
+  }
+}
+
+// ── prompt research ─────────────────────────────────────────────────────────────────────────────
+export function discover(topic: string, brand: string | null): { id: string; text: string; archetype: string; kept: boolean }[] {
+  const { names, category } = poolFor(topic);
+  const cat = topic.trim() || category;
+  return ARCHETYPES.slice(0, 15).map((a, i) => {
+    const tpl = a.t[i % a.t.length]!;
+    return { id: uuidFrom("pr", topic, i), text: tpl.replace("{cat}", cat).replace("{brand}", brand || names[0]!).replace("{comp}", names[1]!), archetype: a.a, kept: false };
+  });
+}
+
+export function research(prompts: string[], engines: string[]) {
+  const { names } = poolFor(prompts.join(" "));
+  const tally = new Map<string, number>();
+  const domains = new Map<string, number>();
+  prompts.forEach((p, i) =>
+    engines.forEach((e) => {
+      const r = rng(hash(`${p}|${e}|${i}`));
+      for (const n of names) if (r() < 0.7) tally.set(n, (tally.get(n) ?? 0) + 1);
+      if (r() < 0.3) tally.set("Acme Suite", (tally.get("Acme Suite") ?? 0) + 1);
+      for (const d of DOMAINS) if (r() < 0.45) domains.set(d, (domains.get(d) ?? 0) + 1);
+    }),
+  );
+  const total = [...tally.values()].reduce((a, b) => a + b, 0) || 1;
+  const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+  return {
+    entities: ranked.filter(([, n]) => n >= 3).map(([label, n]) => ({ label, share: Math.round((n / total) * 1000) / 1000, mentions: n })),
+    also_once: ranked.filter(([, n]) => n < 3).map(([l]) => l),
+    domains: [...domains.entries()].sort((a, b) => b[1] - a[1]).map(([domain, citations]) => ({ domain, citations })),
+  };
+}
+
+// ── competitor finder ───────────────────────────────────────────────────────────────────────────
+export function findCompetitors(url: string, engine: string) {
+  const host = domainOf(url, "site");
+  const { names, category } = poolFor(host + " " + (host.includes("hubspot") ? "crm" : host.includes("stripe") ? "billing" : host.includes("zendesk") ? "help desk" : ""));
+  const query = `best ${category} for growing teams`;
+  const r = rng(hash(`${url}|${engine}`));
+  const entities = names
+    .filter((n) => !host.startsWith(n.toLowerCase().split(" ")[0]!))
+    .slice(0, 3)
+    .map((label, i) => {
+      const domain = DOMAINS[Math.floor(r() * DOMAINS.length)]!;
+      return { label, rank: i + 1, domain, excerpt: `…teams comparing options usually look at **${label}**, which ${domain} reviewers rate highly for ease of setup…` };
+    });
+  return { category, query, entities };
+}
+
+// ── AUX audit tool ──────────────────────────────────────────────────────────────────────────────
+const AGENTS = ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended", "Applebot-Extended"];
+
+function projectFor(wsId: string, domain: string): DemoProject | null {
+  return [...state().projects.values()].find((p) => p.workspaceId === wsId && p.rootDomain === domain && p.profile) ?? null;
+}
+
+export function siteFiles(domain: string, project: DemoProject | null) {
+  const blocked = project?.slug === "zendesk-service-hub";
+  return [
+    { file: "/robots.txt", status: 200, verdicts: AGENTS.map((agent) => ({ agent, verdict: (blocked && (agent === "GPTBot" || agent === "ClaudeBot") ? "blocked" : agent === "Applebot-Extended" ? "not_mentioned" : "allowed") as "allowed" | "blocked" | "not_mentioned", line: blocked && (agent === "GPTBot" || agent === "ClaudeBot") ? `User-agent: ${agent} · Disallow: /` : agent === "Applebot-Extended" ? null : "User-agent: * · Allow: /" })), note: null },
+    { file: "/llms.txt", status: domain.includes("stripe") || domain.includes("hubspot") || domain.includes("zendesk") ? 200 : 404, verdicts: [], note: domain.includes("stripe") || domain.includes("hubspot") || domain.includes("zendesk") ? "Present and parseable." : "Absent — engines fall back to your sitemap and links." },
+    { file: "/sitemap.xml", status: 200, verdicts: [], note: "Found via robots.txt · 412 URLs · lastmod current on 91%." },
+  ];
+}
+
+export function auditTool(ws: DemoWorkspace, mode: "site_files" | "full", url: string) {
+  const domain = domainOf(url, "site");
+  const project = projectFor(ws.id, domain);
+  const verified = project ? isVerified(project) : false;
+  if (mode === "site_files") return { domain, verified, project, findings: [] as AuxFinding[], score: null, excluded: [] as { rule_code: string; title: string }[], pages: 0 };
+  if (project) {
+    const a = latestAudit(project)!;
+    const open = findingsOf(project).filter((f) => f.status !== "resolved" && f.status !== "wont_fix");
+    const s = scoreOf(open, a.pages_crawled);
+    return { domain, verified, project, findings: verified ? open : open.filter((f) => new URL(f.url).pathname === new URL(url).pathname || f.url.endsWith("robots.txt")), score: { aux_score: s.score, capped: s.capped, categories: s.categories.map(({ category, subscore }) => ({ category, subscore })) }, excluded: a.excluded_rules, pages: verified ? a.pages_crawled : 1 };
+  }
+  const excluded = [
+    { rule_code: "AUX-R-005", title: "Bot-hostile edge rules (differential probe)" },
+    { rule_code: "AUX-R-028", title: "Interaction-gated content" },
+    { rule_code: "AUX-R-029", title: "Slow first byte for bots" },
+    { rule_code: "AUX-R-031", title: "Content stale versus the category" },
+  ];
+  return { domain, verified: false, project: null, findings: [] as AuxFinding[], score: { aux_score: 88.4, capped: false, categories: [] }, excluded, pages: 1 };
+}
+
+// ── schema check on a stored fetch ──────────────────────────────────────────────────────────────
+export function schemaCheck(wsId: string, url: string): SchemaFinding[] | null {
+  const domain = domainOf(url, "site");
+  const project = projectFor(wsId, domain);
+  if (!project) return null;
+  const path = new URL(url).pathname;
+  const out: SchemaFinding[] = findingsOf(project)
+    .filter((f) => f.category === "structured_data" && f.status !== "resolved" && new URL(f.url).pathname === path)
+    .map((f) => ({ rule_code: f.rule_code, severity: f.severity, consequence: f.consequence, detail: f.measured }));
+  if (path === "/pricing") out.push({ rule_code: "AUX-R-013", severity: "critical", consequence: "Engines may quote a price your page does not show", detail: "Product.name in schema reads “Starter”; the visible plan name is “Starter Suite”." });
+  return out;
+}
+
+// ── compare runs ────────────────────────────────────────────────────────────────────────────────
+type DiffOp = { op: "same" | "add" | "del"; text: string };
+
+function wordDiff(a: string, b: string): DiffOp[] {
+  const x = a.split(/\s+/);
+  const y = b.split(/\s+/);
+  const m = x.length;
+  const n = y.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) dp[i]![j] = x[i] === y[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+  const out: DiffOp[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (x[i] === y[j]) {
+      out.push({ op: "same", text: x[i]! });
+      i++;
+      j++;
+    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) out.push({ op: "del", text: x[i++]! });
+    else out.push({ op: "add", text: y[j++]! });
+  }
+  while (i < m) out.push({ op: "del", text: x[i++]! });
+  while (j < n) out.push({ op: "add", text: y[j++]! });
+  return out;
+}
+
+export function compare(a: ToolRunDetail, b: ToolRunDetail): CompareResult {
+  const [older, newer] = Date.parse(a.created_at) <= Date.parse(b.created_at) ? [a, b] : [b, a];
+  const meta = (d: ToolRunDetail) => ({ tool_run_id: d.tool_run_id, created_at: d.created_at, expires_at: d.expires_at });
+  if (older.result.tool_key === "visibility_scan" && newer.result.tool_key === "visibility_scan") {
+    const o = older.result;
+    const nw = newer.result;
+    const engines = [...new Set([...o.engines.map((e) => e.engine), ...nw.engines.map((e) => e.engine)])];
+    return {
+      tool_key: "visibility_scan",
+      older: meta(older),
+      newer: meta(newer),
+      scan: engines.map((engine) => {
+        const x = o.engines.find((e) => e.engine === engine);
+        const y = nw.engines.find((e) => e.engine === engine);
+        const cx = new Set(x?.citations.map((c) => c.domain) ?? []);
+        const cy = new Set(y?.citations.map((c) => c.domain) ?? []);
+        return {
+          engine,
+          presence: [x?.brand_present ?? null, y?.brand_present ?? null],
+          rank: [x?.rank_position ?? null, y?.rank_position ?? null],
+          sov: [x?.sov ?? null, y?.sov ?? null],
+          sentiment: [x?.sentiment?.label ?? null, y?.sentiment?.label ?? null],
+          citations_gained: [...cy].filter((d) => !cx.has(d)),
+          citations_lost: [...cx].filter((d) => !cy.has(d)),
+          excerpt_diff: wordDiff(x?.excerpt ?? "", y?.excerpt ?? ""),
+        };
+      }),
+      audit: null,
+    };
+  }
+  if (older.result.tool_key === "aux_audit" && newer.result.tool_key === "aux_audit") {
+    const ox = new Set(older.result.findings.map((f) => f.rule_code));
+    const nx = new Set(newer.result.findings.map((f) => f.rule_code));
+    return { tool_key: "aux_audit", older: meta(older), newer: meta(newer), scan: null, audit: { score: [older.result.score?.aux_score ?? null, newer.result.score?.aux_score ?? null], resolved: [...ox].filter((r) => !nx.has(r)), regressed: [], new: [...nx].filter((r) => !ox.has(r)) } };
+  }
+  return { tool_key: older.tool_key, older: meta(older), newer: meta(newer), scan: null, audit: null };
+}

@@ -1,0 +1,433 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import type { MatrixRow, PromptListItem } from "@/lib/api/contract";
+import { unwrap } from "@/lib/api/errors";
+import { getTopics } from "@/lib/api/projects";
+import { createPrompt, getDisplacements, getMatrix, listPrompts, renameTopic, updatePrompt } from "@/lib/api/prompts";
+import { engineLabel } from "@/lib/engines";
+import { fmtInt, fmtScore } from "@/lib/format";
+import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
+import { qk, STALE } from "@/lib/query/keys";
+import { ent, entNumber, useWalletSink } from "@/lib/session";
+import { useProject, useProjectFilters } from "@/components/project/useProject";
+import { inputCls } from "@/components/onboarding/Frame";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { RowMenu } from "@/components/ui/RowMenu";
+import { Select } from "@/components/ui/Select";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
+import { cx } from "@/components/ui/cx";
+import { GenerateDialog } from "./GenerateDialog";
+import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
+import { MatrixCell, MatrixLegend } from "./MatrixCell";
+
+const UNSTABLE = 0.6;
+
+function rowPresence(r: MatrixRow): number | null {
+  const measured = r.cells.filter((c) => c.status === "parsed" || c.status === "failed");
+  if (!measured.length) return null;
+  return measured.filter((c) => c.brand_present).length / measured.length;
+}
+
+/**
+ * Prompts — /p/{project}/prompts (page-inventory §6, FR-PA-01a…08): which questions do I win and lose?
+ * One matrix payload for the grid; the prompt list adds topic and stability per row.
+ */
+export function PromptsSection() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const qc = useQueryClient();
+  const { slug, project, ws, ents, wallet, me } = useProject();
+  const { filters, set: setFilters } = useProjectFilters(slug);
+  const sink = useWalletSink(ws);
+  const pid = project?.id ?? "";
+  const enabled = !!ws && !!project;
+  const tz = me.data?.timezone ?? "UTC";
+  const mq = { timeframe: ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d", engines: filters.engines.join(",") };
+
+  const matrix = useQuery({ queryKey: qk.matrix(ws ?? "", pid, mq), queryFn: async () => unwrap(await getMatrix(pid, mq), sink), enabled, staleTime: STALE.matrix, placeholderData: (p) => p });
+  const prompts = useQuery({ queryKey: qk.prompts(ws ?? "", pid), queryFn: async () => unwrap(await listPrompts(pid), sink), enabled });
+  const topics = useQuery({ queryKey: qk.topics(ws ?? "", pid), queryFn: async () => unwrap(await getTopics(pid)), enabled });
+  const disp = useQuery({ queryKey: qk.displacements(ws ?? "", pid), queryFn: async () => unwrap(await getDisplacements(pid)), enabled });
+
+  const [generating, setGenerating] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [editingTopic, setEditingTopic] = useState<{ id: string; label: string } | null>(null);
+
+  // Local filters, mirrored to the URL so a copied link reproduces the view.
+  const pres = search.get("presence") ?? "";
+  const sent = search.get("sentiment") ?? "";
+  const intent = search.get("intent") ?? "";
+  const stab = search.get("stability") ?? "";
+  const sort = search.get("sort") ?? "worst";
+  const setParam = (k: string, v: string) => {
+    const q = new URLSearchParams(search.toString());
+    if (v) q.set(k, v);
+    else q.delete(k);
+    router.replace(`${pathname}?${q}`, { scroll: false });
+  };
+
+  const byId = useMemo(() => new Map((prompts.data?.prompts ?? []).map((x) => [x.id, x])), [prompts.data]);
+  const dispByCell = useMemo(() => new Map((disp.data ?? []).filter((d) => !d.recovered_at).map((d) => [`${d.prompt_id}|${d.engine_key}`, d])), [disp.data]);
+
+  const rows = useMemo(() => {
+    const list = (matrix.data?.prompts ?? []).filter((r) => {
+      const meta = byId.get(r.prompt_id);
+      if (filters.topics.length && !filters.topics.includes(meta?.cluster_id ?? "")) return false;
+      if (pres === "present" && !r.cells.some((c) => c.brand_present)) return false;
+      if (pres === "absent" && r.cells.some((c) => c.brand_present)) return false;
+      if (sent && !r.cells.some((c) => c.sentiment_label === sent)) return false;
+      if (intent && r.intent_archetype !== intent) return false;
+      if (stab === "unstable" && !((meta?.stability_score ?? 1) < UNSTABLE)) return false;
+      if (stab === "stable" && (meta?.stability_score ?? 0) < UNSTABLE) return false;
+      return true;
+    });
+    return [...list].sort((a, b) =>
+      sort === "alpha" ? a.text.localeCompare(b.text) : sort === "priority" ? Number(b.is_priority) - Number(a.is_priority) : sort === "best" ? (rowPresence(b) ?? -1) - (rowPresence(a) ?? -1) : (rowPresence(a) ?? 2) - (rowPresence(b) ?? 2),
+    );
+  }, [matrix.data, byId, filters.topics, pres, sent, intent, stab, sort]);
+
+  const summary = prompts.data?.summary;
+  const cap = summary?.cap ?? project?.prompts_cap ?? 0;
+  const activeCount = (summary?.active ?? 0) + (summary?.paused ?? 0);
+  const slots = Math.max(0, cap - activeCount);
+  const atCap = summary !== undefined && slots === 0;
+  const archived = (prompts.data?.prompts ?? []).filter((x) => x.status === "archived");
+  const gsc = ent(ents.data, "integrations.gsc");
+  const gscPlan = minPlanFor("integrations.gsc", (v) => v === true);
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: qk.prompts(ws ?? "", pid) });
+    qc.invalidateQueries({ queryKey: qk.matrix(ws ?? "", pid) });
+    qc.invalidateQueries({ queryKey: qk.projects(ws ?? "") });
+  };
+  const patch = useMutation({ mutationFn: async (a: { id: string; body: Parameters<typeof updatePrompt>[1] }) => unwrap(await updatePrompt(a.id, a.body)), onSuccess: invalidate });
+  const add = useMutation({
+    mutationFn: async () => unwrap(await createPrompt(pid, draft)),
+    onSuccess: () => {
+      setDraft("");
+      setAdding(false);
+      setAddError(null);
+      invalidate();
+    },
+    onError: (e: Error) => setAddError(e.message),
+  });
+  const rename = useMutation({
+    mutationFn: async (t: { id: string; label: string }) => unwrap(await renameTopic(t.id, t.label)),
+    onSuccess: () => {
+      setEditingTopic(null);
+      qc.invalidateQueries({ queryKey: qk.topics(ws ?? "", pid) });
+    },
+  });
+
+  const openId = search.get("prompt");
+  const openEngine = search.get("engine");
+  const openCell = openId && openEngine ? matrix.data?.prompts.find((r) => r.prompt_id === openId)?.cells.find((c) => c.engine_key === openEngine) : undefined;
+  const openCellUrl = (promptId: string, engine: string) => {
+    const q = new URLSearchParams(search.toString());
+    q.set("prompt", promptId);
+    q.set("engine", engine);
+    router.replace(`${pathname}?${q}`, { scroll: false });
+  };
+  const closeDrawer = () => {
+    const q = new URLSearchParams(search.toString());
+    q.delete("prompt");
+    q.delete("engine");
+    router.replace(`${pathname}?${q}`, { scroll: false });
+  };
+
+  if (!project || !ws) return <Skeleton className="m-6 h-96" />;
+
+  return (
+    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+      <section className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+        <h1 className="text-[13px] font-semibold tracking-wide text-fg uppercase">Prompts</h1>
+        <span className="tnum text-[13px] text-fg-2">
+          {summary ? (
+            <>
+              <span className="font-semibold text-fg">{activeCount}</span> of {cap} active · {summary.archived} archived
+            </>
+          ) : (
+            "—"
+          )}
+        </span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {atCap ? (
+            <span className="text-[12px] text-muted">
+              All {cap} slots are in use —{" "}
+              <button type="button" onClick={() => setShowArchived(true)} className="font-medium text-primary-ink hover:underline">
+                archive some
+              </button>
+              ,{" "}
+              <Link href="/settings/billing?addon=extra_project" className="font-medium text-primary-ink hover:underline">
+                add a project
+              </Link>{" "}
+              or{" "}
+              <Link href="/settings/plan" className="font-medium text-primary-ink hover:underline">
+                upgrade
+              </Link>
+              .
+            </span>
+          ) : (
+            <>
+              <Button size="sm" variant="primary" onClick={() => setGenerating(true)}>
+                <Icon name="plus" size={14} /> Generate prompts
+              </Button>
+              <Button size="sm" onClick={() => setAdding((a) => !a)}>
+                <Icon name="plus" size={14} /> Add manually — free
+              </Button>
+            </>
+          )}
+        </div>
+        {adding && (
+          <form
+            className="flex w-full flex-wrap items-start gap-2 border-t border-line pt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (draft.trim()) add.mutate();
+            }}
+          >
+            <label htmlFor="new-prompt" className="sr-only">
+              New prompt
+            </label>
+            <input id="new-prompt" className={cx(inputCls, "min-w-[280px] flex-1")} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write it the way a buyer would ask an AI assistant" maxLength={500} />
+            <Button type="submit" variant="primary" disabled={!draft.trim() || add.isPending}>
+              Add — free
+            </Button>
+            {addError && <p className="w-full text-[13px] text-critical">{addError}</p>}
+          </form>
+        )}
+      </section>
+
+      {topics.data && topics.data.length > 0 && (
+        <section aria-label="Topics" className="flex flex-wrap items-center gap-2">
+          <span className="text-[12px] text-muted">Topics</span>
+          {topics.data.map((t) => {
+            const on = filters.topics.includes(t.topic_id);
+            if (editingTopic?.id === t.topic_id)
+              return (
+                <form
+                  key={t.topic_id}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    rename.mutate(editingTopic);
+                  }}
+                  className="inline-flex items-center gap-1"
+                >
+                  <input autoFocus aria-label="Topic name" className="h-8 rounded-md border border-primary bg-surface px-2 text-[12px]" value={editingTopic.label} onChange={(e) => setEditingTopic({ ...editingTopic, label: e.target.value })} />
+                  <Button size="sm" type="submit">
+                    Save
+                  </Button>
+                </form>
+              );
+            return (
+              <span key={t.topic_id} className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border pr-1.5 pl-3 text-[12px]", on ? "border-primary bg-primary-soft text-primary-ink" : "border-line bg-surface text-fg-2")}>
+                <button type="button" aria-pressed={on} onClick={() => setFilters({ topics: on ? filters.topics.filter((x) => x !== t.topic_id) : [...filters.topics, t.topic_id] })} className="inline-flex items-center gap-1.5">
+                  {t.label} <span className="tnum text-muted">({t.prompt_count})</span>
+                  {t.visibility_score !== undefined && <span className="tnum font-medium text-fg">{fmtScore(t.visibility_score)}</span>}
+                </button>
+                <button type="button" aria-label={`Rename ${t.label}`} onClick={() => setEditingTopic({ id: t.topic_id, label: t.label })} className="grid size-6 place-items-center rounded-full text-muted hover:bg-surface-2">
+                  <Icon name="pencil" size={12} />
+                </button>
+              </span>
+            );
+          })}
+          <span className="text-[12px] text-muted">Clusters are automatic; names are yours to edit.</span>
+        </section>
+      )}
+
+      <section className="rounded-lg border border-line bg-surface">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <Icon name="filter" size={14} className="text-muted" />
+          <Select aria-label="Presence" value={pres} onChange={(e) => setParam("presence", e.target.value)}>
+            <option value="">Presence: all</option>
+            <option value="present">Mentioned somewhere</option>
+            <option value="absent">Not mentioned anywhere</option>
+          </Select>
+          <Select aria-label="Sentiment" value={sent} onChange={(e) => setParam("sentiment", e.target.value)}>
+            <option value="">Sentiment: all</option>
+            <option value="positive">Positive somewhere</option>
+            <option value="neutral">Neutral somewhere</option>
+            <option value="negative">Negative somewhere</option>
+          </Select>
+          <span title="The matrix payload does not carry the position class yet (docs/api-gaps.md)">
+            <Select aria-label="Position class" disabled>
+              <option>Position class</option>
+            </Select>
+          </span>
+          <Select aria-label="Intent" value={intent} onChange={(e) => setParam("intent", e.target.value)}>
+            <option value="">Intent: all</option>
+            {[...new Set((matrix.data?.prompts ?? []).map((r) => r.intent_archetype))].sort().map((a) => (
+              <option key={a} value={a}>
+                {a.replace(/_/g, " ")}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Stability" value={stab} onChange={(e) => setParam("stability", e.target.value)}>
+            <option value="">Stability: all</option>
+            <option value="stable">Stable</option>
+            <option value="unstable">Unstable</option>
+          </Select>
+          <Select aria-label="Sort" value={sort} onChange={(e) => setParam("sort", e.target.value)} className="ml-auto">
+            <option value="worst">Sort: worst first</option>
+            <option value="best">Sort: best first</option>
+            <option value="priority">Sort: priority first</option>
+            <option value="alpha">Sort: A–Z</option>
+          </Select>
+        </div>
+
+        {matrix.isLoading ? (
+          <div className="space-y-2 p-4">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-12 w-full" />
+            ))}
+          </div>
+        ) : matrix.isError ? (
+          <ErrorState message={matrix.error.message} onRetry={() => matrix.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState title={matrix.data?.prompts.length ? "No prompts match these filters" : "No prompts yet"} body={matrix.data?.prompts.length ? "Clear a filter to see more." : "Generate a batch or add one by hand."} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] text-[13px]" aria-label="Prompt matrix">
+              <thead className="border-b border-line text-left text-[11px] text-muted">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Prompt</th>
+                  {matrix.data!.engine_keys.map((e) => (
+                    <th key={e} className="px-2 py-2 font-medium">
+                      {engineLabel(e)}
+                    </th>
+                  ))}
+                  <th className="px-2 py-2 text-right font-medium" title="Share of measured answers that mention you">
+                    Presence
+                  </th>
+                  <th className="w-10" aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rows.map((r) => {
+                  const meta: PromptListItem | undefined = byId.get(r.prompt_id);
+                  const unstable = (meta?.stability_score ?? 1) < UNSTABLE;
+                  const displaced = matrix.data!.engine_keys.map((e) => dispByCell.get(`${r.prompt_id}|${e}`)).filter(Boolean);
+                  const presence = rowPresence(r);
+                  return (
+                    <tr key={r.prompt_id} className={cx(meta?.status === "paused" && "opacity-60")}>
+                      <td className="max-w-[460px] px-4 py-2.5 align-top">
+                        <p className="text-fg">“{r.text}”</p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                          <span>{r.intent_archetype.replace(/_/g, " ")}</span>·<span>{r.funnel_stage}</span>
+                          {r.is_priority && (
+                            <span className="inline-flex items-center gap-0.5 text-warn">
+                              <Icon name="star" size={11} /> priority
+                            </span>
+                          )}
+                          {meta?.stability_score !== null && meta?.stability_score !== undefined && <span>stab {meta.stability_score.toFixed(2)}</span>}
+                          {meta?.status === "paused" && <Badge>paused</Badge>}
+                          {unstable && (
+                            <span className="inline-flex items-center gap-0.5 text-warn" title="The engine gives different answers to the same question between samples. That is engine behaviour, not a Nominara error.">
+                              <Icon name="alert" size={11} /> unstable — the engine&apos;s answers vary
+                            </span>
+                          )}
+                          {displaced.map((d) => (
+                            <Link key={d!.event_id} href={`/p/${slug}/competitors?displacement=${d!.event_id}`} className="inline-flex items-center gap-0.5 font-medium text-critical hover:underline">
+                              <Icon name="flag" size={11} /> displaced on {engineLabel(d!.engine_key)} → diagnose
+                            </Link>
+                          ))}
+                        </p>
+                      </td>
+                      {r.cells.map((c) => (
+                        <td key={c.engine_key} className="px-1 py-2 align-top">
+                          <MatrixCell cell={c} timeZone={tz} onOpen={() => openCellUrl(r.prompt_id, c.engine_key)} />
+                        </td>
+                      ))}
+                      <td className="tnum px-2 py-2.5 text-right align-top text-fg-2">{presence === null ? "—" : presence.toFixed(2)}</td>
+                      <td className="px-2 py-2 align-top">
+                        <RowMenu
+                          label={`Actions for ${r.text}`}
+                          actions={[
+                            { label: r.is_priority ? "Remove priority" : "Mark as priority", onSelect: () => patch.mutate({ id: r.prompt_id, body: { is_priority: !r.is_priority } }) },
+                            meta?.status === "paused"
+                              ? { label: "Resume tracking", onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "active" } }) }
+                              : { label: "Pause tracking", onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "paused" } }) },
+                            { label: "Archive (frees a slot)", tone: "critical", onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "archived" } }) },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="border-t border-line px-4 py-2.5">
+          <MatrixLegend />
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-line bg-surface">
+        <button type="button" onClick={() => setShowArchived((s) => !s)} aria-expanded={showArchived} className="flex w-full items-center justify-between px-4 py-3 text-left">
+          <span className="text-[13px] font-semibold text-fg">
+            Archived and candidate prompts <span className="tnum font-normal text-muted">({archived.length})</span>
+          </span>
+          <Icon name={showArchived ? "chevronDown" : "chevronRight"} size={14} className="text-muted" />
+        </button>
+        {showArchived && (
+          <ul className="divide-y divide-line border-t border-line">
+            {archived.length === 0 && <li className="px-4 py-3 text-[13px] text-muted">Nothing archived.</li>}
+            {archived.map((x) => (
+              <li key={x.id} className="flex items-center gap-3 px-4 py-2 text-[13px]">
+                <span className="flex-1 text-fg-2">“{x.text}”</span>
+                <span className="text-[11px] text-muted">{x.generation_source}</span>
+                <Button size="sm" disabled={slots === 0 || patch.isPending} onClick={() => patch.mutate({ id: x.id, body: { status: "active" } })} title={slots === 0 ? "No free slots" : undefined}>
+                  Reactivate — free
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line-strong bg-surface px-4 py-3 text-[13px]">
+        <Icon name="search" size={15} className="text-muted" />
+        <span className="flex-1 text-fg-2">Real Google queries from Search Console appear here as candidates, labelled “real Google query” — never as estimated AI prompt volume.</span>
+        {gsc === true ? (
+          <Link href="/settings/integrations" className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline">
+            Connect Search Console <Icon name="arrowRight" size={12} />
+          </Link>
+        ) : (
+          <span className="text-[12px] text-muted">Requires the {gscPlan ? PLAN_NAME[gscPlan] : "Growth"} plan</span>
+        )}
+      </section>
+
+      <GenerateDialog
+        open={generating}
+        onOpenChange={setGenerating}
+        ws={ws}
+        projectId={pid}
+        slots={slots}
+        cap={cap}
+        pricePerPrompt={entNumber(ents.data, "prompts.credits_per_generated") ?? 1}
+        available={wallet.data?.available ?? 0}
+      />
+      <LiveAnswerDrawer
+        ws={ws}
+        projectId={pid}
+        projectSlug={slug}
+        resultId={openCell?.result_id ?? null}
+        displacement={openId && openEngine ? (dispByCell.get(`${openId}|${openEngine}`) ?? null) : null}
+        timeZone={tz}
+        onClose={closeDrawer}
+      />
+      <p className="sr-only">{fmtInt(rows.length)} prompts shown</p>
+    </div>
+  );
+}

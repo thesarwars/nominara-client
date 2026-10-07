@@ -1,0 +1,16 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/** Journeys against the demo backend (`pnpm dev`). Run: pnpm test:e2e */
+export default defineConfig({
+  testDir: "./e2e",
+  timeout: 90_000,
+  use: {
+    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    locale: "en-US",
+    timezoneId: "America/New_York",
+    trace: "on-first-retry",
+    launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: process.env.E2E_BASE_URL ? undefined : { command: "pnpm dev", url: "http://localhost:3000", reuseExistingServer: true, timeout: 120_000 },
+});

@@ -1,0 +1,315 @@
+"use client";
+
+import { Fragment, useState } from "react";
+import type { ScanAggregate, ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
+import { engineLabel } from "@/lib/engines";
+import { fmtDateTime, fmtPct } from "@/lib/format";
+import { priceLabel } from "@/lib/credits/schedule";
+import { SentimentLabel } from "@/components/metrics";
+import { PatchBlock } from "@/components/patch/PatchBlock";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { cx } from "@/components/ui/cx";
+import { ConvertModal } from "./ConvertModal";
+import { Excerpt, NotTracked, Notes } from "./shared";
+
+const approx = (v: number | null) => (v === null ? "—" : `≈ ${fmtPct(v, 1)}`);
+
+/** Cache age at the moment of the scan — the true capture age, never "now". */
+function age(iso: string | null, at: string): string {
+  if (!iso) return "";
+  const h = Math.round((Date.parse(at) - Date.parse(iso)) / 3_600_000);
+  return h <= 0 ? "under an hour old" : `${h}h old`;
+}
+
+/** One engine's answer, as it streams in or as stored (FR-SCAN-01b/c). */
+export function EngineRow({ r, at }: { r: ScanEngineResult; at: string }) {
+  const [open, setOpen] = useState(false);
+  if (r.status === "failed")
+    return (
+      <li className="flex items-center gap-3 px-3 py-2 text-[13px]">
+        <span className="w-28 font-medium text-fg">{engineLabel(r.engine)}</span>
+        <span className="inline-flex items-center gap-1 text-critical">
+          <Icon name="alert" size={12} /> no answer — {r.error?.replace(/_/g, " ")}
+        </span>
+      </li>
+    );
+  return (
+    <li className="px-3 py-2 text-[13px]">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-left">
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={12} className="text-muted" />
+        <span className="w-28 font-medium text-fg">{engineLabel(r.engine)}</span>
+        <span className="text-[12px] text-muted">
+          {r.cache_layer === "live" ? "live" : `cached ${age(r.captured_at, at)}`} · {r.latency_ms !== null && r.latency_ms < 1000 ? `${r.latency_ms}ms` : `${((r.latency_ms ?? 0) / 1000).toFixed(1)}s`}
+        </span>
+        <span className="tnum text-fg-2">{r.brand_present ? `rank #${r.rank_position}` : "not named"}</span>
+        <span className="tnum text-fg-2">SoV {approx(r.sov)}</span>
+        {r.sentiment && <SentimentLabel label={r.sentiment.label} />}
+      </button>
+      {open && (
+        <div className="mt-2 space-y-1.5 pl-[1.6rem]">
+          {r.excerpt && (
+            <p className="text-fg">
+              “<Excerpt text={r.excerpt} />”
+            </p>
+          )}
+          <p className="text-[12px] text-fg-2">
+            Citations:{" "}
+            {r.citations.map((c, i) => (
+              <Fragment key={c.slot}>
+                {i > 0 && " · "}
+                {c.slot} {c.domain}
+                {c.is_owned && <span className="text-ok"> (owned)</span>}
+              </Fragment>
+            ))}
+          </p>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function Aggregate({ a }: { a: ScanAggregate }) {
+  return (
+    <div className="grid gap-3 rounded-md border border-line p-3 text-[13px] sm:grid-cols-3 lg:grid-cols-6">
+      <div>
+        <p className="text-[11px] text-muted">Share of voice</p>
+        <p className="tnum font-semibold text-fg">{approx(a.sov_estimate)}</p>
+      </div>
+      <div>
+        <p className="text-[11px] text-muted">Present</p>
+        <p className="font-semibold text-fg">{a.brand_present ? "yes" : "no"}</p>
+      </div>
+      <div>
+        <p className="text-[11px] text-muted">Best rank</p>
+        <p className="tnum font-semibold text-fg">{a.best_rank ? `#${a.best_rank}` : "—"}</p>
+      </div>
+      <div>
+        <p className="text-[11px] text-muted">Sentiment</p>
+        <SentimentLabel label={a.sentiment_label} />
+      </div>
+      <div>
+        <p className="text-[11px] text-muted">Citations</p>
+        <p className="tnum font-semibold text-fg">
+          {a.citation_count} <span className="font-normal text-muted">({a.owned_citation_count} owned)</span>
+        </p>
+      </div>
+      <div>
+        <p className="text-[11px] text-muted">Top domains</p>
+        <p className="text-fg-2">{a.top_domains.join(" · ") || "—"}</p>
+      </div>
+    </div>
+  );
+}
+
+function ConvertBox({ run, text }: { run: ToolRunDetail; text: string }) {
+  const [open, setOpen] = useState(false);
+  const r = run.result as Extract<ToolResult, { prefill: unknown }>;
+  if (run.converted_project_id) return <p className="text-[13px] text-ok">Converted into a tracking project.</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary-soft bg-primary-soft/40 px-4 py-3 text-[13px]">
+      <p className="min-w-0 flex-1 text-fg">{text}</p>
+      <Button size="sm" variant="primary" onClick={() => setOpen(true)}>
+        Convert into a tracking project <Icon name="arrowRight" size={12} />
+      </Button>
+      <ConvertModal open={open} onOpenChange={setOpen} runId={run.tool_run_id} prefill={r.prefill} />
+    </div>
+  );
+}
+
+/** A stored run, rendered entirely from its snapshot (FR-SCAN-01e) — the same view as the live result. */
+export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
+  const r = run.result;
+  return (
+    <section aria-label="Result" className="space-y-4 rounded-lg border border-line bg-surface p-4">
+      <header className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+        <span className="text-[13px] font-semibold text-fg">Result</span>
+        <span>· {fmtDateTime(run.created_at, tz)}</span>
+        <span>· charged {priceLabel(run.credits_charged)}</span>
+        {run.status === "partial" && <Badge tone="warn">partial</Badge>}
+        <span className="ml-auto">
+          <NotTracked />
+        </span>
+      </header>
+
+      {r.tool_key === "visibility_scan" && (
+        <>
+          <p className="text-[13px] text-fg-2">
+            {r.brand} · “{r.query}” · {(r.duration_ms / 1000).toFixed(1)}s · {r.engines.filter((e) => e.cache_layer === "live").length} live, {r.engines.filter((e) => e.cache_layer && e.cache_layer !== "live").length} from cache
+            {r.aggregate.engines_failed.length > 0 && ` · no answer from ${r.aggregate.engines_failed.map((e) => engineLabel(e)).join(", ")}`}
+          </p>
+          <Aggregate a={r.aggregate} />
+          <ul className="divide-y divide-line rounded-md border border-line">
+            {r.engines.map((e) => (
+              <EngineRow key={e.engine} r={e} at={run.created_at} />
+            ))}
+          </ul>
+          <Notes notes={run.notes} />
+          <ConvertBox run={run} text={`Track ${r.brand} properly: scheduled answers on your plan's engines, trends, AUX, displacement and tasks — 0 credits once set up.`} />
+        </>
+      )}
+
+      {r.tool_key === "prompt_research" && r.mode === "run" && (
+        <>
+          <p className="text-[13px] text-fg-2">
+            {r.prompts.length} prompt{r.prompts.length === 1 ? "" : "s"} on {r.engines.map((e) => engineLabel(e)).join(", ")}
+          </p>
+          <table className="w-full text-[13px]">
+            <thead className="border-b border-line text-left text-[11px] text-muted">
+              <tr>
+                <th className="py-1.5 font-medium">#</th>
+                <th className="py-1.5 font-medium">Entity</th>
+                <th className="py-1.5 text-right font-medium">Share of answer</th>
+                <th className="py-1.5 text-right font-medium">Mentions</th>
+              </tr>
+            </thead>
+            <tbody className="tnum divide-y divide-line">
+              {r.entities.map((e, i) => (
+                <tr key={e.label}>
+                  <td className="py-1.5 text-muted">{i + 1}</td>
+                  <td className="py-1.5 text-fg">{e.label}</td>
+                  <td className="py-1.5 text-right">{approx(e.share)}</td>
+                  <td className="py-1.5 text-right">{e.mentions}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {r.also_once.length > 0 && (
+            <details className="text-[12px] text-fg-2">
+              <summary className="cursor-pointer">Also mentioned fewer than 3 times ({r.also_once.length})</summary>
+              <p className="mt-1">{r.also_once.join(" · ")}</p>
+            </details>
+          )}
+          <p className="text-[12px] text-fg-2">Domains feeding these answers: {r.domains.map((d) => `${d.domain} (${d.citations})`).join(" · ")}</p>
+          <Notes notes={run.notes} />
+        </>
+      )}
+
+      {r.tool_key === "prompt_research" && r.mode === "discover" && (
+        <>
+          <p className="text-[13px] text-fg-2">
+            {r.candidates.filter((c) => c.kept).length} of {r.candidates.length} kept for “{r.topic}”
+          </p>
+          <ul className="space-y-1 text-[13px]">
+            {r.candidates.map((c) => (
+              <li key={c.id} className={cx("flex items-center gap-2", c.kept ? "text-fg" : "text-muted")}>
+                <Icon name={c.kept ? "check" : "x"} size={12} className={c.kept ? "text-ok" : "text-subtle"} />
+                {c.text} <span className="text-[11px] text-subtle">{c.archetype.replace(/_/g, " ")}</span>
+              </li>
+            ))}
+          </ul>
+          <Notes notes={run.notes} />
+          {r.candidates.some((c) => c.kept) && <ConvertBox run={run} text="Start a tracking project with the prompts you kept — they are not charged again." />}
+        </>
+      )}
+
+      {r.tool_key === "competitor_finder" && (
+        <>
+          <p className="text-[13px] text-fg-2">
+            {engineLabel(r.engine)} answered “{r.query}” ({r.category}) at {fmtDateTime(r.captured_at, tz)}
+          </p>
+          <ol className="space-y-2">
+            {r.entities.map((e) => (
+              <li key={e.label} className="rounded-md border border-line px-3 py-2 text-[13px]">
+                <p className="font-medium text-fg">
+                  #{e.rank} {e.label} <span className="font-normal text-muted">· evidenced by {e.domain}</span>
+                </p>
+                <p className="mt-0.5 text-[12px] text-fg-2">
+                  “<Excerpt text={e.excerpt} />”
+                </p>
+              </li>
+            ))}
+          </ol>
+          <Notes notes={run.notes} />
+          <ConvertBox run={run} text="Track this site against these competitors — 0 credits once set up." />
+        </>
+      )}
+
+      {r.tool_key === "aux_audit" && (
+        <>
+          <p className="text-[13px] text-fg-2">
+            {r.domain} · {r.mode === "site_files" ? "site files" : `full audit · ${r.pages} page${r.pages === 1 ? "" : "s"}`} · {r.verified ? "domain verified" : "domain not verified"}
+            {r.cached && " · served from the 24-hour cache"}
+          </p>
+          <div className="grid gap-3 md:grid-cols-3">
+            {r.site_files.map((f) => (
+              <div key={f.file} className="rounded-md border border-line p-3 text-[12px]">
+                <p className="mb-1 font-mono text-[12px] text-fg">
+                  {f.file} <span className="text-muted">· {f.status ?? "—"}</span>
+                </p>
+                {f.verdicts.length > 0 ? (
+                  <ul className="space-y-0.5">
+                    {f.verdicts.map((v) => (
+                      <li key={v.agent} className="flex items-center gap-1.5">
+                        <Icon name={v.verdict === "allowed" ? "check" : v.verdict === "blocked" ? "x" : "info"} size={11} className={v.verdict === "allowed" ? "text-ok" : v.verdict === "blocked" ? "text-critical" : "text-muted"} />
+                        <span className="text-fg">{v.agent}</span>
+                        <span className="text-muted">{v.verdict.replace("_", " ")}</span>
+                        {v.line && <code className="ml-auto truncate font-mono text-[11px] text-fg-2">{v.line}</code>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-fg-2">{f.note}</p>
+                )}
+              </div>
+            ))}
+          </div>
+          {r.score && (
+            <p className="text-[13px]">
+              <span className="tnum text-lg font-semibold text-fg">{Math.round(r.score.aux_score)}</span> <span className="text-muted">/ 100</span>
+              {!r.verified && <span className="ml-2 text-warn">partial score — public surface only</span>}
+              {r.score.capped && <span className="ml-2 text-critical">capped at 72 while a crawler-access failure is open</span>}
+            </p>
+          )}
+          {r.raw_vs_rendered && (
+            <p className="tnum text-[12px] text-fg-2">
+              Raw HTML {r.raw_vs_rendered.raw_tokens} tokens · rendered {r.raw_vs_rendered.rendered_tokens} tokens — {fmtPct(1 - r.raw_vs_rendered.raw_tokens / r.raw_vs_rendered.rendered_tokens)} visible only after JavaScript
+            </p>
+          )}
+          {r.excluded_rules.length > 0 && <p className="rounded-md bg-warn-bg px-3 py-2 text-[12px] text-warn">Not run without verification: {r.excluded_rules.map((x) => `${x.rule_code} ${x.title}`).join(" · ")}</p>}
+          {r.findings.length > 0 && (
+            <ul className="space-y-2">
+              {r.findings.map((f) => (
+                <li key={f.finding_id} className="rounded-md border border-line px-3 py-2 text-[13px]">
+                  <p className="font-medium text-fg">{f.consequence}</p>
+                  <p className="text-[12px] text-fg-2">
+                    {f.title} · {f.rule_code} · {f.measured}
+                  </p>
+                  {f.patch && (
+                    <div className="mt-2">
+                      <PatchBlock patch={f.patch} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Notes notes={run.notes} />
+          <ConvertBox run={run} text={`Track ${r.domain} with scheduled AUX audits — free, plus post-fix audits.`} />
+        </>
+      )}
+
+      {r.tool_key === "schema_builder" && (
+        <>
+          <p className="text-[13px] text-fg-2">Checked {r.url}</p>
+          {r.findings.length === 0 ? (
+            <p className="text-[13px] text-ok">No structured-data problems on this page.</p>
+          ) : (
+            <ul className="space-y-2">
+              {r.findings.map((f) => (
+                <li key={f.rule_code} className="rounded-md border border-line px-3 py-2 text-[13px]">
+                  <p className="font-medium text-fg">{f.consequence}</p>
+                  <p className="text-[12px] text-muted">
+                    {f.rule_code} · {f.detail}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Notes notes={run.notes} />
+        </>
+      )}
+    </section>
+  );
+}

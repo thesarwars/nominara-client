@@ -1,0 +1,41 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { demoFetch } from "@/lib/demo/backend";
+import { DEMO_EMAIL } from "@/lib/demo/seed";
+
+async function call(method: string, path: string, cookie?: string, body?: unknown) {
+  const res = await demoFetch(new Request(`http://demo.nominara.internal${path}`, { method, headers: { ...(cookie ? { cookie } : {}), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }));
+  return { res, json: res.status === 204 ? null : await res.json() };
+}
+
+describe("Reports & sharing (page-inventory §13)", () => {
+  it("stamps the methodology footer into every export, shows a token secret once, never skips a run silently", async () => {
+    const { res } = await call("POST", "/v1/auth/otp/verify", undefined, { email: DEMO_EMAIL, code: "12345678" });
+    const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
+    const hub = (await call("GET", "/v1/projects", cookie)).json.data.find((p: { slug: string }) => p.slug === "hubspot-crm");
+
+    const csv = (await call("POST", `/v1/projects/${hub.id}/reports/export`, cookie, { format: "csv", sections: ["overview"], timeframe: "30d", hide_competitors: true, hide_costs: true })).json.data;
+    const text = decodeURIComponent(csv.download_url.split(",")[1]);
+    expect(text).toContain("# Data through");
+    expect(text).toContain("scoring v1");
+    const pdf = (await call("POST", `/v1/projects/${hub.id}/reports/export`, cookie, { format: "pdf", sections: ["overview", "tasks"], timeframe: "30d", hide_competitors: false, hide_costs: true })).json.data;
+    const bytes = atob(pdf.download_url.split(",")[1]);
+    expect(bytes.startsWith("%PDF-1.4")).toBe(true);
+    expect(bytes).toContain("Data through");
+    expect(pdf.footer.sample_size).toBeGreaterThan(0);
+
+    expect((await call("POST", "/v1/share-tokens", cookie, { label: "x", scope_project_ids: [hub.id], scope_tabs: ["overview"] })).res.status).toBe(400);
+    const minted = (await call("POST", "/v1/share-tokens", cookie, { label: "Client", scope_project_ids: [hub.id], scope_tabs: ["overview", "tasks"], password: "correct-horse", hide_competitors: true })).json.data;
+    expect(minted.secret).toHaveLength(43);
+    expect(minted.url).toContain(`/r/${minted.secret}`);
+    const listed = (await call("GET", "/v1/share-tokens", cookie)).json.data[0];
+    expect(JSON.stringify(listed)).not.toContain(minted.secret);
+    expect(listed.token_prefix).toBe(minted.secret.slice(0, 8));
+    expect((await call("DELETE", `/v1/share-tokens/${listed.id}`, cookie)).json.data.revoked_at).toBeTruthy();
+
+    const sched = (await call("GET", "/v1/scheduled-reports", cookie)).json.data[0];
+    expect(sched.deliveries.some((d: { status: string; reason: string | null }) => d.status === "failed" && d.reason)).toBe(true);
+    const after = (await call("POST", `/v1/scheduled-reports/${sched.id}/send-now`, cookie, {})).json.data;
+    expect(after.deliveries.length).toBe(sched.deliveries.length + 1);
+  });
+});

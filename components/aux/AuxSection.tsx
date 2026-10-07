@@ -1,0 +1,413 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import type { AuxAudit, AuxCategory, AuxFinding } from "@/lib/api/pending";
+import { createFindingTask, getLatestAudit, listFindings, startAudit, updateFinding } from "@/lib/api/aux";
+import { ApiError, unwrap } from "@/lib/api/errors";
+import { METRIC_COPY } from "@/lib/copy/metrics";
+import { priceLabel } from "@/lib/credits/schedule";
+import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
+import { qk } from "@/lib/query/keys";
+import { useWallet, useWalletSink } from "@/lib/session";
+import { MetricLabel } from "@/components/metrics";
+import { PatchBlock } from "@/components/patch/PatchBlock";
+import { useProject } from "@/components/project/useProject";
+import { useToasts } from "@/components/feedback/toast";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { Modal } from "@/components/ui/Overlay";
+import { RowMenu } from "@/components/ui/RowMenu";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
+import { cx } from "@/components/ui/cx";
+import { VerifyDomain } from "./VerifyDomain";
+
+/** The five displayed subscores (page-inventory §10): freshness and entity clarity share a slot. */
+const SLOTS: { label: string; cats: AuxCategory[] }[] = [
+  { label: "Crawler access", cats: ["crawler_access"] },
+  { label: "Structured data", cats: ["structured_data"] },
+  { label: "Context fitness", cats: ["context_fitness"] },
+  { label: "Render mode", cats: ["render_mode"] },
+  { label: "Freshness + entity", cats: ["freshness", "entity_clarity"] },
+];
+const TRIGGER: Record<AuxAudit["trigger"], string> = { scheduled: "Scheduled audit · free", onboarding: "Onboarding audit · free", post_fix: "Post-fix audit · free", manual: "Manual audit" };
+const SEV_TONE = { critical: "critical", high: "warn", medium: "neutral", low: "neutral" } as const;
+const SEV_ICON = { critical: "x", high: "alert", medium: "alert", low: "info" } as const;
+const OPEN: AuxFinding["status"][] = ["open", "acknowledged", "in_progress", "regressed"];
+
+function slotScore(a: AuxAudit, cats: AuxCategory[]) {
+  const rows = a.categories.filter((c) => cats.includes(c.category));
+  const w = rows.reduce((s, c) => s + c.weight, 0);
+  return w ? Math.round((rows.reduce((s, c) => s + c.weight * c.subscore, 0) / w) * 10) / 10 : null;
+}
+
+/**
+ * AUX Health — /p/{project}/aux (page-inventory §10): can AI agents fetch, parse and fit this site?
+ * Prioritisation, not enumeration; a finding resolves only when a later audit fails to reproduce it.
+ */
+export function AuxSection() {
+  const search = useSearchParams();
+  const qc = useQueryClient();
+  const push = useToasts((s) => s.push);
+  const { slug, project, ws, me } = useProject();
+  const pid = project?.id ?? "";
+  const enabled = !!ws && !!project;
+  const tz = me.data?.timezone ?? "UTC";
+  const sink = useWalletSink(ws);
+  const wallet = useWallet(ws);
+  const audits = useQuery({ queryKey: qk.auxAudit(ws ?? "", pid), queryFn: async () => unwrap(await getLatestAudit(pid)), enabled });
+  const findings = useQuery({ queryKey: qk.auxFindings(ws ?? "", pid), queryFn: async () => unwrap(await listFindings(pid)), enabled });
+  const [patchOpen, setPatchOpen] = useState<string[]>([]);
+  const [verify, setVerify] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [wontFix, setWontFix] = useState<AuxFinding | null>(null);
+  const [reason, setReason] = useState("");
+  const focus = search.get("finding");
+  const base = `/p/${slug}`;
+
+  useEffect(() => {
+    if (focus && findings.data) document.getElementById(`finding-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focus, findings.data]);
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: qk.auxFindings(ws ?? "", pid) });
+    qc.invalidateQueries({ queryKey: qk.tasks(ws ?? "", pid) });
+    qc.invalidateQueries({ queryKey: qk.actionItems(ws ?? "") });
+  };
+  const update = useMutation({
+    mutationFn: async (v: { f: AuxFinding; body: Parameters<typeof updateFinding>[1] }) => unwrap(await updateFinding(v.f.finding_id, v.body)),
+    onSuccess: () => {
+      refresh();
+      setWontFix(null);
+      setReason("");
+    },
+    onError: (e: Error) => push({ title: "Couldn't update the finding", body: e.message, tone: "critical" }),
+  });
+  const task = useMutation({
+    mutationFn: async (f: AuxFinding) => unwrap(await createFindingTask(f.finding_id)),
+    onSuccess: (t) => {
+      refresh();
+      push({ title: "Task created", body: t.title, href: `${base}/plan?task=${t.task_id}` });
+    },
+    onError: (e: Error) => push({ title: "Couldn't create the task", body: e.message, tone: "critical" }),
+  });
+  const bulk = useMutation({
+    mutationFn: async (list: AuxFinding[]) => {
+      for (const f of list) unwrap(await createFindingTask(f.finding_id));
+      return list.length;
+    },
+    onSuccess: (n) => {
+      refresh();
+      push({ title: `${n} task${n === 1 ? "" : "s"} created`, href: `${base}/plan` });
+    },
+    onError: (e: Error) => {
+      refresh();
+      push({ title: "Some tasks weren't created", body: e.message, tone: "critical" });
+    },
+  });
+  const audit = audits.data?.[0] ?? null;
+  const reaudit = useMutation({
+    mutationFn: async () => unwrap(await startAudit(pid, audit!.manual_price.credits), sink),
+    onSuccess: (a) => {
+      setConfirm(false);
+      qc.setQueryData(qk.auxAudit(ws ?? "", pid), [a]);
+      refresh();
+      qc.invalidateQueries({ queryKey: qk.summary(ws ?? "") });
+      push({ title: "Audit complete", body: `Charged ${priceLabel(a.credits_charged)}. AUX ${a.aux_score ?? "—"}.` });
+    },
+    onError: (e: Error) => {
+      if (e instanceof ApiError && e.problem.code === "price_changed") qc.invalidateQueries({ queryKey: qk.auxAudit(ws ?? "", pid) });
+      push({ title: "The audit didn't start", body: e.message, tone: "critical" });
+    },
+  });
+
+  if (!project || !ws) return <Skeleton className="m-6 h-96" />;
+  const all = findings.data ?? [];
+  const open = all.filter((f) => OPEN.includes(f.status));
+  const wont = all.filter((f) => f.status === "wont_fix");
+  const resolved = all.filter((f) => f.status === "resolved");
+  const untasked = open.filter((f) => !f.task_id);
+  const available = wallet.data?.available ?? null;
+  const price = audit?.manual_price.credits ?? null;
+  const short = price !== null && available !== null && available < price;
+
+  return (
+    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+      <section aria-labelledby="aux-h" className="rounded-lg border border-line bg-surface">
+        <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
+          <div>
+            <h1 id="aux-h" className="text-[13px] font-semibold tracking-wide text-fg uppercase">
+              Agentic UX health
+            </h1>
+            {audit && (
+              <p className="text-xs text-muted">
+                Last audit {fmtDateTime(audit.completed_at, tz)} · {fmtInt(audit.pages_crawled)} pages · {TRIGGER[audit.trigger]}
+                {audit.trigger === "manual" && ` · ${priceLabel(audit.credits_charged)}`} ·{" "}
+                {audit.scope === "full" ? (
+                  <span className="text-ok">domain verified ✓</span>
+                ) : (
+                  <button type="button" onClick={() => setVerify(true)} className="text-warn underline">
+                    domain not verified
+                  </button>
+                )}
+              </p>
+            )}
+          </div>
+          {audit && price !== null && (
+            <div className="ml-auto flex flex-col items-end gap-1">
+              <Button size="sm" onClick={() => setConfirm(true)} disabled={short || reaudit.isPending} title={short ? `Short by ${price - (available ?? 0)} credits` : undefined}>
+                <Icon name="refresh" size={13} /> Re-audit — {priceLabel(price)}
+              </Button>
+              <span className="text-[11px] text-muted">
+                {short ? `Short by ${fmtInt(price - (available ?? 0))} credits` : `Next scheduled audit ${fmtDate(audit.next_scheduled_at, tz)} · free`}
+              </span>
+            </div>
+          )}
+        </header>
+        <div className="p-4">
+          {audits.isLoading ? (
+            <Skeleton className="h-28 w-full" />
+          ) : audits.isError ? (
+            <ErrorState message={audits.error.message} onRetry={() => audits.refetch()} />
+          ) : !audit ? (
+            <EmptyState title="No audit yet" body="The onboarding audit runs with the first scan, at no cost." />
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+                <div>
+                  <p className="text-[12px] text-muted">
+                    <MetricLabel k="aux_score" />
+                  </p>
+                  <p className="tnum text-3xl font-semibold text-fg">
+                    {audit.aux_score === null ? "—" : fmtInt(Math.round(audit.aux_score))}
+                    <span className="text-base font-normal text-muted"> / 100</span>
+                    {audit.delta !== null && audit.delta !== 0 && (
+                      <span className={cx("ml-2 text-[13px] font-medium", audit.delta > 0 ? "text-ok" : "text-critical")}>
+                        {audit.delta > 0 ? "▲ +" : "▼ −"}
+                        {Math.abs(audit.delta).toFixed(1)} since last audit
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div className="grid flex-1 grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-5">
+                  {SLOTS.map((s) => {
+                    const v = slotScore(audit, s.cats);
+                    return (
+                      <div key={s.label}>
+                        <div className="flex items-baseline justify-between text-[12px]">
+                          <span className="text-fg-2">{s.label}</span>
+                          <span className="tnum font-medium text-fg">{v === null ? "—" : Math.round(v)}</span>
+                        </div>
+                        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-surface-2">
+                          <span className={cx("block h-full rounded-full", (v ?? 0) < 75 ? "bg-warn" : "bg-primary")} style={{ width: `${v ?? 0}%` }} />
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              {audit.capped && (
+                <p role="status" className="flex items-start gap-2 rounded-md bg-critical-bg px-3 py-2 text-[13px] text-critical">
+                  <Icon name="alert" size={14} className="mt-0.5" />
+                  <span>
+                    Capped at 72 while a critical crawler-access failure is open
+                    {audit.uncapped_score !== null && audit.uncapped_score > 72 ? ` (${Math.round(audit.uncapped_score)} without the cap)` : ""}. Perfect structured data on a site engines cannot fetch is worth nothing — fix access first.
+                  </span>
+                </p>
+              )}
+              {audit.scope === "public_surface" && (
+                <div className="flex flex-wrap items-start gap-3 rounded-md bg-warn-bg px-3 py-2 text-[13px] text-warn">
+                  <Icon name="shield" size={14} className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">Public surface only — this is a partial score, not a full one.</p>
+                    <p className="mt-0.5 text-[12px]">Not run until you verify the domain: {audit.excluded_rules.map((r) => `${r.rule_code} ${r.title}`).join(" · ")}.</p>
+                  </div>
+                  <Button size="sm" variant="primary" onClick={() => setVerify(true)}>
+                    Verify domain
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="aux-f" className="rounded-lg border border-line bg-surface">
+        <header className="flex items-center justify-between gap-3 px-4 pt-4">
+          <h2 id="aux-f" className="text-[13px] font-semibold text-fg">
+            Findings <span className="font-normal text-muted">· ordered by impact</span>
+          </h2>
+          {untasked.length > 0 && (
+            <Button size="sm" variant="primary" onClick={() => bulk.mutate(untasked)} disabled={bulk.isPending}>
+              Create tasks from all {untasked.length} open finding{untasked.length === 1 ? "" : "s"}
+            </Button>
+          )}
+        </header>
+        <div className="p-4">
+          {findings.isLoading ? (
+            <Skeleton className="h-64 w-full" />
+          ) : findings.isError ? (
+            <ErrorState message={findings.error.message} onRetry={() => findings.refetch()} />
+          ) : open.length === 0 ? (
+            <p className="flex items-center gap-2 text-[13px] text-ok">
+              <Icon name="check" size={14} /> No open findings in the last audit.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line rounded-md border border-line">
+              {open.map((f) => {
+                const showPatch = patchOpen.includes(f.finding_id);
+                return (
+                  <li key={f.finding_id} id={`finding-${f.rule_code}`} className={cx("scroll-mt-24 space-y-2 px-3 py-3", focus === f.rule_code && "bg-primary-soft/40")}>
+                    <div className="flex flex-wrap items-start gap-2">
+                      <Badge tone={SEV_TONE[f.severity]}>
+                        <Icon name={SEV_ICON[f.severity]} size={11} />
+                        {f.severity.toUpperCase()}
+                      </Badge>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-medium text-fg">{f.consequence}</p>
+                        <p className="text-[12px] text-fg-2">
+                          {f.title} · <span className="font-mono text-[11px]">{f.rule_code}</span> · {new URL(f.url).pathname}
+                          {f.selector && ` ${f.selector}`}
+                          {f.affected_pages > 1 && ` · ${f.affected_pages} pages`}
+                        </p>
+                      </div>
+                      <span className="tnum text-[12px] text-muted" title="Impact score">
+                        {f.impact_score}
+                      </span>
+                      {f.status !== "open" && <Badge tone={f.status === "regressed" ? "critical" : "info"}>{f.status === "regressed" ? "regressed · severity raised" : f.status.replace("_", " ")}</Badge>}
+                      <RowMenu
+                        label={`Actions for ${f.title}`}
+                        actions={[
+                          f.status === "acknowledged" ? { label: "Mark as not acknowledged", onSelect: () => update.mutate({ f, body: { status: "open" } }) } : { label: "Acknowledge", onSelect: () => update.mutate({ f, body: { status: "acknowledged" } }) },
+                          { label: "Won't fix…", onSelect: () => setWontFix(f) },
+                        ]}
+                      />
+                    </div>
+                    <dl className="grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-[auto_1fr]">
+                      <dt className="text-muted">Measured</dt>
+                      <dd className="text-fg">{f.measured}</dd>
+                      <dt className="text-muted">Threshold</dt>
+                      <dd className="text-fg-2">{f.threshold}</dd>
+                      <dt className="text-muted">Evidence</dt>
+                      <dd className="font-mono text-[11px] whitespace-pre-wrap text-fg-2">{f.evidence}</dd>
+                      <dt className="text-muted">Fix</dt>
+                      <dd className="text-fg-2">{f.fix}</dd>
+                    </dl>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {f.patch && (
+                        <Button size="sm" variant={showPatch ? "secondary" : "primary"} className="h-7 px-2.5 text-[12px]" aria-expanded={showPatch} onClick={() => setPatchOpen((x) => (showPatch ? x.filter((y) => y !== f.finding_id) : [...x, f.finding_id]))}>
+                          <Icon name="copy" size={12} /> {showPatch ? "Hide patch" : "Copy patch"} · free
+                        </Button>
+                      )}
+                      {f.task_id ? (
+                        <Link href={`${base}/plan?task=${f.task_id}`} className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+                          Task <Icon name="arrowRight" size={12} />
+                        </Link>
+                      ) : (
+                        <Button size="sm" className="h-7 px-2.5 text-[12px]" onClick={() => task.mutate(f)} disabled={task.isPending}>
+                          <Icon name="plus" size={12} /> Create task
+                        </Button>
+                      )}
+                      {f.links.map((l) => (
+                        <Link key={l.href} href={`${base}/${l.href}`} className="inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+                          {l.label} <Icon name="arrowRight" size={12} />
+                        </Link>
+                      ))}
+                      <span className="ml-auto text-[11px] text-muted">first seen {fmtDate(f.first_detected_at, tz)}</span>
+                    </div>
+                    {showPatch && f.patch && <PatchBlock patch={f.patch} />}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {audit && audit.passed.length > 0 && (
+            <ul className="mt-4 space-y-1">
+              {audit.passed.map((p) => (
+                <li key={p} className="flex items-center gap-2 text-[13px] text-fg-2">
+                  <Icon name="check" size={13} className="text-ok" /> Passed — {p}
+                </li>
+              ))}
+            </ul>
+          )}
+          {wont.length > 0 && (
+            <div className="mt-4">
+              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">Won&apos;t fix · excluded from the score</h3>
+              <ul className="space-y-1 text-[13px]">
+                {wont.map((f) => (
+                  <li key={f.finding_id} className="text-fg-2">
+                    <span className="text-fg">{f.title}</span> · {f.wont_fix?.reason} · back for review {fmtDate(f.wont_fix?.resurfaces_at, tz)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {resolved.length > 0 && (
+            <div className="mt-4">
+              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">Resolved</h3>
+              <ul className="space-y-1 text-[13px]">
+                {resolved.map((f) => (
+                  <li key={f.finding_id} className="flex items-center gap-2 text-fg-2">
+                    <Icon name="check" size={13} className="text-ok" />
+                    <span className="text-fg">{f.title}</span> · not reproduced by the audit of {fmtDate(f.resolved_at, tz)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="mt-4 text-[11px] text-muted">A finding is marked resolved only when a later audit fails to reproduce it — never by a click. {audit ? `Rules ${audit.rule_version}.` : ""}</p>
+        </div>
+      </section>
+
+      <VerifyDomain open={verify} onOpenChange={setVerify} projectId={pid} ws={ws} tz={tz} />
+
+      <Modal open={confirm} onOpenChange={setConfirm} title="Confirm" description="Manual AUX re-audit">
+        {audit && price !== null && (
+          <div className="space-y-3 text-[13px]">
+            <dl className="grid grid-cols-[72px_1fr] gap-x-4 gap-y-2">
+              <dt className="text-muted">Scope</dt>
+              <dd className="text-fg-2">
+                {fmtInt(audit.pages_crawled)} key pages, raw and rendered, all rules{audit.scope === "public_surface" ? " that public-surface scope allows" : ""}.
+              </dd>
+              <dt className="text-muted">Price</dt>
+              <dd className="font-medium text-fg">{priceLabel(price)}</dd>
+              <dt className="text-muted">Wallet</dt>
+              <dd className="text-fg-2">{available === null ? "—" : `${fmtInt(available)} available → ${fmtInt(available - price)} after`}</dd>
+            </dl>
+            <p className="rounded-md bg-info-bg px-3 py-2 text-[12px] text-info">Scheduled and post-fix audits are free. {METRIC_COPY.scheduled_tracking_continues}</p>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setConfirm(false)}>Cancel</Button>
+              <Button variant="primary" onClick={() => reaudit.mutate()} disabled={reaudit.isPending}>
+                Confirm — {priceLabel(price)}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!wontFix} onOpenChange={(o) => !o && setWontFix(null)} title="Won't fix" description={wontFix?.title}>
+        <form
+          className="space-y-3 text-[13px]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (wontFix && reason.trim()) update.mutate({ f: wontFix, body: { status: "wont_fix", reason: reason.trim() } });
+          }}
+        >
+          <label htmlFor="wf-reason" className="block text-fg-2">
+            Why? The finding leaves the score with a visible note and comes back for review in 180 days.
+          </label>
+          <textarea id="wf-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} className="h-24 w-full rounded-md border border-line p-2 text-[13px] focus:border-primary focus:outline-none" />
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setWontFix(null)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={!reason.trim() || update.isPending}>
+              Won&apos;t fix
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

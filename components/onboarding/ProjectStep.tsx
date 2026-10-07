@@ -1,0 +1,214 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { Fingerprint } from "@/lib/api/pending";
+import { createProject, fingerprintUrl, generatePrompts, listProjects } from "@/lib/api/projects";
+import { PROMPTS_PER_GENERATION_PASS } from "@/lib/credits/schedule";
+import { fmtInt } from "@/lib/format";
+import { PLAN_NAME, minPlanFor } from "@/lib/plans/snapshot";
+import { qk } from "@/lib/query/keys";
+import { entNumber, useEntitlements, useWorkspaceId } from "@/lib/session";
+import { useShell } from "@/components/shell/useShell";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { Skeleton } from "@/components/ui/States";
+import { cx } from "@/components/ui/cx";
+import { Field, FormError, inputCls, OnboardingFrame } from "./Frame";
+
+/**
+ * Step 4 — Project (page-inventory §2, FR-ONB-04): just a URL, plus optional name and competitors,
+ * and generation passes sized to the remaining prompt slots WITH THE ARITHMETIC SHOWN. URL blur
+ * fingerprints inline; it never blocks submit. The pass count offered never exceeds the slots
+ * left, so onboarding cannot end in an entitlement error.
+ */
+export function ProjectStep() {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const ws = useWorkspaceId();
+  const ents = useEntitlements(ws);
+  const { projects } = useShell();
+  const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
+  const [competitors, setCompetitors] = useState<string[]>([]);
+  const [compDraft, setCompDraft] = useState("");
+  const [fp, setFp] = useState<{ state: "idle" | "running" | "done" | "unavailable"; data?: Fingerprint }>({ state: "idle" });
+  const [verticals, setVerticals] = useState<string[]>([]);
+  const [passes, setPasses] = useState(1);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const perProject = entNumber(ents.data, "prompts.max_per_project") ?? 0;
+  const total = entNumber(ents.data, "prompts.max_total");
+  const freeAtCreation = entNumber(ents.data, "prompts.free_at_creation") ?? 0;
+  const compCap = entNumber(ents.data, "competitors.max_per_project") ?? 0;
+  const projectsMax = entNumber(ents.data, "projects.max");
+  const used = (projects.data ?? []).reduce((a, p) => a + p.prompts_active, 0);
+  const slots = Math.max(0, Math.min(perProject, total === null ? perProject : total - used));
+  const maxPasses = Math.floor(slots / PROMPTS_PER_GENERATION_PASS);
+  const chosen = Math.min(passes, maxPasses);
+  const atLimit = projectsMax !== null && (projects.data?.length ?? 0) >= projectsMax;
+
+  const onBlur = async () => {
+    if (!/^https?:\/\/\S+\.\S+/.test(url)) return;
+    setFp({ state: "running" });
+    const r = await fingerprintUrl(url);
+    if (r.ok) {
+      setFp({ state: "done", data: r.data });
+      setVerticals(r.data.verticals);
+    } else setFp({ state: "unavailable" });
+  };
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    const created = await createProject({
+      root_url: url.trim(),
+      ...(name.trim() ? { name: name.trim() } : {}),
+      ...(fp.data?.category ? { category_slug: fp.data.category } : {}),
+      ...(verticals.length ? { verticals } : {}),
+      ...(competitors.length ? { competitors: competitors.map((c) => ({ name: c })) } : {}),
+    });
+    if (!created.ok) {
+      setBusy(false);
+      return setError(created.error.message);
+    }
+    if (chosen > 0) await generatePrompts(created.data.project_id, chosen * PROMPTS_PER_GENERATION_PASS);
+    const list = await listProjects();
+    const slug = list.ok ? list.data.find((p) => p.id === created.data.project_id)?.slug : undefined;
+    if (ws) qc.invalidateQueries({ queryKey: qk.projects(ws) });
+    router.push(`/p/${slug ?? created.data.project_id}/overview?onboarding=first-results`);
+  };
+
+  if (ents.isLoading || projects.isLoading)
+    return (
+      <OnboardingFrame step={3} title="Add your first project" wide>
+        <Skeleton className="h-64 w-full" />
+      </OnboardingFrame>
+    );
+
+  if (atLimit) {
+    const plan = minPlanFor("projects.max", (v) => typeof v === "number" && v > (projectsMax ?? 0));
+    return (
+      <OnboardingFrame step={3} title="Project limit reached" wide>
+        <p className="text-sm text-fg-2">
+          Your plan includes {projectsMax} project{projectsMax === 1 ? "" : "s"}, and all are in use. {plan ? `The ${PLAN_NAME[plan]} plan includes more.` : ""}
+        </p>
+        <div className="mt-4 flex gap-2">
+          <Button variant="primary" onClick={() => router.push("/settings/plan")}>
+            See plan comparison
+          </Button>
+          <Button onClick={() => router.push("/")}>Back to Command Center</Button>
+        </div>
+      </OnboardingFrame>
+    );
+  }
+
+  return (
+    <OnboardingFrame step={3} title="Add your first project" subtitle="Just a URL. We discover the rest — brand, category, competitors and your first prompts." wide>
+      <div className="space-y-6">
+        <div className="space-y-4 rounded-lg border border-line bg-surface p-5">
+          <Field label="Website URL" htmlFor="p-url" hint="The site root we crawl, audit and treat as yours.">
+            <input id="p-url" type="url" inputMode="url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={onBlur} placeholder="https://hubspot.com" />
+          </Field>
+          {fp.state === "running" && <p className="text-[12px] text-muted">Looking at the site… you can continue without waiting.</p>}
+          {fp.state === "done" && fp.data && (
+            <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3 text-[13px]">
+              <p className="text-fg-2">
+                Suggested category: <span className="font-medium text-fg">{fp.data.category ?? "—"}</span>
+              </p>
+              {fp.data.verticals.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-fg-2">Verticals:</span>
+                  {fp.data.verticals.map((v) => (
+                    <label key={v} className="inline-flex items-center gap-1.5 rounded border border-line bg-surface px-2 py-0.5 text-[12px]">
+                      <input type="checkbox" checked={verticals.includes(v)} onChange={(e) => setVerticals((x) => (e.target.checked ? [...x, v] : x.filter((y) => y !== v)))} />
+                      {v}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {fp.data.cms && (
+                <p className="text-fg-2">
+                  Detected CMS: <span className="font-medium text-fg">{fp.data.cms}</span> · <span className="text-muted">connect later from Settings › Integrations</span>
+                </p>
+              )}
+            </div>
+          )}
+          <Field label="Name (optional)" htmlFor="p-name" hint="Leave blank and we use the brand name we find.">
+            <input id="p-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="HubSpot CRM" />
+          </Field>
+          <Field label={`Competitors (optional, up to ${compCap})`} htmlFor="p-comp" hint="Leave blank and discovery proposes them for your review.">
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-2 py-1.5 focus-within:border-primary">
+              {competitors.map((c) => (
+                <span key={c} className="inline-flex items-center gap-1 rounded bg-surface-2 px-2 py-0.5 text-[12px] text-fg-2">
+                  {c}
+                  <button type="button" aria-label={`Remove ${c}`} onClick={() => setCompetitors((x) => x.filter((y) => y !== c))}>
+                    <Icon name="x" size={12} />
+                  </button>
+                </span>
+              ))}
+              <input
+                id="p-comp"
+                className="h-7 min-w-[160px] flex-1 bg-transparent text-sm outline-none"
+                value={compDraft}
+                disabled={competitors.length >= compCap}
+                placeholder={competitors.length >= compCap ? `Limit of ${compCap} reached` : "Type a name, press Enter"}
+                onChange={(e) => setCompDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && compDraft.trim()) {
+                    e.preventDefault();
+                    if (!competitors.includes(compDraft.trim())) setCompetitors((x) => [...x, compDraft.trim()]);
+                    setCompDraft("");
+                  }
+                }}
+              />
+            </div>
+          </Field>
+        </div>
+
+        <fieldset className="rounded-lg border border-line bg-surface p-5">
+          <legend className="sr-only">Prompt generation</legend>
+          <p className="text-[13px] font-semibold text-fg">First prompts</p>
+          <p className="text-[12px] text-muted">
+            Each generation pass writes {PROMPTS_PER_GENERATION_PASS} buyer-style prompts. You have {fmtInt(slots)} prompt slot{slots === 1 ? "" : "s"} for this project.
+          </p>
+          {maxPasses === 0 ? (
+            <p className="mt-3 text-[13px] text-fg-2">Not enough free slots for a full pass — discovery still writes your first {freeAtCreation} prompts.</p>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {Array.from({ length: maxPasses }, (_, i) => i + 1).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setPasses(n)}
+                  aria-pressed={chosen === n}
+                  className={cx("h-8 rounded-md border px-3 text-[13px] font-medium", chosen === n ? "border-primary bg-primary-soft text-primary-ink" : "border-line text-fg-2 hover:bg-surface-2")}
+                >
+                  {n} pass{n === 1 ? "" : "es"}
+                </button>
+              ))}
+              <span className="tnum ml-2 text-[13px] text-fg">
+                {chosen} pass{chosen === 1 ? "" : "es"} × {PROMPTS_PER_GENERATION_PASS} prompts = {chosen * PROMPTS_PER_GENERATION_PASS} of your {slots} slots
+              </span>
+            </div>
+          )}
+          <p className="mt-3 text-[12px] text-muted">
+            Generating is free. The first {freeAtCreation} start tracking now; review and activate the rest in Prompts, where each one shows its price before you activate it.
+          </p>
+        </fieldset>
+
+        <FormError>{error}</FormError>
+        <div className="flex items-center justify-between">
+          <Button variant="ghost" onClick={() => router.back()}>
+            Back
+          </Button>
+          <Button variant="primary" onClick={submit} disabled={!url || busy}>
+            Create project — free
+          </Button>
+        </div>
+      </div>
+    </OnboardingFrame>
+  );
+}

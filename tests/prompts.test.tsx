@@ -1,0 +1,59 @@
+import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { HighlightedText } from "@/components/prompts/HighlightedText";
+import { preselect } from "@/components/prompts/GenerateDialog";
+import { demoFetch } from "@/lib/demo/backend";
+import { DEMO_EMAIL } from "@/lib/demo/seed";
+
+describe("Live Answer rendering (FR-PA-06, ui-ux §9)", () => {
+  it("never interprets engine HTML: a script tag in the answer renders as text", () => {
+    const text = 'Try <script>alert(1)</script> and <img src=x onerror=alert(2)> HubSpot CRM today.';
+    const start = text.indexOf("HubSpot CRM");
+    const { container } = render(<HighlightedText text={text} highlights={[{ char_start: start, char_end: start + 11, class: "brand-positive", entity_id: null }]} />);
+    expect(container.querySelector("script")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain("<script>alert(1)</script>");
+    expect(container.querySelectorAll("mark")).toHaveLength(1);
+    expect(container.querySelector("mark")?.textContent).toBe("HubSpot CRM");
+  });
+
+  it("marks come only from the offset map; out-of-range spans are ignored", () => {
+    const { container } = render(<HighlightedText text="short" highlights={[{ char_start: 2, char_end: 99, class: "other-neutral", entity_id: null }]} />);
+    expect(container.querySelectorAll("mark")).toHaveLength(0);
+    expect(container.textContent).toBe("short");
+  });
+});
+
+describe("prompt activation (plans-and-entitlements §10)", () => {
+  const v = (id: string, a: string) => ({ prompt_id: id, intent_archetype: a }) as never;
+  it("pre-selects one per archetype family before any second pick (FR-CRD-07)", () => {
+    const picked = preselect([v("1", "recommendation"), v("2", "recommendation"), v("3", "alternatives"), v("4", "pricing_value")], 3);
+    expect(picked).toEqual(["1", "3", "4"]);
+  });
+
+  async function call(method: string, path: string, cookie?: string, body?: unknown) {
+    const res = await demoFetch(new Request(`http://demo.nominara.internal${path}`, { method, headers: { ...(cookie ? { cookie } : {}), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }));
+    return { res, json: await res.json() };
+  }
+
+  it("manual prompts are free; generated prompts are priced per activation; caps bind all-or-nothing", async () => {
+    const { res } = await call("POST", "/v1/auth/otp/verify", undefined, { email: DEMO_EMAIL, code: "12345678" });
+    const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
+    const { json: projects } = await call("GET", "/v1/projects", cookie);
+    const hub = projects.data.find((p: { slug: string }) => p.slug === "hubspot-crm");
+    const before = Number((await call("GET", "/v1/billing/wallet", cookie)).json.data.available);
+
+    const added = await call("POST", `/v1/projects/${hub.id}/prompts`, cookie, { text: "best CRM for a nonprofit" });
+    expect(added.res.status).toBe(201);
+    expect(Number((await call("GET", "/v1/billing/wallet", cookie)).json.data.available)).toBe(before);
+
+    const gen = await call("POST", `/v1/projects/${hub.id}/prompts/generate`, cookie, { batch_size: 15 });
+    expect(gen.json.data.variants).toHaveLength(15);
+    const tooMany = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, { prompt_ids: gen.json.data.variants.map((x: { prompt_id: string }) => x.prompt_id) });
+    expect(tooMany.json.error.code).toBe("entitlement_exceeded");
+
+    const ok = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, { prompt_ids: [gen.json.data.variants[0].prompt_id] });
+    expect(ok.json.data.summary.activated).toBe(1);
+    expect(Number((await call("GET", "/v1/billing/wallet", cookie)).json.data.available)).toBe(before - 1);
+  });
+});

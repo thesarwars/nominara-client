@@ -1,0 +1,189 @@
+/** DEMO ONLY. Report exports, share tokens, scheduled reports, theme (api-specification §3 Agency, sharing & portal). */
+import type { PortalTab, ReportExport, ReportSection, ScheduledReport, ShareTokenView } from "@/lib/api/pending";
+import { APP_URL, json, problem, projectOf, workspaceOf, type Route } from "../http";
+import { planValue } from "../plans";
+import { DAY } from "../random";
+import { csvOf, footerFor, mintToken, nextRun, pdfCap, pdfOf, publicToken, reportRows, schedulesOf, SECTION_LABEL, themesOf, tokensOf, type WsExt } from "../reports";
+import { state } from "../state";
+
+const SECTIONS: ReportSection[] = ["overview", "growth_map", "matrix", "competitors", "sources", "tasks", "aux"];
+const TABS: PortalTab[] = ["overview", "growth_map", "matrix", "sources", "tasks"];
+const CADENCES: ScheduledReport["cadence"][] = ["weekly", "biweekly", "monthly", "quarterly"];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function shareLimit(plan: string): number | null | false {
+  const v = planValue(plan as never, "share_links.enabled");
+  if (v === false || v === undefined) return false;
+  if (typeof v === "string" && /^\d+_active$/.test(v)) return Number(v.split("_")[0]);
+  return null;
+}
+
+export const reportRoutes: Route[] = [
+  ["GET", /^\/v1\/agency\/theme$/, (ctx) => json(themesOf(workspaceOf(ctx) as WsExt))],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/reports\/methodology$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      return p ? json(footerFor(p, workspaceOf(ctx)!, ctx.url.searchParams.get("timeframe") ?? "30d")) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/reports\/export$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const ws = workspaceOf(ctx) as WsExt;
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const b = ctx.body as { format?: "pdf" | "csv"; sections?: ReportSection[]; timeframe?: string; hide_competitors?: boolean; hide_costs?: boolean };
+      const sections = (b.sections ?? []).filter((s) => SECTIONS.includes(s));
+      if (!sections.length) return problem(400, "validation_failed", "Pick at least one section.");
+      const tf = b.timeframe ?? "30d";
+      const footer = footerFor(p, ws, tf);
+      const cap = pdfCap(ws.plan);
+      if (b.format === "csv") {
+        if (planValue(ws.plan, "exports.csv") !== true) return problem(403, "feature_not_in_plan", "CSV export is not in your plan.", { key: "exports.csv", min_plan: "growth" });
+        const csv = csvOf(reportRows(p, ws, tf, sections, !!b.hide_competitors), footer);
+        const body: ReportExport = { export_id: crypto.randomUUID(), format: "csv", filename: `${p.slug}-${tf}.csv`, download_url: `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`, footer, pdf: { used: ws.pdfUsed ?? 0, cap } };
+        return json(body, 201);
+      }
+      if (cap === 0) return problem(403, "feature_not_in_plan", "PDF export is not in your plan.", { key: "exports.pdf_per_cycle", min_plan: "growth" });
+      if (cap !== null && (ws.pdfUsed ?? 0) >= cap) return problem(429, "quota_exceeded", `You've used all ${cap} PDF exports this cycle.`, { key: "exports.pdf_per_cycle", limit: cap, resets_at: state().wallets.get(ws.id)?.cycleEnd });
+      ws.pdfUsed = (ws.pdfUsed ?? 0) + 1;
+      const lines = sections.map((s) => `- ${SECTION_LABEL[s]}`);
+      const pdf = pdfOf(`${p.name} — AI visibility report (${tf})`, ["Sections:", ...lines], footer);
+      const b64 = btoa(Array.from(pdf, (c) => String.fromCharCode(c)).join(""));
+      const body: ReportExport = { export_id: crypto.randomUUID(), format: "pdf", filename: `${p.slug}-${tf}.pdf`, download_url: `data:application/pdf;base64,${b64}`, footer, pdf: { used: ws.pdfUsed, cap } };
+      return json(body, 201);
+    },
+  ],
+  // share tokens
+  ["GET", /^\/v1\/share-tokens$/, (ctx) => json(tokensOf(workspaceOf(ctx) as WsExt).map(publicToken))],
+  [
+    "POST",
+    /^\/v1\/share-tokens$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as WsExt;
+      const limit = shareLimit(ws.plan);
+      if (limit === false) return problem(403, "feature_not_in_plan", "Share links are not in your plan.", { key: "share_links.enabled", min_plan: "growth" });
+      const active = tokensOf(ws).filter((t) => !t.revoked_at && (!t.expires_at || Date.parse(t.expires_at) > Date.now())).length;
+      if (limit !== null && active >= limit) return problem(403, "entitlement_exceeded", `Your plan allows ${limit} active share links.`, { key: "share_tokens.max_active", limit, current: active });
+      const b = ctx.body as { label?: string; scope_project_ids?: string[]; scope_tabs?: PortalTab[]; hide_competitors?: boolean; hide_costs?: boolean; timeframe_lock?: "30d" | "90d" | null; password?: string | null; acknowledge_no_password?: boolean; allowed_email_domains?: string[]; max_views?: number | null; expires_at?: string | null };
+      if (!b.label?.trim()) return problem(400, "validation_failed", "A share link needs a label.");
+      const projects = (b.scope_project_ids ?? []).filter((id) => projectOf(ctx, id));
+      if (!projects.length) return problem(400, "validation_failed", "Pick at least one project.");
+      const tabs = (b.scope_tabs ?? []).filter((t) => TABS.includes(t));
+      if (!tabs.length) return problem(400, "validation_failed", "Pick at least one section.");
+      if (!b.password && !b.acknowledge_no_password) return problem(400, "validation_failed", "Set a password, or confirm that anyone with the link may view it.");
+      if (b.password && b.password.length < 8) return problem(400, "validation_failed", "Use at least 8 characters for the password.");
+      const minted = mintToken(ws, {
+        label: b.label.trim(),
+        scope_project_ids: projects,
+        scope_tabs: tabs,
+        hide_competitors: !!b.hide_competitors,
+        hide_costs: b.hide_costs !== false,
+        timeframe_lock: b.timeframe_lock ?? null,
+        password: b.password || null,
+        allowed_email_domains: (b.allowed_email_domains ?? []).map((d) => d.trim().toLowerCase()).filter(Boolean),
+        max_views: b.max_views ?? null,
+        expires_at: b.expires_at ?? null,
+      });
+      return json({ ...minted, url: `${APP_URL}/r/${minted.secret}` }, 201);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/share-tokens\/([^/]+)$/,
+    (ctx, m) => {
+      const t = tokensOf(workspaceOf(ctx) as WsExt).find((x) => x.id === m[1]);
+      if (!t) return problem(404, "not_found", "Share link not found.");
+      t.revoked_at ??= new Date().toISOString();
+      return json(publicToken(t));
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/share-tokens\/([^/]+)\/views$/,
+    (ctx, m) => {
+      const t = tokensOf(workspaceOf(ctx) as WsExt).find((x) => x.id === m[1]);
+      if (!t) return problem(404, "not_found", "Share link not found.");
+      const views: ShareTokenView[] = Array.from({ length: t.view_count }, (_, i) => ({ at: new Date(Date.now() - i * 2 * DAY).toISOString(), ip: "203.0.113.x", geo: "US · NY", user_agent: "Chrome on macOS", pages: 3 + (i % 3), duration_s: 140 + i * 25 }));
+      return json(views);
+    },
+  ],
+  // scheduled reports
+  ["GET", /^\/v1\/scheduled-reports$/, (ctx) => json(schedulesOf(workspaceOf(ctx) as WsExt, [...state().projects.values()].filter((p) => p.workspaceId === ctx.workspaceId)))],
+  [
+    "POST",
+    /^\/v1\/scheduled-reports$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as WsExt;
+      const b = ctx.body as Partial<ScheduledReport>;
+      if (!b.label?.trim()) return problem(400, "validation_failed", "A schedule needs a label.");
+      if (!b.cadence || !CADENCES.includes(b.cadence)) return problem(400, "validation_failed", "Pick a cadence.");
+      const recipients = (b.recipients ?? []).map((r) => r.trim()).filter(Boolean);
+      if (!recipients.length || recipients.some((r) => !EMAIL.test(r))) return problem(400, "validation_failed", "Add at least one valid recipient email.");
+      if (b.format !== "csv" && pdfCap(ws.plan) === 0) return problem(403, "feature_not_in_plan", "PDF reports are not in your plan.", { key: "exports.pdf_per_cycle", min_plan: "growth" });
+      const s: ScheduledReport = {
+        id: crypto.randomUUID(),
+        label: b.label.trim(),
+        project_ids: (b.project_ids ?? []).filter((id) => projectOf(ctx, id)),
+        sections: (b.sections ?? []).filter((x) => SECTIONS.includes(x)),
+        cadence: b.cadence,
+        day: b.day ?? 1,
+        hour: b.hour ?? 8,
+        format: b.format ?? "pdf",
+        recipients,
+        paused: false,
+        next_run_at: nextRun(b.cadence, b.day ?? 1, b.hour ?? 8),
+        deliveries: [],
+      };
+      if (!s.project_ids.length || !s.sections.length) return problem(400, "validation_failed", "Pick at least one project and one section.");
+      schedulesOf(ws, []).unshift(s);
+      return json(s, 201);
+    },
+  ],
+  [
+    "PATCH",
+    /^\/v1\/scheduled-reports\/([^/]+)$/,
+    (ctx, m) => {
+      const s = schedulesOf(workspaceOf(ctx) as WsExt, []).find((x) => x.id === m[1]);
+      if (!s) return problem(404, "not_found", "Schedule not found.");
+      const b = ctx.body as { paused?: boolean };
+      if (typeof b.paused === "boolean") s.paused = b.paused;
+      s.next_run_at = s.paused ? null : nextRun(s.cadence, s.day, s.hour);
+      return json(s);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/scheduled-reports\/([^/]+)$/,
+    (ctx, m) => {
+      const list = schedulesOf(workspaceOf(ctx) as WsExt, []);
+      const i = list.findIndex((x) => x.id === m[1]);
+      if (i < 0) return problem(404, "not_found", "Schedule not found.");
+      list.splice(i, 1);
+      return new Response(null, { status: 204 });
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/scheduled-reports\/([^/]+)\/send-now$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as WsExt;
+      const s = schedulesOf(ws, []).find((x) => x.id === m[1]);
+      if (!s) return problem(404, "not_found", "Schedule not found.");
+      const cap = pdfCap(ws.plan);
+      const capped = s.format !== "csv" && cap !== null && (ws.pdfUsed ?? 0) >= cap;
+      if (!capped && s.format !== "csv") ws.pdfUsed = (ws.pdfUsed ?? 0) + 1;
+      s.deliveries.unshift({
+        delivery_id: crypto.randomUUID(),
+        at: new Date().toISOString(),
+        status: capped ? "skipped_cap" : "delivered",
+        reason: capped ? `PDF export cap of ${cap} reached; resets ${state().wallets.get(ws.id)?.cycleEnd}.` : null,
+        recipients: capped ? 0 : s.recipients.length,
+      });
+      return json(s);
+    },
+  ],
+];

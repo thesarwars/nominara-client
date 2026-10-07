@@ -1,0 +1,206 @@
+/** DEMO ONLY. Tasks and goals (api-specification §3 Tasks, Analytics → goals). */
+import type { Milestone } from "@/lib/api/contract";
+import type { Goal, Task, TaskEvent } from "@/lib/api/pending";
+import { METRIC_COPY } from "@/lib/copy/metrics";
+import { scorecards } from "../data";
+import { json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
+import { uuidFrom } from "../prompts";
+import { DAY } from "../random";
+import { state } from "../state";
+import { goalsOf, tasksOf } from "../tasks";
+
+type WithEvents = { taskEvents?: Map<string, TaskEvent[]>; extraMilestones?: Milestone[] };
+
+function actorOf(ctx: Ctx): string {
+  return (ctx.userId && state().users.get(ctx.userId)?.name) || "Someone";
+}
+
+/** The timeline; generated tasks start with a "created by rule" event. */
+export function eventsOf(p: object, t: Task): TaskEvent[] {
+  const store = ((p as WithEvents).taskEvents ??= new Map());
+  if (!store.has(t.task_id)) {
+    const seed: TaskEvent[] = [{ event_id: `${t.task_id}-0`, kind: "created", actor: t.rule_code === "MANUAL" ? "Alex Rivera" : "Nominara", at: t.created_at, text: t.rule_code === "MANUAL" ? "Created" : `Created by rule ${t.rule_code}` }];
+    if (t.assignee) seed.push({ event_id: `${t.task_id}-1`, kind: "assigned", actor: "Alex Rivera", at: t.created_at, text: `Assigned to ${t.assignee}` });
+    if (t.completed_at) seed.push({ event_id: `${t.task_id}-2`, kind: "completed", actor: t.assignee ?? "Alex Rivera", at: t.completed_at, text: "Completed — baseline captured, milestone pinned" });
+    if (t.measured) seed.push({ event_id: `${t.task_id}-3`, kind: "measured", actor: "Nominara", at: new Date(Date.parse(t.completed_at!) + t.measured.window_days * DAY).toISOString(), text: `Re-measured at +${t.measured.window_days} d: ${t.measured.delta > 0 ? "+" : ""}${t.measured.delta} visibility · ${t.measured.confidence} confidence. ${t.measured.caveat}` });
+    if (t.dismissed) seed.push({ event_id: `${t.task_id}-4`, kind: "status", actor: "Alex Rivera", at: t.created_at, text: `Dismissed: ${t.dismissed.reason}` });
+    store.set(t.task_id, seed);
+  }
+  return store.get(t.task_id)!;
+}
+
+function log(p: object, t: Task, ctx: Ctx, kind: TaskEvent["kind"], text: string) {
+  eventsOf(p, t).push({ event_id: crypto.randomUUID(), kind, actor: actorOf(ctx), at: new Date().toISOString(), text });
+}
+
+const STATUS_TEXT: Record<Task["status"], string> = { todo: "Moved to To do", in_progress: "Started", done: "Completed", dismissed: "Dismissed" };
+
+function findTask(ws: string | null, id: string) {
+  for (const p of state().projects.values()) {
+    if (p.workspaceId !== ws) continue;
+    const t = tasksOf(p).find((x) => x.task_id === id);
+    if (t) return { p, t };
+  }
+  return null;
+}
+
+export const planRoutes: Route[] = [
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/tasks$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      return p ? json(tasksOf(p)) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/tasks$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const b = ctx.body as { title?: string; source?: Task["source"]; goal_id?: string | null };
+      if (!b.title?.trim()) return problem(400, "validation_failed", "A task needs a title.");
+      const list = tasksOf(p);
+      const t: Task = {
+        task_id: uuidFrom(p.id, "task", b.title, Date.now()),
+        project_id: p.id,
+        short_ref: `${p.name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase()}-${200 + list.length}`,
+        title: b.title.trim(),
+        status: "todo",
+        severity: "medium",
+        kind: "content",
+        impact_score: 50,
+        effort: "M",
+        rule_code: "MANUAL",
+        source: b.source ?? { type: "manual", label: "Added by hand", href: null },
+        affects_engines: [],
+        assignee: null,
+        goal_id: b.goal_id ?? null,
+        due_date: null,
+        created_at: new Date().toISOString(),
+        completed_at: null,
+        measured: null,
+        dismissed: null,
+        patch: null,
+        playbook_domain: null,
+      };
+      list.push(t);
+      return json(t, 201);
+    },
+  ],
+  [
+    "PATCH",
+    /^\/v1\/tasks\/([^/]+)$/,
+    (ctx, m) => {
+      const hit = findTask(ctx.workspaceId, m[1]!);
+      if (!hit) return problem(404, "not_found", "Task not found.");
+      const b = ctx.body as { status?: Task["status"]; assignee?: string | null; goal_id?: string | null; due_date?: string | null; dismiss_reason?: string };
+      if (b.status === "dismissed") {
+        if (!b.dismiss_reason?.trim()) return problem(400, "validation_failed", "Dismissing needs a reason.", { issues: [{ path: ["dismiss_reason"], message: "Required" }] });
+        hit.t.dismissed = { reason: b.dismiss_reason.trim(), resurfaces_at: new Date(Date.now() + 180 * DAY).toISOString() };
+      }
+      if (b.status === "done") return problem(409, "conflict", "Use complete, which records the baseline and schedules re-measurement.", { current_state: hit.t.status });
+      if (b.status && b.status !== hit.t.status) log(hit.p, hit.t, ctx, "status", b.status === "dismissed" ? `Dismissed: ${hit.t.dismissed!.reason}` : STATUS_TEXT[b.status]);
+      if (b.status) hit.t.status = b.status;
+      if (b.status && b.status !== "dismissed") hit.t.dismissed = null;
+      if (b.assignee !== undefined && b.assignee !== hit.t.assignee) {
+        hit.t.assignee = b.assignee;
+        log(hit.p, hit.t, ctx, "assigned", b.assignee ? `Assigned to ${b.assignee}` : "Unassigned");
+      }
+      if (b.goal_id !== undefined && b.goal_id !== hit.t.goal_id) {
+        hit.t.goal_id = b.goal_id;
+        log(hit.p, hit.t, ctx, "goal", b.goal_id ? `Added to goal “${goalsOf(hit.p).find((g) => g.goal_id === b.goal_id)?.title ?? ""}”` : "Removed from its goal");
+      }
+      if (b.due_date !== undefined && b.due_date !== hit.t.due_date) {
+        if (b.due_date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(b.due_date)) return problem(400, "validation_failed", "due_date must be YYYY-MM-DD.");
+        hit.t.due_date = b.due_date;
+        log(hit.p, hit.t, ctx, "due", b.due_date ? `Due ${b.due_date}` : "Due date cleared");
+      }
+      return json(hit.t);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/tasks\/([^/]+)\/complete$/,
+    (ctx, m) => {
+      const hit = findTask(ctx.workspaceId, m[1]!);
+      if (!hit) return problem(404, "not_found", "Task not found.");
+      if (hit.t.status === "done" || hit.t.status === "dismissed") return problem(409, "conflict", `This task is already ${hit.t.status}.`, { current_state: hit.t.status });
+      hit.t.status = "done";
+      hit.t.completed_at = new Date().toISOString();
+      hit.t.measured = null; // measured at +14 d; until then the UI says it is scheduled
+      log(hit.p, hit.t, ctx, "completed", "Completed — baseline captured, milestone pinned");
+      ((hit.p as WithEvents).extraMilestones ??= []).push({
+        milestone_id: crypto.randomUUID(),
+        occurred_at: hit.t.completed_at,
+        kind: "task_completed",
+        title: hit.t.title,
+        detail: `Re-measured at +48 h and +14 d. ${METRIC_COPY.milestone_caveat}`,
+        severity: "info",
+        source: null,
+        affected_engines: hit.t.affects_engines,
+        measured_impact: null,
+        visible_in_portal: true,
+      } as Milestone);
+      return json({ ...hit.t, verification: { at_48h: new Date(Date.now() + 2 * DAY).toISOString(), at_14d: new Date(Date.now() + 14 * DAY).toISOString(), caveat: METRIC_COPY.milestone_caveat } });
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/goals$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const tasks = tasksOf(p).filter((t) => t.status !== "dismissed");
+      return json(goalsOf(p).map((g) => ({ ...g, tasks_done: tasks.filter((t) => t.goal_id === g.goal_id && t.status === "done").length, tasks_total: tasks.filter((t) => t.goal_id === g.goal_id).length })));
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/goals$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const b = ctx.body as { title?: string; target_date?: string; topic_id?: string | null; target?: number };
+      if (!b.title?.trim() || !b.target_date || !b.target) return problem(400, "validation_failed", "A goal needs a title, a target and a date.");
+      if (b.target <= 0 || b.target > 100) return problem(400, "validation_failed", "The target is a Visibility Score from 1 to 100.");
+      const ws = workspaceOf(ctx)!;
+      const now = p.profile ? scorecards(p, ws.plan, { timeframe: "30d", engines: [], topics: b.topic_id ? [b.topic_id] : [] }, ws.timezone).blended.visibility_score : null;
+      const g: Goal = {
+        goal_id: uuidFrom(p.id, "goal", b.title, Date.now()),
+        title: b.title.trim(),
+        target_date: b.target_date,
+        topic_id: b.topic_id ?? null,
+        metric: { label: b.topic_id ? "Visibility on this topic" : "Visibility Score", start: now, current: now, target: b.target },
+        tasks_done: 0,
+        tasks_total: 0,
+      };
+      goalsOf(p).push(g);
+      return json(g, 201);
+    },
+  ],
+];
+
+planRoutes.push(
+  [
+    "GET",
+    /^\/v1\/tasks\/([^/]+)\/events$/,
+    (ctx, m) => {
+      const hit = findTask(ctx.workspaceId, m[1]!);
+      return hit ? json([...eventsOf(hit.p, hit.t)].reverse()) : problem(404, "not_found", "Task not found.");
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/tasks\/([^/]+)\/comments$/,
+    (ctx, m) => {
+      const hit = findTask(ctx.workspaceId, m[1]!);
+      if (!hit) return problem(404, "not_found", "Task not found.");
+      const body = (ctx.body as { body?: string }).body?.trim();
+      if (!body || body.length > 4000) return problem(400, "validation_failed", "A comment needs 1–4,000 characters.");
+      log(hit.p, hit.t, ctx, "comment", body);
+      return json(eventsOf(hit.p, hit.t).at(-1), 201);
+    },
+  ],
+);

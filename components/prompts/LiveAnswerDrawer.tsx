@@ -1,0 +1,205 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useState } from "react";
+import type { Displacement, ReparseDiff } from "@/lib/api/pending";
+import { unwrap } from "@/lib/api/errors";
+import { getRawUrl, getResult, reparseResult } from "@/lib/api/prompts";
+import { createTask } from "@/lib/api/tasks";
+import { engineLabel } from "@/lib/engines";
+import { fmtDateTime, fmtPct, fmtUtc } from "@/lib/format";
+import { qk } from "@/lib/query/keys";
+import { SentimentLabel } from "@/components/metrics";
+import { useToasts } from "@/components/feedback/toast";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
+import { Icon } from "@/components/ui/Icon";
+import { ErrorState, Skeleton } from "@/components/ui/States";
+import { HighlightedText } from "./HighlightedText";
+
+const CLASS_WORD: Record<string, string> = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" };
+
+/**
+ * The Live Answer drawer (ui-ux §9, FR-PA-06/08): the verbatim response with entity marks from the
+ * stored offset map, per-mention sentiment with its evidence span, every citation, render form,
+ * position class and flags — and four actions, all 0 credits and labelled so.
+ */
+export function LiveAnswerDrawer({
+  ws,
+  projectId,
+  projectSlug,
+  resultId,
+  displacement,
+  timeZone,
+  onClose,
+}: {
+  ws: string;
+  projectId: string;
+  projectSlug: string;
+  resultId: string | null;
+  displacement: Displacement | null;
+  timeZone: string;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const push = useToasts((s) => s.push);
+  const [diff, setDiff] = useState<ReparseDiff | null>(null);
+  const doc = useQuery({ queryKey: qk.result(ws, resultId ?? ""), queryFn: async () => unwrap(await getResult(resultId!)), enabled: !!resultId, staleTime: Infinity });
+  const reparse = useMutation({ mutationFn: async () => unwrap(await reparseResult(resultId!)), onSuccess: setDiff });
+  const task = useMutation({
+    mutationFn: async () => unwrap(await createTask(projectId, { title: `Recover: "${doc.data!.prompt.text}" on ${doc.data!.engine.display_name}`, source: { type: "result", label: "Live answer", href: null } })),
+    onSuccess: (t) => {
+      qc.invalidateQueries({ queryKey: qk.tasks(ws, projectId) });
+      qc.invalidateQueries({ queryKey: qk.actionItems(ws) });
+      push({ title: `Task created — ${t.short_ref}`, body: t.title, href: `/p/${projectSlug}/plan?task=${t.task_id}` });
+    },
+  });
+  const raw = async () => {
+    const r = await getRawUrl(resultId!);
+    if (r.ok) window.open(r.data.url, "_blank", "noopener");
+  };
+
+  const d = doc.data;
+  const evidence = (start: number | null, end: number | null) => (d && start !== null && end !== null ? d.raw_response.text.slice(start, end + 1).trim() : null);
+  const cached = d && d.cache.layer !== "live";
+
+  return (
+    <Drawer
+      open={!!resultId}
+      onOpenChange={(o) => !o && onClose()}
+      title={d ? d.prompt.text : "Loading answer…"}
+      subtitle={
+        d ? (
+          <span title={fmtUtc(d.capture.captured_at)}>
+            {d.engine.display_name} · {cached ? `cached — captured ${fmtDateTime(d.capture.captured_at, timeZone)}` : `live — captured ${fmtDateTime(d.capture.captured_at, timeZone)}`} · {d.engine.capture_mode}
+          </span>
+        ) : undefined
+      }
+      footer={
+        d && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={raw}>
+              <Icon name="download" size={13} /> Raw — free
+            </Button>
+            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending}>
+              <Icon name="refresh" size={13} /> Re-parse — free
+            </Button>
+            {displacement && (
+              <Link href={`/p/${projectSlug}/competitors?displacement=${displacement.event_id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-fg hover:bg-surface-2">
+                <Icon name="flag" size={13} /> Diagnose displacement — free
+              </Link>
+            )}
+            <Button size="sm" onClick={() => task.mutate()} disabled={task.isPending}>
+              <Icon name="tasks" size={13} /> Create task — free
+            </Button>
+          </div>
+        )
+      }
+    >
+      {doc.isLoading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-6 w-1/2" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      ) : doc.isError ? (
+        <ErrorState message={doc.error.message} onRetry={() => doc.refetch()} />
+      ) : d ? (
+        <div className="space-y-5">
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {[
+              ["Mentioned", d.metrics.brand_present === null ? "—" : d.metrics.brand_present ? "Yes" : "No"],
+              ["Rank", d.metrics.brand_rank_position ?? "—"],
+              ["Share of voice", fmtPct(d.metrics.share_of_voice)],
+              ["Citations", `${d.metrics.citation_count} (${d.metrics.owned_citation_count} owned)`],
+              ["Sentiment", <SentimentLabel key="s" label={d.metrics.sentiment_label} />],
+            ].map(([k, v]) => (
+              <div key={String(k)} className="rounded-md border border-line px-3 py-2">
+                <dt className="text-[11px] text-muted">{k}</dt>
+                <dd className="tnum text-[13px] font-medium text-fg">{v}</dd>
+              </div>
+            ))}
+          </dl>
+
+          {diff && (
+            <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+              Re-parsed from the stored capture with scoring {diff.scoring_version}: {diff.changed ? "the result changed — see the values above." : "no change."}
+            </p>
+          )}
+
+          <section aria-labelledby="ans-h">
+            <h3 id="ans-h" className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+              Verbatim answer
+            </h3>
+            <div className="rounded-lg border border-line bg-canvas p-4">
+              <HighlightedText text={d.raw_response.text} highlights={d.highlight_map} />
+            </div>
+          </section>
+
+          <section aria-labelledby="ent-h">
+            <h3 id="ent-h" className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+              Entities
+            </h3>
+            <ul className="divide-y divide-line rounded-lg border border-line">
+              {d.entities.map((e) => (
+                <li key={`${e.label}-${e.rank_position}`} className="space-y-1 px-3 py-2.5 text-[13px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-fg">{e.label}</span>
+                    <Badge tone={e.entity_type === "brand" ? "primary" : e.entity_type === "competitor" ? "warn" : "neutral"}>{e.entity_type === "brand" ? "you" : e.entity_type}</Badge>
+                    <span className="tnum text-muted">#{e.rank_position ?? "—"}</span>
+                    <span className="text-muted">· {CLASS_WORD[e.position_class] ?? e.position_class}</span>
+                    <span className="text-muted">
+                      · render {e.render.form.replace("_", " ")}
+                      {e.render.attrs.length ? ` (${e.render.attrs.join(", ")})` : ""}
+                    </span>
+                    <span className="ml-auto">
+                      <SentimentLabel label={e.sentiment.label} />
+                    </span>
+                  </div>
+                  {evidence(e.sentiment.evidence_char_start, e.sentiment.evidence_char_end) && <p className="text-[12px] text-muted italic">“{evidence(e.sentiment.evidence_char_start, e.sentiment.evidence_char_end)}”</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section aria-labelledby="cit-h">
+            <h3 id="cit-h" className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+              Citations
+            </h3>
+            <ol className="divide-y divide-line rounded-lg border border-line">
+              {d.citations.map((c) => (
+                <li key={c.slot_index} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px]">
+                  <span className="tnum w-5 text-muted">{c.slot_index}</span>
+                  <span className="font-medium text-fg">{c.domain}</span>
+                  <span className="truncate text-muted">{c.path}</span>
+                  {c.is_owned && <Badge tone="ok">owned</Badge>}
+                  {c.is_competitor && <Badge tone="warn">competitor</Badge>}
+                  {c.source_class && <span className="text-[12px] text-muted">{c.source_class.replace(/_/g, " ")}</span>}
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          {d.flags.length > 0 && (
+            <section aria-labelledby="flag-h">
+              <h3 id="flag-h" className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+                Flags
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {d.flags.map((f) => (
+                  <Badge key={f} tone="info">
+                    {f.replace(/_/g, " ")}
+                  </Badge>
+                ))}
+              </div>
+            </section>
+          )}
+          <p className="text-[12px] text-muted">
+            {engineLabel(d.engine.key, d.engine.display_name)} · adapter {d.engine.adapter_version} · scoring {d.metrics.scoring_version} · {d.capture.response_chars.toLocaleString("en-US")} characters
+          </p>
+        </div>
+      ) : null}
+    </Drawer>
+  );
+}

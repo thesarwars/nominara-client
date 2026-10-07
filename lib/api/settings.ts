@@ -1,0 +1,153 @@
+"use server";
+
+import type { ApiResult, Invitations, Ledger, LedgerQuery, OauthLinks, Passkeys } from "./contract";
+import type { Addon, ApiKey, AuditEntry, AutoTopup, CreditPack, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "./pending";
+import { client, idempotencyKey, params, pending, settle } from "./transport";
+
+export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetail>> {
+  return pending<WorkspaceDetail>("GET", `/workspaces/${id}`);
+}
+
+/** Region is fixed at creation; only name and timezone change here. */
+export async function updateWorkspace(id: string, body: { name?: string; timezone?: string }): Promise<ApiResult<WorkspaceDetail>> {
+  return pending<WorkspaceDetail>("PATCH", `/workspaces/${id}`, body);
+}
+
+/** One-way: typed confirmation, then a 30-day grace period (FR-SET-01). */
+export async function deleteWorkspace(id: string, confirmSlug: string): Promise<ApiResult<WorkspaceDetail>> {
+  return pending<WorkspaceDetail>("DELETE", `/workspaces/${id}`, { confirm_slug: confirmSlug });
+}
+
+export async function transferOwnership(id: string, toUserId: string): Promise<ApiResult<{ status: string; to_user_id: string; requested_at: string }>> {
+  return pending("POST", `/workspaces/${id}/transfer-ownership`, { to_user_id: toUserId }, { "Idempotency-Key": idempotencyKey("transfer") });
+}
+
+export async function changeRole(memberId: string, role: "admin" | "manager" | "analyst" | "viewer"): Promise<ApiResult<{ id: string; role: string }>> {
+  return pending("PATCH", `/members/${memberId}`, { role });
+}
+
+export async function removeMember(memberId: string): Promise<ApiResult<null>> {
+  return settle((await client()).DELETE("/v1/members/{id}", params({ id: memberId })));
+}
+
+export async function listInvitations(workspaceId: string): Promise<ApiResult<Invitations>> {
+  return settle((await client()).GET("/v1/workspaces/{id}/invitations", params({ id: workspaceId })));
+}
+
+export async function revokeInvitation(workspaceId: string, invitationId: string): Promise<ApiResult<null>> {
+  return pending<null>("DELETE", `/workspaces/${workspaceId}/invitations/${invitationId}`);
+}
+
+export async function listApiKeys(): Promise<ApiResult<ApiKey[]>> {
+  return pending<ApiKey[]>("GET", "/api-keys");
+}
+
+/** The secret is returned once. */
+export async function createApiKey(label: string): Promise<ApiResult<{ key: ApiKey; secret: string }>> {
+  return pending("POST", "/api-keys", { label }, { "Idempotency-Key": idempotencyKey("api-key") });
+}
+
+export async function revokeApiKey(id: string): Promise<ApiResult<null>> {
+  return pending<null>("DELETE", `/api-keys/${id}`);
+}
+
+export async function listPasskeys(): Promise<ApiResult<Passkeys>> {
+  return settle((await client()).GET("/v1/me/passkeys"));
+}
+
+export async function revokePasskey(id: string): Promise<ApiResult<null>> {
+  return settle((await client()).DELETE("/v1/me/passkeys/{id}", params({ id })));
+}
+
+export async function listOauthLinks(): Promise<ApiResult<OauthLinks>> {
+  return settle((await client()).GET("/v1/me/oauth"));
+}
+
+export async function unlinkOauth(provider: "google" | "github" | "microsoft"): Promise<ApiResult<null>> {
+  return settle((await client()).DELETE("/v1/me/oauth/{provider}", params({ provider })));
+}
+
+export async function getAuditLog(q: { category?: string; actor?: string }): Promise<ApiResult<AuditEntry[]>> {
+  const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
+  return pending<AuditEntry[]>("GET", `/audit-log${p.size ? `?${p}` : ""}`);
+}
+
+/** Answers "what spent my credits?" for every debit (FR-SET-05). */
+export async function getLedger(q: Pick<LedgerQuery, "action" | "project_id" | "entry_type" | "from" | "to">): Promise<ApiResult<Ledger>> {
+  return settle((await client()).GET("/v1/billing/wallet/ledger", params({}, q as Record<string, string | undefined>)));
+}
+
+export async function listCreditPacks(): Promise<ApiResult<CreditPack[]>> {
+  return pending<CreditPack[]>("GET", "/billing/credit-packs");
+}
+
+export async function purchasePack(key: string): Promise<ApiResult<{ status: string; credits: number; available: number }>> {
+  return pending("POST", `/billing/credit-packs/${key}/purchase`, {}, { "Idempotency-Key": idempotencyKey("pack") });
+}
+
+export async function getAutoTopup(): Promise<ApiResult<AutoTopup>> {
+  return pending<AutoTopup>("GET", "/billing/wallet/auto-topup");
+}
+
+export async function setAutoTopup(body: { enabled: boolean; pack_key: string | null; threshold: number | null; max_per_cycle: number | null }): Promise<ApiResult<AutoTopup>> {
+  return pending<AutoTopup>("PUT", "/billing/wallet/auto-topup", body);
+}
+
+export async function listInvoices(): Promise<ApiResult<Invoice[]>> {
+  return pending<Invoice[]>("GET", "/billing/invoices");
+}
+
+export async function listAddons(): Promise<ApiResult<Addon[]>> {
+  return pending<Addon[]>("GET", "/billing/addons");
+}
+
+export async function getGsc(): Promise<ApiResult<GscConnection>> {
+  return pending<GscConnection>("GET", "/integrations/gsc");
+}
+
+/** Read-only scope only; Nominara never requests write access (FR-GSC-01a). */
+export async function connectGsc(): Promise<ApiResult<GscConnection>> {
+  return pending<GscConnection>("POST", "/integrations/gsc/oauth/start", {});
+}
+
+export async function disconnectGsc(): Promise<ApiResult<null>> {
+  return pending<null>("DELETE", "/integrations/gsc");
+}
+
+export async function saveTheme(body: Record<string, unknown>): Promise<ApiResult<unknown>> {
+  return pending("PUT", "/agency/theme", body);
+}
+
+export async function listDomains(): Promise<ApiResult<CustomDomain[]>> {
+  return pending<CustomDomain[]>("GET", "/agency/domains");
+}
+
+export async function addDomain(hostname: string): Promise<ApiResult<CustomDomain>> {
+  return pending<CustomDomain>("POST", "/agency/domains", { hostname, purpose: "portal" });
+}
+
+/** Needs BOTH the CNAME and the TXT record (FR-AGY-01c). */
+export async function verifyDomain(id: string): Promise<ApiResult<CustomDomain>> {
+  return pending<CustomDomain>("POST", `/agency/domains/${id}/verify`, {});
+}
+
+export async function removeDomain(id: string): Promise<ApiResult<null>> {
+  return pending<null>("DELETE", `/agency/domains/${id}`);
+}
+
+export async function addAddon(key: "extra_project" | "extra_seat"): Promise<ApiResult<Addon>> {
+  return pending<Addon>("POST", "/billing/addons", { key }, { "Idempotency-Key": idempotencyKey("addon") });
+}
+
+export async function removeAddon(key: "extra_project" | "extra_seat"): Promise<ApiResult<Addon>> {
+  return pending<Addon>("DELETE", `/billing/addons/${key}`);
+}
+
+export async function getUsage(): Promise<ApiResult<{ pdf_exports: { used: number; cap: number | null }; share_links_active: number }>> {
+  return pending("GET", "/billing/usage");
+}
+
+/** The Stripe customer portal: plan changes, cards, cancellation. */
+export async function openBillingPortal(): Promise<ApiResult<{ url: string }>> {
+  return pending("POST", "/billing/portal-session", {});
+}

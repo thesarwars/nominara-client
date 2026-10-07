@@ -1,0 +1,16 @@
+/** DEMO ONLY. Route modules for the project sections, tools, settings and portal. */
+import type { Route } from "./http";
+import { attributionRoutes } from "./routes/attribution";
+import { auxRoutes } from "./routes/aux";
+import { competitorRoutes } from "./routes/competitors";
+import { geoRoutes } from "./routes/geo";
+import { planRoutes } from "./routes/plan";
+import { portalRoutes } from "./routes/portal";
+import { promptRoutes } from "./routes/prompts";
+import { settingsRoutes } from "./routes/settings";
+import { reportRoutes } from "./routes/reports";
+import { sourceRoutes } from "./routes/sources";
+import { toolRoutes } from "./routes/tools";
+import { workspaceRoutes } from "./routes/workspace";
+
+export const sectionRoutes: Route[] = [...promptRoutes, ...planRoutes, ...competitorRoutes, ...sourceRoutes, ...geoRoutes, ...auxRoutes, ...workspaceRoutes, ...attributionRoutes, ...reportRoutes, ...toolRoutes, ...settingsRoutes, ...portalRoutes];

@@ -1,0 +1,139 @@
+/**
+ * DEMO ONLY. The client portal (integrations-and-sharing §3, page-inventory §16). Read-only by
+ * construction: every route here is a GET except the session mint. Scope comes from the token row,
+ * never from the request, and revocation, expiry and the view cap are checked on every request.
+ */
+import { json, problem, type Ctx, type Route } from "../http";
+import { growthMap, scorecards } from "../data";
+import { footerFor, themesOf, tokensOf, type WsExt } from "../reports";
+import { hash } from "../random";
+import { sourceIndex } from "../sources";
+import { state } from "../state";
+import { tasksOf } from "../tasks";
+
+const COOKIE = "nominara_portal";
+const TTL = 4 * 3_600_000;
+type PortalSession = { tokenId: string; wsId: string; until: number };
+type Lock = { fails: number; until: number };
+const g = globalThis as unknown as { __portal?: { sessions: Map<string, PortalSession>; locks: Map<string, Lock> } };
+const store = () => (g.__portal ??= { sessions: new Map(), locks: new Map() });
+
+function tokenFor(secret: string) {
+  for (const ws of state().workspaces.values()) {
+    const t = tokensOf(ws as WsExt).find((x) => x.secret_hash === String(hash(secret)));
+    if (t) return { ws: ws as WsExt, t };
+  }
+  return null;
+}
+
+function usable(t: { revoked_at: string | null; expires_at: string | null; max_views: number | null; view_count: number }, counting: boolean) {
+  if (t.revoked_at) return false;
+  if (t.expires_at && Date.parse(t.expires_at) < Date.now()) return false;
+  if (counting && t.max_views !== null && t.view_count >= t.max_views) return false;
+  return true;
+}
+
+const gone = () => problem(410, "token_revoked", "This link has expired.");
+
+/** Resolves the portal session from its cookie and re-checks the token on every request (FR-AGY-01m). */
+function portal(ctx: Ctx) {
+  const sid = (ctx.req.headers.get("cookie") ?? "").match(new RegExp(`${COOKIE}=([^;]+)`))?.[1];
+  const s = sid ? store().sessions.get(sid) : undefined;
+  if (!s || s.until < Date.now()) return null;
+  const ws = state().workspaces.get(s.wsId) as WsExt | undefined;
+  const t = ws ? tokensOf(ws).find((x) => x.id === s.tokenId) : undefined;
+  if (!ws || !t || !usable(t, false)) return "gone" as const;
+  return { ws, t };
+}
+
+export const portalRoutes: Route[] = [
+  [
+    "POST",
+    /^\/v1\/portal\/session$/,
+    (ctx) => {
+      const b = ctx.body as { secret?: string; password?: string; email?: string };
+      const hit = b.secret ? tokenFor(b.secret) : null;
+      if (!hit || !usable(hit.t, true)) return gone();
+      const lock = store().locks.get(hit.t.id);
+      if (lock && lock.until > Date.now()) return problem(429, "rate_limited", "Too many attempts. Try again in 15 minutes.", { retry_after: Math.ceil((lock.until - Date.now()) / 1000) });
+      if (hit.t.password_required && b.password !== hit.t.password) {
+        const l = store().locks.get(hit.t.id) ?? { fails: 0, until: 0 };
+        l.fails += 1;
+        if (l.fails >= 5) Object.assign(l, { fails: 0, until: Date.now() + 15 * 60_000 });
+        store().locks.set(hit.t.id, l);
+        return problem(401, "unauthenticated", "That password isn't right.");
+      }
+      if (hit.t.allowed_email_domains.length) {
+        const domain = b.email?.split("@")[1]?.toLowerCase();
+        if (!domain) return problem(400, "validation_failed", "Enter your work email.", { email_required: true });
+        if (!hit.t.allowed_email_domains.includes(domain)) return problem(403, "forbidden", "This link isn't shared with that email domain.");
+      }
+      store().locks.delete(hit.t.id);
+      const sid = crypto.randomUUID();
+      store().sessions.set(sid, { tokenId: hit.t.id, wsId: hit.ws.id, until: Date.now() + TTL });
+      hit.t.view_count += 1;
+      hit.t.last_viewed_at = new Date().toISOString();
+      return json({ ok: true }, 201, { "set-cookie": `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL / 1000}` });
+    },
+    { auth: false },
+  ],
+  [
+    "GET",
+    /^\/v1\/portal\/overview$/,
+    (ctx) => {
+      const p = portal(ctx);
+      if (!p) return problem(401, "unauthenticated", "Open the link and enter the password.");
+      if (p === "gone") return gone();
+      const { ws, t } = p;
+      const tf = t.timeframe_lock ?? ctx.url.searchParams.get("timeframe") ?? "90d";
+      const theme = themesOf(ws).find((x) => x.theme_id === t.theme_id) ?? themesOf(ws)[0]!;
+      const projects = t.scope_project_ids.map((id) => state().projects.get(id)).filter((x): x is NonNullable<typeof x> => !!x && x.workspaceId === ws.id);
+      return json({
+        agency: ws.name,
+        theme,
+        label: t.label,
+        tabs: t.scope_tabs,
+        hide_competitors: t.hide_competitors,
+        hide_costs: t.hide_costs,
+        timeframe: tf,
+        timeframe_locked: t.timeframe_lock !== null,
+        projects: projects.map((pr) => {
+          const sc = scorecards(pr, ws.plan, { timeframe: tf, engines: [], topics: [] }, ws.timezone);
+          return { id: pr.id, name: pr.name, visibility: sc.blended.visibility_score, delta: sc.blended.visibility_delta, confidence: sc.blended.confidence, sentiment: sc.blended.metrics.sentiment_score, citations: sc.blended.metrics.citations_total, footer: footerFor(pr, ws, tf) };
+        }),
+      });
+    },
+    { auth: false },
+  ],
+  [
+    "GET",
+    /^\/v1\/portal\/(growth-map|tasks|sources|matrix)$/,
+    (ctx, m) => {
+      const p = portal(ctx);
+      if (!p) return problem(401, "unauthenticated", "Open the link and enter the password.");
+      if (p === "gone") return gone();
+      const { ws, t } = p;
+      const tab = m[1] === "growth-map" ? "growth_map" : m[1]!;
+      if (!t.scope_tabs.includes(tab as never)) return problem(403, "project_out_of_scope", "Not shared.");
+      const pr = state().projects.get(ctx.url.searchParams.get("project") ?? "");
+      if (!pr || !t.scope_project_ids.includes(pr.id)) return problem(403, "project_out_of_scope", "Not shared.");
+      const tf = t.timeframe_lock ?? ctx.url.searchParams.get("timeframe") ?? "90d";
+      if (tab === "growth_map") {
+        const gm = growthMap(pr, ws.plan, { timeframe: tf, engines: [], topics: [] }, ws.timezone);
+        // hide_competitors replaces names with Competitor A/B/C (FR-WL-05).
+        let n = 0;
+        const series = gm.series.map((s) => (s.entity_type === "competitor" && t.hide_competitors ? { ...s, label: `Competitor ${String.fromCharCode(65 + n++)}` } : s));
+        // Portal-hidden milestones are excluded at the query level, not hidden in the UI (FR-AGY-01r).
+        return json({ ...gm, series, milestones: gm.milestones.filter((x) => x.visible_in_portal) });
+      }
+      if (tab === "tasks") {
+        const tasks = tasksOf(pr);
+        return json({ completed: tasks.filter((x) => x.status === "done").map((x) => ({ title: x.title, completed_at: x.completed_at, measured: x.measured })), open: tasks.filter((x) => x.status === "todo" || x.status === "in_progress").sort((a, b) => b.impact_score - a.impact_score).map((x) => ({ title: x.title, severity: x.severity, status: x.status })) });
+      }
+      if (tab === "sources") return json(sourceIndex(pr, tf === "90d" ? "90d" : "30d"));
+      const sc = scorecards(pr, ws.plan, { timeframe: tf, engines: [], topics: [] }, ws.timezone);
+      return json({ engines: sc.engines.map((e) => ({ engine_key: e.engine_key, visibility_score: e.visibility_score, presence_rate: e.metrics.presence_rate, share_of_voice: e.metrics.share_of_voice })) });
+    },
+    { auth: false },
+  ],
+];

@@ -1,0 +1,21 @@
+import type { Persona } from "@/lib/api/pending";
+
+/**
+ * Persona answers set visible, reversible defaults (page-inventory §2 step 2): an agency reveals
+ * white-label navigation; a technical persona lands on the AUX tab; a communications persona
+ * enables sentiment alerts. Skipping applies the mixed defaults.
+ */
+export interface PersonaDefaults {
+  whiteLabelNav: boolean;
+  projectLandingTab: "overview" | "aux";
+  sentimentAlerts: boolean;
+}
+
+export function personaDefaults(p: Persona | null | undefined): PersonaDefaults {
+  if (!p || p.skipped) return { whiteLabelNav: false, projectLandingTab: "overview", sentimentAlerts: false };
+  return {
+    whiteLabelNav: p.org_type === "agency",
+    projectLandingTab: p.focus === "technical_seo" ? "aux" : "overview",
+    sentimentAlerts: p.focus === "corporate_pr",
+  };
+}

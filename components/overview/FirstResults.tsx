@@ -1,0 +1,116 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { unwrap } from "@/lib/api/errors";
+import { getDiscovery } from "@/lib/api/projects";
+import { engineLabel } from "@/lib/engines";
+import { fmtInt } from "@/lib/format";
+import { qk } from "@/lib/query/keys";
+import { useLiveStore } from "@/lib/stores/useLiveStore";
+import { STEPS } from "@/components/onboarding/Frame";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+
+/**
+ * Onboarding step 5 — First results (FR-ONB-05): live progress driven by run.progress, discovery
+ * fields streaming in with their confidence, then a guided tour of the scorecards, the Growth Map
+ * and the first auto-generated task. If every engine is degraded the panel SAYS SO and offers a
+ * retry — never an empty dashboard.
+ */
+export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: string; projectId: string; engineCount: number; onDone: () => void }) {
+  const run = useLiveStore((s) => s.runs[projectId]);
+  const discovery = useQuery({
+    queryKey: qk.discovery(ws, projectId),
+    queryFn: async () => unwrap(await getDiscovery(projectId)),
+    refetchInterval: (q) => (q.state.data && q.state.data.discovery_status !== "running" && q.state.data.discovery_status !== "pending" ? false : 3000),
+  });
+  const allDegraded = run?.state === "failed" && (run.failed_engines?.length ?? 0) >= engineCount;
+  const d = discovery.data;
+
+  return (
+    <section aria-labelledby="fr-h" className="rounded-lg border border-primary-soft bg-surface p-5 ring-1 ring-primary-soft">
+      <p className="text-[11px] font-semibold tracking-wide text-primary-ink uppercase">
+        Step 5 of {STEPS.length} · {STEPS[4]}
+      </p>
+      <h2 id="fr-h" className="mt-1 text-lg font-semibold text-fg">
+        {allDegraded ? "Every engine is unavailable right now" : run?.state === "completed" ? "Your first results are in" : "Getting your first answers"}
+      </h2>
+      {allDegraded ? (
+        <div className="mt-2 space-y-3 text-[13px] text-fg-2">
+          <p>All {engineCount} engines failed to answer ({run!.failed_engines!.map((e) => engineLabel(e)).join(", ")}). This is an upstream outage, not a problem with your project, and nothing was charged.</p>
+          <Button onClick={() => discovery.refetch()}>
+            <Icon name="refresh" size={14} /> Retry
+          </Button>
+        </div>
+      ) : (
+        <div className="mt-3 space-y-4">
+          <div>
+            <div className="flex justify-between text-[12px] text-muted">
+              <span>{run ? `${fmtInt(run.captured)} of ${fmtInt(run.planned)} answers captured` : d?.discovery_status === "completed" ? "Starting the first scan…" : "Discovering your brand…"}</span>
+              <span className="tnum">{run ? `${run.pct}%` : ""}</span>
+            </div>
+            <div className="mt-1 h-2 rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={run?.pct ?? 0} aria-label="First scan progress">
+              <div className="h-2 rounded-full bg-primary transition-[width]" style={{ width: `${run?.pct ?? 2}%` }} />
+            </div>
+            {run?.state === "running" && run.eta_seconds > 0 && <p className="mt-1 text-[12px] text-muted">About {run.eta_seconds}s left. First answers usually appear within 90 seconds.</p>}
+          </div>
+          {d && Object.keys(d.fields).length > 0 && (
+            <ul className="grid gap-1.5 text-[13px] sm:grid-cols-3">
+              {Object.entries(d.fields).map(([k, f]) => (
+                <li key={k} className="rounded-md border border-line px-3 py-2">
+                  <span className="block text-[11px] text-muted">{k.replace(/_/g, " ")}</span>
+                  <span className="text-fg">{String(f.value)}</span>
+                  <span className={`ml-1 text-[11px] ${d.low_confidence_fields.includes(k) ? "text-warn" : "text-muted"}`}>
+                    {Math.round(f.confidence * 100)}%{d.low_confidence_fields.includes(k) ? " · confirm" : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {run?.state === "completed" && (
+            <Button variant="primary" onClick={onDone}>
+              Show me around
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const TOUR = [
+  { target: "visibility", title: "Your scorecards", body: "Each engine scores separately; the blend sits beside them, never alone. Arrows appear once 30 or more answers back a trend." },
+  { target: "growth-map", title: "The Growth Map", body: "Your Visibility Score against each competitor and their median. Days without a measurement stay empty." },
+  { target: "levers", title: "Your first task", body: "Findings turn into tasks, ranked by impact. The first one is waiting in Action Items." },
+] as const;
+
+/** Three-stop guided tour anchored to real elements. */
+export function GuidedTour({ onClose }: { onClose: () => void }) {
+  const [i, setI] = useState(0);
+  const step = TOUR[i]!;
+  useEffect(() => {
+    const el = document.getElementById(step.target);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("ring-2", "ring-primary");
+    return () => el.classList.remove("ring-2", "ring-primary");
+  }, [step.target]);
+  return (
+    <div role="dialog" aria-label="Guided tour" className="fixed right-6 bottom-6 z-40 w-80 rounded-lg border border-line bg-surface p-4 shadow-pop">
+      <p className="text-[11px] text-muted">
+        {i + 1} of {TOUR.length}
+      </p>
+      <p className="mt-1 text-[14px] font-semibold text-fg">{step.title}</p>
+      <p className="mt-1 text-[13px] text-fg-2">{step.body}</p>
+      <div className="mt-3 flex justify-between">
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Skip
+        </Button>
+        <Button size="sm" variant="primary" onClick={() => (i < TOUR.length - 1 ? setI(i + 1) : onClose())}>
+          {i < TOUR.length - 1 ? "Next" : "Done"}
+        </Button>
+      </div>
+    </div>
+  );
+}

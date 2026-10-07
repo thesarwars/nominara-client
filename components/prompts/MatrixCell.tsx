@@ -1,0 +1,80 @@
+import type { MatrixCell as Cell } from "@/lib/api/contract";
+import { fmtDateTime } from "@/lib/format";
+import { Icon } from "@/components/ui/Icon";
+import { cx } from "@/components/ui/cx";
+
+const SENT = {
+  positive: { glyph: "up", cls: "text-positive", word: "Positive" },
+  neutral: { glyph: "flat", cls: "text-neutral", word: "Neutral" },
+  negative: { glyph: "down", cls: "text-negative", word: "Negative" },
+} as const;
+
+function age(ms: number): string {
+  const h = Math.round(ms / 3_600_000);
+  return h < 1 ? "under 1h" : `${h}h`;
+}
+
+/**
+ * One prompt × engine cell (FR-PA-01a): rank · share of voice · sentiment glyph · cache state.
+ * "We could not ask" (failed) and "the engine did not mention you" (absent) look different.
+ */
+export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: string; onOpen: () => void }) {
+  if (cell.status === "pending" || cell.status === "captured")
+    return <span className="text-[12px] text-subtle" title="Waiting for the first capture">…</span>;
+  if (cell.status === "failed" || cell.status === "blocked" || cell.status === "skipped")
+    return (
+      <span className="inline-flex items-center gap-1 text-[12px] text-critical" title={`Capture failed (${cell.error_code ?? cell.status})${cell.last_success_at ? ` · last success ${fmtDateTime(cell.last_success_at, timeZone)}` : ""}`}>
+        <Icon name="ban" size={13} />
+        <span className="sr-only">capture failed</span>
+      </span>
+    );
+  const cached = cell.cache_layer && cell.cache_layer !== "live";
+  const label = cell.brand_present
+    ? `Rank ${cell.brand_rank_position}, share of voice ${Math.round((cell.sov ?? 0) * 100)}%, ${cell.sentiment_label}${cached ? `, cached ${age(cell.cache_age_ms ?? 0)}` : ""}. Open the answer.`
+    : `Not mentioned${cached ? `, cached ${age(cell.cache_age_ms ?? 0)}` : ""}. Open the answer.`;
+  const s = cell.sentiment_label && cell.sentiment_label !== "absent" ? SENT[cell.sentiment_label] : null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={label}
+      title={cell.captured_at ? `Captured ${fmtDateTime(cell.captured_at, timeZone)}` : undefined}
+      className="tnum inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[12px] hover:bg-surface-2"
+    >
+      {cell.brand_present ? (
+        <>
+          <span className="grid size-[18px] place-items-center rounded-full border border-line-strong text-[10px] font-semibold text-fg">{cell.brand_rank_position}</span>
+          <span className="text-fg-2">{Math.round((cell.sov ?? 0) * 100)}%</span>
+          {s && <Icon name={s.glyph} size={8} className={s.cls} />}
+        </>
+      ) : (
+        <span className="w-6 text-center text-subtle">—</span>
+      )}
+      {cached && <Icon name="clock" size={11} className={cx("text-muted")} />}
+    </button>
+  );
+}
+
+export function MatrixLegend() {
+  return (
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+      <span className="inline-flex items-center gap-1">
+        <span className="grid size-[16px] place-items-center rounded-full border border-line-strong text-[9px] font-semibold text-fg">1</span> rank
+      </span>
+      <span>% share of voice</span>
+      <span className="inline-flex items-center gap-1">
+        <Icon name="up" size={8} className="text-positive" />
+        Pos <Icon name="flat" size={8} className="ml-1 text-neutral" />
+        Neu <Icon name="down" size={8} className="ml-1 text-negative" />
+        Neg
+      </span>
+      <span>— not mentioned</span>
+      <span className="inline-flex items-center gap-1 text-critical">
+        <Icon name="ban" size={12} /> <span className="text-muted">capture failed</span>
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <Icon name="clock" size={11} /> cached (true capture time on hover)
+      </span>
+    </p>
+  );
+}

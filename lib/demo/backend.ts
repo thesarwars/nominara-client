@@ -1,0 +1,719 @@
+/**
+ * DEMO ONLY — an in-memory implementation of the documented nominara-api endpoints the screens
+ * use, served through the SAME typed client (lib/api/transport.ts passes it as `fetch`). Envelopes,
+ * error taxonomy, wallet headers, idempotent price confirmation and realtime events all follow
+ * api-specification.md, so switching NEXT_PUBLIC_NOMINARA_DATA to "api" changes no screen code.
+ */
+import type { CreateProjectBody, CreateProjectResult, CreateWorkspaceBody, Discovery, Entitlements, ProjectList, Run, RunEstimate, Wallet, Workspace, WorkspaceList } from "@/lib/api/contract";
+import type { AccessGrant, CommandParse, Fingerprint, Me, Persona, RenderingAttributes, WorkspaceSummary } from "@/lib/api/pending";
+import { slugify } from "@/lib/format";
+import { requiresConfirmation } from "@/lib/credits/escalation";
+import { growthMap, openBySeverity, scorecards, summaryRow } from "./data";
+import { tasksOf, toActionItem } from "./tasks";
+import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
+import { hash, rng, round1 } from "./random";
+import { DEMO_EMAIL } from "./seed";
+import { findingsOf } from "./aux";
+import { topicLeaders } from "./geo";
+import { sectionRoutes } from "./routes";
+import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
+
+import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, signIn, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
+
+// ---------------------------------------------------------------- runs ---
+
+let ticker: ReturnType<typeof setInterval> | null = null;
+const ceremonies = new Map<string, string | null>();
+
+function runPublic(r: DemoRun): Run {
+  return r.run;
+}
+
+function startTicker() {
+  if (ticker) return;
+  ticker = setInterval(tick, 750);
+}
+
+function tick() {
+  const s = state();
+  const now = Date.now();
+  let active = 0;
+  for (const r of s.runs.values()) {
+    if (r.settled) continue;
+    active++;
+    const run = r.run;
+    if (now < r.startsAt) continue;
+    const pct = Math.min(100, Math.round(((now - r.startsAt) / r.durationMs) * 100));
+    run.status = "running";
+    run.started_at ??= new Date(r.startsAt).toISOString();
+    run.pct = pct;
+    run.captured = Math.round((run.planned * pct) / 100);
+    run.eta_ms = Math.max(0, r.startsAt + r.durationMs - now);
+    emit(r.workspaceId, "run.progress", {
+      run_id: run.run_id,
+      project_id: run.project_id,
+      planned: run.planned,
+      captured: run.captured,
+      skipped: 0,
+      failed: 0,
+      pct,
+      eta_seconds: Math.round(run.eta_ms / 1000),
+    });
+    if (pct >= 100) complete(r);
+  }
+  if (!active && ticker) {
+    clearInterval(ticker);
+    ticker = null;
+  }
+}
+
+function complete(r: DemoRun) {
+  const s = state();
+  const run = r.run;
+  const p = s.projects.get(run.project_id);
+  r.settled = true;
+  run.status = "completed";
+  run.finished_at = new Date().toISOString();
+  run.eta_ms = 0;
+  const w = s.wallets.get(r.workspaceId);
+  if (w && r.reservation > 0) {
+    w.reserved -= r.reservation;
+    debit(r.workspaceId, r.reservation, "manual_scan", run.project_id, "run");
+    run.charge = { credits: r.reservation, charged: true, reason: "manual_deep_scan" };
+    emit(r.workspaceId, "credits.debited", { action_code: "manual_scan", credits: r.reservation, available_after: available(w), reference_type: "run", reference_id: run.run_id, project_id: run.project_id });
+  }
+  if (p) {
+    p.lastRunAt = Date.now();
+    if (!p.profile) {
+      p.profile = firstProfile(p, run.planned);
+      p.status = "active";
+      emit(r.workspaceId, "task.created", { task_id: `tsk-${p.slug}-first`, project_id: p.id, status: "todo", title: "Allow GPTBot in robots.txt", priority: "high", impact_score: 78, rule_code: "AUX-R-002" });
+    }
+  }
+  emit(r.workspaceId, "run.completed", { run_id: run.run_id, project_id: run.project_id, status: "completed", captured: run.captured, failed: 0, duration_ms: r.durationMs, visibility_delta: null });
+}
+
+/** The first measured state of a new project: real-looking, no deltas (there is no prior window). */
+function firstProfile(p: DemoProject, n: number): NonNullable<DemoProject["profile"]> {
+  const r = rng(p.seed);
+  const engines: Record<string, { score: number; delta: null }> = {};
+  for (const e of ["perplexity", "google_aio", "chatgpt", "google_ai_mode", "gemini", "claude"]) engines[e] = { score: round1(38 + r() * 30), delta: null };
+  return {
+    n,
+    blendedDelta: null,
+    engines,
+    presence: 0.42 + r() * 0.25,
+    presenceDelta: null,
+    sov: 0.12 + r() * 0.15,
+    sovDelta: null,
+    sentiment: round1(55 + r() * 25),
+    sentimentDelta: null,
+    citations: Math.round(n * 0.9),
+    owned: Math.round(n * 0.12),
+    citationShare: 0.08 + r() * 0.1,
+    citationShareDelta: null,
+    rendering: round1(25 + r() * 30),
+    renderingDelta: null,
+    startScore: 50,
+    levers: [],
+    tasks: { critical: 0, high: 1, medium: 1, low: 0 },
+    attributes: { price: false, rating: r() > 0.5, image: true, description: true, link: true },
+  };
+}
+
+function newRun(p: DemoProject, trigger: Run["trigger"], reservation: number, delayMs: number, durationMs: number): DemoRun {
+  const s = state();
+  const ws = s.workspaces.get(p.workspaceId)!;
+  const engines = PLAN_ENGINES[ws.plan];
+  const planned = p.promptsActive * engines.length;
+  const cached = trigger === "manual" ? Math.round(planned * 0.2) : 0;
+  const now = Date.now();
+  const r: DemoRun = {
+    workspaceId: p.workspaceId,
+    queuedAt: now,
+    startsAt: now + delayMs,
+    durationMs,
+    reservation,
+    settled: false,
+    run: {
+      run_id: crypto.randomUUID(),
+      project_id: p.id,
+      trigger,
+      status: "queued",
+      engine_keys: engines,
+      planned,
+      captured: 0,
+      skipped: 0,
+      failed: 0,
+      pct: 0,
+      eta_ms: delayMs + durationMs,
+      started_at: null,
+      finished_at: null,
+      charge: null,
+      forecast: { planned_cells: planned, live_cells: planned - cached, cached_cells: cached, cached_by_layer: { l1: cached, l2: 0 } },
+    },
+  };
+  s.runs.set(r.run.run_id, r);
+  startTicker();
+  return r;
+}
+
+function estimate(ws: DemoWorkspace, p: DemoProject): RunEstimate {
+  const w = state().wallets.get(ws.id)!;
+  const price = Number(planValue(ws.plan, "deep_scan.credits") ?? 0);
+  const avail = available(w);
+  const engines = PLAN_ENGINES[ws.plan];
+  const planned = p.promptsActive * engines.length;
+  const cached = Math.round(planned * 0.2);
+  const reasons: RunEstimate["confirmation"]["reasons"] = [];
+  if (price > 25) reasons.push("credits_above_threshold");
+  if (price > avail * 0.1) reasons.push("large_share_of_balance");
+  if (avail - price < 50) reasons.push("balance_after_below_floor");
+  return {
+    credits: price,
+    forecast: { planned_cells: planned, live_cells: planned - cached, cached_cells: cached, cached_by_layer: { l1: cached, l2: 0 } },
+    prompt_count: p.promptsActive,
+    engine_keys: engines,
+    credits_charged: 0,
+    wallet: { available: avail, after: avail - price, shortfall: avail < price ? price - avail : null, cycle_end: w.cycleEnd },
+    scans_affordable: price > 0 ? Math.floor(avail / price) : 0,
+    confirmation: { required: requiresConfirmation({ debit: price, available: avail, zeroProjectTier: false }), reasons },
+  };
+}
+
+// -------------------------------------------------------------- routes ---
+
+const coreRoutes: Route[] = [
+  // identity
+  ["POST", /^\/v1\/auth\/otp\/request$/, () => json({ status: "sent", expires_in_ms: 600000 }, 201), { auth: false }],
+  [
+    "POST",
+    /^\/v1\/auth\/otp\/verify$/,
+    (ctx) => {
+      const b = ctx.body as { email?: string; code?: string };
+      if (!b.email || !/^\d{8}$/.test(b.code ?? "")) return problem(400, "validation_failed", "Enter the 8-digit code from the email.", { issues: [{ path: ["code"], message: "must be exactly 8 digits" }] });
+      const sid = signIn(userByEmail(b.email, true)!);
+      return json(null, 200, { "set-cookie": sessionCookie(sid) });
+    },
+    { auth: false },
+  ],
+  [
+    "POST",
+    /^\/v1\/auth\/passkey\/options$/,
+    (ctx) => {
+      const b = ctx.body as { purpose?: string; email?: string };
+      const id = crypto.randomUUID();
+      ceremonies.set(id, b.purpose === "registration" && b.email ? b.email : null);
+      return json({ ceremony_id: id, options: { challenge: "ZGVtbw", rpId: "localhost" } }, 201);
+    },
+    { auth: false },
+  ],
+  [
+    "POST",
+    /^\/v1\/auth\/passkey\/verify$/,
+    (ctx) => {
+      const email = ceremonies.get((ctx.body as { ceremony_id?: string }).ceremony_id ?? "") ?? null;
+      const sid = signIn(email ? userByEmail(email, true)! : userByEmail(DEMO_EMAIL, false)!);
+      return json({ outcome: "signed_in" }, 200, { "set-cookie": sessionCookie(sid) });
+    },
+    { auth: false },
+  ],
+  [
+    "POST",
+    /^\/v1\/auth\/oauth\/(google|github|microsoft)\/start$/,
+    (ctx, m) => {
+      const intent = ctx.url.searchParams.get("intent") === "sign_up" ? "sign_up" : "sign_in";
+      return json({ authorization_url: `${APP_URL}/onboarding/auth/callback?provider=${m[1]}&state=demo-${intent}&code=demo`, state_expires_at: new Date(Date.now() + 600000).toISOString() }, 201);
+    },
+    { auth: false },
+  ],
+  [
+    "GET",
+    /^\/v1\/auth\/oauth\/(google|github|microsoft)\/callback$/,
+    (ctx, m) => {
+      const signUp = ctx.url.searchParams.get("state") === "demo-sign_up";
+      const userId = signUp ? userByEmail(`new.${m[1]}.${Date.now().toString(36)}@example.com`, true)! : userByEmail(DEMO_EMAIL, false)!;
+      return json({ outcome: "signed_in", user_status: "active" }, 200, { "set-cookie": sessionCookie(signIn(userId)) });
+    },
+    { auth: false },
+  ],
+  ["POST", /^\/v1\/auth\/sso\/([^/]+)\/start$/, () => problem(404, "not_found", "No SSO connection exists for that workspace."), { auth: false }],
+  [
+    "POST",
+    /^\/v1\/auth\/logout$/,
+    (ctx) => {
+      if (ctx.sid) state().sessions.delete(ctx.sid);
+      return json(null, 200, { "set-cookie": sessionCookie(null) });
+    },
+    { auth: false },
+  ],
+  [
+    "GET",
+    /^\/v1\/me$/,
+    (ctx) => {
+      const u = state().users.get(ctx.userId!)!;
+      const me: Me = {
+        user: { user_id: u.id, name: u.name, email: u.email },
+        persona: u.persona,
+        locale: "en-US",
+        timezone: workspaceOf(ctx)?.timezone ?? "UTC",
+        active_workspace_id: ctx.workspaceId,
+      };
+      return json(me);
+    },
+  ],
+  [
+    "PATCH",
+    /^\/v1\/me$/,
+    (ctx) => {
+      const u = state().users.get(ctx.userId!)!;
+      u.persona = (ctx.body as { persona: Persona }).persona;
+      const me: Me = { user: { user_id: u.id, name: u.name, email: u.email }, active_workspace_id: ctx.workspaceId, persona: u.persona, locale: "en-US", timezone: "UTC" };
+      return json(me);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/workspaces$/,
+    (ctx) =>
+      json(
+        [...state().workspaces.values()]
+          .filter((w) => w.members.some((m) => m.userId === ctx.userId))
+          .map((w) => {
+            const role = w.members.find((m) => m.userId === ctx.userId)!.role;
+            return { workspace_id: w.id, name: w.name, slug: w.slug, role, plan_key: w.plan, status: "active" as const, relationship: role === "owner" ? ("owned" as const) : ("joined" as const) };
+          }) satisfies WorkspaceList,
+      ),
+  ],
+  [
+    "POST",
+    /^\/v1\/workspaces$/,
+    (ctx) => {
+      const s = state();
+      const b = ctx.body as CreateWorkspaceBody;
+      const owned = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === ctx.userId && m.role === "owner"));
+      if (owned) return problem(409, "workspace_limit_reached", "You already own a workspace.", { owned_workspace_id: owned.id, owned_workspace_name: owned.name });
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      const ws: DemoWorkspace = {
+        id,
+        name: b.name,
+        slug: slugify(b.name) || "workspace",
+        orgType: b.org_type ?? "in_house",
+        region: b.region ?? "us-east-1",
+        timezone: b.timezone ?? "UTC",
+        plan: "free",
+        createdAt: now,
+        members: [{ userId: ctx.userId!, role: "owner" }],
+        invitations: [],
+      };
+      s.workspaces.set(id, ws);
+      const d = new Date(now);
+      s.wallets.set(id, { included: Number(planValue("free", "credits.included_per_cycle")), purchased: 0, reserved: 0, cycleEnd: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10) });
+      s.toolRuns.set(id, []);
+      const iso = new Date(now).toISOString();
+      return json(
+        { id, name: ws.name, slug: ws.slug, org_type: ws.orgType, region: ws.region, timezone: ws.timezone, plan_key: ws.plan, entitlement_version: 1, status: "trialing", created_at: iso, updated_at: iso } satisfies Workspace,
+        201,
+      );
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/workspaces\/([^/]+)\/switch$/,
+    (ctx, m) => {
+      const ws = state().workspaces.get(m[1]!);
+      if (!ws || !ws.members.some((x) => x.userId === ctx.userId)) return problem(403, "workspace_mismatch", "You are not a member of that workspace.");
+      state().sessions.get(ctx.sid!)!.workspaceId = ws.id;
+      return json(null, 200, { "set-cookie": sessionCookie(ctx.sid) });
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/workspaces\/([^/]+)\/invitations$/,
+    (ctx, m) => {
+      const ws = state().workspaces.get(m[1]!);
+      if (!ws || ws.id !== ctx.workspaceId) return problem(404, "not_found", "Workspace not found.");
+      const b = ctx.body as { email: string; role: string };
+      const seats = planValue(ws.plan, "seats.max");
+      if (typeof seats === "number" && ws.members.length + ws.invitations.length >= seats)
+        return problem(403, "entitlement_exceeded", `Your plan includes ${seats} seat${seats === 1 ? "" : "s"}.`, { key: "seats.max", limit: seats, current: ws.members.length + ws.invitations.length });
+      const inv = { id: crypto.randomUUID(), email: b.email, role: b.role, status: "pending" as const };
+      ws.invitations.push(inv);
+      return json({ invitation_id: inv.id, email: inv.email, role: inv.role, status: inv.status }, 201);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/workspaces\/([^/]+)\/summary$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx);
+      if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
+      const projects = [...state().projects.values()].filter((p) => p.workspaceId === ws.id);
+      const f = filters(ctx.url);
+      const body: WorkspaceSummary = {
+        workspace_id: ws.id,
+        engines: PLAN_ENGINES[ws.plan],
+        projects_used: projects.length,
+        prompts_used: projects.reduce((a, p) => a + p.promptsActive, 0),
+        projects: projects.map((p) => summaryRow(p, ws.plan, f.timeframe, f.engines, ws.timezone)),
+      };
+      return json(body);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/workspaces\/([^/]+)\/action-items$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx);
+      if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
+      const SEV = ["critical", "high", "medium", "low"];
+      const items = [...state().projects.values()]
+        .filter((p) => p.workspaceId === ws.id)
+        .flatMap((p) => tasksOf(p).filter((t) => t.status === "todo" || t.status === "in_progress").map((t) => toActionItem(p, t)));
+      return json(items.sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity) || b.impact_score - a.impact_score));
+    },
+  ],
+  // billing
+  [
+    "GET",
+    /^\/v1\/billing\/entitlements$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx);
+      if (!ws) return problem(403, "forbidden", "Choose a workspace first.");
+      // effective(key) = plan value + Σ add-on contributions (plans-and-entitlements §8).
+      const e = resolveEntitlements(ws.plan);
+      const addons = (ws as { addons?: { key: string; quantity: number }[] }).addons ?? [];
+      const qty = (k: string) => addons.find((a) => a.key === k)?.quantity ?? 0;
+      const bump = (key: keyof typeof e, by: number) => {
+        const row = e[key] as { value: unknown; source: string };
+        if (by > 0 && typeof row.value === "number") Object.assign(row, { value: row.value + by, source: "addon" });
+      };
+      const perProject = Number(planValue(ws.plan, "prompts.max_per_project") ?? 0);
+      bump("projects.max", qty("extra_project"));
+      bump("prompts.max_total", qty("extra_project") * perProject);
+      bump("seats.max", qty("extra_seat"));
+      const version = TIERS.indexOf(ws.plan) + 1 + addons.reduce((a, x) => a + x.quantity, 0) * 10;
+      return json({ workspace_id: ws.id, plan_key: ws.plan, entitlement_version: version, entitlements: e } satisfies Entitlements);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/billing\/wallet$/,
+    (ctx) => {
+      const w = ctx.workspaceId ? state().wallets.get(ctx.workspaceId) : null;
+      if (!w) return problem(403, "forbidden", "Choose a workspace first.");
+      const cap = planValue(workspaceOf(ctx)!.plan, "credits.lookups_per_day_max");
+      const t = new Date();
+      const wallet = {
+        available: available(w),
+        included_balance: w.included,
+        purchased_balance: w.purchased,
+        reserved: w.reserved,
+        expiring_soon: w.included > 0 ? { credits: w.included, expires_at: w.cycleEnd } : null,
+        cycle_end: w.cycleEnd,
+        lifetime_granted: w.included,
+        lifetime_purchased: w.purchased,
+        lifetime_spent: 0,
+      } satisfies Wallet;
+      // Pending field: the shared daily counter for capture-backed tools, where the plan sets one.
+      const daily_lookups =
+        typeof cap === "number" ? { used: state().dailyLookups.get(`${ctx.workspaceId}|${t.toISOString().slice(0, 10)}`) ?? 0, limit: cap, resets_at: new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1)).toISOString() } : null;
+      return json({ ...wallet, daily_lookups });
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/billing\/checkout-session$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx);
+      const plan = (ctx.body as { plan_key: Tier }).plan_key;
+      if (!ws || !TIERS.includes(plan)) return problem(400, "validation_failed", "Unknown plan.");
+      ws.plan = plan;
+      const w = state().wallets.get(ws.id)!;
+      w.included = Number(planValue(plan, "credits.included_per_cycle") ?? 0) || 0;
+      return json({ url: Number(planValue(plan, "projects.max")) === 0 ? "/tools" : "/onboarding/project" }, 201);
+    },
+  ],
+  // projects
+  [
+    "GET",
+    /^\/v1\/projects$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx);
+      if (!ws) return json([]);
+      return json(
+        [...state().projects.values()]
+          .filter((p) => p.workspaceId === ws.id)
+          .map((p) => {
+            const row = summaryRow(p, ws.plan, "30d", [], ws.timezone);
+            const t = openBySeverity(p);
+            return {
+              id: p.id,
+              name: p.name,
+              slug: p.slug,
+              root_domain: p.rootDomain,
+              kind: "brand" as const,
+              status: p.status,
+              discovery_status: p.discoveryStatus,
+              prompts_active: p.promptsActive,
+              prompts_cap: p.promptsCap,
+              open_task_count: t.critical + t.high + t.medium + t.low,
+              domain_verified_at: null,
+              created_at: new Date(p.createdAt).toISOString(),
+              visibility_blended: row.visibility_blended,
+              visibility_delta_30d: row.visibility_delta_30d,
+              aux_score_current: row.aux_score_current,
+              sparkline_30d: row.sparkline_30d,
+            };
+          }) satisfies ProjectList,
+      );
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects$/,
+    (ctx) => {
+      const s = state();
+      const ws = workspaceOf(ctx);
+      if (!ws) return problem(403, "forbidden", "Choose a workspace first.");
+      const b = ctx.body as CreateProjectBody;
+      let host: string;
+      try {
+        const u = new URL(b.root_url);
+        if (!/^https?:$/.test(u.protocol)) return problem(422, "unsafe_target", "That URL can't be fetched.", { reason: "unsupported_scheme" });
+        if (/^(localhost|127\.|10\.|192\.168\.)/.test(u.hostname)) return problem(422, "unsafe_target", "That URL can't be fetched.", { reason: "internal_address" });
+        host = u.hostname.replace(/^www\./, "");
+      } catch {
+        return problem(400, "validation_failed", "Enter a full URL, like https://example.com.", { issues: [{ path: ["root_url"], message: "Invalid url" }] });
+      }
+      const max = planValue(ws.plan, "projects.max");
+      const current = [...s.projects.values()].filter((p) => p.workspaceId === ws.id).length;
+      if (typeof max === "number" && current >= max)
+        return problem(403, "entitlement_exceeded", `Your plan includes ${max} project${max === 1 ? "" : "s"}.`, { key: "projects.max", limit: max, current }, { kind: "upgrade_plan" });
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      const name = b.name ?? host.split(".")[0]!.replace(/^\w/, (c) => c.toUpperCase());
+      let slug = slugify(name) || "project";
+      while ([...s.projects.values()].some((p) => p.workspaceId === ws.id && p.slug === slug)) slug = `${slug}-2`;
+      const p: DemoProject = {
+        id,
+        workspaceId: ws.id,
+        slug,
+        name,
+        rootUrl: b.root_url,
+        rootDomain: host,
+        status: "initializing",
+        discoveryStatus: "running",
+        discoveryDoneAt: now + 8000,
+        promptsActive: Number(planValue(ws.plan, "prompts.free_at_creation") ?? 10),
+        promptsCap: Number(planValue(ws.plan, "prompts.max_per_project") ?? 0),
+        promptsGenerated: Number(planValue(ws.plan, "prompts.free_at_creation") ?? 10),
+        createdAt: now,
+        competitors: (b.competitors ?? []).map((c, i) => ({ name: c.name, base: 50 + i * 6, drift: 0.01 })),
+        topics: [],
+        profile: null,
+        lastRunAt: null,
+        seed: hash(id),
+      };
+      s.projects.set(id, p);
+      // The first results run: included, 0 credits, starts once discovery has proposed prompts.
+      newRun(p, "scheduled", 0, 8000, 36000);
+      const supplied = (Object.keys(b) as (keyof CreateProjectBody)[]).filter((k) => k !== "root_url");
+      return json(
+        { project_id: id, root_url: b.root_url, root_domain: host, status: "initializing", discovery_status: "running", prompts_cap: p.promptsCap, fields_supplied: supplied as CreateProjectResult["fields_supplied"], poll: { discovery: `/v1/projects/${id}/discovery`, expected_ms: 8000 } } satisfies CreateProjectResult,
+        202,
+      );
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/discovery$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const done = Date.now() >= p.discoveryDoneAt;
+      if (done && p.discoveryStatus === "running") p.discoveryStatus = "completed";
+      return json({
+        discovery_status: p.discoveryStatus,
+        duration_ms: done ? 7800 : null,
+        fields: done
+          ? {
+              brand_name: { value: p.name, confidence: 0.94, source: "Organization schema" },
+              category: { value: "b2b_software", confidence: 0.81, source: "text classification" },
+              cms: { value: "custom", confidence: 0.52 },
+            }
+          : {},
+        competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
+        prompts_generated: [],
+        prompts_free_remaining: 0,
+        credits_charged: 0,
+        low_confidence_fields: done ? ["cms"] : [],
+      } satisfies Discovery);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/fingerprint$/,
+    (ctx) => {
+      const url = String((ctx.body as { root_url?: string }).root_url ?? "");
+      const r = rng(hash(url));
+      const cats = ["crm", "payments", "help_desk", "analytics", "ecommerce_platform"];
+      const fp: Fingerprint = { category: cats[Math.floor(r() * cats.length)]!, verticals: ["b2b_saas", "smb"], cms: r() > 0.5 ? "WordPress" : null };
+      return json(fp);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/topics$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const ws = workspaceOf(ctx)!;
+      // Per-topic visibility and the entity with the most topical authority (scoring-models §10 A5).
+      const leaders = topicLeaders(p, ws.plan);
+      return json(
+        p.topics.map((t) => {
+          const sc = scorecards(p, ws.plan, { timeframe: "30d", engines: [], topics: [t.topic_id] }, ws.timezone);
+          return { ...t, visibility_score: sc.blended.visibility_score, owner: p.profile ? (leaders.get(t.topic_id) ?? null) : null };
+        }),
+      );
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/rendering-quality$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const attrs = p.profile?.attributes ?? {};
+      const body: RenderingAttributes = {
+        attributes: (["price", "rating"] as const).map((key) => {
+          const f = attrs[key] ? undefined : findingsOf(p).find((x) => x.rendering === key && x.status !== "resolved" && x.status !== "wont_fix");
+          return { key, present: Boolean(attrs[key]), cause: f ? { rule_code: f.rule_code, title: f.title } : null };
+        }),
+        rich_rendering_engines: ["google_ai_mode"],
+      };
+      return json(body);
+    },
+  ],
+  // analytics
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/scorecards$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const ws = workspaceOf(ctx)!;
+      return p ? json(scorecards(p, ws.plan, filters(ctx.url), ws.timezone)) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/growth-map$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const ws = workspaceOf(ctx)!;
+      return p ? json(growthMap(p, ws.plan, { ...filters(ctx.url), timeframe: ctx.url.searchParams.get("timeframe") ?? "90d" }, ws.timezone)) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  // tracking
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/runs\/estimate$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const ws = workspaceOf(ctx)!;
+      return p ? json(estimate(ws, p)) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/runs$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const ws = workspaceOf(ctx)!;
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const est = estimate(ws, p);
+      const shown = Number(ctx.req.headers.get("x-nominara-confirmed-credits"));
+      if (!ctx.req.headers.get("idempotency-key")) return problem(400, "validation_failed", "Idempotency-Key is required.");
+      if (shown !== est.credits) return problem(409, "price_changed", "The price changed. Review the new figure.", { shown, recomputed: est.credits, reason: "plan_changed" });
+      if (est.wallet.shortfall) {
+        const w = state().wallets.get(ws.id)!;
+        return problem(
+          402,
+          "insufficient_credits",
+          `This action needs ${est.credits} Action Credits. Your wallet has ${available(w)} available.`,
+          { required: est.credits, available: available(w), wallet: { included_balance: w.included, purchased_balance: w.purchased, reserved: w.reserved, cycle_end: w.cycleEnd }, packs: CREDIT_PACKS },
+          { kind: "purchase_credits", url: "/settings/billing" },
+        );
+      }
+      state().wallets.get(ws.id)!.reserved += est.credits;
+      ledger(ws.id, { entry_type: "reserve", action_code: "manual_scan", credits: -est.credits, project_id: p.id, reference_type: "run" });
+      const r = newRun(p, "manual", est.credits, 6000, 20000);
+      return json(runPublic(r), 202, walletHeaders(ws.id));
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/runs\/([^/]+)$/,
+    (ctx, m) => {
+      const r = state().runs.get(m[1]!);
+      return r && r.workspaceId === ctx.workspaceId ? json(runPublic(r)) : problem(404, "not_found", "Run not found.");
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/runs\/([^/]+)\/undo$/,
+    (ctx, m) => {
+      const r = state().runs.get(m[1]!);
+      if (!r || r.workspaceId !== ctx.workspaceId) return problem(404, "not_found", "Run not found.");
+      if (Date.now() >= r.startsAt || r.settled) return problem(409, "conflict", "The scan has started, so it can no longer be undone.", { current_state: r.run.status });
+      r.settled = true;
+      r.run.status = "canceled";
+      state().wallets.get(r.workspaceId)!.reserved -= r.reservation;
+      return json({ run_id: r.run.run_id, status: "canceled", released_credits: r.reservation } as never);
+    },
+  ],
+  // trust, tools, command
+  ["GET", /^\/v1\/trust\/access-grants$/, () => json([] as AccessGrant[])],
+  [
+    "POST",
+    /^\/v1\/command\/parse$/,
+    () => {
+      const body: CommandParse = { parse_id: crypto.randomUUID(), resolved_by: "model", intent: "unresolved", cost: { credits: 1 } };
+      return json(body);
+    },
+  ],
+];
+
+export async function demoFetch(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const sid = (req.headers.get("cookie") ?? "").match(new RegExp(`${SESSION}=([^;]+)`))?.[1] ?? null;
+  const session = sid ? state().sessions.get(sid) : undefined;
+  let body: unknown = undefined;
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    const text = await req.text();
+    body = text ? JSON.parse(text) : {};
+  }
+  for (const [method, re, handler, opts] of [...coreRoutes, ...sectionRoutes]) {
+    if (method !== req.method) continue;
+    const m = url.pathname.match(re);
+    if (!m) continue;
+    if (opts?.auth !== false && !session) return problem(401, "unauthenticated", "Sign in to continue.");
+    const ctx: Ctx = { req, url, userId: session?.userId ?? null, sid, workspaceId: session?.workspaceId ?? null, body };
+    const res = await handler(ctx, [...m]);
+    const headers = new Headers(res.headers);
+    for (const [k, v] of Object.entries(walletHeaders(ctx.workspaceId))) if (!headers.has(k)) headers.set(k, v);
+    return new Response(res.body, { status: res.status, headers });
+  }
+  return problem(404, "not_found", `No demo route for ${req.method} ${url.pathname}.`);
+}
+
+/** Demo realtime: the SSE route subscribes here for the caller's workspace. */
+export function demoSession(cookieHeader: string | null): { workspaceId: string | null } | null {
+  const sid = (cookieHeader ?? "").match(new RegExp(`${SESSION}=([^;]+)`))?.[1];
+  const s = sid ? state().sessions.get(sid) : undefined;
+  return s ? { workspaceId: s.workspaceId } : null;
+}
+
+export const DEMO_SESSION_COOKIE = SESSION;

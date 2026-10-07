@@ -1,0 +1,109 @@
+"use client";
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { Problem } from "@/lib/api/contract";
+import { METRIC_COPY } from "@/lib/copy/metrics";
+import { fmtCredits, fmtDateTime, fmtInt } from "@/lib/format";
+import { Badge } from "@/components/ui/Badge";
+import { Icon } from "@/components/ui/Icon";
+
+/** The chip every tool result carries (FR-VS-05, FR-TL-08). */
+export function NotTracked() {
+  return (
+    <Badge tone="neutral" className="shrink-0">
+      <Icon name="ban" size={11} /> not tracked
+    </Badge>
+  );
+}
+
+export function ToolHeader({ title, question, children }: { title: string; question: string; children?: ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-start gap-3">
+      <div className="min-w-0">
+        <Link href="/tools" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg">
+          Tools
+        </Link>
+        <h1 className="text-xl font-semibold tracking-tight text-fg">{title}</h1>
+        <p className="text-[13px] text-fg-2">{question}</p>
+      </div>
+      <p className="ml-auto text-[12px] text-muted">Results are not scored into projects · {METRIC_COPY.scheduled_tracking_continues}</p>
+      {children}
+    </header>
+  );
+}
+
+/** Verbatim notes from the stored snapshot: what was done and what was not checked. */
+export function Notes({ notes }: { notes: string[] }) {
+  return (
+    <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-[12px] text-fg-2">
+      {notes.map((n) => (
+        <li key={n} className="flex gap-1.5">
+          <Icon name="info" size={12} className="mt-0.5 text-muted" />
+          {n}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** `**brand**` markers in a stored excerpt become marks — text-only, never HTML. */
+export function Excerpt({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.startsWith("**") && p.endsWith("**") ? (
+          <mark key={i} className="rounded-sm bg-primary-soft px-0.5 font-medium text-primary-ink">
+            {p.slice(2, -2)}
+          </mark>
+        ) : (
+          <span key={i}>{p}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+/**
+ * The in-place remedy for a refused run: insufficient credits shows the split and both packs; the
+ * daily cap says when it resets and that buying credits will not lift it (FR-SCAN-01i/j).
+ */
+export function Refusal({ problem, tz }: { problem: Problem; tz: string }) {
+  const d = (problem.details ?? {}) as { required?: number; available?: number; packs?: { key: string; credits: number; price_usd: string }[]; resets_at?: string; recomputed?: number };
+  if (problem.code === "insufficient_credits")
+    return (
+      <div role="alert" className="space-y-2 rounded-md border border-line p-3 text-[13px]">
+        <p className="font-medium text-fg">
+          Short by {fmtCredits((d.required ?? 0) - (d.available ?? 0))} — this needs {fmtCredits(d.required ?? 0)}, you have {fmtInt(d.available ?? 0)}.
+        </p>
+        <ul className="flex flex-wrap gap-2">
+          {(d.packs ?? []).map((p) => (
+            <li key={p.key}>
+              <Link href={`/settings/billing?pack=${p.key}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-3 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+                {fmtCredits(p.credits)} · ${p.price_usd} <Icon name="arrowRight" size={12} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="text-[12px] text-muted">{METRIC_COPY.scheduled_tracking_continues}</p>
+      </div>
+    );
+  if (problem.code === "daily_limit_reached")
+    return (
+      <div role="alert" className="space-y-1 rounded-md border border-line p-3 text-[13px]">
+        <p className="font-medium text-fg">{problem.message}</p>
+        <p className="text-[12px] text-fg-2">
+          Resets {fmtDateTime(d.resets_at ?? null, tz)}. The daily limit is shared by every capture-backed tool, and buying credits does not lift it.{" "}
+          <Link href="/settings/plan" className="text-primary-ink hover:underline">
+            Compare plans
+          </Link>
+        </p>
+      </div>
+    );
+  return (
+    <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-[13px] text-critical">
+      {problem.message}
+    </p>
+  );
+}

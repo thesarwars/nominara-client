@@ -1,0 +1,64 @@
+/**
+ * Display rules shared by every surface (ui-ux §4, NFR-UI-06).
+ * Absence is not zero: every formatter renders null as "—".
+ */
+export const DASH = "—";
+
+const nf = (opts: Intl.NumberFormatOptions) => new Intl.NumberFormat("en-US", opts);
+
+export function fmtScore(v: number | null | undefined): string {
+  return v === null || v === undefined ? DASH : nf({ minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
+}
+
+export function fmtInt(v: number | null | undefined): string {
+  return v === null || v === undefined ? DASH : nf({ maximumFractionDigits: 0 }).format(v);
+}
+
+/** A ratio in [0,1] as a percentage. */
+export function fmtPct(ratio: number | null | undefined, digits = 0): string {
+  return ratio === null || ratio === undefined
+    ? DASH
+    : `${nf({ minimumFractionDigits: digits, maximumFractionDigits: digits }).format(ratio * 100)}%`;
+}
+
+export function fmtSigned(v: number, digits = 1, suffix = ""): string {
+  const s = nf({ minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(v));
+  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${s}${suffix}`;
+}
+
+export function fmtCredits(n: number): string {
+  return `${fmtInt(n)} ${n === 1 ? "credit" : "credits"}`;
+}
+
+/** Workspace-timezone timestamp; callers put the UTC value in a tooltip (NFR-UI-06). */
+export function fmtDateTime(iso: string | null | undefined, timeZone = "UTC"): string {
+  if (!iso) return DASH;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone }).format(
+    new Date(iso),
+  );
+}
+
+export function fmtDate(iso: string | null | undefined, timeZone = "UTC"): string {
+  if (!iso) return DASH;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "2-digit", timeZone }).format(new Date(iso));
+}
+
+export function fmtUtc(iso: string | null | undefined): string {
+  return iso ? `${new Date(iso).toISOString().replace("T", " ").slice(0, 16)} UTC` : DASH;
+}
+
+/** Sentiment bands (scoring-models §6): >= 70 Positive · 45–69 Neutral · < 45 Negative. */
+export type SentimentBand = "positive" | "neutral" | "negative";
+export function sentimentBand(score: number | null | undefined): SentimentBand | null {
+  if (score === null || score === undefined) return null;
+  return score >= 70 ? "positive" : score >= 45 ? "neutral" : "negative";
+}
+
+export function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+}

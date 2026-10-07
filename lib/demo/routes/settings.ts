@@ -1,0 +1,500 @@
+/** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
+import type { LedgerEntry } from "@/lib/api/contract";
+import type { Addon, ApiKey, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "@/lib/api/pending";
+import { available, json, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { CREDIT_PACKS, planValue } from "../plans";
+import { DAY, hash } from "../random";
+import { themesOf, type WsExt } from "../reports";
+import { state, type DemoWorkspace } from "../state";
+
+type Ext = WsExt & {
+  apiKeys?: ApiKey[];
+  audit?: AuditEntry[];
+  autoTopup?: AutoTopup;
+  addons?: Addon[];
+  gsc?: GscConnection;
+  domains?: CustomDomain[];
+  deletionAt?: string | null;
+  transfer?: { to_user_id: string; requested_at: string } | null;
+};
+
+const ROLES = ["admin", "manager", "analyst", "viewer"] as const;
+const LEDGER_ACTION: Record<string, LedgerEntry["action_code"]> = {
+  manual_scan: "manual_scan",
+  prompt_activate: "prompt_activate",
+  prompt_keep: "prompt_activate",
+  aux_audit_manual: "aux_manual",
+  visibility_scan: "lookup",
+  prompt_research_run: "lookup",
+  competitor_finder: "lookup",
+  aux_audit_tool: "lookup",
+  nlp_command: "nlp_command",
+};
+
+function auditOf(ws: Ext): AuditEntry[] {
+  if (!ws.audit) {
+    const now = Date.now();
+    const row = (i: number, actor: string, action: string, target: string | null, category: AuditEntry["category"], severity: AuditEntry["severity"] = "info"): AuditEntry => ({ id: `al-${i}`, at: new Date(now - i * 7 * 3_600_000).toISOString(), actor, action, target, category, severity, ip: "198.51.100.24" });
+    ws.audit = [
+      row(1, "Alex Rivera", "share_token.minted", "HubSpot CRM — client view", "data", "notice"),
+      row(2, "Dana Kim", "task.completed", "Add JSON-LD Product featureList", "workspace"),
+      row(3, "Alex Rivera", "member.role_changed", "Sam Patel → analyst", "security", "notice"),
+      row(5, "Alex Rivera", "credits.purchased", "Agency vault · 5,000 credits", "billing"),
+      row(8, "Sam Patel", "session.signed_in", "passkey · Chrome on macOS", "security"),
+      row(11, "system", "aux.audit_completed", "Zendesk Service Hub", "workspace"),
+      row(14, "Alex Rivera", "api_key.created", "Reporting pipeline", "security", "warning"),
+    ];
+  }
+  return ws.audit;
+}
+
+export function audit(ws: DemoWorkspace, ctx: Ctx, action: string, target: string | null, category: AuditEntry["category"], severity: AuditEntry["severity"] = "info") {
+  const actor = (ctx.userId && state().users.get(ctx.userId)?.name) || "system";
+  auditOf(ws as Ext).unshift({ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, target, category, severity, ip: "198.51.100.24" });
+}
+
+function detail(ws: Ext): WorkspaceDetail {
+  return { id: ws.id, name: ws.name, slug: ws.slug, region: ws.region, timezone: ws.timezone, org_type: ws.orgType, plan_key: ws.plan, created_at: new Date(ws.createdAt).toISOString(), deletion_scheduled_at: ws.deletionAt ?? null };
+}
+
+function addonsOf(ws: Ext): Addon[] {
+  return (ws.addons ??= [
+    { key: "extra_project", quantity: 0, monthly_usd: 49, grants: `+1 project with its own ${planValue(ws.plan, "prompts.max_per_project") ?? 0} prompt slots` },
+    { key: "extra_seat", quantity: 0, monthly_usd: 15, grants: "+1 seat" },
+  ]);
+}
+
+const isOwner = (ws: DemoWorkspace, ctx: Ctx) => ws.members.some((m) => m.userId === ctx.userId && m.role === "owner");
+
+export const settingsRoutes: Route[] = [
+  // workspace
+  [
+    "GET",
+    /^\/v1\/workspaces\/([^/]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      return ws && ws.id === m[1] ? json(detail(ws)) : problem(404, "not_found", "Workspace not found.");
+    },
+  ],
+  [
+    "PATCH",
+    /^\/v1\/workspaces\/([^/]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
+      const b = ctx.body as { name?: string; timezone?: string; region?: string };
+      if (b.region !== undefined && b.region !== ws.region) return problem(400, "validation_failed", "Region is fixed when the workspace is created.");
+      if (b.name !== undefined) {
+        if (!b.name.trim() || b.name.length > 80) return problem(400, "validation_failed", "Name must be 1–80 characters.");
+        ws.name = b.name.trim();
+      }
+      if (b.timezone !== undefined) {
+        try {
+          new Intl.DateTimeFormat("en-US", { timeZone: b.timezone });
+        } catch {
+          return problem(400, "validation_failed", "Unknown timezone.");
+        }
+        ws.timezone = b.timezone;
+      }
+      audit(ws, ctx, "workspace.updated", ws.name, "workspace");
+      return json(detail(ws));
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/workspaces\/([^/]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
+      if (!isOwner(ws, ctx)) return problem(403, "forbidden", "Only the owner can delete the workspace.");
+      if ((ctx.body as { confirm_slug?: string })?.confirm_slug !== ws.slug) return problem(400, "validation_failed", "Type the workspace slug to confirm.");
+      ws.deletionAt = new Date(Date.now() + 30 * DAY).toISOString();
+      audit(ws, ctx, "workspace.deletion_scheduled", ws.name, "security", "warning");
+      return json(detail(ws), 202);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/workspaces\/([^/]+)\/transfer-ownership$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
+      if (!isOwner(ws, ctx)) return problem(403, "forbidden", "Only the owner can transfer ownership.");
+      const to = (ctx.body as { to_user_id?: string }).to_user_id;
+      const target = ws.members.find((x) => x.userId === to && x.role === "admin");
+      if (!target) return problem(400, "validation_failed", "Ownership can only go to an admin of this workspace.");
+      ws.transfer = { to_user_id: to!, requested_at: new Date().toISOString() };
+      audit(ws, ctx, "ownership.transfer_requested", state().users.get(to!)?.name ?? to!, "security", "warning");
+      return json({ status: "awaiting_acceptance", to_user_id: to, requested_at: ws.transfer.requested_at }, 202);
+    },
+  ],
+  // members
+  [
+    "PATCH",
+    /^\/v1\/members\/([^/]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const member = ws.members.find((x) => `mem-${x.userId}` === m[1]);
+      if (!member) return problem(404, "not_found", "Member not found.");
+      if (member.role === "owner") return problem(409, "conflict", "Change the owner through an ownership transfer.");
+      const role = (ctx.body as { role?: string }).role;
+      if (!role || !ROLES.includes(role as never)) return problem(400, "validation_failed", "Unknown role.");
+      member.role = role as (typeof ROLES)[number];
+      audit(ws, ctx, "member.role_changed", `${state().users.get(member.userId)?.name} → ${role}`, "security", "notice");
+      return json({ id: m[1], role });
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/members\/([^/]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const i = ws.members.findIndex((x) => `mem-${x.userId}` === m[1]);
+      if (i < 0) return problem(404, "not_found", "Member not found.");
+      if (ws.members[i]!.role === "owner") return problem(409, "conflict", "The owner cannot be removed.");
+      audit(ws, ctx, "member.removed", state().users.get(ws.members[i]!.userId)?.name ?? null, "security", "notice");
+      ws.members.splice(i, 1);
+      return json(null);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/workspaces\/([^/]+)\/invitations$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
+      return json(ws.invitations.map((i) => ({ id: i.id, workspace_id: ws.id, email: i.email, role: i.role, project_scope: null, expires_at: new Date(Date.now() + 7 * DAY).toISOString(), created_at: new Date().toISOString() })));
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/workspaces\/([^/]+)\/invitations\/([^/]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const i = ws.invitations.findIndex((x) => x.id === m[2]);
+      if (i < 0) return problem(404, "not_found", "Invitation not found.");
+      ws.invitations.splice(i, 1);
+      return new Response(null, { status: 204 });
+    },
+  ],
+  // api keys — secret returned once
+  [
+    "GET",
+    /^\/v1\/api-keys$/,
+    (ctx) => json(((workspaceOf(ctx) as Ext).apiKeys ??= [{ id: "key-1", label: "Reporting pipeline", prefix: "nk_live_7Q2c", created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString(), last_used_at: new Date(Date.now() - 3_600_000).toISOString() }])),
+  ],
+  [
+    "POST",
+    /^\/v1\/api-keys$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const max = planValue(ws.plan, "api.keys_max");
+      const keys = (ws.apiKeys ??= []);
+      if (max === 0) return problem(403, "feature_not_in_plan", "API keys are not in your plan.", { key: "api.keys_max", min_plan: "business" });
+      if (typeof max === "number" && keys.length >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: keys.length });
+      const label = (ctx.body as { label?: string }).label?.trim();
+      if (!label) return problem(400, "validation_failed", "Name the key.");
+      const secret = `nk_live_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/[^A-Za-z0-9]/g, "")}`;
+      const key: ApiKey = { id: crypto.randomUUID(), label, prefix: secret.slice(0, 12), created_at: new Date().toISOString(), last_used_at: null };
+      keys.unshift(key);
+      audit(ws, ctx, "api_key.created", label, "security", "warning");
+      return json({ key, secret }, 201);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/api-keys\/([^/]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const i = (ws.apiKeys ?? []).findIndex((k) => k.id === m[1]);
+      if (i < 0) return problem(404, "not_found", "Key not found.");
+      audit(ws, ctx, "api_key.revoked", ws.apiKeys![i]!.label, "security", "notice");
+      ws.apiKeys!.splice(i, 1);
+      return new Response(null, { status: 204 });
+    },
+  ],
+  // audit log
+  [
+    "GET",
+    /^\/v1\/audit-log$/,
+    (ctx) => {
+      const q = ctx.url.searchParams;
+      return json(auditOf(workspaceOf(ctx) as Ext).filter((e) => (!q.get("category") || e.category === q.get("category")) && (!q.get("actor") || e.actor === q.get("actor")) && (!q.get("action") || e.action.startsWith(q.get("action")!))));
+    },
+  ],
+  // billing
+  [
+    "GET",
+    /^\/v1\/billing\/wallet\/ledger$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx)!;
+      const q = ctx.url.searchParams;
+      const actor = (ctx.userId && state().users.get(ctx.userId)?.name) || null;
+      const rows: LedgerEntry[] = (state().ledgers.get(ws.id) ?? []).map((r) => {
+        const raw = r as { id: string; entry_type: LedgerEntry["entry_type"]; action_code: string | null; credits: number; project_id?: string | null; reference_type?: string | null; reason?: string | null; occurred_at: string; included_after: number; purchased_after: number; reserved_after: number };
+        return {
+          id: raw.id,
+          entry_type: raw.entry_type,
+          action_code: raw.action_code ? (LEDGER_ACTION[raw.action_code] ?? "other") : null,
+          credits: raw.credits,
+          bucket: raw.entry_type === "commit" ? "included" : null,
+          included_after: raw.included_after,
+          purchased_after: raw.purchased_after,
+          reserved_after: raw.reserved_after,
+          actor_id: ctx.userId,
+          actor_pseudonym: actor,
+          actor_type: raw.action_code ? "user" : "system",
+          project_id: raw.project_id ?? null,
+          reference_type: raw.reference_type ?? null,
+          reference_id: null,
+          unit_detail: null,
+          reason: raw.reason ?? raw.action_code,
+          occurred_at: raw.occurred_at,
+        } as LedgerEntry;
+      });
+      const seed: LedgerEntry[] = [
+        { id: "seed-grant", entry_type: "grant", action_code: null, credits: Number(planValue(ws.plan, "credits.included_per_cycle") ?? 0), bucket: "included", included_after: 3000, purchased_after: 1082, reserved_after: 0, actor_id: null, actor_pseudonym: null, actor_type: "system", project_id: null, reference_type: "cycle", reference_id: null, unit_detail: null, reason: "cycle grant", occurred_at: new Date(Date.now() - 6 * DAY).toISOString() } as LedgerEntry,
+        { id: "seed-scan", entry_type: "commit", action_code: "manual_scan", credits: -500, bucket: "included", included_after: 2500, purchased_after: 1082, reserved_after: 0, actor_id: ctx.userId, actor_pseudonym: actor, actor_type: "user", project_id: [...state().projects.values()].find((p) => p.slug === "hubspot-crm")?.id ?? null, reference_type: "run", reference_id: null, unit_detail: { prompts: 47, engines: 6, cells_charged: 241, cells_cached: 41 }, reason: null, occurred_at: new Date(Date.now() - 4 * DAY).toISOString() } as LedgerEntry,
+      ];
+      const all = [...rows, ...seed].filter((e) => (!q.get("action") || e.action_code === q.get("action")) && (!q.get("project_id") || e.project_id === q.get("project_id")) && (!q.get("entry_type") || e.entry_type === q.get("entry_type")) && (!q.get("from") || e.occurred_at >= q.get("from")!) && (!q.get("to") || e.occurred_at <= `${q.get("to")}T23:59:59Z`));
+      return json(all);
+    },
+  ],
+  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : "free" })))],
+  [
+    "POST",
+    /^\/v1\/billing\/credit-packs\/([^/]+)\/purchase$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx)!;
+      const pack = CREDIT_PACKS.find((p) => p.key === m[1]);
+      if (!pack) return problem(404, "not_found", "Unknown pack.");
+      // DEMO: the payment succeeds immediately; real credits land on the Stripe `succeeded` webhook.
+      const w = state().wallets.get(ws.id)!;
+      w.purchased += pack.credits;
+      ledger(ws.id, { entry_type: "purchase", action_code: null, credits: pack.credits, reference_type: "credit_pack", reason: `${pack.key} · $${pack.price_usd}` });
+      audit(ws, ctx, "credits.purchased", `${pack.key} · ${pack.credits} credits`, "billing");
+      return json({ status: "succeeded", credits: pack.credits, available: available(w) }, 201, walletHeaders(ws.id));
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/billing\/wallet\/auto-topup$/,
+    (ctx) => json(((workspaceOf(ctx) as Ext).autoTopup ??= { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0 })),
+  ],
+  [
+    "PUT",
+    /^\/v1\/billing\/wallet\/auto-topup$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const b = ctx.body as Partial<AutoTopup>;
+      if (b.enabled) {
+        if (!b.pack_key || !CREDIT_PACKS.some((p) => p.key === b.pack_key)) return problem(400, "validation_failed", "Pick a pack.");
+        if (!b.threshold || b.threshold < 1) return problem(400, "validation_failed", "Set the balance that triggers a top-up.");
+        if (!b.max_per_cycle || b.max_per_cycle < 1 || b.max_per_cycle > 10) return problem(400, "validation_failed", "Cap top-ups at 1–10 per cycle.");
+      }
+      ws.autoTopup = { enabled: !!b.enabled, pack_key: b.enabled ? b.pack_key! : null, threshold: b.enabled ? b.threshold! : null, max_per_cycle: b.enabled ? b.max_per_cycle! : null, used_this_cycle: ws.autoTopup?.used_this_cycle ?? 0 };
+      audit(ws, ctx, b.enabled ? "auto_topup.enabled" : "auto_topup.disabled", null, "billing", "notice");
+      return json(ws.autoTopup);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/billing\/invoices$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx)!;
+      const price = planValue(ws.plan, "price.monthly_usd");
+      const d = new Date();
+      const rows: Invoice[] = [1, 2, 3].map((i) => {
+        const p = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
+        return { id: `inv-${i}`, number: `APX-${2026}${String(p.getUTCMonth() + 1).padStart(2, "0")}`, period: p.toISOString().slice(0, 7), amount_usd: typeof price === "number" ? `${price}.00` : "—", status: "paid", url: "#" };
+      });
+      return json(rows);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/billing\/addons$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      return json(addonsOf(ws));
+    },
+  ],
+  // personal security (contract: /me/passkeys, /me/oauth)
+  [
+    "GET",
+    /^\/v1\/me\/passkeys$/,
+    (ctx) => {
+      const u = ctx.userId ? (state().users.get(ctx.userId) as { passkeys?: object[] } | undefined) : undefined;
+      return json((u ? (u.passkeys ??= [{ id: "pk-1", device_label: "MacBook Pro · Touch ID", authenticator_attachment: "platform", transports: ["internal"], last_used_at: new Date(Date.now() - 2 * 3_600_000).toISOString(), created_at: new Date(Date.now() - 40 * DAY).toISOString() }]) : []));
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/me\/passkeys\/([^/]+)$/,
+    (ctx, m) => {
+      const u = state().users.get(ctx.userId ?? "") as { passkeys?: { id: string }[] } | undefined;
+      const i = u?.passkeys?.findIndex((k) => k.id === m[1]) ?? -1;
+      if (i < 0) return problem(404, "not_found", "Passkey not found.");
+      u!.passkeys!.splice(i, 1);
+      return json(null);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/me\/oauth$/,
+    (ctx) => {
+      const u = state().users.get(ctx.userId ?? "") as { oauth?: object[] } | undefined;
+      return json(u ? (u.oauth ??= [{ provider: "google", last_used_at: new Date(Date.now() - 5 * DAY).toISOString(), created_at: new Date(Date.now() - 90 * DAY).toISOString() }]) : []);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/me\/oauth\/(google|github|microsoft)$/,
+    (ctx, m) => {
+      const u = state().users.get(ctx.userId ?? "") as { oauth?: { provider: string }[]; passkeys?: object[] } | undefined;
+      if (!u?.oauth?.some((o) => o.provider === m[1])) return problem(404, "not_found", "Not linked.");
+      if ((u.passkeys?.length ?? 0) === 0 && u.oauth.length === 1) return problem(409, "conflict", "Keep at least one way to sign in — add a passkey first.");
+      u.oauth = u.oauth.filter((o) => o.provider !== m[1]);
+      return json(null);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/billing\/addons$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const key = (ctx.body as { key?: string }).key;
+      const allowed = key === "extra_project" ? planValue(ws.plan, "projects.addon_allowed") : key === "extra_seat" ? planValue(ws.plan, "seats.addon_allowed") : false;
+      if (allowed !== true) return problem(403, "feature_not_in_plan", "That add-on isn't available on your plan.", { key: key === "extra_seat" ? "seats.addon_allowed" : "projects.addon_allowed", min_plan: key === "extra_seat" ? "starter" : "growth" });
+      const a = addonsOf(ws).find((x) => x.key === key);
+      if (!a) return problem(404, "not_found", "Unknown add-on.");
+      a.quantity += 1;
+      audit(ws, ctx, "addon.added", key!, "billing");
+      return json(a, 201);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/billing\/addons\/([a-z_]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const a = (ws.addons ?? []).find((x) => x.key === m[1]);
+      if (!a || a.quantity === 0) return problem(404, "not_found", "Nothing to remove.");
+      a.quantity -= 1;
+      audit(ws, ctx, "addon.removed", m[1]!, "billing");
+      return json(a);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/billing\/usage$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const cap = planValue(ws.plan, "exports.pdf_per_cycle");
+      return json({ pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length });
+    },
+  ],
+  ["POST", /^\/v1\/billing\/portal-session$/, () => json({ url: "https://billing.stripe.com/p/session/demo" }, 201)],
+  // integrations
+  [
+    "GET",
+    /^\/v1\/integrations\/gsc$/,
+    (ctx) => json(((workspaceOf(ctx) as Ext).gsc ??= { connected: true, property: "sc-domain:hubspot.com", health: "healthy", last_sync_date: new Date(Date.now() - 3 * DAY).toISOString().slice(0, 10) })),
+  ],
+  [
+    "POST",
+    /^\/v1\/integrations\/gsc\/oauth\/start$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (planValue(ws.plan, "integrations.gsc") !== true) return problem(403, "feature_not_in_plan", "Search Console is not in your plan.", { key: "integrations.gsc", min_plan: "growth" });
+      ws.gsc = { connected: true, property: "sc-domain:hubspot.com", health: "syncing", last_sync_date: null };
+      audit(ws, ctx, "integration.gsc_connected", "read-only scope", "security", "notice");
+      return json(ws.gsc, 201);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/integrations\/gsc$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      ws.gsc = { connected: false, property: null, health: null, last_sync_date: null };
+      audit(ws, ctx, "integration.gsc_disconnected", "historical data kept", "security", "notice");
+      return new Response(null, { status: 204 });
+    },
+  ],
+  // white-label
+  [
+    "PUT",
+    /^\/v1\/agency\/theme$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const b = ctx.body as { theme_id?: string; color_primary?: string; color_accent?: string; color_bg?: string; color_fg?: string; font_family?: string; hide_nominara_brand?: boolean; name?: string };
+      const t = themesOf(ws).find((x) => x.theme_id === b.theme_id) ?? themesOf(ws)[0]!;
+      const hex = /^#[0-9a-f]{6}$/i;
+      for (const k of ["color_primary", "color_accent", "color_bg", "color_fg"] as const) if (b[k] !== undefined && !hex.test(b[k]!)) return problem(400, "validation_failed", `${k} must be a 6-digit hex colour.`);
+      const ratio = contrast(b.color_fg ?? t.color_fg, b.color_bg ?? t.color_bg);
+      const pRatio = contrast(b.color_primary ?? t.color_primary, b.color_bg ?? t.color_bg);
+      if (ratio < 4.5 || pRatio < 3) return problem(422, "validation_failed", `This palette fails WCAG AA — ${ratio < 4.5 ? `text on background is ${ratio.toFixed(2)}:1 (needs 4.5:1)` : `the primary colour on background is ${pRatio.toFixed(2)}:1 (needs 3:1)`}.`, { measured: Math.min(ratio, pRatio), suggestion: ratio < 4.5 ? "#0f172a" : "#0f766e" });
+      if (b.hide_nominara_brand && planValue(ws.plan, "whitelabel.remove_branding") !== true) return problem(403, "feature_not_in_plan", "Removing Nominara branding is not in your plan.", { key: "whitelabel.remove_branding", min_plan: "business" });
+      Object.assign(t, { ...b, theme_id: t.theme_id, name: b.name?.trim() || t.name });
+      audit(ws, ctx, "theme.updated", t.name, "workspace");
+      return json(t);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/agency\/domains$/,
+    (ctx) => json(((workspaceOf(ctx) as Ext).domains ??= [])),
+  ],
+  [
+    "POST",
+    /^\/v1\/agency\/domains$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (planValue(ws.plan, "whitelabel.custom_domain") !== true) return problem(403, "feature_not_in_plan", "Custom domains are not in your plan.", { key: "whitelabel.custom_domain", min_plan: "business" });
+      const host = (ctx.body as { hostname?: string }).hostname?.trim().toLowerCase() ?? "";
+      if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(host)) return problem(400, "validation_failed", "Enter a hostname like insights.agency.com.");
+      if ([...state().workspaces.values()].some((w) => (w as Ext).domains?.some((d) => d.hostname === host))) return problem(409, "conflict", "That hostname is already in use.");
+      const token = (hash(host) >>> 0).toString(16).padStart(8, "0").repeat(4);
+      const d: CustomDomain = { id: crypto.randomUUID(), hostname: host, status: "pending", cert_status: "pending", records: [{ type: "CNAME", name: host, value: "portal-edge.nominara.com" }, { type: "TXT", name: `_nominara.${host}`, value: `nominara-verify-${token}` }], dns_verified_at: null };
+      (ws.domains ??= []).unshift(d);
+      audit(ws, ctx, "custom_domain.added", host, "security", "notice");
+      return json(d, 201);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/agency\/domains\/([^/]+)\/verify$/,
+    (ctx, m) => {
+      const d = ((workspaceOf(ctx) as Ext).domains ?? []).find((x) => x.id === m[1]);
+      if (!d) return problem(404, "not_found", "Domain not found.");
+      // DEMO: both records resolve on the first check.
+      d.dns_verified_at = new Date().toISOString();
+      d.cert_status = "issued";
+      d.status = "active";
+      return json(d);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/agency\/domains\/([^/]+)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const i = (ws.domains ?? []).findIndex((x) => x.id === m[1]);
+      if (i < 0) return problem(404, "not_found", "Domain not found.");
+      audit(ws, ctx, "custom_domain.removed", ws.domains![i]!.hostname, "security", "notice");
+      ws.domains!.splice(i, 1);
+      return new Response(null, { status: 204 });
+    },
+  ],
+];
+
+/** WCAG relative-luminance contrast ratio. */
+function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x! + 0.05) / (y! + 0.05);
+}

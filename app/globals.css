@@ -1,0 +1,135 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens — ui-ux-guidelines.md §6.
+ * Components use the semantic utilities generated below, never a hex literal (a test enforces it).
+ * The themeable four (primary, accent, canvas, fg) are what brand_themes overrides at render time,
+ * so white-labelling stays a data change. Look and feel: ZeroRank (slate neutrals, indigo, Geist).
+ */
+:root {
+  /* themeable — brand_themes.color_primary / color_accent / color_bg / color_fg */
+  --n-primary: #4f46e5;
+  --n-primary-hover: #4338ca;
+  --n-primary-soft: #eef2ff;
+  --n-primary-ink: #4338ca;
+  --n-on-primary: #ffffff;
+  --n-accent: #0369a1;
+  --n-accent-soft: #f0f9ff;
+  --n-accent-line: #e0f2fe;
+  --n-canvas: #f8fafc;
+  --n-fg: #0f172a;
+
+  /* neutrals */
+  --n-surface: #ffffff;
+  --n-surface-2: #f1f5f9;
+  --n-line: #e2e8f0;
+  --n-line-strong: #cbd5e1;
+  --n-fg-2: #334155;
+  --n-muted: #64748b;
+  --n-subtle: #94a3b8;
+  --n-scrim: rgb(15 23 42 / 0.4);
+
+  /* sentiment — the documented pairs, all >= 4.5:1, always with glyph + label (NFR-UI-02) */
+  --n-positive: #15803d;
+  --n-positive-bg: #dcfce7;
+  --n-neutral: #475569;
+  --n-neutral-bg: #f1f5f9;
+  --n-negative: #b91c1c;
+  --n-negative-bg: #fee2e2;
+
+  /* status — never borrows sentiment's meaning */
+  --n-ok: #047857;
+  --n-ok-bg: #ecfdf5;
+  --n-warn: #b45309;
+  --n-warn-bg: #fffbeb;
+  --n-critical: #be123c;
+  --n-critical-bg: #fff1f2;
+  --n-info: #0369a1;
+  --n-info-bg: #f0f9ff;
+
+  /* fixed 8-hue categorical ramp — colour-blind-safe, distinct in greyscale (ui-ux §7) */
+  --n-ramp-1: #4f46e5;
+  --n-ramp-2: #e69f00;
+  --n-ramp-3: #009e73;
+  --n-ramp-4: #cc79a7;
+  --n-ramp-5: #0072b2;
+  --n-ramp-6: #d55e00;
+  --n-ramp-7: #56b4e9;
+  --n-ramp-8: #1f2937;
+
+  --n-radius-sm: 6px;
+  --n-radius: 8px;
+  --n-radius-lg: 12px;
+  --n-shadow-pop: 0 12px 32px -8px rgb(15 23 42 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06);
+
+  --n-font-sans: var(--font-geist), ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --n-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@theme inline {
+  --color-primary: var(--n-primary);
+  --color-primary-hover: var(--n-primary-hover);
+  --color-primary-soft: var(--n-primary-soft);
+  --color-primary-ink: var(--n-primary-ink);
+  --color-on-primary: var(--n-on-primary);
+  --color-accent: var(--n-accent);
+  --color-accent-soft: var(--n-accent-soft);
+  --color-accent-line: var(--n-accent-line);
+  --color-canvas: var(--n-canvas);
+  --color-surface: var(--n-surface);
+  --color-surface-2: var(--n-surface-2);
+  --color-line: var(--n-line);
+  --color-line-strong: var(--n-line-strong);
+  --color-fg: var(--n-fg);
+  --color-fg-2: var(--n-fg-2);
+  --color-muted: var(--n-muted);
+  --color-subtle: var(--n-subtle);
+  --color-scrim: var(--n-scrim);
+  --color-positive: var(--n-positive);
+  --color-positive-bg: var(--n-positive-bg);
+  --color-neutral: var(--n-neutral);
+  --color-neutral-bg: var(--n-neutral-bg);
+  --color-negative: var(--n-negative);
+  --color-negative-bg: var(--n-negative-bg);
+  --color-ok: var(--n-ok);
+  --color-ok-bg: var(--n-ok-bg);
+  --color-warn: var(--n-warn);
+  --color-warn-bg: var(--n-warn-bg);
+  --color-critical: var(--n-critical);
+  --color-critical-bg: var(--n-critical-bg);
+  --color-info: var(--n-info);
+  --color-info-bg: var(--n-info-bg);
+  --radius-sm: var(--n-radius-sm);
+  --radius-md: var(--n-radius);
+  --radius-lg: var(--n-radius-lg);
+  --shadow-pop: var(--n-shadow-pop);
+  --font-sans: var(--n-font-sans);
+  --font-mono: var(--n-font-mono);
+}
+
+html,
+body {
+  background: var(--n-canvas);
+  color: var(--n-fg);
+  font-family: var(--n-font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Every number that can change uses tabular figures. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--n-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

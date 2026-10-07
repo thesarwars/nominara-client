@@ -1,0 +1,229 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import type { PortalTab } from "@/lib/api/pending";
+import { unwrap } from "@/lib/api/errors";
+import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalSources, getPortalTasks } from "@/lib/api/portal";
+import { engineLabel } from "@/lib/engines";
+import { fmtDate, fmtPct, fmtScore } from "@/lib/format";
+import { Sparkline } from "@/components/metrics/Sparkline";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/States";
+import { cx } from "@/components/ui/cx";
+import { PortalFrame, PortalKpis } from "./PortalFrame";
+
+const TAB_LABEL: Record<PortalTab, string> = { overview: "Overview", growth_map: "Growth", matrix: "By engine", sources: "Sources", tasks: "Work done" };
+
+/**
+ * The client portal (page-inventory §16). Nothing renders before the password gate: the page HTML
+ * carries no data, and every read after it is scoped by the token's own row (FR-POR-01/04).
+ */
+export function Portal({ secret }: { secret: string }) {
+  const [state, setState] = useState<"gate" | "open" | "gone">("gate");
+  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
+  const [needEmail, setNeedEmail] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const gone = useCallback(() => setState("gone"), []);
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await fetch("/api/auth/portal-session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret, password, ...(email ? { email } : {}) }) });
+    setBusy(false);
+    if (res.ok) return setState("open");
+    const body = (await res.json().catch(() => null)) as { error?: { message: string; details?: { email_required?: boolean } } } | null;
+    if (res.status === 410) return setState("gone");
+    if (body?.error?.details?.email_required) setNeedEmail(true);
+    setError(body?.error?.message ?? "Something went wrong.");
+  };
+
+  if (state === "gone")
+    return (
+      <div className="grid min-h-screen place-items-center bg-canvas px-6">
+        <p className="text-[15px] text-fg-2">This link has expired.</p>
+      </div>
+    );
+  if (state === "gate")
+    return (
+      <div className="grid min-h-screen place-items-center bg-canvas px-6">
+        <form
+          className="w-full max-w-sm space-y-3 rounded-lg border border-line bg-surface p-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <h1 className="text-[17px] font-semibold text-fg">A report has been shared with you</h1>
+          <p className="text-[13px] text-muted">Enter the password you were given.</p>
+          {needEmail && (
+            <label className="block text-[13px]">
+              <span className="mb-1 block text-fg-2">Work email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" className="h-9 w-full rounded-md border border-line px-3 focus:border-primary focus:outline-none" />
+            </label>
+          )}
+          <label className="block text-[13px]">
+            <span className="mb-1 block text-fg-2">Password</span>
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className="h-9 w-full rounded-md border border-line px-3 focus:border-primary focus:outline-none" />
+          </label>
+          {error && (
+            <p role="alert" className="text-[13px] text-critical">
+              {error}
+            </p>
+          )}
+          <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+            View report
+          </Button>
+        </form>
+      </div>
+    );
+  return <PortalView onGone={gone} />;
+}
+
+function PortalView({ onGone }: { onGone: () => void }) {
+  const [tf, setTf] = useState<string | undefined>(undefined);
+  const ov = useQuery({ queryKey: ["portal", "overview", tf], queryFn: async () => unwrap(await getPortalOverview(tf)), retry: false });
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [tab, setTab] = useState<PortalTab>("overview");
+  useEffect(() => {
+    if (ov.isError) onGone();
+  }, [ov.isError, onGone]);
+  if (ov.isError) return null;
+  if (!ov.data) return <Skeleton className="m-6 h-96" />;
+  const o = ov.data;
+  const p = o.projects.find((x) => x.id === projectId) ?? o.projects[0];
+  if (!p) return null;
+  const tabs = o.tabs;
+  const active = tabs.includes(tab) ? tab : tabs[0]!;
+  const tz = "UTC";
+  return (
+    <PortalFrame theme={o.theme} agency={o.agency} title={`${p.name} — AI visibility`} subtitle={`Prepared by ${o.agency} · last ${o.timeframe}`} footer={p.footer} tz={tz}>
+      <div className="flex flex-wrap items-center gap-2">
+        {o.projects.length > 1 &&
+          o.projects.map((x) => (
+            <button key={x.id} type="button" onClick={() => setProjectId(x.id)} className={cx("h-8 rounded-md px-3 text-[13px]", x.id === p.id ? "font-semibold" : "opacity-70")} style={x.id === p.id ? { background: "color-mix(in oklab, var(--pt-primary) 14%, transparent)" } : undefined}>
+              {x.name}
+            </button>
+          ))}
+        {!o.timeframe_locked && (
+          <Select value={tf ?? o.timeframe} onChange={(e) => setTf(e.target.value)} aria-label="Timeframe" className="ml-auto">
+            <option value="30d">Last 30 days</option>
+            <option value="90d">Last 90 days</option>
+          </Select>
+        )}
+      </div>
+      <PortalKpis visibility={p.visibility} delta={p.confidence === "low" ? null : p.delta} sentiment={p.sentiment} citations={p.citations} timeframe={o.timeframe} />
+      <nav className="flex gap-1 border-b" style={{ borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" }}>
+        {tabs.map((t) => (
+          <button key={t} type="button" onClick={() => setTab(t)} aria-current={t === active ? "page" : undefined} className="h-9 px-3 text-[13px]" style={t === active ? { borderBottom: "2px solid var(--pt-primary)", fontWeight: 600 } : { opacity: 0.7 }}>
+            {TAB_LABEL[t]}
+          </button>
+        ))}
+      </nav>
+      <TabBody tab={active} projectId={p.id} timeframe={tf ?? o.timeframe} hideCompetitors={o.hide_competitors} />
+    </PortalFrame>
+  );
+}
+
+function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTab; projectId: string; timeframe: string; hideCompetitors: boolean }) {
+  const gm = useQuery({ queryKey: ["portal", "gm", projectId, timeframe], queryFn: async () => unwrap(await getPortalGrowthMap(projectId, timeframe)), enabled: tab === "growth_map" || tab === "overview" });
+  const tasks = useQuery({ queryKey: ["portal", "tasks", projectId], queryFn: async () => unwrap(await getPortalTasks(projectId)), enabled: tab === "tasks" });
+  const sources = useQuery({ queryKey: ["portal", "sources", projectId, timeframe], queryFn: async () => unwrap(await getPortalSources(projectId, timeframe)), enabled: tab === "sources" });
+  const matrix = useQuery({ queryKey: ["portal", "matrix", projectId, timeframe], queryFn: async () => unwrap(await getPortalMatrix(projectId, timeframe)), enabled: tab === "matrix" });
+  const sub = "rounded-lg border p-4 text-[13px]";
+  const border = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
+  if (tab === "overview" || tab === "growth_map") {
+    if (!gm.data) return <Skeleton className="h-40 w-full" />;
+    const brand = gm.data.series.find((s) => s.entity_type === "brand");
+    return (
+      <div className={sub} style={border}>
+        <p className="mb-2 font-semibold">Visibility over time</p>
+        {brand && <Sparkline values={brand.points.map((x) => x.visibility_score)} label="Visibility Score" />}
+        {tab === "growth_map" && (
+          <ul className="mt-3 space-y-1">
+            {gm.data.series
+              .filter((s) => s.entity_type === "competitor")
+              .map((s) => (
+                <li key={s.series_id} className="flex justify-between opacity-80">
+                  <span>{s.label}</span>
+                  <span className="tnum">{fmtScore(s.points.at(-1)?.visibility_score ?? null)}</span>
+                </li>
+              ))}
+          </ul>
+        )}
+        <ul className="mt-3 space-y-1">
+          {gm.data.milestones.map((m) => (
+            <li key={m.milestone_id} className="flex gap-2">
+              <span className="tnum w-20 shrink-0 opacity-60">{fmtDate(m.occurred_at)}</span>
+              <span>{m.title}</span>
+            </li>
+          ))}
+        </ul>
+        {hideCompetitors && <p className="mt-2 text-[11px] opacity-60">Competitor names are hidden in this view.</p>}
+      </div>
+    );
+  }
+  if (tab === "tasks")
+    return tasks.data ? (
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className={sub} style={border}>
+          <p className="mb-2 font-semibold">Completed this period ({tasks.data.completed.length})</p>
+          <ul className="space-y-1">
+            {tasks.data.completed.map((t) => (
+              <li key={t.title}>
+                {t.title}
+                {t.measured && <span className="block text-[12px] opacity-70">{t.measured.delta > 0 ? "+" : ""}{t.measured.delta} visibility over {t.measured.window_days} days · {t.measured.caveat}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className={sub} style={border}>
+          <p className="mb-2 font-semibold">Open priorities ({tasks.data.open.length})</p>
+          <ul className="space-y-1">
+            {tasks.data.open.map((t) => (
+              <li key={t.title}>{t.title}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    ) : (
+      <Skeleton className="h-40 w-full" />
+    );
+  if (tab === "sources")
+    return sources.data ? (
+      <div className={sub} style={border}>
+        <ul className="space-y-1">
+          {sources.data.domains.slice(0, 10).map((d) => (
+            <li key={d.domain} className="tnum flex justify-between">
+              <span>{d.domain}</span>
+              <span className="opacity-70">
+                {fmtPct(d.influence, 1)} · {d.brand_present === null ? "n/a" : d.brand_present ? "present" : "absent"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : (
+      <Skeleton className="h-40 w-full" />
+    );
+  return matrix.data ? (
+    <div className={sub} style={border}>
+      <table className="w-full">
+        <tbody className="tnum">
+          {matrix.data.engines.map((e) => (
+            <tr key={e.engine_key}>
+              <td className="py-1">{engineLabel(e.engine_key)}</td>
+              <td className="py-1 text-right font-semibold">{fmtScore(e.visibility_score)}</td>
+              <td className="py-1 text-right opacity-70">presence {fmtPct(e.presence_rate)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : (
+    <Skeleton className="h-40 w-full" />
+  );
+}

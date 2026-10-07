@@ -1,0 +1,428 @@
+/**
+ * DEMO ONLY. Derives every analytics payload from a project's Profile, applying the same rules
+ * the API applies: deltas are null below n=30, unmeasured values are null, gaps are null points.
+ */
+import type { GrowthMap, Scorecards, ScorecardEntry } from "@/lib/api/contract";
+import type { ActionItem, ProjectSummaryRow, Severity } from "@/lib/api/pending";
+import { ENGINE_LABEL, type EngineKey } from "@/lib/engines";
+import { METRIC_COPY } from "@/lib/copy/metrics";
+import { cadenceRuns, PLAN_ENGINES, type Tier } from "./plans";
+import { clamp, DAY, hash, isoDay, rng, round1 } from "./random";
+import { auxScoreOf } from "./aux";
+import { sourceIndex } from "./sources";
+import { tasksOf } from "./tasks";
+import type { DemoProject } from "./state";
+
+const TF_DAYS: Record<string, number> = { "7d": 7, "30d": 30, "90d": 90 };
+const TF_N: Record<string, number> = { "7d": 0.26, "30d": 1, "90d": 2.85 };
+const TF_DELTA: Record<string, number> = { "7d": 0.45, "30d": 1, "90d": 1.7 };
+
+export interface Filters {
+  timeframe: string;
+  engines: string[];
+  topics: string[];
+}
+
+export function parseList(v: string | null): string[] {
+  return v ? v.split(",").filter(Boolean) : [];
+}
+
+function confidence(n: number): "low" | "medium" | "high" {
+  return n < 30 ? "low" : n < 120 ? "medium" : "high";
+}
+
+function enabledEngines(plan: Tier, filter: string[]): string[] {
+  const all = PLAN_ENGINES[plan];
+  const sel = filter.length ? all.filter((e) => filter.includes(e)) : all;
+  return sel.length ? sel : all;
+}
+
+function topicFactor(p: DemoProject, topics: string[]): number {
+  if (!topics.length || !p.topics.length) return 1;
+  const total = p.topics.reduce((a, t) => a + t.prompt_count, 0);
+  const sel = p.topics.filter((t) => topics.includes(t.topic_id)).reduce((a, t) => a + t.prompt_count, 0);
+  return total ? Math.max(sel / total, 0.02) : 1;
+}
+
+/** Next scheduled run for an engine: daily engines tomorrow 04:00 UTC, weekly ones Sunday 04:00 UTC. */
+function nextRun(now: number, runs: number | null): string | null {
+  if (runs === null) return null;
+  const d = new Date(now);
+  const base = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 4);
+  if (runs >= 28) return new Date(base + DAY).toISOString();
+  const toSunday = (7 - d.getUTCDay()) % 7 || 7;
+  return new Date(base + toSunday * DAY).toISOString();
+}
+
+function lastCaptured(p: DemoProject, now: number, runs: number | null): string | null {
+  if (!p.lastRunAt || runs === null) return null;
+  if (runs >= 28 || p.lastRunAt - p.createdAt < 7 * DAY) return new Date(p.lastRunAt).toISOString();
+  const d = new Date(now);
+  const sinceSunday = d.getUTCDay() || 7;
+  const lastSunday = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - sinceSunday, 4, 7);
+  return new Date(Math.min(lastSunday, p.lastRunAt)).toISOString();
+}
+
+function emptyEntry(engine: string, display: string | null, runs: number | null): ScorecardEntry {
+  return {
+    engine_key: engine,
+    display_name: display,
+    cadence_runs_per_cycle: runs,
+    visibility_score: null,
+    visibility_delta: null,
+    confidence: "low",
+    confidence_half_width: null,
+    measured_cells: 0,
+    metrics: {
+      presence_rate: null,
+      share_of_voice: null,
+      sentiment_score: null,
+      citation_share: null,
+      rendering_quality: null,
+      cells_total: 0,
+      cells_present: 0,
+      mentions_total: 0,
+      citations_total: 0,
+      citations_owned: 0,
+    },
+    metrics_delta: { presence_rate: null, share_of_voice: null, sentiment_score: null, citation_share: null, rendering_quality: null },
+    last_captured_at: null,
+    next_run_at: null,
+  };
+}
+
+export function scorecards(p: DemoProject, plan: Tier, f: Filters, timezone: string, now = Date.now()): Scorecards {
+  const days = TF_DAYS[f.timeframe] ?? 30;
+  const engines = enabledEngines(plan, f.engines);
+  const window = { from: isoDay(now - (days - 1) * DAY), to: isoDay(now), timezone };
+  const prof = p.profile;
+  if (!prof) {
+    const list = engines.map((e) => ({ ...emptyEntry(e, ENGINE_LABEL[e as EngineKey], cadenceRuns(plan, e)), next_run_at: nextRun(now, cadenceRuns(plan, e)) }));
+    return { project_id: p.id, timeframe: f.timeframe as Scorecards["timeframe"], window, engines: list, blended: emptyEntry("all", null, null) };
+  }
+  const tf = TF_N[f.timeframe] ?? 1;
+  const dm = TF_DELTA[f.timeframe] ?? 1;
+  const tfac = topicFactor(p, f.topics);
+  const r = rng(hash(`${p.id}|${f.timeframe}|${f.topics.join()}`));
+  const nTotal = Math.round(prof.n * tf * tfac);
+  const nEach = Math.max(1, Math.round(nTotal / PLAN_ENGINES[plan].length));
+  const topicShift = f.topics.length ? (r() - 0.5) * 8 : 0;
+
+  const entry = (key: string, score: number, delta: number | null, n: number, display: string | null, runs: number | null): ScorecardEntry => {
+    const presence = clamp(prof.presence + (score - avgScore()) / 220, 0, 1);
+    const low = n < 30;
+    // Ratio deltas keep three decimals; index deltas one.
+    const sc = (v: number | null, d: number | null) => (v === null || low || d === null ? null : Math.abs(d) < 1 ? Math.round(d * dm * 1000) / 1000 : round1(d * dm));
+    return {
+      engine_key: key,
+      display_name: display,
+      cadence_runs_per_cycle: runs,
+      visibility_score: round1(clamp(score + topicShift, 0, 100)),
+      visibility_delta: low || delta === null ? null : round1(delta * dm),
+      confidence: confidence(n),
+      confidence_half_width: n > 0 ? round1(1.96 * 100 * Math.sqrt((presence * (1 - presence)) / n)) : null,
+      measured_cells: n,
+      metrics: {
+        presence_rate: presence,
+        share_of_voice: clamp(prof.sov + (score - avgScore()) / 400, 0, 1),
+        sentiment_score: prof.sentiment === null ? null : round1(clamp(prof.sentiment + (score - avgScore()) / 6, 0, 100)),
+        citation_share: prof.citationShare,
+        rendering_quality: prof.rendering === null ? null : round1(clamp(prof.rendering + (score - avgScore()) / 5, 0, 100)),
+        cells_total: n,
+        cells_present: Math.round(n * presence),
+        mentions_total: Math.round(n * presence * 1.4),
+        citations_total: Math.round(prof.citations * tf * tfac * (n / Math.max(nTotal, 1))),
+        citations_owned: Math.round(prof.owned * tf * tfac * (n / Math.max(nTotal, 1))),
+      },
+      metrics_delta: {
+        presence_rate: sc(presence, prof.presenceDelta),
+        share_of_voice: sc(prof.sov, prof.sovDelta),
+        sentiment_score: sc(prof.sentiment, prof.sentimentDelta),
+        citation_share: sc(prof.citationShare, prof.citationShareDelta),
+        rendering_quality: sc(prof.rendering, prof.renderingDelta),
+      },
+      last_captured_at: key === "all" ? (p.lastRunAt ? new Date(p.lastRunAt).toISOString() : null) : lastCaptured(p, now, runs),
+      next_run_at: key === "all" ? null : nextRun(now, runs),
+    };
+  };
+  function avgScore() {
+    const xs = PLAN_ENGINES[plan].map((e) => prof!.engines[e]?.score ?? 0);
+    return xs.reduce((a, b) => a + b, 0) / xs.length;
+  }
+
+  const list = engines.map((e) => {
+    const ep = prof.engines[e] ?? { score: avgScore(), delta: null };
+    return entry(e, ep.score, ep.delta, nEach, ENGINE_LABEL[e as EngineKey], cadenceRuns(plan, e));
+  });
+  const blendScore = list.reduce((a, x) => a + (x.visibility_score ?? 0), 0) / list.length - topicShift;
+  const allSelected = engines.length === PLAN_ENGINES[plan].length;
+  const deltas = engines.map((e) => prof.engines[e]?.delta ?? null);
+  const blendDelta = allSelected ? prof.blendedDelta : deltas.some((d) => d === null) ? null : deltas.reduce<number>((a, d) => a + (d ?? 0), 0) / deltas.length;
+  const blended = entry("all", allSelected ? blendScore : blendScore, blendDelta, nEach * engines.length, null, null);
+  const totals = list.reduce(
+    (a, x) => ({
+      cells: a.cells + x.metrics.cells_total,
+      present: a.present + x.metrics.cells_present,
+      mentions: a.mentions + x.metrics.mentions_total,
+      cit: a.cit + x.metrics.citations_total,
+      own: a.own + x.metrics.citations_owned,
+    }),
+    { cells: 0, present: 0, mentions: 0, cit: 0, own: 0 },
+  );
+  blended.metrics = {
+    ...blended.metrics,
+    presence_rate: totals.cells ? totals.present / totals.cells : null,
+    share_of_voice: prof.sov,
+    sentiment_score: prof.sentiment,
+    rendering_quality: prof.rendering,
+    cells_total: totals.cells,
+    cells_present: totals.present,
+    mentions_total: totals.mentions,
+    citations_total: totals.cit,
+    citations_owned: totals.own,
+  };
+  return { project_id: p.id, timeframe: f.timeframe as Scorecards["timeframe"], window, engines: list, blended };
+}
+
+export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: string, now = Date.now()): GrowthMap {
+  const days = TF_DAYS[f.timeframe] ?? 90;
+  const today = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
+  const start = Math.max(today - (days - 1) * DAY, Date.UTC(new Date(p.createdAt).getUTCFullYear(), new Date(p.createdAt).getUTCMonth(), new Date(p.createdAt).getUTCDate()));
+  const sc = scorecards(p, plan, f, timezone, now);
+  const end = sc.blended.visibility_score;
+  const prof = p.profile;
+  const dates: number[] = [];
+  for (let t = start; t <= today; t += DAY) dates.push(t);
+
+  const geminiGap = [today - 52 * DAY, today - 51 * DAY];
+  const selected = f.engines.length ? f.engines : PLAN_ENGINES[plan];
+  const gapApplies = prof !== null && PLAN_ENGINES[plan].includes("gemini") && selected.includes("gemini");
+  const fullGap = gapApplies && selected.every((e) => e === "gemini");
+  const milestoneDay = today - 14 * DAY;
+
+  const brandAt = (t: number): number | null => {
+    if (!prof || end === null) return null;
+    if (fullGap && geminiGap.includes(t)) return null;
+    if (p.lastRunAt === null || t > p.lastRunAt) return null;
+    const k = (t - (today - 89 * DAY)) / (89 * DAY);
+    const r = rng(hash(`${p.id}|${t}`));
+    const bump = p.slug === "hubspot-crm" && t >= milestoneDay ? 0 : p.slug === "hubspot-crm" ? -3.2 : 0;
+    const base = prof.startScore + (end - prof.startScore) * Math.pow(clamp(k, 0, 1), 1.3);
+    return round1(clamp(base + bump + (r() - 0.5) * 2.4, 0, 100));
+  };
+
+  const cellsPerDay = prof ? Math.max(1, Math.round((sc.blended.measured_cells || 0) / Math.max(dates.length, 1))) : 0;
+  const series: GrowthMap["series"] = [];
+  series.push({
+    series_id: "brand",
+    label: p.name,
+    entity_type: "brand",
+    color_role: "primary",
+    points: dates.map((t) => {
+      const v = brandAt(t);
+      const rr = rng(hash(`lr|${p.id}|${t}`));
+      return { d: isoDay(t), visibility_score: v, sov: v === null ? null : round1(v / 2.2) / 100, cells: v === null ? 0 : cellsPerDay, live_ratio: v === null ? null : round1(0.55 + rr() * 0.3) };
+    }),
+  });
+  const compValues: (number | null)[][] = [];
+  for (const c of p.competitors) {
+    const vals = dates.map((t) => {
+      if (!prof || brandAt(t) === null) return null;
+      const r = rng(hash(`${c.name}|${t}`));
+      const idx = (t - (today - 89 * DAY)) / DAY;
+      return round1(clamp(c.base + c.drift * idx + (r() - 0.5) * 2.2, 0, 100));
+    });
+    compValues.push(vals);
+    series.push({
+      series_id: `competitor:${hash(c.name).toString(16)}`,
+      label: c.name,
+      entity_type: "competitor",
+      color_role: "comparison",
+      points: dates.map((t, i) => ({ d: isoDay(t), visibility_score: vals[i] ?? null, sov: null, cells: vals[i] === null ? 0 : cellsPerDay, live_ratio: null })),
+    });
+  }
+  if (p.competitors.length) {
+    series.push({
+      series_id: "competitor_baseline",
+      label: "Competitor Baseline (median)",
+      entity_type: "derived",
+      color_role: "baseline",
+      points: dates.map((t, i) => {
+        const xs = compValues.map((v) => v[i]).filter((x): x is number => x !== null && x !== undefined).sort((a, b) => a - b);
+        const m = xs.length ? (xs.length % 2 ? xs[(xs.length - 1) / 2]! : (xs[xs.length / 2 - 1]! + xs[xs.length / 2]!) / 2) : null;
+        return { d: isoDay(t), visibility_score: m === null ? null : round1(m), sov: null, cells: m === null ? 0 : cellsPerDay, live_ratio: null };
+      }),
+    });
+  }
+
+  const inWindow = (t: number) => t >= start && t <= today;
+  const milestones: GrowthMap["milestones"] = [];
+  if (p.slug === "hubspot-crm" && inWindow(milestoneDay)) {
+    milestones.push({
+      milestone_id: "6d1f8a2c-0b3e-4c5d-9e7f-1a2b3c4d5e01",
+      occurred_at: new Date(milestoneDay + 14.4 * 3_600_000).toISOString(),
+      kind: "task_completed",
+      title: "JSON-LD Product schema added",
+      detail: "HUB-142 · /products/crm",
+      severity: "positive",
+      source: { type: "task", id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d" },
+      affected_engines: ["chatgpt", "perplexity", "google_aio"],
+      measured_impact: { visibility_before: 68.1, visibility_after_14d: 74.5, delta: 6.4, window_days: 14, confidence: "medium", method: "pre_post_mean_diff", caveat: METRIC_COPY.milestone_caveat },
+      visible_in_portal: true,
+    });
+  }
+  if (p.slug === "hubspot-crm" && inWindow(today - 30 * DAY)) {
+    milestones.push({
+      milestone_id: "6d1f8a2c-0b3e-4c5d-9e7f-1a2b3c4d5e02",
+      occurred_at: new Date(today - 30 * DAY + 9 * 3_600_000).toISOString(),
+      kind: "engine_model_change",
+      title: "ChatGPT search model fingerprint changed",
+      detail: null,
+      severity: "warning",
+      source: null,
+      affected_engines: ["chatgpt"],
+      measured_impact: null,
+      visible_in_portal: false,
+    });
+  }
+  for (const extra of (p as { extraMilestones?: GrowthMap["milestones"] }).extraMilestones ?? []) if (inWindow(Date.parse(extra.occurred_at) - (Date.parse(extra.occurred_at) % DAY))) milestones.push(extra);
+  const gaps: GrowthMap["annotations"]["data_gaps"] =
+    gapApplies && inWindow(geminiGap[0]!) ? [{ from: isoDay(geminiGap[0]!), to: isoDay(geminiGap[1]!), reason: "engine_unavailable", engines: ["gemini"] }] : [];
+
+  const brand = series[0]!.points.map((x) => x.visibility_score);
+  const firstVal = brand.find((v) => v !== null) ?? null;
+  const lastVal = [...brand].reverse().find((v) => v !== null) ?? null;
+  const maxComp = (i: number) => {
+    const xs = compValues.map((v) => v[i]).filter((x): x is number => x !== null && x !== undefined);
+    return xs.length ? Math.max(...xs) : null;
+  };
+  const fi = brand.findIndex((v) => v !== null);
+  const li = brand.length - 1 - [...brand].reverse().findIndex((v) => v !== null);
+  const gapAt = (i: number) => (i < 0 || brand[i] === null || maxComp(i) === null ? null : round1(brand[i]! - maxComp(i)!));
+  const engineRank = [...sc.engines].filter((e) => e.visibility_score !== null).sort((a, b) => b.visibility_score! - a.visibility_score!);
+
+  return {
+    granularity: "day",
+    timeframe: { from: isoDay(start), to: isoDay(today), timezone },
+    series,
+    milestones,
+    annotations: { data_gaps: gaps, cadence_changes: [] },
+    summary: {
+      visibility_start: firstVal,
+      visibility_end: lastVal,
+      visibility_delta: firstVal !== null && lastVal !== null ? round1(lastVal - firstVal) : null,
+      best_engine: engineRank[0]?.engine_key ?? null,
+      worst_engine: engineRank.at(-1)?.engine_key ?? null,
+      competitor_gap_start: fi >= 0 ? gapAt(fi) : null,
+      competitor_gap_end: li < brand.length ? gapAt(li) : null,
+    },
+    point_count: series.reduce((a, s) => a + s.points.length, 0),
+  };
+}
+
+/** Open task counts by severity, from the live task list so every surface agrees. */
+export function openBySeverity(p: DemoProject): Record<Severity, number> {
+  const out: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0 };
+  if (!p.profile) return out;
+  for (const t of tasksOf(p)) if (t.status === "todo" || t.status === "in_progress") out[t.severity] += 1;
+  return out;
+}
+
+export function summaryRow(p: DemoProject, plan: Tier, timeframe: string, engines: string[], timezone: string): ProjectSummaryRow {
+  const sc = scorecards(p, plan, { timeframe, engines, topics: [] }, timezone);
+  const gm = growthMap(p, plan, { timeframe: "30d", engines, topics: [] }, timezone);
+  const ranked = sc.engines.filter((e) => e.visibility_score !== null).sort((a, b) => b.visibility_score! - a.visibility_score!);
+  const best = ranked[0];
+  const worst = ranked.at(-1);
+  const prof = p.profile;
+  return {
+    project_id: p.id,
+    slug: p.slug,
+    name: p.name,
+    root_domain: p.rootDomain,
+    status: p.status,
+    visibility_blended: sc.blended.visibility_score,
+    visibility_delta_30d: sc.blended.visibility_delta,
+    confidence: sc.blended.confidence,
+    measured_cells: sc.blended.measured_cells,
+    sparkline_30d: gm.series[0]?.points.map((x) => x.visibility_score) ?? [],
+    aux_score_current: auxScoreOf(p),
+    source_coverage: prof ? sourceIndex(p, "30d").source_coverage : null,
+    sentiment_score: sc.blended.metrics.sentiment_score,
+    sentiment_delta_30d: sc.blended.metrics_delta.sentiment_score,
+    rendering_quality: sc.blended.metrics.rendering_quality,
+    rendering_delta_30d: sc.blended.metrics_delta.rendering_quality,
+    best_engine: best && best !== worst ? { engine_key: best.engine_key, visibility_score: best.visibility_score! } : null,
+    worst_engine: worst && best !== worst ? { engine_key: worst.engine_key, visibility_score: worst.visibility_score!, delta: worst.visibility_delta } : null,
+    open_tasks_by_severity: openBySeverity(p),
+    last_run_at: p.lastRunAt ? new Date(p.lastRunAt).toISOString() : null,
+  };
+}
+
+function kindOf(rule: string): ActionItem["kind"] {
+  if (rule.startsWith("AUX")) return "technical";
+  if (/SOURCE|ENTITY/.test(rule)) return "authority";
+  if (/RENDER|TOPIC|CONTENT/.test(rule)) return "content";
+  return "monitoring";
+}
+
+const NAMED: Record<string, Omit<ActionItem, "task_id" | "project" | "kind">[]> = {
+  "zendesk-service-hub": [
+    { severity: "critical", title: "robots.txt blocks GPTBot and ClaudeBot on the entire domain", rule_code: "AUX-R-001", impact_score: 96, effort: "XS", primary_action: { label: "Fix now", href: "aux" } },
+    { severity: "critical", title: "Share of voice −21.5% on 4 high-intent Perplexity prompts (7d)", rule_code: "TG-SOV-DROP-ENGINE", impact_score: 91, effort: "M", primary_action: { label: "Diagnose", href: "competitors" } },
+  ],
+  "hubspot-crm": [
+    { severity: "high", title: "JSON-LD Product schema missing featureList on /products/crm", rule_code: "AUX-R-014", impact_score: 74, effort: "S", primary_action: { label: "Copy patch", href: "aux" } },
+  ],
+  "stripe-payments": [
+    { severity: "high", title: "Not cited on reddit.com (38% influence weight, seedable, critical gap)", rule_code: "TG-SOURCE-ABSENCE", impact_score: 72, effort: "L", primary_action: { label: "Playbook", href: "sources" } },
+  ],
+};
+
+const GENERIC: Record<Severity, { title: string; rule: string; effort: ActionItem["effort"] }[]> = {
+  critical: [{ title: "Negative sentiment spike on ChatGPT answers about pricing", rule: "TG-SENTIMENT-NEGATIVE", effort: "M" }],
+  high: [
+    { title: "Rendering Quality down on AI Mode — price no longer shown", rule: "TG-RENDER-SCHEMA", effort: "S" },
+    { title: "Competitor overtook you on Gemini for “best for small teams”", rule: "TG-COMPETITOR-GAIN", effort: "M" },
+  ],
+  medium: [
+    { title: "Wikidata entity is missing core fields", rule: "TG-ENTITY-NODE", effort: "S" },
+    { title: "Owned citations down 25% on comparison prompts", rule: "TG-CITATION-LOSS", effort: "M" },
+  ],
+  low: [{ title: "Five priority prompts have unstable answers", rule: "TG-PROMPT-UNSTABLE", effort: "XS" }],
+};
+
+const SEV_ORDER: Severity[] = ["critical", "high", "medium", "low"];
+
+export function actionItems(projects: DemoProject[]): ActionItem[] {
+  const out: ActionItem[] = [];
+  for (const p of projects) {
+    if (!p.profile) continue;
+    const named = NAMED[p.slug] ?? [];
+    for (const sev of SEV_ORDER) {
+      const want = p.profile.tasks[sev];
+      const mine = named.filter((n) => n.severity === sev).slice(0, want);
+      for (let i = 0; i < want; i++) {
+        const base = mine[i];
+        const g = GENERIC[sev][i % GENERIC[sev].length]!;
+        const r = rng(hash(`${p.id}|${sev}|${i}`));
+        const item = base ?? {
+          severity: sev,
+          title: g.title,
+          rule_code: g.rule,
+          impact_score: Math.round({ critical: 85, high: 65, medium: 45, low: 25 }[sev] + r() * 10),
+          effort: g.effort,
+          primary_action: null,
+        };
+        out.push({
+          ...item,
+          kind: kindOf(item.rule_code),
+          task_id: `tsk-${p.slug}-${sev}-${i}`,
+          project: { project_id: p.id, slug: p.slug, name: p.name },
+          primary_action: item.primary_action ? { label: item.primary_action.label, href: `/p/${p.slug}/${item.primary_action.href}` } : null,
+        });
+      }
+    }
+  }
+  return out.sort((a, b) => SEV_ORDER.indexOf(a.severity) - SEV_ORDER.indexOf(b.severity) || b.impact_score - a.impact_score);
+}

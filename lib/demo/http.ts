@@ -1,0 +1,102 @@
+/**
+ * DEMO ONLY. Shared plumbing for the demo backend's route modules: envelope, problem details,
+ * wallet headers, session helpers and the route type.
+ */
+import type { ErrorCode } from "@/lib/api/contract";
+import { available, state, type DemoProject, type DemoWorkspace } from "./state";
+import { parseList } from "./data";
+import { hash } from "./random";
+
+export const SESSION = "nominara_demo";
+export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
+export type Ctx = { req: Request; url: URL; userId: string | null; sid: string | null; workspaceId: string | null; body: unknown };
+export type Handler = (ctx: Ctx, m: string[]) => Response | Promise<Response>;
+
+export const meta = () => ({ request_id: `req_${crypto.randomUUID().slice(0, 12)}`, scoring_version: "v1", computed_at: new Date().toISOString() });
+
+export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
+  return new Response(JSON.stringify({ data, meta: meta() }), { status, headers: { "content-type": "application/json", ...headers } });
+}
+
+export function problem(status: number, code: ErrorCode, message: string, details?: Record<string, unknown>, remediation?: Record<string, unknown>): Response {
+  return new Response(
+    JSON.stringify({ type: `https://docs.nominara.com/errors/${code}`, title: code, status, detail: message, error: { code, message, details, remediation, request_id: meta().request_id } }),
+    { status, headers: { "content-type": "application/problem+json" } },
+  );
+}
+
+export function sessionCookie(sid: string | null): string {
+  return sid ? `${SESSION}=${sid}; Path=/; HttpOnly; SameSite=Lax` : `${SESSION}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+export function walletHeaders(wsId: string | null): Record<string, string> {
+  if (!wsId) return {};
+  const s = state();
+  const w = s.wallets.get(wsId);
+  const ws = s.workspaces.get(wsId);
+  if (!w || !ws) return {};
+  return {
+    "x-nominara-credits-available": String(available(w)),
+    "x-nominara-credits-reserved": String(w.reserved),
+    "x-nominara-credits-expiring": String(w.included),
+    "x-nominara-credits-cycle-end": w.cycleEnd,
+    "x-nominara-plan": ws.plan,
+  };
+}
+
+export function signIn(userId: string): string {
+  const s = state();
+  const sid = crypto.randomUUID();
+  const first = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === userId));
+  s.sessions.set(sid, { userId, workspaceId: first?.id ?? null });
+  return sid;
+}
+
+export function userByEmail(email: string, create: boolean): string | null {
+  const s = state();
+  const found = [...s.users.values()].find((u) => u.email.toLowerCase() === email.toLowerCase());
+  if (found) return found.id;
+  if (!create) return null;
+  const id = `u-${hash(email).toString(16)}`;
+  s.users.set(id, { id, email, name: email.split("@")[0] ?? email, persona: null });
+  return id;
+}
+
+export function workspaceOf(ctx: Ctx): DemoWorkspace | null {
+  return ctx.workspaceId ? (state().workspaces.get(ctx.workspaceId) ?? null) : null;
+}
+
+export function projectOf(ctx: Ctx, id: string): DemoProject | null {
+  const p = state().projects.get(id);
+  return p && p.workspaceId === ctx.workspaceId ? p : null;
+}
+
+export function filters(url: URL) {
+  return { timeframe: url.searchParams.get("timeframe") ?? "30d", engines: parseList(url.searchParams.get("engines")), topics: parseList(url.searchParams.get("topics")) };
+}
+
+
+export type Route = [string, RegExp, Handler, { auth?: boolean }?];
+
+/** Records a ledger row (the demo's credit_ledger). */
+export function ledger(wsId: string, entry: { entry_type: string; action_code: string | null; credits: number; project_id?: string | null; reference_type?: string | null; reason?: string | null }) {
+  const s = state();
+  const w = s.wallets.get(wsId);
+  if (!w) return;
+  const rows = s.ledgers.get(wsId) ?? [];
+  rows.unshift({ ...entry, id: crypto.randomUUID(), occurred_at: new Date().toISOString(), included_after: w.included, purchased_after: w.purchased, reserved_after: w.reserved });
+  s.ledgers.set(wsId, rows.slice(0, 500));
+}
+
+/** Debits a committed amount (included bucket first, then purchased), with a ledger row. */
+export function debit(wsId: string, credits: number, action: string, projectId: string | null, referenceType: string) {
+  const w = state().wallets.get(wsId);
+  if (!w || credits <= 0) return;
+  const fromIncluded = Math.min(w.included, credits);
+  w.included -= fromIncluded;
+  w.purchased -= credits - fromIncluded;
+  ledger(wsId, { entry_type: "commit", action_code: action, credits: -credits, project_id: projectId, reference_type: referenceType });
+}
+
+export { available };
