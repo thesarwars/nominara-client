@@ -12,6 +12,7 @@ import { demoFetch } from "@/lib/demo/backend";
 import { parseWalletHeaders, type ApiResult, type Problem, type ResponseMeta } from "./contract";
 
 import { DATA_SOURCE } from "@/lib/env";
+import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 
 export { DATA_SOURCE };
 const BASE_URL = DATA_SOURCE === "api" ? (process.env.NOMINARA_API_URL ?? "http://localhost:4000") : "http://demo.nominara.internal";
@@ -37,8 +38,38 @@ export async function forwardedHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+/**
+ * `upstream` plus one silent session refresh: a 401 `token_expired` from the API triggers a single
+ * (single-flight) /auth/refresh, the rotated cookies are written to the browser where the runtime
+ * allows it, and the request is retried once with them. A second 401 is returned as-is.
+ */
+export async function upstreamWithRefresh(req: Request): Promise<Response> {
+  const retry = req.clone();
+  const res = await upstream(req);
+  if (DATA_SOURCE !== "api" || res.status !== 401) return res;
+  const problem = (await res.clone().json().catch(() => null)) as { error?: { code?: string } } | null;
+  if (problem?.error?.code !== "token_expired") return res;
+  const jar = await cookies();
+  const refresh = jar.get(REFRESH_COOKIE)?.value;
+  if (!refresh) return res;
+  const result = await refreshSession(refresh, upstream, upstreamUrl("/v1/auth/refresh"));
+  if (!result.ok) return res;
+  for (const c of result.cookies) {
+    try {
+      jar.set(c.name, c.value, { httpOnly: c.httpOnly, secure: c.secure, sameSite: c.sameSite, path: c.path, maxAge: c.maxAge });
+    } catch {
+      // Server Components cannot write cookies; the proxy refreshes before render, so this is a backstop.
+    }
+  }
+  const headers = new Headers(retry.headers);
+  headers.set("cookie", mergeCookieHeader(headers.get("cookie") ?? "", result.cookies));
+  const csrf = result.cookies.find((c) => c.name === "__Host-nominara-csrf")?.value;
+  if (csrf) headers.set("x-nominara-csrf-token", csrf);
+  return upstream(new Request(retry, { headers }));
+}
+
 export async function client(): Promise<NominaraClient> {
-  return createNominaraClient({ baseUrl: BASE_URL, fetch: upstream, headers: await forwardedHeaders() });
+  return createNominaraClient({ baseUrl: BASE_URL, fetch: upstreamWithRefresh, headers: await forwardedHeaders() });
 }
 
 /**
@@ -76,7 +107,7 @@ export async function settle<T>(call: Promise<{ data?: { data: T } | unknown; er
 /** A documented endpoint not yet in @nominara/client (see pending.ts). Same transport, same envelope. */
 export async function pending<T>(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown, extra?: Record<string, string>): Promise<ApiResult<T>> {
   try {
-    const res = await upstream(
+    const res = await upstreamWithRefresh(
       new Request(upstreamUrl(`/v1${path}`), {
         method,
         headers: { ...(await forwardedHeaders()), ...(body !== undefined ? { "content-type": "application/json" } : {}), ...extra },

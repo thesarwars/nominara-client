@@ -7,7 +7,10 @@
  *   /api/auth/<rest>          → /v1/auth/<rest>
  *   /api/auth/switch/<id>     → /v1/workspaces/<id>/switch   (a token is never valid for two tenants)
  *   /api/auth/portal-session  → /v1/portal/session           (the client portal's scoped cookie)
+ *   /api/auth/me/passkeys/{options,verify} → /v1/me/passkeys/{options,verify}  (add a passkey, signed in)
  */
+import { cookies } from "next/headers";
+import { REFRESH_COOKIE, refreshSession } from "@/lib/session/refresh";
 import { forwardedHeaders, upstream, upstreamUrl } from "@/lib/api/transport";
 
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
@@ -17,14 +20,26 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
       ? `/v1/workspaces/${encodeURIComponent(path[1])}/switch`
       : path[0] === "portal-session" && path.length === 1
         ? "/v1/portal/session"
-        : `/v1/auth/${path.map(encodeURIComponent).join("/")}`;
+        : path[0] === "me" && path[1] === "passkeys" && (path[2] === "options" || path[2] === "verify") && path.length === 3
+          ? `/v1/me/passkeys/${path[2]}`
+          : `/v1/auth/${path.map(encodeURIComponent).join("/")}`;
   const search = new URL(req.url).search;
   const headers = new Headers(await forwardedHeaders());
   const type = req.headers.get("content-type");
   if (type) headers.set("content-type", type);
   const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.text();
 
-  const res = await upstream(new Request(upstreamUrl(`${target}${search}`), { method: req.method, headers, body }));
+  const url = upstreamUrl(`${target}${search}`);
+  // Refresh is single-flight: a rotated-away token replayed by a second caller would revoke the session.
+  const refreshToken = target === "/v1/auth/refresh" ? (await cookies()).get(REFRESH_COOKIE)?.value : undefined;
+  if (refreshToken) {
+    const r = await refreshSession(refreshToken, upstream, url);
+    const o = new Headers({ "content-type": "application/json" });
+    if (!r.ok) return new Response("{}", { status: r.status, headers: o });
+    for (const c of r.cookies) o.append("set-cookie", c.raw);
+    return new Response("{}", { status: 200, headers: o });
+  }
+  const res = await upstream(new Request(url, { method: req.method, headers, body }));
 
   const out = new Headers();
   out.set("content-type", res.headers.get("content-type") ?? "application/json");
