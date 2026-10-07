@@ -6,7 +6,7 @@ import type { ActionItem } from "@/lib/api/contract";
 import type { Severity } from "@/lib/api/pending";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
-import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
+import { EmptyState, ErrorState, PartialBanner, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 
 const SEV: Record<Severity, { label: string; cls: string }> = {
@@ -22,7 +22,9 @@ function actionLink(i: ActionItem): { label: string; href: string } {
   const t = encodeURIComponent(i.primary_action.target);
   switch (i.primary_action.kind) {
     case "open_playbook":
-      return { label: "Playbook", href: `${base}/sources?playbook=${t}` };
+      // `target` is a playbook slug; the playbook endpoint is keyed by domain, so a slug cannot be
+      // resolved to one here. Land on the Sources section rather than pass a slug as a domain.
+      return { label: "Sources & playbook", href: `${base}/sources` };
     case "diagnose":
       return { label: "Diagnose", href: `${base}/competitors?displacement=${t}` };
     case "copy_patch":
@@ -122,6 +124,15 @@ export function ActionItems({
         ) : shown.length === 0 ? (
           <EmptyState title="Nothing to act on" body="Open tasks from every project you can see appear here. Tasks you create by hand are included." />
         ) : (
+          <>
+          {limit && filtered.length > shown.length && (
+            <div className="mb-2">
+              <PartialBanner>
+                Showing the top {shown.length} of {filtered.length}
+                {hasMore ? "+" : ""} items — open all items for the rest.
+              </PartialBanner>
+            </div>
+          )}
           <ul className="divide-y divide-line">
             {shown.map((i) => {
               const act = actionLink(i);
@@ -156,9 +167,11 @@ export function ActionItems({
               );
             })}
           </ul>
+          </>
         )}
         {!loading && !error && onLoadMore && hasMore && (
-          <div className="pt-3">
+          <div className="space-y-2 pt-3">
+            <PartialBanner>More items exist beyond these — load more to see them.</PartialBanner>
             <button
               type="button"
               onClick={onLoadMore}

@@ -383,7 +383,7 @@ const coreRoutes: Route[] = [
       const rank = (v: string | null) => (v === null ? SEV.length : SEV.indexOf(v));
       const items = [...state().projects.values()]
         .filter((p) => p.workspaceId === ws.id)
-        .flatMap((p) => tasksOf(p).filter((t) => t.status === "todo" || t.status === "in_progress").map((t) => toActionItem(p, t)));
+        .flatMap((p) => tasksOf(p).filter((t) => t.status === "todo" || t.status === "in_progress").map((t) => toActionItem(p, t, ws.plan)));
       items.sort((a, b) => (b.impact ?? 0) - (a.impact ?? 0) || rank(a.severity) - rank(b.severity) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
       const limit = Math.min(200, Math.max(1, Number(ctx.url.searchParams.get("limit") ?? 50) || 50));
       const cursor = ctx.url.searchParams.get("cursor");

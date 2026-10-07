@@ -2,7 +2,9 @@
 import type { ActionItem } from "@/lib/api/contract";
 import type { Goal, Task } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
-import { PATCHES } from "./aux";
+import { PATCHES, findingsOf } from "./aux";
+import { displacementsOf } from "./competitive";
+import type { Tier } from "./plans";
 import { actionItems, type DemoActionItem } from "./data";
 import { uuidFrom } from "./prompts";
 import { DAY } from "./random";
@@ -122,13 +124,21 @@ export function goalsOf(p: WithPlan): Goal[] {
 }
 
 /** Open tasks in the wire shape of the cross-project queue (contract ActionItem). */
-export function toActionItem(p: DemoProject, t: Task): ActionItem {
+/**
+ * `primary_action.target` carries the contract's meaning per kind (actionItemPrimaryActionSchema):
+ * open_playbook -> playbook slug, diagnose -> displacements.id, copy_patch -> aux_findings.id,
+ * open_task -> tasks.id. When the evidence row a kind points at does not exist, the action falls
+ * back to open_task rather than naming an id that resolves to nothing.
+ */
+export function toActionItem(p: DemoProject, t: Task, plan: Tier): ActionItem {
+  const displacement = t.source.type === "displacement" ? displacementsOf(p, plan, true)[0] : undefined;
+  const finding = t.patch || t.rule_code === "AUX-R-001" ? findingsOf(p).find((f) => f.rule_code === t.rule_code) : undefined;
   const primary: ActionItem["primary_action"] = t.playbook_domain
-    ? { kind: "open_playbook", target: t.playbook_domain }
-    : t.source.type === "displacement"
-      ? { kind: "diagnose", target: t.task_id }
-      : t.patch || t.rule_code === "AUX-R-001"
-        ? { kind: "copy_patch", target: t.rule_code }
+    ? { kind: "open_playbook", target: `seed-${t.playbook_domain.replace(/\./g, "-")}` }
+    : displacement
+      ? { kind: "diagnose", target: displacement.event_id }
+      : finding
+        ? { kind: "copy_patch", target: finding.finding_id }
         : { kind: "open_task", target: t.task_id };
   const source: ActionItem["source"] = t.rule_code.startsWith("AUX") ? "aux" : t.source.type === "displacement" ? "displacement" : t.playbook_domain ? "source" : "content";
   return {

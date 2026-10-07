@@ -1,11 +1,13 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { BlendDisclosure, DataSourceTag } from "@/components/metrics";
 import { MatrixCell } from "@/components/prompts/MatrixCell";
 import { VisibilityPanel } from "@/components/overview/VisibilityPanel";
 import { demoFetch } from "@/lib/demo/backend";
 import { DEMO_EMAIL, DEMO_WORKSPACE_ID } from "@/lib/demo/seed";
 import type { MatrixCell as Cell, Scorecards } from "@/lib/api/contract";
+
+afterEach(cleanup);
 
 describe("NEW-A-5: data_source vocabulary is live | demo | mixed | null", () => {
   it("demo and mixed are labelled with a glyph and a word; live and null (nothing measured) render no marker", () => {

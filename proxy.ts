@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { DATA_SOURCE } from "@/lib/env";
-import { ACCESS_COOKIE, REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
+import { ACCESS_COOKIE, REFRESH_COOKIE, expiredCookie, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 
 /**
  * Route guard (Next.js 16 proxy). Signed-out visitors go to onboarding step 1. The session cookie
@@ -15,7 +15,8 @@ const PUBLIC = [/^\/onboarding\/auth/, /^\/sign-(in|up)$/, /^\/api\//, /^\/_next
  * page being rendered already sees them, and onto the response, so the browser keeps them.
  */
 async function withFreshSession(req: NextRequest): Promise<NextResponse | null> {
-  if (DATA_SOURCE !== "api" || req.cookies.has(ACCESS_COOKIE)) return null;
+  // Public paths never refresh: the redirect target for a rejected refresh is itself public, so refreshing there would redirect again.
+  if (DATA_SOURCE !== "api" || req.cookies.has(ACCESS_COOKIE) || PUBLIC.some((r) => r.test(req.nextUrl.pathname))) return null;
   const refresh = req.cookies.get(REFRESH_COOKIE)?.value;
   if (!refresh) return null;
   const base = process.env.NOMINARA_API_URL ?? "http://localhost:4000";
@@ -26,7 +27,7 @@ async function withFreshSession(req: NextRequest): Promise<NextResponse | null> 
     url.pathname = "/onboarding/auth";
     url.search = `?next=${encodeURIComponent(req.nextUrl.pathname)}`;
     const out = NextResponse.redirect(url);
-    out.cookies.delete(REFRESH_COOKIE);
+    out.headers.append("set-cookie", expiredCookie(REFRESH_COOKIE));
     return out;
   }
   const headers = new Headers(req.headers);

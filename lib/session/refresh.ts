@@ -25,7 +25,19 @@ export interface IssuedCookie {
 export type RefreshResult = { ok: true; cookies: IssuedCookie[] } | { ok: false; status: number };
 
 const GRACE_MS = 10_000;
-const flights = new Map<string, Promise<RefreshResult>>();
+// The proxy, route handlers and server actions can each get their own copy of this module; the flight
+// table lives on globalThis so they still share one call per refresh token.
+const FLIGHTS = Symbol.for("nominara.session.refresh.flights");
+const flights: Map<string, Promise<RefreshResult>> = ((globalThis as Record<symbol, unknown>)[FLIGHTS] ??= new Map()) as Map<string, Promise<RefreshResult>>;
+
+/**
+ * Set-Cookie line that really removes a `__Host-` cookie. The prefix requires Secure and Path=/ on
+ * every write, including an expiring one; without Secure the browser drops the header and the stale
+ * cookie survives.
+ */
+export function expiredCookie(name: string): string {
+  return `${name}=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; Secure; SameSite=Lax`;
+}
 
 export function parseSetCookie(raw: string): IssuedCookie {
   const [pair = "", ...attrs] = raw.split(";").map((s) => s.trim());

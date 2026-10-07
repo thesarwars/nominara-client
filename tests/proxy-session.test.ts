@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetRefreshFlights } from "@/lib/session/refresh";
 
 const ACCESS = "__Host-nominara-access=A2; Max-Age=900; Path=/; HttpOnly; Secure; SameSite=Lax";
 const REFRESH = "__Host-nominara-refresh=R2; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Lax";
@@ -17,6 +18,7 @@ const request = (path: string, cookie = "__Host-nominara-refresh=R1") => new Nex
 describe("NEW-A-6 proxy.ts withFreshSession", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   beforeEach(() => {
+    resetRefreshFlights();
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
   });
