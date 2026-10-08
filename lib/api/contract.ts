@@ -165,3 +165,9 @@ export type ApiKey = DataOf<paths["/v1/api-keys"]["get"]>[number];
 export type CreatedApiKey = DataOf<paths["/v1/api-keys"]["post"]>;
 export type CreateApiKeyBody = BodyOf<paths["/v1/api-keys"]["post"]>;
 export type AccessGrant = DataOf<paths["/v1/trust/access-grants"]["get"]>[number];
+
+// NEW-E-FE (Track E): the methodology footer and the on-demand export.
+export type MethodologyFooter = DataOf<paths["/v1/projects/{id}/reports/methodology"]["get"]>;
+export type ReportExport = DataOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
+export type ReportExportBody = BodyOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
+export type ReportSection = ReportExportBody["sections"][number];
