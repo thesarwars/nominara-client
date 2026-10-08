@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { demoFetch } from "@/lib/demo/backend";
 import { DEMO_EMAIL } from "@/lib/demo/seed";
 
@@ -55,6 +55,22 @@ describe("NEW-A-1 demo conformance: served shapes", () => {
     expect(p.json.data.status).toBe("pending");
     const after = (await call(c, "GET", "/v1/billing/wallet")).res.headers.get("x-nominara-credits-available");
     expect(after).toBe(before);
+  });
+  it("NEW-A-1: the demo's stand-in for Stripe's webhook settles the pack a moment later: balance up by the pack, one ledger purchase row", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const c = await session();
+      const before = Number((await call(c, "GET", "/v1/billing/wallet")).res.headers.get("x-nominara-credits-available"));
+      const packs = (await call(c, "GET", "/v1/billing/credit-packs")).json.data;
+      await call(c, "POST", `/v1/billing/credit-packs/${packs[0].key}/purchase`, {});
+      await vi.advanceTimersByTimeAsync(3000);
+      const after = Number((await call(c, "GET", "/v1/billing/wallet")).res.headers.get("x-nominara-credits-available"));
+      expect(after - before).toBe(packs[0].credits);
+      const ledger = (await call(c, "GET", "/v1/billing/wallet/ledger")).json.data as { entry_type: string; credits: number }[];
+      expect(ledger.filter((e) => e.entry_type === "purchase" && e.credits === packs[0].credits)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("NEW-A-1: tasks are the served row; PATCH takes assignee_id/due_at; complete returns {task,milestone,verification}", async () => {
     const c = await session();
