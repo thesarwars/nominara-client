@@ -9,6 +9,7 @@ import { fmtCredits, fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
 import { Icon } from "@/components/ui/Icon";
+import { ErrorState, Skeleton } from "@/components/ui/States";
 
 /**
  * Run detail (FR-NAV-03 status link, FR-CST-05): progress while running; afterwards the flat amount
@@ -25,7 +26,19 @@ export function RunStatus({ ws, runId, onClose }: { ws: string; runId: string; o
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const r = run.data;
-  if (!r) return null;
+  // Never a blank panel (NFR-UI-05): a skeleton of the final height while loading, a retry when the status cannot be read.
+  if (!r && run.isError)
+    return (
+      <section className="flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-1">
+        <div className="flex-1">
+          <ErrorState message={run.error.message} onRetry={() => void run.refetch()} />
+        </div>
+        <button type="button" onClick={onClose} aria-label="Dismiss" className="rounded p-1 text-muted hover:bg-surface-2">
+          <Icon name="x" size={14} />
+        </button>
+      </section>
+    );
+  if (!r) return <Skeleton className="h-[52px] w-full" />;
   const cancel = async () => {
     setCancelling(true);
     setCancelError(null);
