@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import type { Displacement } from "@/lib/api/pending";
+import type { Displacement } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getResult } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
@@ -12,7 +12,7 @@ import { Modal } from "@/components/ui/Overlay";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 
 /** Both captures, highlighted, so the loss reads as text and not only as a number (FR-CO-05a). */
-export function SideBySide({ ws, d, timeZone, onClose }: { ws: string; d: Displacement | null; timeZone: string; onClose: () => void }) {
+export function SideBySide({ ws, d, promptText, timeZone, onClose }: { ws: string; d: Displacement | null; promptText: string | null; timeZone: string; onClose: () => void }) {
   const before = useQuery({ queryKey: qk.result(ws, d?.before_result_id ?? ""), queryFn: async () => unwrap(await getResult(d!.before_result_id)), enabled: !!d, staleTime: Infinity });
   const after = useQuery({ queryKey: qk.result(ws, d?.after_result_id ?? ""), queryFn: async () => unwrap(await getResult(d!.after_result_id)), enabled: !!d, staleTime: Infinity });
   const col = (label: string, q: typeof before) => (
@@ -26,7 +26,7 @@ export function SideBySide({ ws, d, timeZone, onClose }: { ws: string; d: Displa
     </div>
   );
   return (
-    <Modal open={!!d} onOpenChange={(o) => !o && onClose()} title="Both answers, side by side" description={d ? `“${d.prompt_text}” on ${engineLabel(d.engine_key)}` : undefined} wide>
+    <Modal open={!!d} onOpenChange={(o) => !o && onClose()} title="Both answers, side by side" description={d ? `${promptText ? `“${promptText}” on ` : ""}${engineLabel(d.engine_key)}` : undefined} wide>
       <div className="flex flex-col gap-4 md:flex-row">
         {col("Before", before)}
         {col("After", after)}

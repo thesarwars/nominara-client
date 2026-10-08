@@ -2,7 +2,7 @@
  * DEMO ONLY. Reports, share tokens, scheduled reports and the agency theme
  * (integrations-and-sharing §2–§5). Exports are real files: CSV text and a minimal valid PDF.
  */
-import type { ScheduledReport } from "@/lib/api/pending";
+import type { DemoScheduledReport as ScheduledReport } from "./models";
 import type { MethodologyFooter, PortalTab, ReportSection, ShareToken } from "@/lib/api/contract";
 import type { AgencyTheme } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
@@ -176,6 +176,8 @@ export function schedulesOf(ws: WsExt, projects: DemoProject[]): ScheduledReport
             hour: 8,
             format: "pdf",
             recipients: ["marketing@hubspot-client.test", "cmo@hubspot-client.test"],
+            timeframe: "30d" as const,
+            theme_id: null,
             paused: false,
             next_run_at: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() + 1, 1, 12)).toISOString(),
             deliveries: [

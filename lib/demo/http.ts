@@ -3,14 +3,14 @@
  * wallet headers, session helpers and the route type.
  */
 import type { ErrorCode } from "@/lib/api/contract";
-import { available, state, type DemoProject, type DemoWorkspace } from "./state";
+import { available, hybridProject, state, type DemoProject, type DemoWorkspace } from "./state";
 import { parseList } from "./data";
 import { hash } from "./random";
 
 export const SESSION = "nominara_demo";
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
-export type Ctx = { req: Request; url: URL; userId: string | null; sid: string | null; workspaceId: string | null; body: unknown };
+export type Ctx = { req: Request; url: URL; userId: string | null; sid: string | null; workspaceId: string | null; body: unknown; /** An allow-listed route inside an api-mode session (lib/api/demo-served.ts). */ hybrid?: boolean };
 export type Handler = (ctx: Ctx, m: string[]) => Response | Promise<Response>;
 
 export const meta = () => ({ request_id: `req_${crypto.randomUUID().slice(0, 12)}`, scoring_version: "v1", computed_at: new Date().toISOString() });
@@ -93,7 +93,7 @@ export function workspaceOf(ctx: Ctx): DemoWorkspace | null {
 }
 
 export function projectOf(ctx: Ctx, id: string): DemoProject | null {
-  const p = state().projects.get(id);
+  const p = state().projects.get(id) ?? (ctx.hybrid ? hybridProject(id) : null);
   return p && p.workspaceId === ctx.workspaceId ? p : null;
 }
 

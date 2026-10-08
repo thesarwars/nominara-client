@@ -43,7 +43,8 @@ describe("AUX Health (page-inventory §10)", () => {
     expect((await call("PATCH", `/v1/aux-findings/${f.finding_id}`, cookie, { status: "resolved" })).res.status).toBe(422);
     expect((await call("PATCH", `/v1/aux-findings/${f.finding_id}`, cookie, { status: "wont_fix" })).res.status).toBe(400);
     const wf = (await call("PATCH", `/v1/aux-findings/${f.finding_id}`, cookie, { status: "wont_fix", reason: "Legacy page, removed next quarter" })).json.data;
-    expect(wf.wont_fix.resurfaces_at).toBeTruthy();
+    expect(wf.wont_fix.reason).toBe("Legacy page, removed next quarter");
+    expect(wf.resurfaces_at).toBeTruthy(); // not served by the API (AuxFindingExtras): the demo keeps the review date
 
     const [before] = (await call("GET", `/v1/projects/${hub.id}/aux-audits?limit=1`, cookie)).json.data;
     const price = before.manual_price.credits;

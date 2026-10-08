@@ -1,5 +1,6 @@
 "use client";
 
+import { DemoDataBadge } from "@/components/ui/DemoDataBadge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { AlignmentPageRow, GeoAlignment, GeoPatch } from "@/lib/api/pending";
@@ -65,7 +66,9 @@ export function AlignmentWorkbench({ projectId, ws, pages, centroid }: { project
     <div className="space-y-5">
       <section>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-[12px] font-semibold tracking-wide text-muted uppercase">Pages against what engines cite</h3>
+          <h3 className="text-[12px] font-semibold tracking-wide text-muted uppercase">
+            Pages against what engines cite <DemoDataBadge listed={["POST", "/v1/geo/alignment"]} />
+          </h3>
           <p className="text-[12px] text-muted">
             Centroid from {centroid.passages} cited passages on {centroid.domains.join(", ")} — your own pages excluded
           </p>
@@ -156,6 +159,7 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
       <header className="flex flex-wrap items-start gap-3 border-b border-line px-4 py-3">
         <div className="min-w-0">
           <h3 className="text-[13px] font-semibold text-fg">{path(d.target_url)}</h3>
+          <DemoDataBadge data={a.data} />
           <p className="text-[12px] text-muted">
             {d.prompt_cluster.label} · {d.prompt_cluster.prompt_count} prompts · centroid from {d.centroid.source_passage_count} cited passages ({d.centroid.source_domains.join(", ")})
           </p>

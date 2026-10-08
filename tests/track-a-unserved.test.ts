@@ -5,8 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * NEW-A-15 acceptance 3: no Track A screen calls a route the API does not serve. In api mode the
- * four unserved routes (displacements, result raw, result reparse, URL
- * fingerprint) make NO request and answer "not available yet"; in demo mode (which implements them)
+ * three unserved routes (result raw, result reparse, URL fingerprint; displacements and rendering-quality left this list when the API began serving them: tests/fe-b-wire.test.ts) make NO request and answer "not available yet"; in demo mode (which implements them)
  * they still work. The API is probed through a fetch spy, so a call cannot hide behind a mock.
  */
 const mode = vi.hoisted(() => ({ api: true }));
@@ -29,7 +28,6 @@ beforeEach(() => {
 
 const UNSERVED = [
   ["fingerprintUrl", "@/lib/api/projects", ["https://acme.test"]],
-  ["getDisplacements", "@/lib/api/prompts", ["p1"]],
   ["getRawUrl", "@/lib/api/prompts", ["r1"]],
   ["reparseResult", "@/lib/api/prompts", ["r1"]],
 ] as const;

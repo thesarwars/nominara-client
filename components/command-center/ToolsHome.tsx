@@ -1,5 +1,6 @@
 "use client";
 
+import { DemoDataBadge } from "@/components/ui/DemoDataBadge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -38,7 +39,10 @@ export function ToolsHome() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
-      <h1 className="text-xl font-semibold tracking-tight text-fg">Tools</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="text-xl font-semibold tracking-tight text-fg">Tools</h1>
+        <DemoDataBadge data={runs.data} listed={["GET", "/v1/tools/runs"]} />
+      </div>
       <ToolsStrip available={wallet.data?.available ?? null} />
       <div className={zeroProjectTier ? "grid gap-4 lg:grid-cols-[1fr_360px]" : "grid gap-4"}>
         <Card title="History" subtitle="Every tool run you’ve made, in one timeline. Reopening one is always free." icon="calendar">

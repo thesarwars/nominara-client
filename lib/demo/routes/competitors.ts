@@ -8,7 +8,7 @@ import { uuidFrom } from "../prompts";
 import { state, type DemoProject } from "../state";
 import { tasksOf } from "../tasks";
 
-type Extra = DemoProject & { extraMilestones?: Milestone[]; dismissedDisplacements?: string[]; recoveryPlans?: string[] };
+type Extra = DemoProject & { extraMilestones?: Milestone[]; dismissedDisplacements?: string[]; dismissedAt?: Record<string, string>; recoveryPlans?: string[] };
 
 function milestone(p: Extra, kind: string, title: string) {
   (p.extraMilestones ??= []).push({
@@ -120,8 +120,10 @@ export const competitorRoutes: Route[] = [
     (ctx, m) => {
       const hit = findDisplacement(ctx.workspaceId, m[1]!);
       if (!hit) return problem(404, "not_found", "Displacement not found.");
+      const at = new Date().toISOString();
       (hit.p.dismissedDisplacements ??= []).push(hit.d.event_id);
-      return json(null);
+      (hit.p.dismissedAt ??= {})[hit.d.event_id] = at;
+      return json({ id: hit.d.event_id, dismissed_at: at });
     },
   ],
 ];

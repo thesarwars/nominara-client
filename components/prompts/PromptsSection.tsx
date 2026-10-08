@@ -6,7 +6,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { MatrixRow, PromptListItem } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
-import { routeServed } from "@/lib/api/availability";
 import { getTopics } from "@/lib/api/projects";
 import { createPrompt, getDisplacements, getMatrix, listPrompts, renameTopic, updatePrompt } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
@@ -21,7 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
-import { EmptyState, ErrorState, NotAvailableYet, Skeleton } from "@/components/ui/States";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { GenerateDialog } from "./GenerateDialog";
 import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
@@ -210,8 +209,6 @@ export function PromptsSection() {
         )}
       </section>
 
-      {!routeServed.displacements && <NotAvailableYet>Displacement markers aren’t available yet, so no cell is marked as lost.</NotAvailableYet>}
-
       {topics.data && topics.data.length > 0 && (
         <section aria-label="Topics" className="flex flex-wrap items-center gap-2">
           <span className="text-[12px] text-muted">Topics</span>
@@ -342,7 +339,7 @@ export function PromptsSection() {
                             </span>
                           )}
                           {displaced.map((d) => (
-                            <Link key={d!.event_id} href={`/p/${slug}/competitors?displacement=${d!.event_id}`} className="inline-flex items-center gap-0.5 font-medium text-critical hover:underline">
+                            <Link key={d!.id} href={`/p/${slug}/competitors?displacement=${d!.id}`} className="inline-flex items-center gap-0.5 font-medium text-critical hover:underline">
                               <Icon name="flag" size={11} /> displaced on {engineLabel(d!.engine_key)} → diagnose
                             </Link>
                           ))}

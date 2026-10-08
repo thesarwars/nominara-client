@@ -35,7 +35,11 @@ describe("Reports & sharing (page-inventory §13)", () => {
 
     const sched = (await call("GET", "/v1/scheduled-reports", cookie)).json.data[0];
     expect(sched.deliveries.some((d: { status: string; reason: string | null }) => d.status === "failed" && d.reason)).toBe(true);
-    const after = (await call("POST", `/v1/scheduled-reports/${sched.id}/send-now`, cookie, {})).json.data;
+    // send-now answers with the delivery it recorded (the served wire); the schedule's list grows by exactly that one.
+    const delivery = (await call("POST", `/v1/scheduled-reports/${sched.id}/send-now`, cookie, {})).json.data;
+    expect(delivery).toMatchObject({ status: expect.stringMatching(/delivered|skipped_cap|failed|logged/) });
+    const after = (await call("GET", "/v1/scheduled-reports", cookie)).json.data.find((s: { id: string }) => s.id === sched.id);
     expect(after.deliveries.length).toBe(sched.deliveries.length + 1);
+    expect(after.deliveries[0].delivery_id).toBe(delivery.delivery_id);
   });
 });

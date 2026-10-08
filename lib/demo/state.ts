@@ -141,6 +141,28 @@ export function state(): DemoState {
   return g.__nominaraDemo;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * NEW-A-16: the demo state is keyed by demo project ids, but an api-mode session names REAL project
+ * ids. When an allow-listed demo route is asked about a project it has never seen, it seeds one
+ * under that id (a copy of the Stripe Payments demo project, so every demo analysis has something to
+ * read) in the seeded workspace. Returns null for anything that is not a UUID.
+ */
+export function hybridProject(id: string): DemoProject | null {
+  if (!UUID.test(id)) return null;
+  const s = state();
+  const known = s.projects.get(id);
+  if (known) return known;
+  const template = [...s.projects.values()].find((p) => p.slug === "stripe-payments");
+  if (!template) return null;
+  const copy = structuredClone(template);
+  copy.id = id;
+  copy.name = "Your project (demo data)";
+  s.projects.set(id, copy);
+  return copy;
+}
+
 export function emit(workspaceId: string, event: string, data: Record<string, unknown>) {
   for (const l of state().listeners.get(workspaceId) ?? []) l({ event, data });
 }

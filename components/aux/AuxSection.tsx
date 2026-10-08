@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { AuxAudit, AuxCategory, AuxFinding } from "@/lib/api/pending";
+import type { AuxAuditView as AuxAudit, AuxCategory, AuxFindingView as AuxFinding } from "@/lib/api/pending";
+import { routeServed } from "@/lib/api/availability";
 import { createFindingTask, getLatestAudit, listFindings, startAudit, updateFinding } from "@/lib/api/aux";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { METRIC_COPY } from "@/lib/copy/metrics";
@@ -34,9 +35,24 @@ const SLOTS: { label: string; cats: AuxCategory[] }[] = [
   { label: "Freshness + entity", cats: ["freshness", "entity_clarity"] },
 ];
 const TRIGGER: Record<AuxAudit["trigger"], string> = { scheduled: "Scheduled audit · free", onboarding: "Onboarding audit · free", post_fix: "Post-fix audit · free", manual: "Manual audit" };
-const SEV_TONE = { critical: "critical", high: "warn", medium: "neutral", low: "neutral" } as const;
-const SEV_ICON = { critical: "x", high: "alert", medium: "alert", low: "info" } as const;
+const SEV_TONE = { critical: "critical", high: "warn", medium: "neutral", low: "neutral", info: "neutral" } as const;
+const SEV_ICON = { critical: "x", high: "alert", medium: "alert", low: "info", info: "info" } as const;
+const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 } as const;
 const OPEN: AuxFinding["status"][] = ["open", "acknowledged", "in_progress", "regressed"];
+
+/** What the evidence says, from either served form (a site file, or a page selector). */
+function evidenceText(e: AuxFinding["evidence"]): string {
+  if ("file" in e) return [`${e.file}: ${e.reason}`, e.snippet].filter(Boolean).join("\n");
+  return e.snippet ?? "—";
+}
+const pathOf = (url: string | null) => {
+  if (!url) return null;
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+};
 
 function slotScore(a: AuxAudit, cats: AuxCategory[]) {
   const rows = a.categories.filter((c) => cats.includes(c.category));
@@ -110,13 +126,13 @@ export function AuxSection() {
   });
   const audit = audits.data?.[0] ?? null;
   const reaudit = useMutation({
-    mutationFn: async () => unwrap(await startAudit(pid, audit!.manual_price.credits), sink),
+    mutationFn: async () => unwrap(await startAudit(pid, audit!.manual_price!.credits), sink),
     onSuccess: (a) => {
       setConfirm(false);
       qc.setQueryData(qk.auxAudit(ws ?? "", pid), [a]);
       refresh();
       qc.invalidateQueries({ queryKey: qk.summary(ws ?? "") });
-      push({ title: "Audit complete", body: `Charged ${priceLabel(a.credits_charged)}. AUX ${a.aux_score ?? "—"}.` });
+      push({ title: "Audit complete", body: `${a.credits_charged === undefined ? "" : `Charged ${priceLabel(a.credits_charged)}. `}AUX ${a.aux_score ?? "—"}.` });
     },
     onError: (e: Error) => {
       if (e instanceof ApiError && e.problem.code === "price_changed") qc.invalidateQueries({ queryKey: qk.auxAudit(ws ?? "", pid) });
@@ -126,12 +142,13 @@ export function AuxSection() {
 
   if (!project || !ws) return <Skeleton className="m-6 h-96" />;
   const all = findings.data ?? [];
-  const open = all.filter((f) => OPEN.includes(f.status));
+  const open = all.filter((f) => OPEN.includes(f.status)).sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || (b.impact_score ?? 0) - (a.impact_score ?? 0) || b.affected_pages - a.affected_pages);
   const wont = all.filter((f) => f.status === "wont_fix");
   const resolved = all.filter((f) => f.status === "resolved");
   const untasked = open.filter((f) => !f.task_id);
   const available = wallet.data?.available ?? null;
-  const price = audit?.manual_price.credits ?? null;
+  // The re-audit is priced from the figure the API serves; without one the control cannot show a cost, so it is not offered.
+  const price = routeServed.manualAudit ? (audit?.manual_price?.credits ?? null) : null;
   const short = price !== null && available !== null && available < price;
 
   return (
@@ -145,8 +162,8 @@ export function AuxSection() {
             {audit && (
               <p className="text-xs text-muted">
                 Last audit {fmtDateTime(audit.completed_at, tz)} · {fmtInt(audit.pages_crawled)} pages · {TRIGGER[audit.trigger]}
-                {audit.trigger === "manual" && ` · ${priceLabel(audit.credits_charged)}`} ·{" "}
-                {audit.scope === "full" ? (
+                {audit.trigger === "manual" && audit.credits_charged !== undefined && ` · ${priceLabel(audit.credits_charged)}`} ·{" "}
+                {audit.scope !== "public_surface" ? (
                   <span className="text-ok">domain verified ✓</span>
                 ) : (
                   <button type="button" onClick={() => setVerify(true)} className="text-warn underline">
@@ -156,13 +173,21 @@ export function AuxSection() {
               </p>
             )}
           </div>
+          {audit && price === null && (
+            <div className="ml-auto flex flex-col items-end gap-1">
+              <Button size="sm" disabled title="The manual re-audit isn’t available yet.">
+                <Icon name="refresh" size={13} /> Re-audit — not available yet
+              </Button>
+              <span className="text-[11px] text-muted">Scheduled audits continue and cost nothing.</span>
+            </div>
+          )}
           {audit && price !== null && (
             <div className="ml-auto flex flex-col items-end gap-1">
               <Button size="sm" onClick={() => setConfirm(true)} disabled={short || reaudit.isPending} title={short ? `Short by ${price - (available ?? 0)} credits` : undefined}>
                 <Icon name="refresh" size={13} /> Re-audit — {priceLabel(price)}
               </Button>
               <span className="text-[11px] text-muted">
-                {short ? `Short by ${fmtInt(price - (available ?? 0))} credits` : `Next scheduled audit ${fmtDate(audit.next_scheduled_at, tz)} · free`}
+                {short ? `Short by ${fmtInt(price - (available ?? 0))} credits` : audit.next_scheduled_at ? `Next scheduled audit ${fmtDate(audit.next_scheduled_at, tz)} · free` : "Scheduled audits are free"}
               </span>
             </div>
           )}
@@ -214,7 +239,7 @@ export function AuxSection() {
                   <Icon name="alert" size={14} className="mt-0.5" />
                   <span>
                     Capped at 72 while a critical crawler-access failure is open
-                    {audit.uncapped_score !== null && audit.uncapped_score > 72 ? ` (${Math.round(audit.uncapped_score)} without the cap)` : ""}. Perfect structured data on a site engines cannot fetch is worth nothing — fix access first.
+                    {audit.uncapped_score != null && audit.uncapped_score > 72 ? ` (${Math.round(audit.uncapped_score)} without the cap)` : ""}. Perfect structured data on a site engines cannot fetch is worth nothing — fix access first.
                   </span>
                 </p>
               )}
@@ -238,10 +263,10 @@ export function AuxSection() {
       <section aria-labelledby="aux-f" className="rounded-lg border border-line bg-surface">
         <header className="flex items-center justify-between gap-3 px-4 pt-4">
           <h2 id="aux-f" className="text-[13px] font-semibold text-fg">
-            Findings <span className="font-normal text-muted">· ordered by impact</span>
+            Findings <span className="font-normal text-muted">· ordered by severity</span>
           </h2>
           {untasked.length > 0 && (
-            <Button size="sm" variant="primary" onClick={() => bulk.mutate(untasked)} disabled={bulk.isPending}>
+            <Button size="sm" variant="primary" onClick={() => bulk.mutate(untasked)} disabled={bulk.isPending || !routeServed.findingTask} title={routeServed.findingTask ? undefined : "Creating tasks from findings isn’t available yet."}>
               Create tasks from all {untasked.length} open finding{untasked.length === 1 ? "" : "s"}
             </Button>
           )}
@@ -267,16 +292,19 @@ export function AuxSection() {
                         {f.severity.toUpperCase()}
                       </Badge>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-medium text-fg">{f.consequence}</p>
+                        <p className="text-[13px] font-medium text-fg">{f.consequence ?? f.title}</p>
                         <p className="text-[12px] text-fg-2">
-                          {f.title} · <span className="font-mono text-[11px]">{f.rule_code}</span> · {new URL(f.url).pathname}
-                          {f.selector && ` ${f.selector}`}
+                          {f.title} · <span className="font-mono text-[11px]">{f.rule_code}</span>
+                          {pathOf(f.url) && ` · ${pathOf(f.url)}`}
+                          {"selector" in f.evidence && f.evidence.selector && ` ${f.evidence.selector}`}
                           {f.affected_pages > 1 && ` · ${f.affected_pages} pages`}
                         </p>
                       </div>
-                      <span className="tnum text-[12px] text-muted" title="Impact score">
-                        {f.impact_score}
-                      </span>
+                      {f.impact_score !== undefined && (
+                        <span className="tnum text-[12px] text-muted" title="Impact score">
+                          {f.impact_score}
+                        </span>
+                      )}
                       {f.status !== "open" && <Badge tone={f.status === "regressed" ? "critical" : "info"}>{f.status === "regressed" ? "regressed · severity raised" : f.status.replace("_", " ")}</Badge>}
                       <RowMenu
                         label={`Actions for ${f.title}`}
@@ -288,13 +316,17 @@ export function AuxSection() {
                     </div>
                     <dl className="grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-[auto_1fr]">
                       <dt className="text-muted">Measured</dt>
-                      <dd className="text-fg">{f.measured}</dd>
+                      <dd className="text-fg">{f.measured_text ?? (f.measured_value === null ? "—" : String(f.measured_value))}</dd>
                       <dt className="text-muted">Threshold</dt>
-                      <dd className="text-fg-2">{f.threshold}</dd>
+                      <dd className="text-fg-2">{f.threshold_text ?? (f.threshold_value === null ? "—" : String(f.threshold_value))}</dd>
                       <dt className="text-muted">Evidence</dt>
-                      <dd className="font-mono text-[11px] whitespace-pre-wrap text-fg-2">{f.evidence}</dd>
-                      <dt className="text-muted">Fix</dt>
-                      <dd className="text-fg-2">{f.fix}</dd>
+                      <dd className="font-mono text-[11px] whitespace-pre-wrap text-fg-2">{evidenceText(f.evidence)}</dd>
+                      {f.fix && (
+                        <>
+                          <dt className="text-muted">Fix</dt>
+                          <dd className="text-fg-2">{f.fix}</dd>
+                        </>
+                      )}
                     </dl>
                     <div className="flex flex-wrap items-center gap-2">
                       {f.patch && (
@@ -307,11 +339,11 @@ export function AuxSection() {
                           Task <Icon name="arrowRight" size={12} />
                         </Link>
                       ) : (
-                        <Button size="sm" className="h-7 px-2.5 text-[12px]" onClick={() => task.mutate(f)} disabled={task.isPending}>
-                          <Icon name="plus" size={12} /> Create task
+                        <Button size="sm" className="h-7 px-2.5 text-[12px]" onClick={() => task.mutate(f)} disabled={task.isPending || !routeServed.findingTask} title={routeServed.findingTask ? undefined : "Creating tasks from findings isn’t available yet."}>
+                          <Icon name="plus" size={12} /> {routeServed.findingTask ? "Create task" : "Create task — not available yet"}
                         </Button>
                       )}
-                      {f.links.map((l) => (
+                      {(f.links ?? []).map((l) => (
                         <Link key={l.href} href={`${base}/${l.href}`} className="inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
                           {l.label} <Icon name="arrowRight" size={12} />
                         </Link>
@@ -324,7 +356,7 @@ export function AuxSection() {
               })}
             </ul>
           )}
-          {audit && audit.passed.length > 0 && (
+          {audit && audit.passed && audit.passed.length > 0 && (
             <ul className="mt-4 space-y-1">
               {audit.passed.map((p) => (
                 <li key={p} className="flex items-center gap-2 text-[13px] text-fg-2">
@@ -339,7 +371,7 @@ export function AuxSection() {
               <ul className="space-y-1 text-[13px]">
                 {wont.map((f) => (
                   <li key={f.finding_id} className="text-fg-2">
-                    <span className="text-fg">{f.title}</span> · {f.wont_fix?.reason} · back for review {fmtDate(f.wont_fix?.resurfaces_at, tz)}
+                    <span className="text-fg">{f.title}</span> · {f.wont_fix?.reason}{f.resurfaces_at ? ` · back for review ${fmtDate(f.resurfaces_at, tz)}` : ""}
                   </li>
                 ))}
               </ul>

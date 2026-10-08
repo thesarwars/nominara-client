@@ -54,7 +54,7 @@ describe("STORY-147-R: the demo backend honours the contract's target meanings",
       const { kind, target } = i.primary_action;
       if (kind === "open_task") expect(target).toBe(i.id);
       if (kind === "open_playbook") expect(target).not.toMatch(/\./); // a slug, not a domain
-      if (kind === "diagnose") expect((await get(`/v1/projects/${i.project_id}/displacements`)).map((d: { event_id: string }) => d.event_id)).toContain(target);
+      if (kind === "diagnose") expect((await get(`/v1/projects/${i.project_id}/displacements`)).map((d: { id: string }) => d.id)).toContain(target);
       if (kind === "copy_patch") expect((await get(`/v1/projects/${i.project_id}/aux-findings`)).map((f: { finding_id: string }) => f.finding_id)).toContain(target);
     }
   });

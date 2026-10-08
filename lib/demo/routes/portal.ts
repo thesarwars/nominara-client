@@ -136,7 +136,7 @@ export const portalRoutes: Route[] = [
       }
       if (tab === "sources") return json(sourceIndex(pr, tf === "90d" ? "90d" : "30d"));
       const sc = scorecards(pr, ws.plan, { timeframe: tf, engines: [], topics: [] }, ws.timezone);
-      return json({ engines: sc.engines.map((e) => ({ engine_key: e.engine_key, visibility_score: e.visibility_score, presence_rate: e.metrics.presence_rate, share_of_voice: e.metrics.share_of_voice })) });
+      return json({ engines: sc.engines.map((e) => ({ engine_key: e.engine_key, visibility_score: e.visibility_score, presence_rate: e.metrics.presence_rate, share_of_voice: e.metrics.share_of_voice, data_source: e.data_source })) });
     },
     { auth: false },
   ],

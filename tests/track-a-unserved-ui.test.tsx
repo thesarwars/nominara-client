@@ -45,17 +45,21 @@ const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new Qu
 const displacementCalls = () => (fetchSpy.mock.calls as unknown[][]).filter((c) => String((c[0] as Request)?.url).includes("displacements"));
 
 describe("NEW-A-15: not-available-yet states in api mode", () => {
-  it("NEW-A-15: Prompts says displacement markers are not available yet, and does not ask the API", async () => {
+  // Checkpoint 3 (fe-b): GET /v1/projects/{id}/displacements is served and wired through the typed client, so these two
+  // rows no longer assert "not available yet"; they assert the new truth: the screens ask the API, say nothing is missing.
+  it("NEW-A-15: Prompts asks the typed client for displacements and shows no not-available banner (the route is served)", async () => {
+    hang.mockClear();
     wrap(<PromptsSection />);
-    expect(await screen.findByText(/displacement markers aren.t available yet/i)).toBeTruthy();
-    expect(displacementCalls()).toHaveLength(0);
+    await waitFor(() => expect(hang.mock.calls.some((c) => (c as unknown[])[0] === "/v1/projects/{id}/displacements")).toBe(true));
+    expect(screen.queryByText(/displacement markers aren.t available yet/i)).toBeNull();
   });
 
-  it("NEW-A-15: the Competitors displacement feed is a not-available state, not an error with a Retry that cannot succeed", async () => {
+  it("NEW-A-15: the Competitors displacement feed asks the API (loading, not a not-available state); the recovery plan, still unserved, is the only not-available part", async () => {
+    hang.mockClear();
     wrap(<CompetitorsSection />);
-    expect(await screen.findByText(/displacement tracking isn.t available yet/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
-    expect(displacementCalls()).toHaveLength(0);
+    await waitFor(() => expect(hang.mock.calls.some((c) => (c as unknown[])[0] === "/v1/projects/{id}/displacements")).toBe(true));
+    expect(screen.queryByText(/displacement tracking isn.t available yet/i)).toBeNull();
+    expect(displacementCalls()).toHaveLength(0); // the stubbed typed client was asked, not raw fetch
   });
 
   it("NEW-A-1 fe-4a: the rendering card reads GET /rendering-quality; an unmeasured attribute shows a dash, never 0%, and a measured one its share", () => {
