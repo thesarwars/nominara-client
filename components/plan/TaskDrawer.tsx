@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import type { Goal, MemberRow, Task } from "@/lib/api/pending";
+import type { Goal } from "@/lib/api/contract";
+import type { MemberRow, Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { addComment, completeTask, getTaskEvents, updateTask } from "@/lib/api/tasks";
 import { METRIC_COPY } from "@/lib/copy/metrics";
@@ -95,7 +96,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
               <Select value={t.goal_id ?? ""} onChange={(e) => patch.mutate({ goal_id: e.target.value || null })} disabled={patch.isPending} className="w-full">
                 <option value="">No goal</option>
                 {goals.map((g) => (
-                  <option key={g.goal_id} value={g.goal_id}>
+                  <option key={g.id} value={g.id}>
                     {g.title}
                   </option>
                 ))}

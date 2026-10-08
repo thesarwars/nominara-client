@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { getGeoDigest, getGrowthMap, getScorecards } from "@/lib/api/analytics";
 import { unwrap } from "@/lib/api/errors";
-import { getRenderingAttributes } from "@/lib/api/projects";
+import { getRenderingQuality } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
@@ -34,7 +34,7 @@ export function Overview() {
   const sink = useWalletSink(ws);
   const [tour, setTour] = useState(false);
   const pid = project?.id ?? "";
-  const q = { timeframe: filters.timeframe, engines: filters.engines.join(","), topics: filters.topics.join(",") };
+  const q = { timeframe: filters.timeframe, engines: filters.engines.join(",") };
   const enabled = !!ws && !!project;
   const tz = me.data?.timezone ?? "UTC";
 
@@ -50,7 +50,7 @@ export function Overview() {
     placeholderData: (p) => p,
   });
   const geo = useQuery({ queryKey: qk.geo(ws ?? "", pid), queryFn: async () => unwrap(await getGeoDigest(pid), sink), enabled });
-  const rendering = useQuery({ queryKey: qk.rendering(ws ?? "", pid), queryFn: async () => unwrap(await getRenderingAttributes(pid), sink), enabled });
+  const rendering = useQuery({ queryKey: qk.rendering(ws ?? "", pid), queryFn: async () => unwrap(await getRenderingQuality(pid), sink), enabled });
 
   const firstResults = search.get("onboarding") === "first-results";
   const runId = search.get("run");

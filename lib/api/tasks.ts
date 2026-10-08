@@ -1,9 +1,9 @@
 "use server";
 
-import type { ApiResult, CreateTaskBody, ServedTask, ServedTaskEvent, TaskCompletion, UpdateTaskBody } from "./contract";
-import type { Goal, Task, TaskEvent } from "./pending";
+import type { ApiResult, CreateGoalBody, CreateTaskBody, Goal, ServedTask, ServedTaskEvent, TaskCompletion, UpdateTaskBody } from "./contract";
+import type { Task, TaskEvent } from "./pending";
 import { eventFromServed, taskFromServed } from "./task-model";
-import { client, idempotencyKey, params, pending, settle } from "./transport";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 const PAGE = 100;
 const MAX_PAGES = 20;
@@ -47,11 +47,25 @@ export async function completeTask(taskId: string): Promise<ApiResult<{ task: Ta
 }
 
 export async function listGoals(projectId: string): Promise<ApiResult<Goal[]>> {
-  return pending<Goal[]>("GET", `/projects/${projectId}/goals`);
+  return settle((await client()).GET("/v1/projects/{id}/goals", params({ id: projectId })));
 }
 
-export async function createGoal(projectId: string, body: { title: string; target_date: string; topic_id: string | null; target: number }): Promise<ApiResult<Goal>> {
-  return pending<Goal>("POST", `/projects/${projectId}/goals`, body);
+/**
+ * Only `engine_score` and `topic_authority` are creatable (the other kinds have no stored baseline).
+ * A topic_authority goal names its prompt cluster; an engine_score goal must not. The baseline is
+ * captured by the server, never sent.
+ */
+export async function createGoal(
+  projectId: string,
+  g: { title: string; kind: CreateGoalBody["kind"]; target_value: number; prompt_cluster_id?: string; target_date?: string },
+): Promise<ApiResult<Goal>> {
+  const body: CreateGoalBody = {
+    title: g.title,
+    kind: g.kind,
+    target: { metric: "visibility_score", target_value: g.target_value, ...(g.prompt_cluster_id ? { prompt_cluster_id: g.prompt_cluster_id } : {}) },
+    ...(g.target_date ? { target_date: g.target_date } : {}),
+  };
+  return settle((await client()).POST("/v1/projects/{id}/goals", { ...params({ id: projectId }), body }));
 }
 
 /** The task timeline, newest first; comments are events too. */

@@ -1,6 +1,7 @@
 /** DEMO ONLY. Tasks and goals (api-specification §3 Tasks, Analytics → goals). */
 import type { Milestone, ServedTask, ServedTaskEvent } from "@/lib/api/contract";
-import type { Goal, Task, TaskEvent } from "@/lib/api/pending";
+import type { Goal } from "@/lib/api/contract";
+import type { Task, TaskEvent } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { scorecards } from "../data";
 import { json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
@@ -173,7 +174,7 @@ export const planRoutes: Route[] = [
       }
       if (b.goal_id !== undefined && b.goal_id !== hit.t.goal_id) {
         hit.t.goal_id = b.goal_id;
-        log(hit.p, hit.t, ctx, "goal", b.goal_id ? `Added to goal “${goalsOf(hit.p).find((g) => g.goal_id === b.goal_id)?.title ?? ""}”` : "Removed from its goal");
+        log(hit.p, hit.t, ctx, "goal", b.goal_id ? `Added to goal “${goalsOf(hit.p).find((g) => g.id === b.goal_id)?.title ?? ""}”` : "Removed from its goal");
       }
       if (b.due_date !== undefined && b.due_date !== hit.t.due_date) {
         if (b.due_date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(b.due_date)) return problem(400, "validation_failed", "due_date must be YYYY-MM-DD.");
@@ -221,7 +222,7 @@ export const planRoutes: Route[] = [
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
       const tasks = tasksOf(p).filter((t) => t.status !== "dismissed");
-      return json(goalsOf(p).map((g) => ({ ...g, tasks_done: tasks.filter((t) => t.goal_id === g.goal_id && t.status === "done").length, tasks_total: tasks.filter((t) => t.goal_id === g.goal_id).length })));
+      return json(goalsOf(p).map((g) => ({ ...g, tasks_done: tasks.filter((t) => t.goal_id === g.id && t.status === "done").length, tasks_total: tasks.filter((t) => t.goal_id === g.id).length })));
     },
   ],
   [
@@ -230,19 +231,32 @@ export const planRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
-      const b = ctx.body as { title?: string; target_date?: string; topic_id?: string | null; target?: number };
-      if (!b.title?.trim() || !b.target_date || !b.target) return problem(400, "validation_failed", "A goal needs a title, a target and a date.");
-      if (b.target <= 0 || b.target > 100) return problem(400, "validation_failed", "The target is a Visibility Score from 1 to 100.");
+      const b = ctx.body as { title?: string; kind?: string; target?: { metric?: string; target_value?: number; prompt_cluster_id?: string }; target_date?: string };
+      // Only the two kinds with a stored, measured baseline are creatable this week (STORY-065 step A).
+      if (!b.title?.trim() || (b.kind !== "engine_score" && b.kind !== "topic_authority") || b.target?.metric !== "visibility_score" || typeof b.target.target_value !== "number") return problem(400, "validation_failed", "A goal needs a title, a kind (engine_score or topic_authority) and a Visibility Score target.");
+      if (b.target.target_value < 0 || b.target.target_value > 100) return problem(400, "validation_failed", "The target is a Visibility Score from 0 to 100.");
+      if (b.kind === "topic_authority" && !b.target.prompt_cluster_id) return problem(400, "validation_failed", "A topic_authority goal needs a prompt_cluster_id.");
+      if (b.kind === "engine_score" && b.target.prompt_cluster_id) return problem(400, "validation_failed", "An engine_score goal takes no prompt_cluster_id.");
       const ws = workspaceOf(ctx)!;
-      const now = p.profile ? scorecards(p, ws.plan, { timeframe: "30d", engines: [], topics: b.topic_id ? [b.topic_id] : [] }, ws.timezone).blended.visibility_score : null;
+      // The baseline is captured here from the measured value, never taken from the caller.
+      const now = p.profile ? scorecards(p, ws.plan, { timeframe: "30d", engines: [], topics: b.target.prompt_cluster_id ? [b.target.prompt_cluster_id] : [] }, ws.timezone).blended.visibility_score : null;
+      const at = new Date().toISOString();
       const g: Goal = {
-        goal_id: uuidFrom(p.id, "goal", b.title, Date.now()),
+        id: uuidFrom(p.id, "goal", b.title, Date.now()),
+        project_id: p.id,
         title: b.title.trim(),
-        target_date: b.target_date,
-        topic_id: b.topic_id ?? null,
-        metric: { label: b.topic_id ? "Visibility on this topic" : "Visibility Score", start: now, current: now, target: b.target },
+        kind: b.kind,
+        target: { metric: "visibility_score", target_value: b.target.target_value, ...(b.target.prompt_cluster_id ? { prompt_cluster_id: b.target.prompt_cluster_id } : {}) },
+        baseline: now === null ? null : { value: now, cells: null, at },
+        current: now === null ? null : { value: now, cells: null, at },
+        progress_pct: null,
+        sample_state: "insufficient",
+        status: "active",
+        target_date: b.target_date ?? null,
+        achieved_at: null,
         tasks_done: 0,
         tasks_total: 0,
+        created_at: at,
       };
       goalsOf(p).push(g);
       return json(g, 201);

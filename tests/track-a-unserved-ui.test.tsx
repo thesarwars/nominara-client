@@ -58,7 +58,7 @@ describe("NEW-A-15: not-available-yet states in api mode", () => {
     expect(displacementCalls()).toHaveLength(0);
   });
 
-  it("NEW-A-15: the rendering card says per-attribute detail is not available yet instead of a bare dash", () => {
+  it("NEW-A-1 fe-4a: the rendering card reads GET /rendering-quality; an unmeasured attribute shows a dash, never 0%, and a measured one its share", () => {
     const sc = {
       blended: {
         confidence: "low",
@@ -66,8 +66,12 @@ describe("NEW-A-15: not-available-yet states in api mode", () => {
         metrics_delta: { presence_rate: null, share_of_voice: null, sentiment_score: null, citation_share: null, rendering_quality: null },
       },
     } as never;
-    render(<MetricCards sc={sc} trackedEntities={null} rendering={undefined} base="/p/acme" />);
-    expect(screen.getByText(/per-attribute detail isn.t available yet/i)).toBeTruthy();
+    const attr = (attribute: string, coverage: number | null) => ({ attribute, weight: 0.1, coverage, surface_unavailable: false, cause: null });
+    const rendering = { rich_rendering_engines: ["google_ai_mode"], blended: { score: null, mentions_counted: 0, attributes: [attr("price", null), attr("rating", 0.4)], data_source: null }, engines: [] } as never;
+    render(<MetricCards sc={sc} trackedEntities={null} rendering={rendering} base="/p/acme" />);
+    expect(screen.getByText(/price —/)).toBeTruthy();
+    expect(screen.getByText(/rating 40%/)).toBeTruthy();
+    expect(screen.queryByText(/price 0%/)).toBeNull();
   });
 });
 

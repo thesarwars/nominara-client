@@ -57,7 +57,7 @@ export function ReportsSection() {
   const enabled = !!ws && !!project;
   const tz = me.data?.timezone ?? "UTC";
   const tf = (["7d", "30d", "90d"] as const).find((t) => t === filters.timeframe) ?? "30d";
-  const q = { timeframe: tf, engines: "", topics: "" };
+  const q = { timeframe: tf, engines: "" };
 
   const [sections, setSections] = useState<ReportSection[]>(["overview", "growth_map", "sources", "tasks"]);
   const [hideCompetitors, setHideCompetitors] = useState(false);

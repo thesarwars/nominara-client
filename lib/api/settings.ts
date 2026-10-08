@@ -1,7 +1,7 @@
 "use server";
 
-import type { AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
-import type { Addon, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice } from "./pending";
+import type { Addon, AddonChange, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { AuditEntry, CustomDomain, GscConnection } from "./pending";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetail>> {
@@ -87,20 +87,17 @@ export async function purchasePack(key: string): Promise<ApiResult<CreditPackPur
   return settle((await client()).POST("/v1/billing/credit-packs/{key}/purchase", { ...params({ key }), body: {}, headers: { "Idempotency-Key": idempotencyKey("pack") } }));
 }
 
-export async function getAutoTopup(): Promise<ApiResult<AutoTopup>> {
-  return pending<AutoTopup>("GET", "/billing/wallet/auto-topup");
-}
-
-export async function setAutoTopup(body: { enabled: boolean; pack_key: string | null; threshold: number | null; max_per_cycle: number | null }): Promise<ApiResult<AutoTopup>> {
-  return pending<AutoTopup>("PUT", "/billing/wallet/auto-topup", body);
+/** The current config is `auto_topup` on GET /billing/wallet (the shell's wallet query); this saves it. */
+export async function setAutoTopup(body: AutoTopupBody): Promise<ApiResult<AutoTopup>> {
+  return settle((await client()).PUT("/v1/billing/wallet/auto-topup", { body }));
 }
 
 export async function listInvoices(): Promise<ApiResult<Invoice[]>> {
-  return pending<Invoice[]>("GET", "/billing/invoices");
+  return settle((await client()).GET("/v1/billing/invoices"));
 }
 
 export async function listAddons(): Promise<ApiResult<Addon[]>> {
-  return pending<Addon[]>("GET", "/billing/addons");
+  return settle((await client()).GET("/v1/billing/addons"));
 }
 
 export async function getGsc(): Promise<ApiResult<GscConnection>> {
@@ -137,16 +134,18 @@ export async function removeDomain(id: string): Promise<ApiResult<null>> {
   return pending<null>("DELETE", `/agency/domains/${id}`);
 }
 
-export async function addAddon(key: "extra_project" | "extra_seat"): Promise<ApiResult<Addon>> {
-  return pending<Addon>("POST", "/billing/addons", { key }, { "Idempotency-Key": idempotencyKey("addon") });
+/** `quantity` is the desired TOTAL held after the change, not an increment; the answer is 202 pending until billing reconciles. */
+export async function addAddon(kind: AddonKind, quantity: number): Promise<ApiResult<AddonChange>> {
+  return settle((await client()).POST("/v1/billing/addons", { body: { kind, quantity }, headers: { "Idempotency-Key": idempotencyKey("addon") } }));
 }
 
-export async function removeAddon(key: "extra_project" | "extra_seat"): Promise<ApiResult<Addon>> {
-  return pending<Addon>("DELETE", `/billing/addons/${key}`);
+/** Removes the whole add-on, scheduled for the period end; 202 pending. */
+export async function removeAddon(kind: AddonKind): Promise<ApiResult<AddonChange>> {
+  return settle((await client()).DELETE("/v1/billing/addons/{kind}", params({ kind })));
 }
 
-export async function getUsage(): Promise<ApiResult<{ pdf_exports: { used: number; cap: number | null }; share_links_active: number }>> {
-  return pending("GET", "/billing/usage");
+export async function getUsage(): Promise<ApiResult<BillingUsage>> {
+  return settle((await client()).GET("/v1/billing/usage"));
 }
 
 /** The Stripe customer portal: plan changes, cards, cancellation. */

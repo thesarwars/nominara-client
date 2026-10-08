@@ -10,8 +10,6 @@ import { IS_DEMO } from "@/lib/env";
  * client instead (tests/track-a-unserved.test.ts fails until both are gone).
  */
 export const routeServed = {
-  /** GET /v1/projects/{id}/rendering-quality */
-  renderingQuality: IS_DEMO,
   /** GET /v1/projects/{id}/displacements */
   displacements: IS_DEMO,
   /** GET /v1/results/{id}/raw */
