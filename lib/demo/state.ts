@@ -99,7 +99,7 @@ export type DemoEvent = { event: string; data: Record<string, unknown> };
 
 export interface DemoState {
   users: Map<string, DemoUser>;
-  sessions: Map<string, { userId: string; workspaceId: string | null }>;
+  sessions: Map<string, { userId: string; workspaceId: string | null; /** ms epoch of the last strong authentication (step-up window). */ strongAt?: number }>;
   workspaces: Map<string, DemoWorkspace>;
   wallets: Map<string, DemoWallet>;
   projects: Map<string, DemoProject>;
