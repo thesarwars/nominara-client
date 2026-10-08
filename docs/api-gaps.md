@@ -98,3 +98,21 @@ Routes the Track A screens use that nominara-api does not serve. In api mode eac
 `GET /projects/{id}/topics` and `PATCH /topics/{id}` ARE served (controller in `src/modules/prompts/topics.controller.ts`); the plan's "getTopics is unserved" was stale.
 
 **O7b (decision, not an owner answer):** onboarding does not get a discovery-confirm step this week. page-inventory's onboarding (FR-ONB-01..06) has no such step, and the served contract states "confirmation is not required to use the project". `POST /projects/{id}/discovery/confirm` is therefore not called by any screen; `FirstResults` shows the discovery status read-only. Adding a review step is a product call (new screen, per-field accept/override UI) and needs the owner.
+
+## Checkpoint 3, lane fe-b (2026-10-08): wired to the typed client, and the demo allow-list
+
+Now served and called through `@nominara/client` (no `pending()`): `GET /projects/{id}/aux-audits`, `GET /projects/{id}/aux-findings`, `PATCH /aux-findings/{id}`, `POST /displacements/{id}/dismiss`, `GET /projects/{id}/displacements`, `GET /portal/growth-map · /tasks · /matrix`, `GET/POST /scheduled-reports`, `PATCH/DELETE /scheduled-reports/{id}`, `POST /scheduled-reports/{id}/send-now`.
+
+Still not served, so in api mode the control says "not available yet" and makes no request (flags in `lib/api/availability.ts`): `POST /projects/{id}/aux-audits` (the priced manual re-audit), `POST /aux-findings/{id}/create-task`, `POST /displacements/{id}/recovery-plan`.
+
+| Gap | What the UI does |
+|---|---|
+| The generated OpenAPI describes the paginated lists (`aux-audits`, `aux-findings`, `displacements`) with `data` as one row object; the runtime envelope's `data` is the array of rows (`Page` in `src/api/pagination/page.ts`). `listOf: true` is the cause. | `contract.ts` takes the row type from either form (`RowOf`). The API document needs `data: array` for `listOf` routes; a client generated from it types these three as single objects. |
+| The audit has no `manual_price`, `credits_charged`, `passed`, `uncapped_score` or `next_scheduled_at`; the finding has no `fix`, `patch`, `links`, `impact_score`, human `measured`/`threshold` wording or a wont-fix review date | The screen draws only what is served. The re-audit control is disabled ("not available yet") without a price, so no cost is invented. The optional members are `AuxAuditExtras` / `AuxFindingExtras` in `pending.ts`; only the demo fills them. |
+| The displacement row names the prompt by id only; it has no `previous_at`, citation `note` or concept `absent_from` | The prompt words come from the prompt list; the other three are not shown. |
+| `send-now` answers with the delivery, not the schedule; delivery status can be `logged` (email is only logged) | The card says "logged for N, not emailed yet", never "delivered". |
+| `GET /audit-log`, `GET /billing/usage|invoices|addons`, `PUT /billing/wallet/auto-topup`, goals, `rendering-quality` are served by the client but still wrapped in `pending()` | Lane A's contract-derivation entries; unchanged here. |
+
+### The demo allow-list (NEW-A-16)
+
+`lib/api/demo-served.ts` is the single constant of routes still answered by the demo backend while `DATA_SOURCE=api`: geo alignment, attribution, the tools routes and the Search Console connection. The decision is made in `upstream()` before the request; a 404, 5xx or network failure from the API is never replaced by demo data. Every demo response carries `x-nominara-data-source: demo` and no wallet headers; the screens show the Demo-data badge. When the API serves a route, delete its entry (a test fails until you do).

@@ -1,5 +1,6 @@
 "use client";
 
+import { DemoDataBadge } from "@/components/ui/DemoDataBadge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import type { AttributionPattern } from "@/lib/api/pending";
@@ -73,6 +74,7 @@ export function AttributionSection() {
             <h1 id="oa-h" className="text-[13px] font-semibold tracking-wide text-fg uppercase">
               Outcome attribution
             </h1>
+            <DemoDataBadge data={config.data} listed={["GET", "/v1/projects/{id}/attribution/config"]} />
             <p className="text-xs text-muted">Do AI answers send you visitors who convert? Optional — nothing else depends on it.</p>
           </div>
           {c && (

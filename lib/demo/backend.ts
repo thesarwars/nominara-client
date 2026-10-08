@@ -15,7 +15,8 @@ import { growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
 import { hash, rng, round1 } from "./random";
-import { DEMO_EMAIL } from "./seed";
+import { DEMO_EMAIL, DEMO_WORKSPACE_ID } from "./seed";
+import { DEMO_SOURCE_HEADER } from "@/lib/api/demo-served";
 import { findingsOf } from "./aux";
 import { sectionRoutes } from "./routes";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
@@ -724,10 +725,13 @@ const coreRoutes: Route[] = [
   ],
 ];
 
-export async function demoFetch(req: Request): Promise<Response> {
+export async function demoFetch(req: Request, opts: { hybrid?: boolean } = {}): Promise<Response> {
   const url = new URL(req.url);
+  const hybrid = opts.hybrid === true;
   const sid = (req.headers.get("cookie") ?? "").match(new RegExp(`${SESSION}=([^;]+)`))?.[1] ?? null;
-  const session = sid ? state().sessions.get(sid) : undefined;
+  // Hybrid (NEW-A-16): the caller's real session is the API's, not ours. The route is answered as the
+  // seeded demo user in the seeded workspace, and the answer is marked and carries no wallet figures.
+  const session = hybrid ? { userId: userByEmail(DEMO_EMAIL, false) ?? "u-demo", workspaceId: DEMO_WORKSPACE_ID } : sid ? state().sessions.get(sid) : undefined;
   let body: unknown = undefined;
   if (req.method !== "GET" && req.method !== "HEAD") {
     const text = await req.text();
@@ -738,13 +742,18 @@ export async function demoFetch(req: Request): Promise<Response> {
     const m = url.pathname.match(re);
     if (!m) continue;
     if (opts?.auth !== false && !session) return problem(401, "unauthenticated", "Sign in to continue.");
-    const ctx: Ctx = { req, url, userId: session?.userId ?? null, sid, workspaceId: session?.workspaceId ?? null, body };
+    const ctx: Ctx = { req, url, userId: session?.userId ?? null, sid, workspaceId: session?.workspaceId ?? null, body, hybrid };
     const res = await handler(ctx, [...m]);
     const headers = new Headers(res.headers);
-    for (const [k, v] of Object.entries(walletHeaders(ctx.workspaceId))) if (!headers.has(k)) headers.set(k, v);
+    if (hybrid) {
+      for (const k of [...headers.keys()]) if (k.startsWith("x-nominara-credits-") || k === "x-nominara-plan") headers.delete(k);
+      headers.set(DEMO_SOURCE_HEADER, "demo");
+    } else for (const [k, v] of Object.entries(walletHeaders(ctx.workspaceId))) if (!headers.has(k)) headers.set(k, v);
     return new Response(res.body, { status: res.status, headers });
   }
-  return problem(404, "not_found", `No demo route for ${req.method} ${url.pathname}.`);
+  const miss = problem(404, "not_found", `No demo route for ${req.method} ${url.pathname}.`);
+  if (hybrid) miss.headers.set(DEMO_SOURCE_HEADER, "demo");
+  return miss;
 }
 
 /** Demo realtime: the SSE route subscribes here for the caller's workspace. */

@@ -13,13 +13,22 @@ import { parseWalletHeaders, type ApiResult, type Pagination, type Problem, type
 
 import { DATA_SOURCE } from "@/lib/env";
 import { NOT_AVAILABLE_REASON } from "./availability";
+import { DEMO_SOURCE_HEADER, isDemoServed } from "./demo-served";
 import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 
 export { DATA_SOURCE };
 const BASE_URL = DATA_SOURCE === "api" ? (process.env.NOMINARA_API_URL ?? "http://localhost:4000") : "http://demo.nominara.internal";
 
+/**
+ * Where a request goes. In demo mode, to the in-memory backend. In api mode, to nominara-api, with ONE
+ * exception: a route on the reviewed allow-list (lib/api/demo-served.ts) is answered by the demo
+ * backend and its response is marked. This is a routing decision made BEFORE the request: nothing the
+ * API answers (404, 5xx, a network failure) is ever replaced by demo data.
+ */
 export function upstream(req: Request): Promise<Response> {
-  return DATA_SOURCE === "demo" ? demoFetch(req) : fetch(req);
+  if (DATA_SOURCE === "demo") return demoFetch(req);
+  if (isDemoServed(req.method, new URL(req.url).pathname)) return demoFetch(req, { hybrid: true });
+  return fetch(req);
 }
 
 export function upstreamUrl(path: string): string {
@@ -98,8 +107,9 @@ export async function settle<T>(call: Promise<{ data?: { data: T } | unknown; er
   try {
     const { data, error, response } = await call;
     const wallet = parseWalletHeaders(response.headers);
-    if (error !== undefined || !response.ok) return { ok: false, status: response.status, error: toProblem(error, response.status), wallet };
-    return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta, pagination: (data as { pagination?: Pagination }).pagination };
+    const demo = response.headers.get(DEMO_SOURCE_HEADER) === "demo" ? ({ demo: true } as const) : {};
+    if (error !== undefined || !response.ok) return { ok: false, status: response.status, error: toProblem(error, response.status), wallet, ...demo };
+    return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta, pagination: (data as { pagination?: Pagination }).pagination, ...demo };
   } catch {
     return { ok: false, status: 503, error: { code: "degraded", message: "The service could not be reached.", request_id: "" }, wallet: null };
   }
@@ -116,9 +126,10 @@ export async function pending<T>(method: "GET" | "POST" | "PATCH" | "PUT" | "DEL
       }),
     );
     const wallet = parseWalletHeaders(res.headers);
+    const demo = res.headers.get(DEMO_SOURCE_HEADER) === "demo" ? ({ demo: true } as const) : {};
     const json = res.status === 204 ? null : await res.json().catch(() => null);
-    if (!res.ok) return { ok: false, status: res.status, error: toProblem(json, res.status), wallet };
-    return { ok: true, data: (json === null ? null : (json as { data: T }).data) as T, wallet };
+    if (!res.ok) return { ok: false, status: res.status, error: toProblem(json, res.status), wallet, ...demo };
+    return { ok: true, data: (json === null ? null : (json as { data: T }).data) as T, wallet, ...demo };
   } catch {
     return { ok: false, status: 503, error: { code: "degraded", message: "The service could not be reached.", request_id: "" }, wallet: null };
   }
