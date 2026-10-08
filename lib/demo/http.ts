@@ -30,8 +30,34 @@ export function sessionCookie(sid: string | null): string {
   return sid ? `${SESSION}=${sid}; Path=/; HttpOnly; SameSite=Lax` : `${SESSION}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
+/**
+ * DEMO credit-pack purchases. A purchase starts PENDING and settles after a short delay, the way the
+ * verified Stripe webhook would: credits never land at purchase time (STORY-076a). Settlement is
+ * applied lazily on the next wallet/ledger read.
+ */
+export const DEMO_SETTLE_MS = 1500;
+const pendingPurchases = new Map<string, { wsId: string; settleAt: number; key: string; credits: number; price_usd: string }>();
+
+export function startPurchase(wsId: string, pack: { key: string; credits: number; price_usd: string }): string {
+  const id = crypto.randomUUID();
+  pendingPurchases.set(id, { wsId, settleAt: Date.now() + DEMO_SETTLE_MS, key: pack.key, credits: pack.credits, price_usd: pack.price_usd });
+  return id;
+}
+
+export function settleDuePurchases(wsId: string): void {
+  for (const [id, p] of pendingPurchases) {
+    if (p.wsId !== wsId || p.settleAt > Date.now()) continue;
+    pendingPurchases.delete(id); // idempotent: a purchase settles once
+    const w = state().wallets.get(wsId);
+    if (!w) continue;
+    w.purchased += p.credits;
+    ledger(wsId, { entry_type: "purchase", action_code: null, credits: p.credits, reference_type: "credit_pack", reason: `${p.key} · $${p.price_usd}` });
+  }
+}
+
 export function walletHeaders(wsId: string | null): Record<string, string> {
   if (!wsId) return {};
+  settleDuePurchases(wsId);
   const s = state();
   const w = s.wallets.get(wsId);
   const ws = s.workspaces.get(wsId);

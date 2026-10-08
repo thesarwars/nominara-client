@@ -556,13 +556,6 @@ export interface AutoTopup {
   used_this_cycle: number;
 }
 
-export interface CreditPack {
-  key: string;
-  credits: number;
-  price_usd: string;
-  min_plan_key: string;
-}
-
 export interface Addon {
   key: "extra_project" | "extra_seat";
   quantity: number;

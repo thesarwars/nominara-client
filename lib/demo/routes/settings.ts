@@ -1,7 +1,7 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
 import type { LedgerEntry } from "@/lib/api/contract";
 import type { Addon, ApiKey, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "@/lib/api/pending";
-import { available, json, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { json, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
@@ -228,6 +228,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/wallet\/ledger$/,
     (ctx) => {
       const ws = workspaceOf(ctx)!;
+      settleDuePurchases(ws.id);
       const q = ctx.url.searchParams;
       const actor = (ctx.userId && state().users.get(ctx.userId)?.name) || null;
       const rows: LedgerEntry[] = (state().ledgers.get(ws.id) ?? []).map((r) => {
@@ -260,7 +261,7 @@ export const settingsRoutes: Route[] = [
       return json(all);
     },
   ],
-  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : "free" })))],
+  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : null })))],
   [
     "POST",
     /^\/v1\/billing\/credit-packs\/([^/]+)\/purchase$/,
@@ -268,12 +269,11 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx)!;
       const pack = CREDIT_PACKS.find((p) => p.key === m[1]);
       if (!pack) return problem(404, "not_found", "Unknown pack.");
-      // DEMO: the payment succeeds immediately; real credits land on the Stripe `succeeded` webhook.
-      const w = state().wallets.get(ws.id)!;
-      w.purchased += pack.credits;
-      ledger(ws.id, { entry_type: "purchase", action_code: null, credits: pack.credits, reference_type: "credit_pack", reason: `${pack.key} · $${pack.price_usd}` });
-      audit(ws, ctx, "credits.purchased", `${pack.key} · ${pack.credits} credits`, "billing");
-      return json({ status: "succeeded", credits: pack.credits, available: available(w) }, 201, walletHeaders(ws.id));
+      // DEMO: mirrors the contract. The purchase is PENDING and the response carries no credits; they
+      // land later, as the verified Stripe webhook would settle them (lib/demo/http.ts startPurchase).
+      const purchaseId = startPurchase(ws.id, pack);
+      audit(ws, ctx, "credits.purchase_started", `${pack.key} · ${pack.credits} credits`, "billing");
+      return json({ purchase_id: purchaseId, status: "pending", checkout_url: `/settings/billing?credit_pack=success&demo_purchase=${purchaseId}` }, 200, walletHeaders(ws.id));
     },
   ],
   [

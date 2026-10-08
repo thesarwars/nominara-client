@@ -1,9 +1,10 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { BillingSettings } from "@/components/settings/BillingSettings";
 import { IntegrationsSettings } from "@/components/settings/IntegrationsSettings";
 import { PlanSettings } from "@/components/settings/PlanSettings";
 import { SecuritySettings } from "@/components/settings/SecuritySettings";
+import { packReturnRedirect } from "@/lib/billing/pack-return";
 import { SETTINGS } from "@/components/settings/nav";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { TeamSettings } from "@/components/settings/TeamSettings";
@@ -27,8 +28,11 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
   return { title: SETTINGS.find((s) => s.key === section)?.label ?? "Settings" };
 }
 
-export default async function SettingsPage({ params }: { params: Promise<{ section: string }> }) {
+export default async function SettingsPage({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const section = (await params).section;
+  // Stripe's Checkout return URL for a credit pack is /settings/plan?credit_pack=...; the wallet lives on Billing.
+  const forward = packReturnRedirect(section, await searchParams);
+  if (forward) redirect(forward);
   const Panel = PANELS[section as keyof typeof PANELS];
   if (!Panel) notFound();
   return (

@@ -19,7 +19,7 @@ import { findingsOf } from "./aux";
 import { sectionRoutes } from "./routes";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
 
-import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, signIn, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
+import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
 
 // ---------------------------------------------------------------- runs ---
 
@@ -420,6 +420,7 @@ const coreRoutes: Route[] = [
     "GET",
     /^\/v1\/billing\/wallet$/,
     (ctx) => {
+      if (ctx.workspaceId) settleDuePurchases(ctx.workspaceId);
       const w = ctx.workspaceId ? state().wallets.get(ctx.workspaceId) : null;
       if (!w) return problem(403, "forbidden", "Choose a workspace first.");
       const cap = planValue(workspaceOf(ctx)!.plan, "credits.lookups_per_day_max");

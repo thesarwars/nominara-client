@@ -25,6 +25,6 @@ export function cadenceRuns(tier: Tier, engine: string): number | null {
 }
 
 export const CREDIT_PACKS = [
-  { key: "starter_vault", credits: 1000, price_usd: "15.00" },
-  { key: "agency_vault", credits: 5000, price_usd: "50.00" },
+  { key: "starter_vault", display_name: "Starter Vault", credits: 1000, price_usd: "15.00", currency: "usd" },
+  { key: "agency_vault", display_name: "Agency Vault", credits: 5000, price_usd: "50.00", currency: "usd" },
 ];

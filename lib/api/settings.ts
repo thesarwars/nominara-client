@@ -1,7 +1,7 @@
 "use server";
 
-import type { AgencyTheme, AgencyThemeBody, ApiResult, BillingPortalSession, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceUpdated } from "./contract";
-import type { Addon, ApiKey, AuditEntry, AutoTopup, CreditPack, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "./pending";
+import type { AgencyTheme, AgencyThemeBody, ApiResult, BillingPortalSession, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceUpdated } from "./contract";
+import type { Addon, ApiKey, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "./pending";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetail>> {
@@ -78,11 +78,12 @@ export async function getLedger(q: Pick<LedgerQuery, "action" | "project_id" | "
 }
 
 export async function listCreditPacks(): Promise<ApiResult<CreditPack[]>> {
-  return pending<CreditPack[]>("GET", "/billing/credit-packs");
+  return settle((await client()).GET("/v1/billing/credit-packs"));
 }
 
-export async function purchasePack(key: string): Promise<ApiResult<{ status: string; credits: number; available: number }>> {
-  return pending("POST", `/billing/credit-packs/${key}/purchase`, {}, { "Idempotency-Key": idempotencyKey("pack") });
+/** Starts hosted Checkout. Pending until Stripe's webhook is verified: the response carries NO credits. */
+export async function purchasePack(key: string): Promise<ApiResult<CreditPackPurchase>> {
+  return settle((await client()).POST("/v1/billing/credit-packs/{key}/purchase", { ...params({ key }), body: {}, headers: { "Idempotency-Key": idempotencyKey("pack") } }));
 }
 
 export async function getAutoTopup(): Promise<ApiResult<AutoTopup>> {

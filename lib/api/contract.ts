@@ -157,3 +157,11 @@ export type TrackedCompetitor = DataOf<paths["/v1/projects/{id}/competitors"]["p
 export type BillingPortalSession = DataOf<paths["/v1/billing/portal-session"]["post"]>;
 export type AgencyThemeBody = BodyOf<paths["/v1/agency/theme"]["put"]>;
 export type MemberUpdated = DataOf<paths["/v1/members/{id}"]["patch"]>;
+
+// STORY-076a / NEW-D-2 / NEW-D-4 / NEW-D-5 (Track D).
+export type CreditPack = DataOf<paths["/v1/billing/credit-packs"]["get"]>[number];
+export type CreditPackPurchase = DataOf<paths["/v1/billing/credit-packs/{key}/purchase"]["post"]>;
+export type ApiKey = DataOf<paths["/v1/api-keys"]["get"]>[number];
+export type CreatedApiKey = DataOf<paths["/v1/api-keys"]["post"]>;
+export type CreateApiKeyBody = BodyOf<paths["/v1/api-keys"]["post"]>;
+export type AccessGrant = DataOf<paths["/v1/trust/access-grants"]["get"]>[number];
