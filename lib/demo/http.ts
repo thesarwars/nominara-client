@@ -36,18 +36,17 @@ export function sessionCookie(sid: string | null): string {
  * applied lazily on the next wallet/ledger read.
  */
 export const DEMO_SETTLE_MS = 1500;
-const pendingPurchases = new Map<string, { wsId: string; settleAt: number; key: string; credits: number; price_usd: string }>();
 
 export function startPurchase(wsId: string, pack: { key: string; credits: number; price_usd: string }): string {
   const id = crypto.randomUUID();
-  pendingPurchases.set(id, { wsId, settleAt: Date.now() + DEMO_SETTLE_MS, key: pack.key, credits: pack.credits, price_usd: pack.price_usd });
+  state().purchases.set(id, { wsId, settleAt: Date.now() + DEMO_SETTLE_MS, key: pack.key, credits: pack.credits, price_usd: pack.price_usd });
   return id;
 }
 
 export function settleDuePurchases(wsId: string): void {
-  for (const [id, p] of pendingPurchases) {
+  for (const [id, p] of state().purchases) {
     if (p.wsId !== wsId || p.settleAt > Date.now()) continue;
-    pendingPurchases.delete(id); // idempotent: a purchase settles once
+    state().purchases.delete(id); // idempotent: a purchase settles once
     const w = state().wallets.get(wsId);
     if (!w) continue;
     w.purchased += p.credits;
