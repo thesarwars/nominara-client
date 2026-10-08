@@ -3,7 +3,8 @@
 import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectList, Topic, Topics } from "./contract";
 import type { Fingerprint, RenderingAttributes } from "./pending";
 
-import { client, idempotencyKey, params, pending, settle } from "./transport";
+import { routeServed } from "./availability";
+import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
 
 export async function listProjects(): Promise<ApiResult<ProjectList>> {
   return settle((await client()).GET("/v1/projects"));
@@ -36,10 +37,10 @@ export async function getTopics(projectId: string): Promise<ApiResult<Topic[]>> 
 }
 
 export async function getRenderingAttributes(projectId: string): Promise<ApiResult<RenderingAttributes>> {
-  return pending<RenderingAttributes>("GET", `/projects/${projectId}/rendering-quality`);
+  return routeServed.renderingQuality ? pending<RenderingAttributes>("GET", `/projects/${projectId}/rendering-quality`) : notAvailableYet("Rendering detail");
 }
 
 /** Undocumented endpoint (see pending.ts). A failure is non-blocking by design (FR-ONB-04). */
 export async function fingerprintUrl(url: string): Promise<ApiResult<Fingerprint>> {
-  return pending<Fingerprint>("POST", "/projects/fingerprint", { root_url: url });
+  return routeServed.urlFingerprint ? pending<Fingerprint>("POST", "/projects/fingerprint", { root_url: url }) : notAvailableYet("URL suggestions");
 }

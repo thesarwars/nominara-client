@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Displacement, ReparseDiff } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
+import { routeServed } from "@/lib/api/availability";
 import { getRawUrl, getResult, reparseResult } from "@/lib/api/prompts";
 import { createTask } from "@/lib/api/tasks";
 import { engineLabel } from "@/lib/engines";
@@ -80,10 +81,10 @@ export function LiveAnswerDrawer({
       footer={
         d && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={raw}>
+            <Button size="sm" onClick={raw} disabled={!routeServed.rawResponse} title={routeServed.rawResponse ? undefined : "Not available yet: the API does not serve the raw response"}>
               <Icon name="download" size={13} /> Raw — free
             </Button>
-            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending}>
+            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending || !routeServed.reparse} title={routeServed.reparse ? undefined : "Not available yet: the API does not serve re-parse"}>
               <Icon name="refresh" size={13} /> Re-parse — free
             </Button>
             {displacement && (

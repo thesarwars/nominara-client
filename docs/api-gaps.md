@@ -83,3 +83,18 @@ The table above predates the regenerated client; most rows are served now. What 
 | The credit-pack return URL is `/settings/plan?credit_pack=success\|cancel` | The Plan page shows the return notice and refreshes the wallet for about a minute, or until the balance moves. |
 | Verification dates on task completion are nullable | When null the toast says no re-measurement is scheduled. |
 | `GET /billing/addons`, `/billing/usage`, `/billing/invoices`, `/billing/wallet/auto-topup`, `/audit-log`, `/agency/domains`, `/integrations/gsc`, `/scheduled-reports`, goals, `/tools/*`, `/projects/{id}/rendering-quality` | Still called through `pending()`; not in the client. |
+
+## NEW-A-15 (2026-10-08): Track A in api mode
+
+Routes the Track A screens use that nominara-api does not serve. In api mode each makes **no request** and the screen says "not available yet" (flags in `lib/api/availability.ts`; the O6 hybrid allow-list is empty; demo mode still serves them from the in-memory backend):
+
+| Route | Screen | Behaviour in api mode |
+|---|---|---|
+| `GET /projects/{id}/rendering-quality` | Overview, rendering card | "Per-attribute detail isn't available yet" |
+| `GET /projects/{id}/displacements` | Prompts markers, Competitors feed | Prompts: a note, no cell marked lost. Competitors: a not-available state (no Retry that cannot succeed) |
+| `GET /results/{id}/raw`, `POST /results/{id}/reparse` | Live Answer drawer | Both buttons disabled, title names the reason |
+| `POST /projects/fingerprint` (in no spec) | Onboarding URL blur | Silently skipped (FR-ONB-04) |
+
+`GET /projects/{id}/topics` and `PATCH /topics/{id}` ARE served (controller in `src/modules/prompts/topics.controller.ts`); the plan's "getTopics is unserved" was stale.
+
+**O7b (decision, not an owner answer):** onboarding does not get a discovery-confirm step this week. page-inventory's onboarding (FR-ONB-01..06) has no such step, and the served contract states "confirmation is not required to use the project". `POST /projects/{id}/discovery/confirm` is therefore not called by any screen; `FirstResults` shows the discovery status read-only. Adding a review step is a product call (new screen, per-field accept/override UI) and needs the owner.

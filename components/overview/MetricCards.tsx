@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Scorecards } from "@/lib/api/contract";
+import { routeServed } from "@/lib/api/availability";
 import type { RenderingAttributes } from "@/lib/api/pending";
 import { engineLabel } from "@/lib/engines";
 import { DASH, fmtInt, fmtPct } from "@/lib/format";
@@ -89,8 +90,10 @@ export function MetricCards({ sc, trackedEntities, rendering, base }: { sc: Scor
               )}
               <span className="w-full">Only {rendering.rich_rendering_engines.map((e) => engineLabel(e)).join(", ")} can show price and rating</span>
             </span>
-          ) : (
+          ) : routeServed.renderingQuality ? (
             DASH
+          ) : (
+            "Per-attribute detail isn’t available yet"
           )
         }
       />

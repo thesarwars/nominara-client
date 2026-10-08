@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { MatrixRow, PromptListItem } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
+import { routeServed } from "@/lib/api/availability";
 import { getTopics } from "@/lib/api/projects";
 import { createPrompt, getDisplacements, getMatrix, listPrompts, renameTopic, updatePrompt } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
@@ -20,7 +21,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
-import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
+import { EmptyState, ErrorState, NotAvailableYet, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { GenerateDialog } from "./GenerateDialog";
 import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
@@ -208,6 +209,8 @@ export function PromptsSection() {
           </form>
         )}
       </section>
+
+      {!routeServed.displacements && <NotAvailableYet>Displacement markers aren’t available yet, so no cell is marked as lost.</NotAvailableYet>}
 
       {topics.data && topics.data.length > 0 && (
         <section aria-label="Topics" className="flex flex-wrap items-center gap-2">

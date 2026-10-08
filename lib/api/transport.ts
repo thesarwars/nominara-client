@@ -12,6 +12,7 @@ import { demoFetch } from "@/lib/demo/backend";
 import { parseWalletHeaders, type ApiResult, type Pagination, type Problem, type ResponseMeta } from "./contract";
 
 import { DATA_SOURCE } from "@/lib/env";
+import { NOT_AVAILABLE_REASON } from "./availability";
 import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 
 export { DATA_SOURCE };
@@ -121,4 +122,9 @@ export async function pending<T>(method: "GET" | "POST" | "PATCH" | "PUT" | "DEL
   } catch {
     return { ok: false, status: 503, error: { code: "degraded", message: "The service could not be reached.", request_id: "" }, wallet: null };
   }
+}
+
+/** The answer for a route the API does not serve yet: no request is made. See lib/api/availability.ts. */
+export function notAvailableYet<T>(what: string): ApiResult<T> {
+  return { ok: false, status: 404, error: { code: "not_found", message: `${what} isn’t available yet.`, details: { reason: NOT_AVAILABLE_REASON }, request_id: "" }, wallet: null };
 }

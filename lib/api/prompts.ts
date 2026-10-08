@@ -3,7 +3,8 @@
 import type { ActivatePromptsResult, ApiResult, CreatePromptResult, GeneratePromptsResult, Matrix, PromptList, PromptListItem, ResultDocument, Topic, UpdatePromptBody } from "./contract";
 import type { Displacement, ReparseDiff } from "./pending";
 
-import { client, idempotencyKey, params, pending, settle } from "./transport";
+import { routeServed } from "./availability";
+import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
 
 export async function listPrompts(projectId: string): Promise<ApiResult<PromptList>> {
   return settle((await client()).GET("/v1/projects/{id}/prompts", params({ id: projectId }, { limit: "200" })));
@@ -48,16 +49,16 @@ export async function getResult(resultId: string): Promise<ApiResult<ResultDocum
 
 /** 302 to a 60-second pre-signed URL in the API; surfaced here as the URL itself. 0 credits. */
 export async function getRawUrl(resultId: string): Promise<ApiResult<{ url: string }>> {
-  return pending<{ url: string }>("GET", `/results/${resultId}/raw`);
+  return routeServed.rawResponse ? pending<{ url: string }>("GET", `/results/${resultId}/raw`) : notAvailableYet("The raw response");
 }
 
 /** Re-scores the stored capture — no new capture, 0 credits (FR-PA-08). */
 export async function reparseResult(resultId: string): Promise<ApiResult<ReparseDiff>> {
-  return pending<ReparseDiff>("POST", `/results/${resultId}/reparse`, {}, { "Idempotency-Key": idempotencyKey("reparse") });
+  return routeServed.reparse ? pending<ReparseDiff>("POST", `/results/${resultId}/reparse`, {}, { "Idempotency-Key": idempotencyKey("reparse") }) : notAvailableYet("Re-parse");
 }
 
 export async function getDisplacements(projectId: string): Promise<ApiResult<Displacement[]>> {
-  return pending<Displacement[]>("GET", `/projects/${projectId}/displacements`);
+  return routeServed.displacements ? pending<Displacement[]>("GET", `/projects/${projectId}/displacements`) : notAvailableYet("Displacement tracking");
 }
 
 export async function renameTopic(topicId: string, label: string): Promise<ApiResult<Topic>> {

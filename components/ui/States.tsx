@@ -35,6 +35,15 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
+/** A route the API does not serve yet (lib/api/availability.ts). Neither an error nor an empty result: nothing was asked, nothing is shown in its place. */
+export function NotAvailableYet({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <p role="status" className={cx("inline-flex items-center gap-1.5 text-[12px] text-muted", className)}>
+      <Icon name="info" size={13} /> {children}
+    </p>
+  );
+}
+
 /** Partial-data banner (NFR-UI-05). */
 export function PartialBanner({ children }: { children: ReactNode }) {
   return (

@@ -7,6 +7,7 @@ import type { Displacement } from "@/lib/api/pending";
 import type { CompetitorRow } from "@/lib/api/contract";
 import { createRecoveryPlan, dismissDisplacement, getCompetitorPanel, trackCompetitor, untrackCompetitor } from "@/lib/api/competitors";
 import { unwrap } from "@/lib/api/errors";
+import { routeServed } from "@/lib/api/availability";
 import { getDisplacements } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
 import { fmtPct, fmtScore } from "@/lib/format";
@@ -20,7 +21,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
-import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
+import { EmptyState, ErrorState, NotAvailableYet, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { DisplacementCard } from "./DisplacementCard";
 import { SideBySide } from "./SideBySide";
@@ -221,7 +222,11 @@ export function CompetitorsSection() {
             </label>
           </div>
         </div>
-        {disp.isLoading ? (
+        {!routeServed.displacements ? (
+          <div className="rounded-lg border border-line bg-surface px-6 py-10 text-center">
+            <NotAvailableYet className="justify-center">Displacement tracking isn’t available yet. Nothing here is estimated in its place.</NotAvailableYet>
+          </div>
+        ) : disp.isLoading ? (
           <Skeleton className="h-56 w-full" />
         ) : disp.isError ? (
           <ErrorState message={disp.error.message} onRetry={() => disp.refetch()} />
