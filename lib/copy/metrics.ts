@@ -100,3 +100,10 @@ export type MetricKey = Exclude<
   | "data_source_live"
   | "blend_includes_demo"
 >;
+
+/** Credit-pack purchase, after the operator returns from Stripe's hosted Checkout. Credits land only on the verified webhook. */
+export const PACK_RETURN_COPY = {
+  success: "Payment received. Your credits appear as soon as Stripe confirms the payment, usually within a minute.",
+  cancel: "Purchase cancelled. Nothing was charged.",
+  refused: "The payment page address could not be verified, so you were not sent there. Nothing was charged.",
+} as const;

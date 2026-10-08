@@ -1,15 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { DailyLookups } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { getAutoTopup, getLedger, getUsage, listCreditPacks, listInvoices, purchasePack, setAutoTopup } from "@/lib/api/settings";
-import { METRIC_COPY } from "@/lib/copy/metrics";
+import { checkoutTarget } from "@/lib/billing/pack-return";
+import { METRIC_COPY, PACK_RETURN_COPY } from "@/lib/copy/metrics";
 import { COMMAND_PARSE_CREDITS, priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { fmtCredits, fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
-import { qk } from "@/lib/query/keys";
 import { entNumber, useWalletSink } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
@@ -26,6 +26,7 @@ const ACTION_LABEL: Record<string, string> = { lookup: "Tools", manual_scan: "De
 export function BillingSettings() {
   const qc = useQueryClient();
   const search = useSearchParams();
+  const router = useRouter();
   const push = useToasts((s) => s.push);
   const { ws, ents, wallet, me, projects } = useShell();
   const sink = useWalletSink(ws);
@@ -40,10 +41,12 @@ export function BillingSettings() {
   const [tu, setTu] = useState<{ pack_key: string; threshold: string; max_per_cycle: string } | null>(null);
   const buy = useMutation({
     mutationFn: async (key: string) => unwrap(await purchasePack(key), sink),
+    // Hosted Checkout: credits land only when Stripe's verified webhook settles the purchase, so this response is a redirect, never "credits added".
     onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
-      qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "ledger"] });
-      push({ title: `${fmtCredits(r.credits)} added`, body: "Purchased credits roll over for 12 months." });
+      const target = checkoutTarget(r.checkout_url);
+      if (target.kind === "hosted") window.location.assign(target.url);
+      else if (target.kind === "demo") router.push(target.path);
+      else push({ title: "Purchase not started", body: PACK_RETURN_COPY.refused, tone: "critical" });
     },
     onError: (e: Error) => push({ title: "Purchase failed", body: e.message, tone: "critical" }),
   });
@@ -116,9 +119,11 @@ export function BillingSettings() {
           {(packs.data ?? []).map((p) => (
             <div key={p.key} className={cx("flex items-center gap-3 rounded-md border px-3 py-2 text-[13px]", highlight === p.key ? "border-primary ring-2 ring-primary-soft" : "border-line")}>
               <span className="tnum font-semibold text-fg">{fmtCredits(p.credits)}</span>
-              <span className="text-fg-2">${p.price_usd}</span>
+              <span className="text-fg-2">
+                {p.display_name} · ${p.price_usd}
+              </span>
               <Button size="sm" variant={highlight === p.key ? "primary" : "secondary"} onClick={() => buy.mutate(p.key)} disabled={buy.isPending}>
-                Buy
+                Buy — pay on Stripe
               </Button>
             </div>
           ))}

@@ -51,7 +51,7 @@ function CommandBody({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
   const [sel, setSel] = useState(0);
   const [confirm, setConfirm] = useState<CommandAction | null>(null);
   const [confirmPrice, setConfirmPrice] = useState<number | null>(null);
-  const [resolution, setResolution] = useState<"local · free" | "◈ 1" | "cached · free">("local · free");
+  const [resolution, setResolution] = useState<string>("local · free");
   const [recent] = useState<CommandAction[]>(readRecent);
   const confirmBtn = useRef<HTMLButtonElement>(null);
 
@@ -110,7 +110,7 @@ function CommandBody({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
     const r = await parseCommand(q);
     try {
       const d = unwrap(r);
-      setResolution(d.resolved_by === "cache" ? "cached · free" : "◈ 1");
+      setResolution(d.cached ? "cached · free" : d.cost.credits === 0 ? "free" : `◈ ${d.cost.credits}`);
     } catch {
       setResolution("◈ 1");
     }

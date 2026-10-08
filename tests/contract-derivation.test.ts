@@ -33,14 +33,6 @@ function pendingCalls(): { file: string; method: string; path: string }[] {
   return calls;
 }
 
-/**
- * Plan/tasks: the UI's `Task` (pending.ts) carries source label, measured impact, patch and playbook
- * domain that the served task row does not have, so moving it is a Plan-screen change, not a
- * wrapper swap. Each entry must STILL be a duplicate (the list can only shrink), and any other
- * duplicate fails the test.
- */
-const UNMIGRATED = new Set(["GET /v1/projects/{}/tasks", "PATCH /v1/tasks/{}"]);
-
 describe("NEW-A-1: the typed client is used wherever it serves the endpoint", () => {
   it("served operations are parsed from the built client", () => {
     const served = servedOperations();
@@ -51,13 +43,7 @@ describe("NEW-A-1: the typed client is used wherever it serves the endpoint", ()
   it("no pending() call targets a method+path the client already serves", () => {
     const served = servedOperations();
     const duplicates = pendingCalls().filter((c) => served.get(c.path)?.has(c.method));
-    expect(duplicates.filter((c) => !UNMIGRATED.has(`${c.method} ${c.path}`))).toEqual([]);
-  });
-
-  it("the unmigrated list only shrinks: every entry is still a duplicate", () => {
-    const served = servedOperations();
-    const still = new Set(pendingCalls().filter((c) => served.get(c.path)?.has(c.method)).map((c) => `${c.method} ${c.path}`));
-    expect([...UNMIGRATED].filter((e) => !still.has(e))).toEqual([]);
+    expect(duplicates).toEqual([]);
   });
 
   it("pending.ts declares no shape for an endpoint the client serves", () => {

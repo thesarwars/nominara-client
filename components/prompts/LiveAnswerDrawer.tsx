@@ -49,7 +49,7 @@ export function LiveAnswerDrawer({
   const doc = useQuery({ queryKey: qk.result(ws, resultId ?? ""), queryFn: async () => unwrap(await getResult(resultId!)), enabled: !!resultId, staleTime: Infinity });
   const reparse = useMutation({ mutationFn: async () => unwrap(await reparseResult(resultId!)), onSuccess: setDiff });
   const task = useMutation({
-    mutationFn: async () => unwrap(await createTask(projectId, { title: `Recover: "${doc.data!.prompt.text}" on ${doc.data!.engine.display_name}`, source: { type: "result", label: "Live answer", href: null } })),
+    mutationFn: async () => unwrap(await createTask(projectId, { title: `Recover: "${doc.data!.prompt.text}" on ${doc.data!.engine.display_name}`})),
     onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: qk.tasks(ws, projectId) });
       qc.invalidateQueries({ queryKey: qk.actionItems(ws) });

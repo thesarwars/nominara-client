@@ -2,7 +2,8 @@
 
 import type { CSSProperties } from "react";
 import type { GrowthMap, Scorecards } from "@/lib/api/contract";
-import type { AuxAudit, MethodologyFooter, ReportSection, Task } from "@/lib/api/pending";
+import type { MethodologyFooter } from "@/lib/api/contract";
+import type { AuxAudit, ReportSection, Task } from "@/lib/api/pending";
 import type { AgencyTheme, SourceIndex } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
 import { fmtDateTime, fmtPct, fmtScore } from "@/lib/format";
@@ -156,7 +157,7 @@ export function ReportPreview({
           {footer ? (
             <>
               <p className="tnum">
-                Data through {fmtDateTime(footer.data_through, tz)} · {footer.timeframe} · {footer.sample_size} answers · live-capture ratio {footer.live_capture_ratio === null ? "n/a" : fmtPct(footer.live_capture_ratio)} · scoring {footer.scoring_version}
+                Data through {footer.data_through ? fmtDateTime(footer.data_through, tz) : "n/a (nothing measured yet)"} · {footer.timeframe} · {footer.sample_size} answers · live-capture ratio {footer.live_capture_ratio === null ? "n/a" : fmtPct(footer.live_capture_ratio)} · scoring {footer.scoring_version}
                 {footer.weight_overrides ? " · custom weights" : ""}
               </p>
               <p>Engines: {footer.engines.join(", ")}</p>

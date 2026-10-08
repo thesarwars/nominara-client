@@ -1,25 +1,49 @@
 "use server";
 
-import type { ApiResult } from "./contract";
+import type { ApiResult, CreateTaskBody, ServedTask, ServedTaskEvent, TaskCompletion, UpdateTaskBody } from "./contract";
 import type { Goal, Task, TaskEvent } from "./pending";
-import { idempotencyKey, pending } from "./transport";
+import { eventFromServed, taskFromServed } from "./task-model";
+import { client, idempotencyKey, params, pending, settle } from "./transport";
+
+const PAGE = 100;
+const MAX_PAGES = 20;
 
 export async function listTasks(projectId: string): Promise<ApiResult<Task[]>> {
-  return pending<Task[]>("GET", `/projects/${projectId}/tasks`);
+  const rows: ServedTask[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const r = await settle<ServedTask[]>((await client()).GET("/v1/projects/{id}/tasks", params({ id: projectId }, { limit: String(PAGE), cursor })));
+    if (!r.ok) return r;
+    rows.push(...r.data);
+    if (!r.pagination?.has_more || !r.pagination.cursor_next) return { ...r, data: rows.map(taskFromServed) };
+    cursor = r.pagination.cursor_next;
+  }
+  return { ok: true, data: rows.map(taskFromServed), wallet: null };
 }
 
-export async function createTask(projectId: string, body: { title: string; source?: Task["source"]; goal_id?: string | null }): Promise<ApiResult<Task>> {
-  return pending<Task>("POST", `/projects/${projectId}/tasks`, body, { "Idempotency-Key": idempotencyKey("task-create") });
+export async function createTask(projectId: string, body: { title: string; kind?: CreateTaskBody["kind"]; goal_id?: string | null }): Promise<ApiResult<Task>> {
+  const wire: CreateTaskBody = { title: body.title, ...(body.kind ? { kind: body.kind } : {}), ...(body.goal_id ? { goal_id: body.goal_id } : {}) };
+  const r = await settle<ServedTask>((await client()).POST("/v1/projects/{id}/tasks", { ...params({ id: projectId }), body: wire, headers: { "Idempotency-Key": idempotencyKey("task-create") } }));
+  return r.ok ? { ...r, data: taskFromServed(r.data) } : r;
 }
 
 /** Status, assignee, goal. There is no ordering field (FR-AP-UI-01); dismissal needs a reason. */
 export async function updateTask(taskId: string, body: { status?: Task["status"]; assignee?: string | null; goal_id?: string | null; due_date?: string | null; dismiss_reason?: string }): Promise<ApiResult<Task>> {
-  return pending<Task>("PATCH", `/tasks/${taskId}`, body);
+  const wire: UpdateTaskBody = {
+    ...(body.status !== undefined ? { status: body.status } : {}),
+    ...(body.assignee !== undefined ? { assignee_id: body.assignee } : {}),
+    ...(body.goal_id !== undefined ? { goal_id: body.goal_id } : {}),
+    ...(body.due_date !== undefined ? { due_at: body.due_date } : {}),
+    ...(body.dismiss_reason !== undefined ? { dismiss_reason: body.dismiss_reason } : {}),
+  };
+  const r = await settle<ServedTask>((await client()).PATCH("/v1/tasks/{id}", { ...params({ id: taskId }), body: wire }));
+  return r.ok ? { ...r, data: taskFromServed(r.data) } : r;
 }
 
-/** Captures the baseline, pins a milestone and schedules +48 h / +14 d verification (FR-AP-UI-05). */
-export async function completeTask(taskId: string): Promise<ApiResult<Task & { verification: { at_48h: string; at_14d: string; caveat: string } }>> {
-  return pending("POST", `/tasks/${taskId}/complete`, {}, { "Idempotency-Key": idempotencyKey("task-complete") });
+/** Captures the baseline, pins a milestone and, when the API schedules it, +48 h / +14 d verification (FR-AP-UI-05). `verification` is null when none is scheduled. */
+export async function completeTask(taskId: string): Promise<ApiResult<{ task: Task; verification: TaskCompletion["verification"] }>> {
+  const r = await settle<TaskCompletion>((await client()).POST("/v1/tasks/{id}/complete", { ...params({ id: taskId }), headers: { "Idempotency-Key": idempotencyKey("task-complete") } }));
+  return r.ok ? { ...r, data: { task: taskFromServed(r.data.task), verification: r.data.verification } } : r;
 }
 
 export async function listGoals(projectId: string): Promise<ApiResult<Goal[]>> {
@@ -32,9 +56,19 @@ export async function createGoal(projectId: string, body: { title: string; targe
 
 /** The task timeline, newest first; comments are events too. */
 export async function getTaskEvents(taskId: string): Promise<ApiResult<TaskEvent[]>> {
-  return pending<TaskEvent[]>("GET", `/tasks/${taskId}/events`);
+  const rows: ServedTaskEvent[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const r = await settle<ServedTaskEvent[]>((await client()).GET("/v1/tasks/{id}/events", params({ id: taskId }, { limit: String(PAGE), cursor })));
+    if (!r.ok) return r;
+    rows.push(...r.data);
+    if (!r.pagination?.has_more || !r.pagination.cursor_next) return { ...r, data: rows.map(eventFromServed) };
+    cursor = r.pagination.cursor_next;
+  }
+  return { ok: true, data: rows.map(eventFromServed), wallet: null };
 }
 
 export async function addComment(taskId: string, body: string): Promise<ApiResult<TaskEvent>> {
-  return pending<TaskEvent>("POST", `/tasks/${taskId}/comments`, { body });
+  const r = await settle<ServedTaskEvent>((await client()).POST("/v1/tasks/{id}/comments", { ...params({ id: taskId }), body: { body } }));
+  return r.ok ? { ...r, data: eventFromServed(r.data) } : r;
 }

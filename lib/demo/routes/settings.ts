@@ -1,7 +1,7 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { LedgerEntry } from "@/lib/api/contract";
-import type { Addon, ApiKey, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "@/lib/api/pending";
-import { available, json, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import type { ApiKey, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
+import type { Addon, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice } from "@/lib/api/pending";
+import { json, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
@@ -54,7 +54,37 @@ export function audit(ws: DemoWorkspace, ctx: Ctx, action: string, target: strin
 }
 
 function detail(ws: Ext): WorkspaceDetail {
-  return { id: ws.id, name: ws.name, slug: ws.slug, region: ws.region, timezone: ws.timezone, org_type: ws.orgType, plan_key: ws.plan, created_at: new Date(ws.createdAt).toISOString(), deletion_scheduled_at: ws.deletionAt ?? null };
+  return {
+    id: ws.id,
+    name: ws.name,
+    slug: ws.slug,
+    region: ws.region,
+    timezone: ws.timezone,
+    org_type: ws.orgType,
+    plan_key: ws.plan,
+    entitlement_version: 1,
+    status: ws.deletionAt ? "pending_deletion" : "active",
+    created_at: new Date(ws.createdAt).toISOString(),
+    updated_at: new Date(ws.createdAt).toISOString(),
+    deletion_scheduled_at: ws.deletionAt ?? null,
+  };
+}
+
+function keysOf(ws: Ext): ApiKey[] {
+  return (ws.apiKeys ??= [
+    {
+      id: "key-1",
+      name: "Reporting pipeline",
+      key_prefix: "nk_live_7Q2c",
+      permissions: ["project:read", "tracking:read"],
+      project_scope: null,
+      created_by: "demo",
+      last_used_at: new Date(Date.now() - 3_600_000).toISOString(),
+      expires_at: null,
+      revoked_at: null,
+      created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString(),
+    },
+  ]);
 }
 
 function addonsOf(ws: Ext): Addon[] {
@@ -174,14 +204,14 @@ export const settingsRoutes: Route[] = [
       const i = ws.invitations.findIndex((x) => x.id === m[2]);
       if (i < 0) return problem(404, "not_found", "Invitation not found.");
       ws.invitations.splice(i, 1);
-      return new Response(null, { status: 204 });
+      return json(null);
     },
   ],
   // api keys — secret returned once
   [
     "GET",
     /^\/v1\/api-keys$/,
-    (ctx) => json(((workspaceOf(ctx) as Ext).apiKeys ??= [{ id: "key-1", label: "Reporting pipeline", prefix: "nk_live_7Q2c", created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString(), last_used_at: new Date(Date.now() - 3_600_000).toISOString() }])),
+    (ctx) => json(keysOf(workspaceOf(ctx) as Ext)),
   ],
   [
     "POST",
@@ -189,13 +219,16 @@ export const settingsRoutes: Route[] = [
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
       const max = planValue(ws.plan, "api.keys_max");
-      const keys = (ws.apiKeys ??= []);
+      const keys = keysOf(ws);
+      const live = keys.filter((k) => !k.revoked_at).length;
       if (max === 0) return problem(403, "feature_not_in_plan", "API keys are not in your plan.", { key: "api.keys_max", min_plan: "business" });
-      if (typeof max === "number" && keys.length >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: keys.length });
-      const label = (ctx.body as { label?: string }).label?.trim();
+      if (typeof max === "number" && live >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: live });
+      const b = ctx.body as { name?: string; permissions?: string[] };
+      const label = b.name?.trim();
       if (!label) return problem(400, "validation_failed", "Name the key.");
+      if (!Array.isArray(b.permissions) || b.permissions.length === 0) return problem(400, "validation_failed", "Choose at least one permission.", { issues: [{ path: ["permissions"], message: "Required" }] });
       const secret = `nk_live_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/[^A-Za-z0-9]/g, "")}`;
-      const key: ApiKey = { id: crypto.randomUUID(), label, prefix: secret.slice(0, 12), created_at: new Date().toISOString(), last_used_at: null };
+      const key: ApiKey = { id: crypto.randomUUID(), name: label, key_prefix: secret.slice(0, 12), permissions: b.permissions, project_scope: null, created_by: ctx.userId ?? "system", last_used_at: null, expires_at: null, revoked_at: null, created_at: new Date().toISOString() };
       keys.unshift(key);
       audit(ws, ctx, "api_key.created", label, "security", "warning");
       return json({ key, secret }, 201);
@@ -206,11 +239,13 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/api-keys\/([^/]+)$/,
     (ctx, m) => {
       const ws = workspaceOf(ctx) as Ext;
-      const i = (ws.apiKeys ?? []).findIndex((k) => k.id === m[1]);
-      if (i < 0) return problem(404, "not_found", "Key not found.");
-      audit(ws, ctx, "api_key.revoked", ws.apiKeys![i]!.label, "security", "notice");
-      ws.apiKeys!.splice(i, 1);
-      return new Response(null, { status: 204 });
+      const key = keysOf(ws).find((k) => k.id === m[1]);
+      if (!key) return problem(404, "not_found", "Key not found.");
+      if (!key.revoked_at) {
+        key.revoked_at = new Date().toISOString();
+        audit(ws, ctx, "api_key.revoked", key.name, "security", "notice");
+      }
+      return json(key);
     },
   ],
   // audit log
@@ -260,7 +295,7 @@ export const settingsRoutes: Route[] = [
       return json(all);
     },
   ],
-  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : "free" })))],
+  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ key: p.key, display_name: p.key === "agency_vault" ? "Agency vault" : "Starter vault", credits: p.credits, price_usd: p.price_usd, currency: "usd", min_plan_key: p.key === "agency_vault" ? "growth" : null })))],
   [
     "POST",
     /^\/v1\/billing\/credit-packs\/([^/]+)\/purchase$/,
@@ -268,12 +303,17 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx)!;
       const pack = CREDIT_PACKS.find((p) => p.key === m[1]);
       if (!pack) return problem(404, "not_found", "Unknown pack.");
-      // DEMO: the payment succeeds immediately; real credits land on the Stripe `succeeded` webhook.
-      const w = state().wallets.get(ws.id)!;
-      w.purchased += pack.credits;
-      ledger(ws.id, { entry_type: "purchase", action_code: null, credits: pack.credits, reference_type: "credit_pack", reason: `${pack.key} · $${pack.price_usd}` });
-      audit(ws, ctx, "credits.purchased", `${pack.key} · ${pack.credits} credits`, "billing");
-      return json({ status: "succeeded", credits: pack.credits, available: available(w) }, 201, walletHeaders(ws.id));
+      // DEMO: like the real API, the response grants nothing. A stand-in for Stripe's verified webhook settles the purchase a moment later.
+      const wsId = ws.id;
+      const settle = setTimeout(() => {
+        const w = state().wallets.get(wsId);
+        if (!w) return;
+        w.purchased += pack.credits;
+        ledger(wsId, { entry_type: "purchase", action_code: null, credits: pack.credits, reference_type: "credit_pack", reason: `${pack.key} · $${pack.price_usd}` });
+        audit(ws, ctx, "credits.purchased", `${pack.key} · ${pack.credits} credits`, "billing");
+      }, 2500);
+      (settle as { unref?: () => void }).unref?.();
+      return json({ purchase_id: crypto.randomUUID(), status: "pending", checkout_url: "/settings/plan?credit_pack=success" }, 200, walletHeaders(ws.id));
     },
   ],
   [

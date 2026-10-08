@@ -1,5 +1,6 @@
 /** DEMO ONLY. Report exports, share tokens, scheduled reports, theme (api-specification §3 Agency, sharing & portal). */
-import type { ReportExport, ReportSection, ScheduledReport } from "@/lib/api/pending";
+import type { ReportExport } from "@/lib/api/contract";
+import type { ReportSection, ScheduledReport } from "@/lib/api/pending";
 import type { PortalTab, ShareTokenView } from "@/lib/api/contract";
 import { APP_URL, json, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";

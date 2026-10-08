@@ -85,7 +85,7 @@ export function PlanSection() {
     onSuccess: (r) => {
       refresh();
       qc.invalidateQueries({ queryKey: qk.growthMap(ws ?? "", pid) });
-      push({ title: "Done — milestone pinned", body: `Re-measured ${fmtDate(r.verification.at_48h, tz)} and ${fmtDate(r.verification.at_14d, tz)}. ${r.verification.caveat}` });
+      push({ title: "Done — milestone pinned", body: r.verification ? `Re-measured ${fmtDate(r.verification.at_48h, tz)} and ${fmtDate(r.verification.at_14d, tz)}. ${METRIC_COPY.milestone_caveat}` : `No re-measurement is scheduled. ${METRIC_COPY.milestone_caveat}` });
     },
     onError: (e: Error) => push({ title: "Couldn't complete the task", body: e.message, tone: "critical" }),
   });
@@ -114,7 +114,7 @@ export function PlanSection() {
   const list = useMemo(() => {
     const f = all.filter((t) => (status === "all" ? true : status === "open" ? OPEN.includes(t.status) : t.status === status) && (!kind || t.kind === kind) && (!assignee || (assignee === "-" ? !t.assignee : t.assignee === assignee)));
     const byImpact = (a: Task, b: Task) => b.impact_score - a.impact_score;
-    if (sort === "priority") return f.sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || byImpact(a, b));
+    if (sort === "priority") return f.sort((a, b) => (a.severity ? SEV_RANK[a.severity] : 4) - (b.severity ? SEV_RANK[b.severity] : 4) || byImpact(a, b));
     if (sort === "age") return f.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
     if (sort === "goal") return f.sort((a, b) => Number(b.goal_id === goalId) - Number(a.goal_id === goalId) || byImpact(a, b));
     return f.sort(byImpact);
@@ -218,7 +218,7 @@ export function PlanSection() {
             <option value="">Anyone</option>
             <option value="-">Unassigned</option>
             {(members.data ?? []).map((m) => (
-              <option key={m.user_id} value={m.name}>
+              <option key={m.user_id} value={m.user_id}>
                 {m.name}
               </option>
             ))}
@@ -259,8 +259,8 @@ export function PlanSection() {
                   <button type="button" onClick={() => setParam("task", t.task_id)} className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-fg hover:underline">
                     {t.title}
                   </button>
-                  <span className="tnum text-[12px] text-muted">{t.effort}</span>
-                  <span className="w-24 truncate text-right text-[12px] text-fg-2">{t.assignee ?? "—"}</span>
+                  <span className="tnum text-[12px] text-muted">{t.effort ?? "—"}</span>
+                  <span className="w-24 truncate text-right text-[12px] text-fg-2">{t.assignee ? (members.data?.find((m) => m.user_id === t.assignee)?.name ?? "Unknown member") : "—"}</span>
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted sm:pl-[20.75rem]">
                   {t.source.href ? (
@@ -287,7 +287,7 @@ export function PlanSection() {
                       )}
                     </span>
                   )}
-                  {t.status === "dismissed" && t.dismissed && <span>dismissed · back for review {fmtDate(t.dismissed.resurfaces_at, tz)}</span>}
+                  {t.status === "dismissed" && t.dismissed && <span>dismissed · {t.dismissed.resurfaces_at ? `back for review ${fmtDate(t.dismissed.resurfaces_at, tz)}` : "not scheduled to resurface"}</span>}
                   <span className="ml-auto flex gap-1.5">
                     {t.patch && OPEN.includes(t.status) && (
                       <Button size="sm" className="h-7 px-2.5 text-[12px]" onClick={() => setParam("task", t.task_id)}>

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { MethodologyFooter } from "@/lib/api/pending";
+import type { MethodologyFooter } from "@/lib/api/contract";
 import type { AgencyTheme } from "@/lib/api/contract";
 import { fmtDateTime, fmtInt, fmtPct, fmtScore } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";

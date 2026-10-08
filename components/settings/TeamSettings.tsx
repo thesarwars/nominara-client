@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import type { ApiKeyPermission } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { changeRole, createApiKey, listApiKeys, listInvitations, removeMember, revokeApiKey, revokeInvitation, transferOwnership } from "@/lib/api/settings";
 import { inviteMember, listMembers } from "@/lib/api/workspaces";
@@ -15,12 +16,16 @@ import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { cx } from "@/components/ui/cx";
 import { Modal } from "@/components/ui/Overlay";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
 import { field, Section } from "./SettingsShell";
 
 type Role = "admin" | "manager" | "analyst" | "viewer";
+/** The permissions a new key gets. The create form has no picker yet, so a key is read-only and the form says so. */
+const NEW_KEY_PERMISSIONS: ApiKeyPermission[] = ["workspace:read", "project:read", "tracking:read", "aux:read", "task:read"];
+
 const ROLE_HELP: Record<Role, string> = { admin: "everything except billing ownership", manager: "projects they're scoped to", analyst: "read and comment", viewer: "read-only, client-facing" };
 
 /** Team & Access (FR-SET-02/03): roles apply within 30 s; ownership transfer needs both sides to accept. */
@@ -61,7 +66,7 @@ export function TeamSettings() {
   });
   const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokeInvitation(ws!, id)), onSuccess: refresh });
   const mint = useMutation({
-    mutationFn: async () => unwrap(await createApiKey(keyLabel.trim())),
+    mutationFn: async () => unwrap(await createApiKey(keyLabel.trim(), NEW_KEY_PERMISSIONS)),
     onSuccess: (r) => {
       setSecret(r.secret);
       setKeyLabel("");
@@ -82,6 +87,7 @@ export function TeamSettings() {
   const seats = entNumber(ents.data, "seats.max");
   const used = (members.data?.length ?? 0) + (invites.data?.length ?? 0);
   const keysMax = ent(ents.data, "api.keys_max");
+  const liveKeys = (keys.data ?? []).filter((k) => !k.revoked_at).length;
   const sso = ent(ents.data, "sso.oidc") === true;
   const meId = me.data?.user.user_id;
   const owner = members.data?.find((m) => m.role === "owner");
@@ -199,16 +205,23 @@ export function TeamSettings() {
             <ul className="mb-3 divide-y divide-line rounded-md border border-line text-[13px]">
               {(keys.data ?? []).map((k) => (
                 <li key={k.id} className="flex items-center gap-3 px-3 py-2">
-                  <span className="font-medium text-fg">{k.label}</span>
-                  <code className="font-mono text-[12px] text-fg-2">{k.prefix}…</code>
+                  <span className={cx("font-medium", k.revoked_at ? "text-muted line-through" : "text-fg")}>{k.name}</span>
+                  <code className="font-mono text-[12px] text-fg-2">{k.key_prefix}…</code>
                   <span className="text-[12px] text-muted">last used {k.last_used_at ? fmtDate(k.last_used_at, tz) : "never"}</span>
-                  <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px] text-critical" onClick={() => revokeKey.mutate(k.id)}>
-                    Revoke
-                  </Button>
+                  {k.revoked_at ? (
+                    <span className="ml-auto inline-flex items-center gap-1 text-[12px] font-medium text-muted">
+                      <Icon name="ban" size={12} /> Revoked {fmtDate(k.revoked_at, tz)}
+                    </span>
+                  ) : (
+                    <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px] text-critical" onClick={() => revokeKey.mutate(k.id)}>
+                      Revoke
+                    </Button>
+                  )}
                 </li>
               ))}
               {(keys.data ?? []).length === 0 && <li className="px-3 py-2 text-muted">No keys.</li>}
             </ul>
+            <p className="mb-2 text-[12px] text-muted">New keys are read-only: workspace, projects, tracking, AUX and tasks. They cannot spend credits or change anything.</p>
             <form
               className="flex gap-2"
               onSubmit={(e) => {
@@ -217,11 +230,11 @@ export function TeamSettings() {
               }}
             >
               <input value={keyLabel} onChange={(e) => setKeyLabel(e.target.value)} placeholder="What it's for" aria-label="Key name" className={field} />
-              <Button size="sm" type="submit" disabled={!keyLabel.trim() || mint.isPending || (typeof keysMax === "number" && (keys.data?.length ?? 0) >= keysMax)}>
+              <Button size="sm" type="submit" disabled={!keyLabel.trim() || mint.isPending || (typeof keysMax === "number" && liveKeys >= keysMax)}>
                 Create key
               </Button>
             </form>
-            {typeof keysMax === "number" && <p className="mt-1 text-[11px] text-muted">{keys.data?.length ?? 0} of {keysMax} keys</p>}
+            {typeof keysMax === "number" && <p className="mt-1 text-[11px] text-muted">{liveKeys} of {keysMax} keys</p>}
           </>
         )}
       </Section>

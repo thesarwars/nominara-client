@@ -157,3 +157,22 @@ export type TrackedCompetitor = DataOf<paths["/v1/projects/{id}/competitors"]["p
 export type BillingPortalSession = DataOf<paths["/v1/billing/portal-session"]["post"]>;
 export type AgencyThemeBody = BodyOf<paths["/v1/agency/theme"]["put"]>;
 export type MemberUpdated = DataOf<paths["/v1/members/{id}"]["patch"]>;
+
+/** NEW-A-1 checkpoint-2: shapes the API now serves for what used to be hand-declared in pending.ts. */
+export type MethodologyFooter = DataOf<paths["/v1/projects/{id}/reports/methodology"]["get"]>;
+export type ReportExport = DataOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
+export type ReportExportBody = BodyOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
+export type AccessGrant = DataOf<paths["/v1/trust/access-grants"]["get"]>[number];
+export type WorkspaceDetail = DataOf<paths["/v1/workspaces/{id}"]["get"]>;
+export type ApiKey = DataOf<paths["/v1/api-keys"]["get"]>[number];
+export type CreateApiKeyBody = BodyOf<paths["/v1/api-keys"]["post"]>;
+export type ApiKeyPermission = CreateApiKeyBody["permissions"][number];
+export type CreatedApiKey = DataOf<paths["/v1/api-keys"]["post"]>;
+export type CreditPack = DataOf<paths["/v1/billing/credit-packs"]["get"]>[number];
+export type CreditPackPurchase = DataOf<paths["/v1/billing/credit-packs/{key}/purchase"]["post"]>;
+export type ServedTask = DataOf<paths["/v1/projects/{id}/tasks"]["get"]>[number];
+export type CreateTaskBody = BodyOf<paths["/v1/projects/{id}/tasks"]["post"]>;
+export type UpdateTaskBody = BodyOf<paths["/v1/tasks/{id}"]["patch"]>;
+export type TaskCompletion = DataOf<paths["/v1/tasks/{id}/complete"]["post"]>;
+export type ServedTaskEvent = DataOf<paths["/v1/tasks/{id}/events"]["get"]>[number];
+export type CommandParse = DataOf<paths["/v1/command/parse"]["post"]>;

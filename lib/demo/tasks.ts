@@ -140,7 +140,7 @@ export function toActionItem(p: DemoProject, t: Task, plan: Tier): ActionItem {
       : finding
         ? { kind: "copy_patch", target: finding.finding_id }
         : { kind: "open_task", target: t.task_id };
-  const source: ActionItem["source"] = t.rule_code.startsWith("AUX") ? "aux" : t.source.type === "displacement" ? "displacement" : t.playbook_domain ? "source" : "content";
+  const source: ActionItem["source"] = (t.rule_code ?? "").startsWith("AUX") ? "aux" : t.source.type === "displacement" ? "displacement" : t.playbook_domain ? "source" : "content";
   return {
     id: t.task_id,
     short_ref: t.short_ref,
@@ -153,7 +153,7 @@ export function toActionItem(p: DemoProject, t: Task, plan: Tier): ActionItem {
     source,
     kind: t.kind,
     impact: t.impact_score,
-    effort: t.effort.toLowerCase() as NonNullable<ActionItem["effort"]>,
+    effort: t.effort ? (t.effort.toLowerCase() as NonNullable<ActionItem["effort"]>) : null,
     primary_action: primary,
     created_at: t.created_at,
   };

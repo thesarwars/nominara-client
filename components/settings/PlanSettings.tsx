@@ -1,9 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { unwrap } from "@/lib/api/errors";
 import { addAddon, listAddons, openBillingPortal, removeAddon } from "@/lib/api/settings";
 import { startCheckout } from "@/lib/api/workspaces";
+import { packReturn, PACK_RETURN_COPY, usePackReturnRefresh } from "@/lib/billing/pack-return";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { fmtInt } from "@/lib/format";
 import { PLAN_NAME, planValue, TIERS, type EntitlementValue, type Tier } from "@/lib/plans/snapshot";
@@ -57,7 +59,9 @@ function show(v: EntitlementValue | undefined): string {
 export function PlanSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { ws, ents } = useShell();
+  const { ws, ents, wallet } = useShell();
+  const returned = packReturn(useSearchParams());
+  usePackReturnRefresh({ state: returned, available: wallet.data?.available ?? null, refetch: wallet.refetch });
   const addons = useQuery({ queryKey: ["ws", ws ?? "", "addons"], queryFn: async () => unwrap(await listAddons()), enabled: !!ws });
   const current = (ents.data?.plan_key ?? "free") as Tier;
   const refresh = () => {
@@ -87,6 +91,12 @@ export function PlanSettings() {
 
   return (
     <>
+      {returned && (
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+          <Icon name="info" size={14} className="shrink-0" />
+          {returned === "success" ? PACK_RETURN_COPY.success : PACK_RETURN_COPY.cancel}
+        </p>
+      )}
       <Section
         title={`You're on ${PLAN_NAME[current]}`}
         subtitle={`Scheduled tracking is always included at 0 credits. ${METRIC_COPY.scheduled_tracking_continues}`}

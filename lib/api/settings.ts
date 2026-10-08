@@ -1,11 +1,11 @@
 "use server";
 
-import type { AgencyTheme, AgencyThemeBody, ApiResult, BillingPortalSession, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceUpdated } from "./contract";
-import type { Addon, ApiKey, AuditEntry, AutoTopup, CreditPack, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "./pending";
+import type { AgencyTheme, AgencyThemeBody, ApiKey, ApiKeyPermission, ApiResult, BillingPortalSession, CreatedApiKey, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice } from "./pending";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetail>> {
-  return pending<WorkspaceDetail>("GET", `/workspaces/${id}`);
+  return settle((await client()).GET("/v1/workspaces/{id}", params({ id })));
 }
 
 /** Region is fixed at creation; only name and timezone change here. */
@@ -35,20 +35,21 @@ export async function listInvitations(workspaceId: string): Promise<ApiResult<In
 }
 
 export async function revokeInvitation(workspaceId: string, invitationId: string): Promise<ApiResult<null>> {
-  return pending<null>("DELETE", `/workspaces/${workspaceId}/invitations/${invitationId}`);
+  return settle((await client()).DELETE("/v1/workspaces/{id}/invitations/{invitationId}", params({ id: workspaceId, invitationId })));
 }
 
 export async function listApiKeys(): Promise<ApiResult<ApiKey[]>> {
-  return pending<ApiKey[]>("GET", "/api-keys");
+  return settle((await client()).GET("/v1/api-keys"));
 }
 
 /** The secret is returned once. */
-export async function createApiKey(label: string): Promise<ApiResult<{ key: ApiKey; secret: string }>> {
-  return pending("POST", "/api-keys", { label }, { "Idempotency-Key": idempotencyKey("api-key") });
+export async function createApiKey(name: string, permissions: ApiKeyPermission[]): Promise<ApiResult<CreatedApiKey>> {
+  return settle((await client()).POST("/v1/api-keys", { body: { name, permissions }, headers: { "Idempotency-Key": idempotencyKey("api-key") } }));
 }
 
-export async function revokeApiKey(id: string): Promise<ApiResult<null>> {
-  return pending<null>("DELETE", `/api-keys/${id}`);
+/** Revocation keeps the row (with `revoked_at`); the key stops working at once. */
+export async function revokeApiKey(id: string): Promise<ApiResult<ApiKey>> {
+  return settle((await client()).DELETE("/v1/api-keys/{id}", params({ id })));
 }
 
 export async function listPasskeys(): Promise<ApiResult<Passkeys>> {
@@ -78,11 +79,12 @@ export async function getLedger(q: Pick<LedgerQuery, "action" | "project_id" | "
 }
 
 export async function listCreditPacks(): Promise<ApiResult<CreditPack[]>> {
-  return pending<CreditPack[]>("GET", "/billing/credit-packs");
+  return settle((await client()).GET("/v1/billing/credit-packs"));
 }
 
-export async function purchasePack(key: string): Promise<ApiResult<{ status: string; credits: number; available: number }>> {
-  return pending("POST", `/billing/credit-packs/${key}/purchase`, {}, { "Idempotency-Key": idempotencyKey("pack") });
+/** Starts hosted Checkout. Credits land only when Stripe's verified webhook settles the purchase, never from this response. */
+export async function purchasePack(key: string): Promise<ApiResult<CreditPackPurchase>> {
+  return settle((await client()).POST("/v1/billing/credit-packs/{key}/purchase", { ...params({ key }), body: {}, headers: { "Idempotency-Key": idempotencyKey("pack") } }));
 }
 
 export async function getAutoTopup(): Promise<ApiResult<AutoTopup>> {

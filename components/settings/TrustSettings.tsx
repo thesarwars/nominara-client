@@ -42,7 +42,7 @@ export function TrustSettings() {
         ) : (
           <ul className="space-y-1 text-[13px]">
             {grants.data!.map((g) => (
-              <li key={g.grant_id} className="text-fg">
+              <li key={g.id} className="text-fg">
                 {g.scope} · until {fmtDateTime(g.expires_at, tz)}
               </li>
             ))}

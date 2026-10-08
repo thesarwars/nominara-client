@@ -4,9 +4,7 @@
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
  *   GET   /projects/{id}/rendering-quality     attribute coverage (D4)
- *   GET   /trust/access-grants                 support-access banner
  *   GET   /tools/runs                          shared tools history timeline
- *   POST  /command/parse                       server-side command parse
  *
  * Not documented anywhere yet (a request to the docs repo): a pre-creation URL fingerprint for
  * onboarding step 4 (FR-ONB-04 asks for suggestions on URL blur, before a project id exists).
@@ -179,12 +177,6 @@ export interface RenderingAttributes {
   rich_rendering_engines: string[];
 }
 
-export interface AccessGrant {
-  grant_id: string;
-  scope: string;
-  expires_at: string;
-}
-
 export interface ToolRun {
   tool_run_id: string;
   tool_key: string;
@@ -196,13 +188,6 @@ export interface ToolRun {
   /** Pending fields on the timeline row: the brand searched and the normalised input key Compare Runs matches on. */
   brand?: string | null;
   input_key?: string;
-}
-
-export interface CommandParse {
-  parse_id: string;
-  resolved_by: "grammar" | "model" | "cache";
-  intent: string;
-  cost: { credits: number };
 }
 
 export interface Fingerprint {
@@ -234,13 +219,14 @@ export interface Task {
   short_ref: string;
   title: string;
   status: TaskStatus;
-  severity: Severity;
+  /** Null = the API did not rate it. Shown as "Unrated", never defaulted to a level. */
+  severity: Severity | null;
   kind: "content" | "technical" | "authority" | "monitoring";
   impact_score: number;
-  effort: "XS" | "S" | "M" | "L" | "XL";
-  rule_code: string;
-  /** The analytic record that generated it (FR-AP-UI-02). */
-  source: { type: "aux_finding" | "displacement" | "source_gap" | "sentiment" | "rendering" | "geo" | "visibility_drop" | "stale_content" | "result" | "manual"; label: string; href: string | null };
+  effort: "XS" | "S" | "M" | "L" | "XL" | null;
+  rule_code: string | null;
+  /** The analytic record that generated it (FR-AP-UI-02). The served row names the kind only, so `href` is null in api mode. */
+  source: { type: "aux" | "source" | "displacement" | "content" | "manual" | "aux_finding" | "source_gap" | "sentiment" | "rendering" | "geo" | "visibility_drop" | "stale_content" | "result"; label: string; href: string | null };
   affects_engines: string[];
   assignee: string | null;
   goal_id: string | null;
@@ -249,7 +235,7 @@ export interface Task {
   completed_at: string | null;
   /** Measured at +14 d after completion — observational (FR-AP-UI-05). */
   measured: { delta: number; confidence: "low" | "medium" | "high"; window_days: number; caveat: string } | null;
-  dismissed: { reason: string; resurfaces_at: string } | null;
+  dismissed: { reason: string; resurfaces_at: string | null } | null;
   patch: Patch | null;
   playbook_domain: string | null;
 }
@@ -371,27 +357,6 @@ export interface Attribution {
 /** Reports, sharing and themes (page-inventory §13, integrations-and-sharing §2–§5). */
 export type ReportSection = "overview" | "growth_map" | "matrix" | "competitors" | "sources" | "tasks" | "aux";
 
-/** Generated server-side into every artifact; survives branding removal (NFR-AGY-05). */
-export interface MethodologyFooter {
-  data_through: string;
-  engines: string[];
-  timeframe: string;
-  sample_size: number;
-  live_capture_ratio: number | null;
-  scoring_version: string;
-  weight_overrides: Record<string, number> | null;
-  note: string;
-}
-
-export interface ReportExport {
-  export_id: string;
-  format: "pdf" | "csv";
-  filename: string;
-  download_url: string;
-  footer: MethodologyFooter;
-  pdf: { used: number; cap: number | null };
-}
-
 export interface ScheduledReport {
   id: string;
   label: string;
@@ -506,28 +471,6 @@ export interface DailyLookups {
   resets_at: string;
 }
 
-/** Settings (page-inventory §15). */
-export interface WorkspaceDetail {
-  id: string;
-  name: string;
-  slug: string;
-  region: "us-east-1" | "eu-central-1";
-  timezone: string;
-  org_type: "in_house" | "agency";
-  plan_key: string;
-  created_at: string;
-  /** Set by DELETE: the workspace is removed after a 30-day grace period. */
-  deletion_scheduled_at: string | null;
-}
-
-export interface ApiKey {
-  id: string;
-  label: string;
-  prefix: string;
-  created_at: string;
-  last_used_at: string | null;
-}
-
 export interface AuditEntry {
   id: string;
   at: string;
@@ -554,13 +497,6 @@ export interface AutoTopup {
   threshold: number | null;
   max_per_cycle: number | null;
   used_this_cycle: number;
-}
-
-export interface CreditPack {
-  key: string;
-  credits: number;
-  price_usd: string;
-  min_plan_key: string;
 }
 
 export interface Addon {

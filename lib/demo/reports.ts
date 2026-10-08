@@ -2,7 +2,8 @@
  * DEMO ONLY. Reports, share tokens, scheduled reports and the agency theme
  * (integrations-and-sharing §2–§5). Exports are real files: CSV text and a minimal valid PDF.
  */
-import type { MethodologyFooter, ReportSection, ScheduledReport } from "@/lib/api/pending";
+import type { MethodologyFooter } from "@/lib/api/contract";
+import type { ReportSection, ScheduledReport } from "@/lib/api/pending";
 import type { PortalTab, ShareToken } from "@/lib/api/contract";
 import type { AgencyTheme } from "@/lib/api/contract";
 import { ENGINE_LABEL, type EngineKey } from "@/lib/engines";
@@ -31,9 +32,10 @@ export function themesOf(ws: WsExt): AgencyTheme[] {
 export function footerFor(p: DemoProject, ws: DemoWorkspace, timeframe: string): MethodologyFooter {
   const sc = scorecards(p, ws.plan, { timeframe, engines: [], topics: [] }, ws.timezone);
   return {
-    data_through: new Date(p.lastRunAt ?? Date.now()).toISOString(),
+    data_through: p.lastRunAt ? new Date(p.lastRunAt).toISOString() : null,
     engines: PLAN_ENGINES[ws.plan].map((e) => ENGINE_LABEL[e as EngineKey] ?? e),
-    timeframe,
+    engine_data_sources: sc.engines.map((e) => ({ engine_key: e.engine_key, data_source: e.data_source ?? null })),
+    timeframe: (["24h", "7d", "30d", "90d"] as const).find((x) => x === timeframe) ?? "30d",
     sample_size: sc.blended.metrics.cells_total,
     live_capture_ratio: p.profile ? 0.82 : null,
     scoring_version: "v1",
@@ -44,7 +46,7 @@ export function footerFor(p: DemoProject, ws: DemoWorkspace, timeframe: string):
 
 export function footerLines(f: MethodologyFooter): string[] {
   return [
-    `Data through ${f.data_through.slice(0, 16).replace("T", " ")} UTC · ${f.timeframe} · ${f.sample_size} answers · live-capture ratio ${f.live_capture_ratio === null ? "n/a" : `${Math.round(f.live_capture_ratio * 100)}%`} · scoring ${f.scoring_version}${f.weight_overrides ? " · custom weights" : ""}`,
+    `Data through ${f.data_through ? `${f.data_through.slice(0, 16).replace("T", " ")} UTC` : "n/a (nothing measured yet)"} · ${f.timeframe} · ${f.sample_size} answers · live-capture ratio ${f.live_capture_ratio === null ? "n/a" : `${Math.round(f.live_capture_ratio * 100)}%`} · scoring ${f.scoring_version}${f.weight_overrides ? " · custom weights" : ""}`,
     `Engines: ${f.engines.join(", ")}`,
     f.note,
   ];
@@ -64,7 +66,7 @@ export function reportRows(p: DemoProject, ws: DemoWorkspace, timeframe: string,
   }
   if (sections.includes("tasks")) {
     rows.push(["section", "ref", "title", "status", "severity", "impact", "rule"]);
-    for (const t of tasksOf(p)) rows.push(["tasks", t.short_ref, t.title, t.status, t.severity, String(t.impact_score), t.rule_code]);
+    for (const t of tasksOf(p)) rows.push(["tasks", t.short_ref, t.title, t.status, t.severity ?? "", String(t.impact_score), t.rule_code ?? ""]);
   }
   if (sections.includes("competitors") && !hideCompetitors) {
     rows.push(["section", "entity", "baseline"]);

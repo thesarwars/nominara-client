@@ -1,9 +1,10 @@
 /** DEMO ONLY. Tasks and goals (api-specification §3 Tasks, Analytics → goals). */
-import type { Milestone } from "@/lib/api/contract";
+import type { Milestone, ServedTask, ServedTaskEvent } from "@/lib/api/contract";
 import type { Goal, Task, TaskEvent } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { scorecards } from "../data";
 import { json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
+import type { DemoWorkspace } from "../state";
 import { uuidFrom } from "../prompts";
 import { DAY } from "../random";
 import { state } from "../state";
@@ -35,6 +36,67 @@ function log(p: object, t: Task, ctx: Ctx, kind: TaskEvent["kind"], text: string
 
 const STATUS_TEXT: Record<Task["status"], string> = { todo: "Moved to To do", in_progress: "Started", done: "Completed", dismissed: "Dismissed" };
 
+const LIST_PAGE = { cursor_next: null, has_more: false, limit: 100 };
+
+/** The demo keeps a rich internal task; the wire carries only what the contract serves. */
+const SERVED_SOURCE: Partial<Record<Task["source"]["type"], ServedTask["source"]>> = { aux_finding: "aux", aux: "aux", source_gap: "source", source: "source", displacement: "displacement" };
+
+function userIdOf(ws: DemoWorkspace | null, name: string | null): string | null {
+  if (!name) return null;
+  const hit = ws?.members.find((m) => state().users.get(m.userId)?.name === name);
+  return hit?.userId ?? name;
+}
+function nameOf(ws: DemoWorkspace | null, id: string | null): string | null {
+  if (!id) return null;
+  return state().users.get(id)?.name ?? id;
+}
+
+function toServed(t: Task, ws: DemoWorkspace | null): ServedTask {
+  const manual = t.source.type === "manual" || t.rule_code === "MANUAL";
+  return {
+    id: t.task_id,
+    short_ref: t.short_ref,
+    project_id: t.project_id,
+    goal_id: t.goal_id,
+    title: t.title,
+    description: "",
+    kind: t.kind,
+    origin: manual ? "manual" : "auto",
+    status: t.status,
+    severity: t.severity,
+    source: SERVED_SOURCE[t.source.type] ?? "content",
+    rule_code: manual ? null : t.rule_code,
+    priority: 0,
+    impact_score: t.impact_score,
+    effort: t.effort ? (t.effort.toLowerCase() as NonNullable<ServedTask["effort"]>) : null,
+    assignee_id: userIdOf(ws, t.assignee),
+    due_at: t.due_date ? `${t.due_date}T00:00:00.000Z` : null,
+    dismissed_reason: t.dismissed?.reason ?? null,
+    resurface_at: t.dismissed?.resurfaces_at ?? null,
+    completed_at: t.completed_at,
+    affected_url: null,
+    created_at: t.created_at,
+    updated_at: t.completed_at ?? t.created_at,
+  };
+}
+
+const SERVED_EVENT: Record<TaskEvent["kind"], ServedTaskEvent["event"]> = { created: "created", status: "status_changed", assigned: "assigned", goal: "goal_linked", due: "due_changed", comment: "commented", completed: "completed", measured: "evidence_refreshed" };
+
+function eventToServed(e: TaskEvent, taskId: string): ServedTaskEvent {
+  const dismissed = e.kind === "status" && e.text.startsWith("Dismissed");
+  return {
+    id: e.event_id,
+    task_id: taskId,
+    event: dismissed ? "dismissed" : SERVED_EVENT[e.kind],
+    actor: { id: null, display_name: e.actor, type: e.actor === "Nominara" ? "system" : "user" },
+    from_value: null,
+    to_value: dismissed ? e.text.replace(/^Dismissed:\s*/, "") : null,
+    comment_body: e.kind === "comment" ? e.text : null,
+    payload: null,
+    occurred_at: e.at,
+  };
+}
+
 function findTask(ws: string | null, id: string) {
   for (const p of state().projects.values()) {
     if (p.workspaceId !== ws) continue;
@@ -50,7 +112,7 @@ export const planRoutes: Route[] = [
     /^\/v1\/projects\/([^/]+)\/tasks$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
-      return p ? json(tasksOf(p)) : problem(404, "not_found", "Project not found.");
+      return p ? json(tasksOf(p).map((t) => toServed(t, workspaceOf(ctx))), 200, {}, LIST_PAGE) : problem(404, "not_found", "Project not found.");
     },
   ],
   [
@@ -59,7 +121,7 @@ export const planRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
-      const b = ctx.body as { title?: string; source?: Task["source"]; goal_id?: string | null };
+      const b = ctx.body as { title?: string; kind?: Task["kind"]; goal_id?: string };
       if (!b.title?.trim()) return problem(400, "validation_failed", "A task needs a title.");
       const list = tasksOf(p);
       const t: Task = {
@@ -69,11 +131,11 @@ export const planRoutes: Route[] = [
         title: b.title.trim(),
         status: "todo",
         severity: "medium",
-        kind: "content",
+        kind: b.kind ?? "content",
         impact_score: 50,
         effort: "M",
         rule_code: "MANUAL",
-        source: b.source ?? { type: "manual", label: "Added by hand", href: null },
+        source: { type: "manual", label: "Added by hand", href: null },
         affects_engines: [],
         assignee: null,
         goal_id: b.goal_id ?? null,
@@ -86,7 +148,7 @@ export const planRoutes: Route[] = [
         playbook_domain: null,
       };
       list.push(t);
-      return json(t, 201);
+      return json(toServed(t, workspaceOf(ctx)), 201);
     },
   ],
   [
@@ -95,7 +157,8 @@ export const planRoutes: Route[] = [
     (ctx, m) => {
       const hit = findTask(ctx.workspaceId, m[1]!);
       if (!hit) return problem(404, "not_found", "Task not found.");
-      const b = ctx.body as { status?: Task["status"]; assignee?: string | null; goal_id?: string | null; due_date?: string | null; dismiss_reason?: string };
+      const body = ctx.body as { status?: Task["status"]; assignee_id?: string | null; goal_id?: string | null; due_at?: string | null; dismiss_reason?: string };
+      const b = { status: body.status, assignee: body.assignee_id === undefined ? undefined : nameOf(workspaceOf(ctx), body.assignee_id), goal_id: body.goal_id, due_date: body.due_at === undefined ? undefined : body.due_at ? body.due_at.slice(0, 10) : null, dismiss_reason: body.dismiss_reason };
       if (b.status === "dismissed") {
         if (!b.dismiss_reason?.trim()) return problem(400, "validation_failed", "Dismissing needs a reason.", { issues: [{ path: ["dismiss_reason"], message: "Required" }] });
         hit.t.dismissed = { reason: b.dismiss_reason.trim(), resurfaces_at: new Date(Date.now() + 180 * DAY).toISOString() };
@@ -117,7 +180,7 @@ export const planRoutes: Route[] = [
         hit.t.due_date = b.due_date;
         log(hit.p, hit.t, ctx, "due", b.due_date ? `Due ${b.due_date}` : "Due date cleared");
       }
-      return json(hit.t);
+      return json(toServed(hit.t, workspaceOf(ctx)));
     },
   ],
   [
@@ -143,7 +206,12 @@ export const planRoutes: Route[] = [
         measured_impact: null,
         visible_in_portal: true,
       } as Milestone);
-      return json({ ...hit.t, verification: { at_48h: new Date(Date.now() + 2 * DAY).toISOString(), at_14d: new Date(Date.now() + 14 * DAY).toISOString(), caveat: METRIC_COPY.milestone_caveat } });
+      const done = ((hit.p as WithEvents).extraMilestones ?? []).at(-1)!;
+      return json({
+        task: toServed(hit.t, workspaceOf(ctx)),
+        milestone: { id: done.milestone_id, kind: done.kind, occurred_at: done.occurred_at },
+        verification: { at_48h: new Date(Date.now() + 2 * DAY).toISOString(), at_14d: new Date(Date.now() + 14 * DAY).toISOString() },
+      });
     },
   ],
   [
@@ -188,7 +256,7 @@ planRoutes.push(
     /^\/v1\/tasks\/([^/]+)\/events$/,
     (ctx, m) => {
       const hit = findTask(ctx.workspaceId, m[1]!);
-      return hit ? json([...eventsOf(hit.p, hit.t)].reverse()) : problem(404, "not_found", "Task not found.");
+      return hit ? json([...eventsOf(hit.p, hit.t)].reverse().map((e) => eventToServed(e, hit.t.task_id)), 200, {}, LIST_PAGE) : problem(404, "not_found", "Task not found.");
     },
   ],
   [
@@ -200,7 +268,7 @@ planRoutes.push(
       const body = (ctx.body as { body?: string }).body?.trim();
       if (!body || body.length > 4000) return problem(400, "validation_failed", "A comment needs 1–4,000 characters.");
       log(hit.p, hit.t, ctx, "comment", body);
-      return json(eventsOf(hit.p, hit.t).at(-1), 201);
+      return json(eventToServed(eventsOf(hit.p, hit.t).at(-1)!, hit.t.task_id), 201);
     },
   ],
 );
