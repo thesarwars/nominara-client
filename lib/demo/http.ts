@@ -75,7 +75,7 @@ export function signIn(userId: string): string {
   const s = state();
   const sid = crypto.randomUUID();
   const first = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === userId));
-  s.sessions.set(sid, { userId, workspaceId: first?.id ?? null });
+  s.sessions.set(sid, { userId, workspaceId: first?.id ?? null, strongAt: Date.now() });
   return sid;
 }
 

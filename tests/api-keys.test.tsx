@@ -47,9 +47,9 @@ describe("NEW-D-4 FE: the list renders the contract fields", () => {
   it("NEW-D-4 FE AC1: shows name and key_prefix (never the old label/prefix) and what the key may do", async () => {
     s.listApiKeys.mockResolvedValue(ok([key()]));
     mount();
-    expect(await screen.findByText("Reporting pipeline")).toBeInTheDocument();
-    expect(screen.getByText(/nk_live_7Q2c/)).toBeInTheDocument();
-    expect(screen.getByText(/read-only/i)).toBeInTheDocument();
+    const row = (await screen.findByText("Reporting pipeline")).closest("li")!;
+    expect(within(row).getByText(/nk_live_7Q2c/)).toBeInTheDocument();
+    expect(within(row).getByText(/read-only/i)).toBeInTheDocument(); // scoped to the row: the Access select also offers "Read-only"
   });
 
   it("NEW-D-4 FE AC2: a revoked key says Revoked in words with its date, and cannot be revoked again", async () => {

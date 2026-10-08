@@ -520,14 +520,6 @@ export interface WorkspaceDetail {
   deletion_scheduled_at: string | null;
 }
 
-export interface ApiKey {
-  id: string;
-  label: string;
-  prefix: string;
-  created_at: string;
-  last_used_at: string | null;
-}
-
 export interface AuditEntry {
   id: string;
   at: string;

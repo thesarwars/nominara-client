@@ -1,6 +1,7 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
 import type { LedgerEntry } from "@/lib/api/contract";
-import type { Addon, ApiKey, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "@/lib/api/pending";
+import type { ApiKey } from "@/lib/api/contract";
+import type { Addon, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "@/lib/api/pending";
 import { json, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { DAY, hash } from "../random";
@@ -17,6 +18,13 @@ type Ext = WsExt & {
   deletionAt?: string | null;
   transfer?: { to_user_id: string; requested_at: string } | null;
 };
+
+/** Matches the API's step-up window: a strong authentication counts for five minutes. */
+const STEP_UP_WINDOW_MS = 5 * 60_000;
+
+function keysOf(ws: Ext): ApiKey[] {
+  return (ws.apiKeys ??= [{ id: "key-1", name: "Reporting pipeline", key_prefix: "nk_live_7Q2c", permissions: ["workspace:read", "project:read", "tracking:read"], project_scope: null, created_by: "", last_used_at: new Date(Date.now() - 3_600_000).toISOString(), expires_at: null, revoked_at: null, created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString() }]);
+}
 
 const ROLES = ["admin", "manager", "analyst", "viewer"] as const;
 const LEDGER_ACTION: Record<string, LedgerEntry["action_code"]> = {
@@ -177,27 +185,34 @@ export const settingsRoutes: Route[] = [
       return new Response(null, { status: 204 });
     },
   ],
-  // api keys — secret returned once
+  // api keys — secret returned once; create needs a fresh step-up (NEW-D-4)
   [
     "GET",
     /^\/v1\/api-keys$/,
-    (ctx) => json(((workspaceOf(ctx) as Ext).apiKeys ??= [{ id: "key-1", label: "Reporting pipeline", prefix: "nk_live_7Q2c", created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString(), last_used_at: new Date(Date.now() - 3_600_000).toISOString() }])),
+    (ctx) => json(keysOf(workspaceOf(ctx) as Ext)),
   ],
   [
     "POST",
     /^\/v1\/api-keys$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
+      const strongAt = ctx.sid ? state().sessions.get(ctx.sid)?.strongAt : undefined;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to create an API key.", { methods: ["webauthn", "email_otp"] });
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      // .strict(): the contract has no other fields (the pre-contract `label` is refused).
+      const extra = Object.keys(body).filter((k) => !["name", "permissions", "project_scope", "expires_at"].includes(k));
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const permissions = Array.isArray(body.permissions) ? (body.permissions as string[]) : ["workspace:read", "project:read", "tracking:read"];
+      if (extra.length || !name || permissions.some((p) => !/^[a-z_]+:[a-z_]+$/.test(p))) return problem(400, "validation_failed", "Name the key and give it valid permissions.", { issues: extra.map((k) => ({ path: [k], message: "unrecognized key" })) });
       const max = planValue(ws.plan, "api.keys_max");
-      const keys = (ws.apiKeys ??= []);
+      const keys = keysOf(ws);
+      const activeCount = keys.filter((k) => !k.revoked_at).length;
       if (max === 0) return problem(403, "feature_not_in_plan", "API keys are not in your plan.", { key: "api.keys_max", min_plan: "business" });
-      if (typeof max === "number" && keys.length >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: keys.length });
-      const label = (ctx.body as { label?: string }).label?.trim();
-      if (!label) return problem(400, "validation_failed", "Name the key.");
+      if (typeof max === "number" && activeCount >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: activeCount });
       const secret = `nk_live_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/[^A-Za-z0-9]/g, "")}`;
-      const key: ApiKey = { id: crypto.randomUUID(), label, prefix: secret.slice(0, 12), created_at: new Date().toISOString(), last_used_at: null };
+      const key: ApiKey = { id: crypto.randomUUID(), name, key_prefix: secret.slice(0, 12), permissions, project_scope: null, created_by: ctx.userId ?? "", last_used_at: null, expires_at: null, revoked_at: null, created_at: new Date().toISOString() };
       keys.unshift(key);
-      audit(ws, ctx, "api_key.created", label, "security", "warning");
+      audit(ws, ctx, "api_key.created", name, "security", "warning");
       return json({ key, secret }, 201);
     },
   ],
@@ -206,11 +221,13 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/api-keys\/([^/]+)$/,
     (ctx, m) => {
       const ws = workspaceOf(ctx) as Ext;
-      const i = (ws.apiKeys ?? []).findIndex((k) => k.id === m[1]);
-      if (i < 0) return problem(404, "not_found", "Key not found.");
-      audit(ws, ctx, "api_key.revoked", ws.apiKeys![i]!.label, "security", "notice");
-      ws.apiKeys!.splice(i, 1);
-      return new Response(null, { status: 204 });
+      const key = keysOf(ws).find((k) => k.id === m[1]);
+      if (!key) return problem(404, "not_found", "Key not found.");
+      if (!key.revoked_at) {
+        key.revoked_at = new Date().toISOString(); // soft, idempotent: a second revoke keeps the first timestamp
+        audit(ws, ctx, "api_key.revoked", key.name, "security", "notice");
+      }
+      return json(key);
     },
   ],
   // audit log

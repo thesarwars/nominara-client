@@ -1,7 +1,7 @@
 "use server";
 
-import type { AgencyTheme, AgencyThemeBody, ApiResult, BillingPortalSession, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceUpdated } from "./contract";
-import type { Addon, ApiKey, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "./pending";
+import type { AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceUpdated } from "./contract";
+import type { Addon, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "./pending";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetail>> {
@@ -39,16 +39,17 @@ export async function revokeInvitation(workspaceId: string, invitationId: string
 }
 
 export async function listApiKeys(): Promise<ApiResult<ApiKey[]>> {
-  return pending<ApiKey[]>("GET", "/api-keys");
+  return settle((await client()).GET("/v1/api-keys"));
 }
 
-/** The secret is returned once. */
-export async function createApiKey(label: string): Promise<ApiResult<{ key: ApiKey; secret: string }>> {
-  return pending("POST", "/api-keys", { label }, { "Idempotency-Key": idempotencyKey("api-key") });
+/** Needs a fresh step-up (401 step_up_required). The secret is in this response and nowhere else, ever. */
+export async function createApiKey(body: CreateApiKeyBody): Promise<ApiResult<CreatedApiKey>> {
+  return settle((await client()).POST("/v1/api-keys", { body, headers: { "Idempotency-Key": idempotencyKey("api-key") } }));
 }
 
-export async function revokeApiKey(id: string): Promise<ApiResult<null>> {
-  return pending<null>("DELETE", `/api-keys/${id}`);
+/** Soft, idempotent revoke: the key stays in the list, marked revoked. */
+export async function revokeApiKey(id: string): Promise<ApiResult<ApiKey>> {
+  return settle((await client()).DELETE("/v1/api-keys/{id}", params({ id })));
 }
 
 export async function listPasskeys(): Promise<ApiResult<Passkeys>> {
