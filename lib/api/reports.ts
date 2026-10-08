@@ -1,10 +1,9 @@
 "use server";
 
-import type { ApiResult, MethodologyFooter, MintShareTokenBody, ReportExport, ReportExportBody } from "./contract";
-import type { ScheduledReport } from "./pending";
+import type { ApiResult, MethodologyFooter, ScheduleDelivery, ScheduledReport, ScheduledReportBody, MintShareTokenBody, ReportExport, ReportExportBody } from "./contract";
 import type { MintedShareToken, ShareToken, ShareTokenView } from "./contract";
 import type { AgencyTheme } from "./contract";
-import { client, idempotencyKey, params, pending, settle } from "./transport";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function listThemes(): Promise<ApiResult<AgencyTheme[]>> {
   return settle((await client()).GET("/v1/agency/theme"));
@@ -38,21 +37,22 @@ export async function getShareTokenViews(id: string): Promise<ApiResult<ShareTok
 }
 
 export async function listSchedules(): Promise<ApiResult<ScheduledReport[]>> {
-  return pending<ScheduledReport[]>("GET", "/scheduled-reports");
+  return settle((await client()).GET("/v1/scheduled-reports"));
 }
 
-export async function createSchedule(body: Omit<ScheduledReport, "id" | "paused" | "next_run_at" | "deliveries">): Promise<ApiResult<ScheduledReport>> {
-  return pending<ScheduledReport>("POST", "/scheduled-reports", body, { "Idempotency-Key": idempotencyKey("schedule") });
+export async function createSchedule(body: ScheduledReportBody): Promise<ApiResult<ScheduledReport>> {
+  return settle((await client()).POST("/v1/scheduled-reports", { body }));
 }
 
 export async function setSchedulePaused(id: string, paused: boolean): Promise<ApiResult<ScheduledReport>> {
-  return pending<ScheduledReport>("PATCH", `/scheduled-reports/${id}`, { paused });
+  return settle((await client()).PATCH("/v1/scheduled-reports/{id}", { ...params({ id }), body: { paused } }));
 }
 
 export async function deleteSchedule(id: string): Promise<ApiResult<null>> {
-  return pending<null>("DELETE", `/scheduled-reports/${id}`);
+  return settle((await client()).DELETE("/v1/scheduled-reports/{id}", params({ id })));
 }
 
-export async function sendScheduleNow(id: string): Promise<ApiResult<ScheduledReport>> {
-  return pending<ScheduledReport>("POST", `/scheduled-reports/${id}/send-now`, {}, { "Idempotency-Key": idempotencyKey("send-now") });
+/** Queues one delivery now; the answer is that delivery (status delivered | failed | skipped_cap | logged). */
+export async function sendScheduleNow(id: string): Promise<ApiResult<ScheduleDelivery>> {
+  return settle((await client()).POST("/v1/scheduled-reports/{id}/send-now", params({ id })));
 }

@@ -7,6 +7,7 @@ import { ApiError, unwrap } from "@/lib/api/errors";
 import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalSources, getPortalTasks } from "@/lib/api/portal";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtPct, fmtScore } from "@/lib/format";
+import { DataSourceTag } from "@/components/metrics";
 import { Sparkline } from "@/components/metrics/Sparkline";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
@@ -230,7 +231,9 @@ function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTa
         <tbody className="tnum">
           {matrix.data.engines.map((e) => (
             <tr key={e.engine_key}>
-              <td className="py-1">{engineLabel(e.engine_key)}</td>
+              <td className="py-1">
+                {engineLabel(e.engine_key)} <DataSourceTag source={e.data_source} />
+              </td>
               <td className="py-1 text-right font-semibold">{fmtScore(e.visibility_score)}</td>
               <td className="py-1 text-right opacity-70">presence {fmtPct(e.presence_rate)}</td>
             </tr>

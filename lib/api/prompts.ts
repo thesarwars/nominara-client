@@ -1,7 +1,7 @@
 "use server";
 
-import type { ActivatePromptsResult, ApiResult, CreatePromptResult, GeneratePromptsResult, Matrix, PromptList, PromptListItem, ResultDocument, Topic, UpdatePromptBody } from "./contract";
-import type { Displacement, ReparseDiff } from "./pending";
+import type { ActivatePromptsResult, ApiResult, Displacement, CreatePromptResult, GeneratePromptsResult, Matrix, PromptList, PromptListItem, ResultDocument, Topic, UpdatePromptBody } from "./contract";
+import type { ReparseDiff } from "./pending";
 
 import { routeServed } from "./availability";
 import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
@@ -58,7 +58,7 @@ export async function reparseResult(resultId: string): Promise<ApiResult<Reparse
 }
 
 export async function getDisplacements(projectId: string): Promise<ApiResult<Displacement[]>> {
-  return routeServed.displacements ? pending<Displacement[]>("GET", `/projects/${projectId}/displacements`) : notAvailableYet("Displacement tracking");
+  return settle((await client()).GET("/v1/projects/{id}/displacements", params({ id: projectId }, { limit: "200" })));
 }
 
 export async function renameTopic(topicId: string, label: string): Promise<ApiResult<Topic>> {

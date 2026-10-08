@@ -63,6 +63,24 @@ export type LedgerQuery = NonNullable<paths["/v1/billing/wallet/ledger"]["get"][
 export type DomainVerification = DataOf<paths["/v1/projects/{id}/domain-verification"]["get"]>;
 export type VerificationState = DataOf<paths["/v1/projects/{id}/domain-verification"]["post"]>;
 export type VerificationMethod = VerificationState["method"];
+/**
+ * Paginated list routes (`listOf: true` in nominara-api) put the ROW type, not an array, in the
+ * generated document's `data` (the runtime envelope's `data` is the array of rows). Item types are
+ * taken from either form so the day the document says "array" nothing here changes.
+ * Reported to the API team with the checkpoint-3 evidence.
+ */
+type RowOf<D> = D extends readonly (infer I)[] ? I : D;
+export type AuxAudit = RowOf<DataOf<paths["/v1/projects/{id}/aux-audits"]["get"]>>;
+export type AuxFinding = RowOf<DataOf<paths["/v1/projects/{id}/aux-findings"]["get"]>>;
+export type UpdateAuxFindingBody = BodyOf<paths["/v1/aux-findings/{id}"]["patch"]>;
+export type Displacement = RowOf<DataOf<paths["/v1/projects/{id}/displacements"]["get"]>>;
+export type DisplacementDismissal = DataOf<paths["/v1/displacements/{id}/dismiss"]["post"]>;
+export type ScheduledReport = DataOf<paths["/v1/scheduled-reports"]["get"]>[number];
+export type ScheduledReportBody = BodyOf<paths["/v1/scheduled-reports"]["post"]>;
+export type ScheduleDelivery = ScheduledReport["deliveries"][number];
+export type PortalGrowthMap = DataOf<paths["/v1/portal/growth-map"]["get"]>;
+export type PortalTasks = DataOf<paths["/v1/portal/tasks"]["get"]>;
+export type PortalMatrix = DataOf<paths["/v1/portal/matrix"]["get"]>;
 
 export type { ErrorCode };
 
@@ -98,8 +116,8 @@ export interface ResponseMeta {
 }
 
 export type ApiResult<T> =
-  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta; pagination?: Pagination }
-  | { ok: false; status: number; error: Problem; wallet: WalletHeaders | null };
+  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta; pagination?: Pagination; demo?: true }
+  | { ok: false; status: number; error: Problem; wallet: WalletHeaders | null; demo?: true };
 
 export function parseWalletHeaders(h: Headers): WalletHeaders | null {
   const available = h.get("x-nominara-credits-available");

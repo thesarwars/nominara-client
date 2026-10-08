@@ -2,7 +2,8 @@
 
 import type { CSSProperties } from "react";
 import type { GrowthMap, Scorecards } from "@/lib/api/contract";
-import type { AuxAudit, Task } from "@/lib/api/pending";
+import type { AuxAudit } from "@/lib/api/contract";
+import type { Task } from "@/lib/api/pending";
 import type { AgencyTheme, MethodologyFooter, ReportSection, SourceIndex } from "@/lib/api/contract";
 import { MethodologyFooterView } from "./MethodologyFooterView";
 import { engineLabel } from "@/lib/engines";

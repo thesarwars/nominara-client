@@ -1,6 +1,6 @@
 /** DEMO ONLY. Displacement events and the competitive panel, derived from the matrix. */
 import type { CompetitorPanel, CompetitorRow } from "@/lib/api/contract";
-import type { Displacement } from "@/lib/api/pending";
+import type { DemoDisplacement as Displacement } from "./models";
 import { PLAN_ENGINES, planValue, type Tier } from "./plans";
 import { cellFor, promptsOf, uuidFrom } from "./prompts";
 import { DAY, hash, isoDay, rng } from "./random";

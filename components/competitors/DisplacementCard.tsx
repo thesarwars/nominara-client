@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { Displacement } from "@/lib/api/pending";
+import type { Displacement } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtPct } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
@@ -11,8 +11,8 @@ import { cx } from "@/components/ui/cx";
 
 const CLASS: Record<string, string> = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" };
 
-function pos(x: { rank: number | null; position_class: string | null }) {
-  return x.rank === null ? "absent" : `rank ${x.rank}${x.position_class ? ` (${CLASS[x.position_class] ?? x.position_class})` : ""}`;
+function pos(rank: number | null, positionClass: string | null) {
+  return rank === null ? "absent" : `rank ${rank}${positionClass ? ` (${CLASS[positionClass] ?? positionClass})` : ""}`;
 }
 
 /**
@@ -21,9 +21,11 @@ function pos(x: { rank: number | null; position_class: string | null }) {
  */
 export function DisplacementCard({
   d,
+  promptText,
   slug,
   highlighted,
   planCreated,
+  planAvailable,
   busy,
   timeZone,
   onPlan,
@@ -31,9 +33,13 @@ export function DisplacementCard({
   onDismiss,
 }: {
   d: Displacement;
+  /** The prompt's words, from the prompt list (the served row names the prompt by id). */
+  promptText: string | null;
   slug: string;
   highlighted: boolean;
   planCreated: boolean;
+  /** False while the API does not serve the recovery-plan route: the control says so instead of failing after the click. */
+  planAvailable: boolean;
   busy: boolean;
   timeZone: string;
   onPlan: () => void;
@@ -42,26 +48,26 @@ export function DisplacementCard({
 }) {
   const recovered = !!d.recovered_at;
   return (
-    <article id={`disp-${d.event_id}`} className={cx("rounded-lg border bg-surface p-4", highlighted ? "border-primary ring-2 ring-primary-soft" : "border-line", recovered && "opacity-75")}>
+    <article id={`disp-${d.id}`} className={cx("rounded-lg border bg-surface p-4", highlighted ? "border-primary ring-2 ring-primary-soft" : "border-line", recovered && "opacity-75")}>
       <header className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="tnum rounded-sm bg-critical-bg px-1.5 py-0.5 text-[11px] font-semibold text-critical">IMPACT {d.impact_score}</span>
         <span className="font-medium text-fg">{engineLabel(d.engine_key)}</span>
-        <span className="text-fg-2">· “{d.prompt_text}”</span>
+        {promptText && <span className="text-fg-2">· “{promptText}”</span>}
         <span className="ml-auto text-[12px] text-muted">
-          {fmtDate(d.previous_at, timeZone)} → {fmtDate(d.detected_at, timeZone)}
+          detected {fmtDate(d.detected_at, timeZone)}
         </span>
         {recovered && <Badge tone="ok">recovered {fmtDate(d.recovered_at, timeZone)}</Badge>}
       </header>
       <p className="mt-2 text-[13px] text-fg">
-        You held <span className="font-semibold">{pos(d.before)}</span> → now <span className="font-semibold text-critical">{pos(d.after)}</span>
+        You held <span className="font-semibold">{pos(d.before_position, d.before_position_class)}</span> → now <span className="font-semibold text-critical">{pos(d.after_position, d.after_position_class)}</span>
       </p>
       <div className="mt-3 grid gap-4 md:grid-cols-3">
         <section>
           <h4 className="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Who took it</h4>
           <ul className="space-y-1 text-[13px]">
             {d.takers.map((t) => (
-              <li key={t.label}>
-                <span className="font-medium text-fg">{t.label}</span> <span className="tnum text-muted">rank {t.rank ?? "—"} · prominence {t.prominence.toFixed(2)}</span>{" "}
+              <li key={t.entity_label}>
+                <span className="font-medium text-fg">{t.entity_label}</span> <span className="tnum text-muted">rank {t.position ?? "—"} · prominence {t.prominence.toFixed(2)}</span>{" "}
                 <span className="text-muted">({CLASS[t.position_class] ?? t.position_class})</span>
               </li>
             ))}
@@ -72,12 +78,10 @@ export function DisplacementCard({
           <ul className="space-y-1 text-[13px]">
             {d.citation_gap.map((g) => (
               <li key={g.url}>
-                <a href={`https://${g.url}`} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline">
-                  {g.url} <Icon name="external" size={11} />
+                <a href={g.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline">
+                  {g.domain} <Icon name="external" size={11} />
                 </a>
-                <span className="block text-[12px] text-muted">
-                  held by {g.held_by.join(", ")} · {g.note}
-                </span>
+                <span className="block text-[12px] text-muted">held by {g.held_by.join(", ")}</span>
               </li>
             ))}
           </ul>
@@ -86,13 +90,11 @@ export function DisplacementCard({
           <h4 className="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Concepts their sources cover, your page omits</h4>
           <ul className="space-y-1 text-[13px]">
             {d.concept_gap.map((c) => (
-              <li key={c.phrase}>
+              <li key={c.concept}>
                 <Link href={`/p/${slug}/geo?analysis=alignment`} className="font-medium text-fg hover:underline">
-                  “{c.phrase}”
+                  “{c.concept}”
                 </Link>
-                <span className="block text-[12px] text-muted">
-                  in {fmtPct(c.corpus_doc_ratio)} of cited passages · absent from {c.absent_from}
-                </span>
+                <span className="block text-[12px] text-muted">in {fmtPct(c.prevalence)} of cited passages</span>
               </li>
             ))}
           </ul>
@@ -104,8 +106,8 @@ export function DisplacementCard({
             <Icon name="check" size={13} /> Recovery plan created — view tasks <Icon name="arrowRight" size={12} />
           </Link>
         ) : (
-          <Button size="sm" variant="primary" onClick={onPlan} disabled={busy || recovered}>
-            Create recovery plan ({d.recovery_task_count} tasks)
+          <Button size="sm" variant="primary" onClick={onPlan} disabled={busy || recovered || !planAvailable} title={planAvailable ? undefined : "Recovery plans aren’t available yet."}>
+            Create recovery plan ({d.recovery_task_count} tasks){planAvailable ? "" : " — not available yet"}
           </Button>
         )}
         <Button size="sm" onClick={onCompare}>

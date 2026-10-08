@@ -12,8 +12,12 @@ import { IS_DEMO } from "@/lib/env";
 export const routeServed = {
   /** GET /v1/projects/{id}/rendering-quality */
   renderingQuality: IS_DEMO,
-  /** GET /v1/projects/{id}/displacements */
-  displacements: IS_DEMO,
+  /** POST /v1/displacements/{id}/recovery-plan (the displacement feed and dismiss are served; the plan is not) */
+  recoveryPlan: IS_DEMO,
+  /** POST /v1/projects/{id}/aux-audits (the manual, priced re-audit; only the GET list is served) */
+  manualAudit: IS_DEMO,
+  /** POST /v1/aux-findings/{id}/create-task */
+  findingTask: IS_DEMO,
   /** GET /v1/results/{id}/raw */
   rawResponse: IS_DEMO,
   /** POST /v1/results/{id}/reparse */

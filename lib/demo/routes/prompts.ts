@@ -3,6 +3,7 @@ import type { ActivatePromptsResult, GeneratePromptsResult, PromptList } from "@
 import type { ReparseDiff } from "@/lib/api/pending";
 import type { Topic } from "@/lib/api/contract";
 import { displacementsOf } from "../competitive";
+import { toWireDisplacement } from "../wire";
 import { topicWire } from "../data";
 import { available, debit, json, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
@@ -244,7 +245,15 @@ export const promptRoutes: Route[] = [
     /^\/v1\/projects\/([^/]+)\/displacements$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
-      return p ? json(displacementsOf(p, workspaceOf(ctx)!.plan)) : problem(404, "not_found", "Project not found.");
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const plan = workspaceOf(ctx)!.plan;
+      const withDismissed = ctx.url.searchParams.get("include_dismissed") === "true";
+      const dismissedAt = (p as { dismissedAt?: Record<string, string> }).dismissedAt ?? {};
+      const rows = displacementsOf(p, plan, withDismissed).map((d) => toWireDisplacement(d, p, { dismissedAt: dismissedAt[d.event_id] ?? null }));
+      const kind = ctx.url.searchParams.get("kind");
+      const engine = ctx.url.searchParams.get("engine");
+      const list = rows.filter((d) => (!kind || d.kind === kind) && (!engine || d.engine_key === engine)).sort((a, b) => b.impact_score - a.impact_score);
+      return json(list, 200, {}, { cursor_next: null, has_more: false, limit: Number(ctx.url.searchParams.get("limit") ?? 50) });
     },
   ],
   [

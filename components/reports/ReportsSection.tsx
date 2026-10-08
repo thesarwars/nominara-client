@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { ReportSection, ScheduledReport } from "@/lib/api/pending";
+import type { ReportSection, ScheduledReport } from "@/lib/api/contract";
 import type { PortalTab, ShareToken } from "@/lib/api/contract";
 import { getGrowthMap, getScorecards } from "@/lib/api/analytics";
 import { getLatestAudit } from "@/lib/api/aux";
@@ -292,6 +292,10 @@ export function ReportsSection() {
                           <span className="inline-flex items-center gap-1 text-ok">
                             <Icon name="check" size={12} /> delivered to {d.recipients}
                           </span>
+                        ) : d.status === "logged" ? (
+                          <span className="inline-flex items-center gap-1 text-fg-2">
+                            <Icon name="info" size={12} /> logged for {d.recipients} — not emailed yet
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-critical">
                             <Icon name="alert" size={12} /> {d.status === "skipped_cap" ? "skipped — export cap" : "failed"}
@@ -336,7 +340,7 @@ export function ReportsSection() {
           </div>
         )}
       </Modal>
-      <ScheduleDialog open={schedule} onOpenChange={setSchedule} projectId={pid} projectName={project.name} sections={sections} pdfOk={pdfOk} onCreated={() => qc.invalidateQueries({ queryKey: qk.schedules(ws) })} />
+      <ScheduleDialog open={schedule} onOpenChange={setSchedule} projectId={pid} projectName={project.name} sections={sections} pdfOk={pdfOk} timeframe={tf} onCreated={() => qc.invalidateQueries({ queryKey: qk.schedules(ws) })} />
     </div>
   );
 }
@@ -447,7 +451,7 @@ function ShareDialog({ open, onOpenChange, projectId, projectName, defaults, onM
   );
 }
 
-function ScheduleDialog({ open, onOpenChange, projectId, projectName, sections, pdfOk, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; projectId: string; projectName: string; sections: ReportSection[]; pdfOk: boolean; onCreated: () => void }) {
+function ScheduleDialog({ open, onOpenChange, projectId, projectName, sections, pdfOk, timeframe, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; projectId: string; projectName: string; sections: ReportSection[]; pdfOk: boolean; timeframe: ScheduledReport["timeframe"]; onCreated: () => void }) {
   const push = useToasts((s) => s.push);
   const [label, setLabel] = useState(`${projectName} — monthly report`);
   const [cadence, setCadence] = useState<ScheduledReport["cadence"]>("monthly");
@@ -456,7 +460,7 @@ function ScheduleDialog({ open, onOpenChange, projectId, projectName, sections, 
   const [format, setFormat] = useState<ScheduledReport["format"]>(pdfOk ? "pdf" : "csv");
   const [recipients, setRecipients] = useState("");
   const create = useMutation({
-    mutationFn: async () => unwrap(await createSchedule({ label: label.trim(), project_ids: [projectId], sections, cadence, day: Number(day), hour: Number(hour), format, recipients: recipients.split(/[,\s]+/).filter(Boolean) })),
+    mutationFn: async () => unwrap(await createSchedule({ label: label.trim(), project_ids: [projectId], sections, cadence, day: Number(day), hour: Number(hour), format, recipients: recipients.split(/[,\s]+/).filter(Boolean), timeframe })),
     onSuccess: () => {
       onCreated();
       onOpenChange(false);

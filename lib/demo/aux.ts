@@ -4,7 +4,8 @@
  * with what the findings list shows — including the hard cap.
  */
 import type { DomainVerification, VerificationMethod } from "@/lib/api/contract";
-import type { AuxAudit, AuxCategory, AuxFinding, Patch, Severity } from "@/lib/api/pending";
+import type { AuxCategory, Patch, Severity } from "@/lib/api/pending";
+import type { DemoAuxAudit as AuxAudit, DemoAuxFinding as AuxFinding } from "./models";
 import { uuidFrom } from "./prompts";
 import { DAY, hash } from "./random";
 import type { DemoProject } from "./state";

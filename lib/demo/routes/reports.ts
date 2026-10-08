@@ -1,5 +1,5 @@
 /** DEMO ONLY. Report exports, share tokens, scheduled reports, theme (api-specification §3 Agency, sharing & portal). */
-import type { ScheduledReport } from "@/lib/api/pending";
+import type { DemoScheduledReport as ScheduledReport } from "../models";
 import type { PortalTab, ReportExport, ReportSection, ShareTokenView } from "@/lib/api/contract";
 import { APP_URL, json, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
@@ -136,6 +136,8 @@ export const reportRoutes: Route[] = [
         hour: b.hour ?? 8,
         format: b.format ?? "pdf",
         recipients,
+        timeframe: b.timeframe ?? "30d",
+        theme_id: b.theme_id ?? null,
         paused: false,
         next_run_at: nextRun(b.cadence, b.day ?? 1, b.hour ?? 8),
         deliveries: [],
@@ -151,8 +153,11 @@ export const reportRoutes: Route[] = [
     (ctx, m) => {
       const s = schedulesOf(workspaceOf(ctx) as WsExt, []).find((x) => x.id === m[1]);
       if (!s) return problem(404, "not_found", "Schedule not found.");
-      const b = ctx.body as { paused?: boolean };
+      const b = ctx.body as Partial<ScheduledReport>;
       if (typeof b.paused === "boolean") s.paused = b.paused;
+      if (b.label?.trim()) s.label = b.label.trim();
+      if (b.recipients) s.recipients = b.recipients;
+      if (b.timeframe) s.timeframe = b.timeframe;
       s.next_run_at = s.paused ? null : nextRun(s.cadence, s.day, s.hour);
       return json(s);
     },
@@ -178,14 +183,15 @@ export const reportRoutes: Route[] = [
       const cap = pdfCap(ws.plan);
       const capped = s.format !== "csv" && cap !== null && (ws.pdfUsed ?? 0) >= cap;
       if (!capped && s.format !== "csv") ws.pdfUsed = (ws.pdfUsed ?? 0) + 1;
-      s.deliveries.unshift({
+      const delivery: ScheduledReport["deliveries"][number] = {
         delivery_id: crypto.randomUUID(),
         at: new Date().toISOString(),
         status: capped ? "skipped_cap" : "delivered",
         reason: capped ? `PDF export cap of ${cap} reached; resets ${state().wallets.get(ws.id)?.cycleEnd}.` : null,
         recipients: capped ? 0 : s.recipients.length,
-      });
-      return json(s);
+      };
+      s.deliveries.unshift(delivery);
+      return json(delivery);
     },
   ],
 ];

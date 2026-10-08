@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import type { Displacement, ReparseDiff } from "@/lib/api/pending";
+import type { Displacement } from "@/lib/api/contract";
+import type { ReparseDiff } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { routeServed } from "@/lib/api/availability";
 import { getRawUrl, getResult, reparseResult } from "@/lib/api/prompts";
@@ -88,7 +89,7 @@ export function LiveAnswerDrawer({
               <Icon name="refresh" size={13} /> Re-parse — free
             </Button>
             {displacement && (
-              <Link href={`/p/${projectSlug}/competitors?displacement=${displacement.event_id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-fg hover:bg-surface-2">
+              <Link href={`/p/${projectSlug}/competitors?displacement=${displacement.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-fg hover:bg-surface-2">
                 <Icon name="flag" size={13} /> Diagnose displacement — free
               </Link>
             )}

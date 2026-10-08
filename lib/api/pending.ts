@@ -10,7 +10,7 @@
  * onboarding step 4 (FR-ONB-04 asks for suggestions on URL blur, before a project id exists).
  */
 
-import type { GeoAction, GeoAnalysisSummary } from "./contract";
+import type { AuxAudit, AuxFinding, GeoAction, GeoAnalysisSummary } from "./contract";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 
@@ -142,26 +142,6 @@ export interface GeoPatch {
   created_at: string;
 }
 
-/** A displacement event (scoring-models §9, page-inventory §7). */
-export interface Displacement {
-  event_id: string;
-  prompt_id: string;
-  prompt_text: string;
-  engine_key: string;
-  detected_at: string;
-  previous_at: string;
-  impact_score: number;
-  kind: "presence_lost" | "position_lost" | "class_downgrade" | "render_downgrade";
-  before: { rank: number | null; position_class: string | null };
-  after: { rank: number | null; position_class: string | null };
-  takers: { label: string; rank: number | null; prominence: number; position_class: string }[];
-  citation_gap: { url: string; held_by: string[]; note: string }[];
-  concept_gap: { phrase: string; corpus_doc_ratio: number; absent_from: string }[];
-  recovery_task_count: number;
-  before_result_id: string;
-  after_result_id: string;
-  recovered_at: string | null;
-}
 
 /** Before/after of a re-parse from stored raw text — 0 credits (FR-PA-08). */
 export interface ReparseDiff {
@@ -253,32 +233,39 @@ export interface Goal {
 /** AUX Health (page-inventory §10, aux-and-geo-analysis §2–§5). */
 export type AuxCategory = "crawler_access" | "structured_data" | "context_fitness" | "render_mode" | "entity_clarity" | "freshness";
 
-export interface AuxAudit {
-  audit_id: string;
-  project_id: string;
-  /** Scheduled, onboarding and post-fix audits are free; only `manual` is priced (FR-AX-UI-06). */
-  trigger: "scheduled" | "onboarding" | "post_fix" | "manual";
-  scope: "full" | "public_surface";
-  status: "running" | "completed" | "failed";
-  completed_at: string | null;
-  pages_crawled: number;
-  aux_score: number | null;
-  uncapped_score: number | null;
-  /** True while any critical crawler-access finding is open: the score is capped at 72. */
-  capped: boolean;
-  delta: number | null;
-  rule_version: string;
-  categories: { category: AuxCategory; weight: number; subscore: number }[];
-  /** Rules not run on an unverified domain — always named (FR-AX-UI-05). */
-  excluded_rules: { rule_code: string; title: string }[];
-  passed: string[];
-  credits_charged: number;
-  /** Pending: the manual re-audit price for this project's page count. */
-  manual_price: { credits: number; pages: number };
-  next_scheduled_at: string | null;
+
+
+/**
+ * What the AUX Health screen shows that GET /aux-audits and GET /aux-findings do not serve. Optional,
+ * so the screen renders nothing in their place when the API omits them (nothing is fabricated); only
+ * the demo backend fills them. Delete a member when the API serves it.
+ */
+export interface AuxAuditExtras {
+  /** The manual re-audit price for this project's page count. The re-audit control is disabled without it. */
+  manual_price?: { credits: number; pages: number };
+  credits_charged?: number;
+  passed?: string[];
+  uncapped_score?: number | null;
+  next_scheduled_at?: string | null;
 }
 
-export interface AuxFinding {
+export interface AuxFindingExtras {
+  impact_score?: number;
+  fix?: string;
+  patch?: Patch | null;
+  links?: { label: string; href: string }[];
+  /** Human wording of the measured and threshold values (the served ones are numbers). */
+  measured_text?: string;
+  threshold_text?: string;
+  resurfaces_at?: string | null;
+}
+
+/** The served rows plus the optional members the API does not serve (see the Extras interfaces above). */
+export type AuxAuditView = AuxAudit & AuxAuditExtras;
+export type AuxFindingView = AuxFinding & AuxFindingExtras;
+
+/** An AUX finding as the tools surface (unserved, demo-allow-listed) returns it: the original rich shape, with fix and patch. The served finding is `AuxFinding` in contract.ts. */
+export interface ToolAuxFinding {
   finding_id: string;
   rule_code: string;
   title: string;
@@ -356,23 +343,7 @@ export interface Attribution {
 
 /** Reports, sharing and themes (page-inventory §13, integrations-and-sharing §2–§5). */
 export type { ReportSection } from "./contract";
-import type { ReportSection } from "./contract";
 
-export interface ScheduledReport {
-  id: string;
-  label: string;
-  project_ids: string[];
-  sections: ReportSection[];
-  cadence: "weekly" | "biweekly" | "monthly" | "quarterly";
-  day: number;
-  hour: number;
-  format: "pdf" | "csv" | "both";
-  recipients: string[];
-  paused: boolean;
-  next_run_at: string | null;
-  /** Every run is listed, including failures and cap skips — never silently dropped. */
-  deliveries: { delivery_id: string; at: string; status: "delivered" | "failed" | "skipped_cap"; reason: string | null; recipients: number }[];
-}
 
 /** Tools (page-inventory §14, api-specification §3 Tools, §9). Results are never scored into a project. */
 export interface ScanEngineResult {
@@ -432,7 +403,7 @@ export type ToolResult =
       cached: boolean;
       site_files: { file: string; status: number | null; verdicts: { agent: string; verdict: "allowed" | "blocked" | "not_mentioned"; line: string | null }[]; note: string | null }[];
       score: { aux_score: number; capped: boolean; categories: { category: AuxCategory; subscore: number }[] } | null;
-      findings: AuxFinding[];
+      findings: ToolAuxFinding[];
       excluded_rules: { rule_code: string; title: string }[];
       raw_vs_rendered: { raw_tokens: number; rendered_tokens: number } | null;
       pages: number;
