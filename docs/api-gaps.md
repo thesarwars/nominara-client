@@ -67,3 +67,19 @@ The demo backend implements them; against a real API the affected panel shows it
 10. **The matrix cell has no `position_class`.** page-inventory §6 filters the matrix by position class; the filter is shown disabled until the cell carries it.
 9. **Run discovery.** The first-results panel learns the onboarding run from `run.progress` events
    (`POST /projects` returns no run id). Returning one would allow a status link immediately.
+
+## Checkpoint 2 (2026-10-08): what the served contract still lacks
+
+The table above predates the regenerated client; most rows are served now. What the app still cannot show, and how it behaves until the API serves it:
+
+| Gap | Behaviour in the app |
+|---|---|
+| `open_playbook` action item carries a playbook slug; the only playbook route is keyed by domain (`/projects/{id}/sources/{domain}/playbook`) | Lands on the project's Sources section. Needs the domain on `primary_action`, or a slug-keyed route. |
+| The served task row has no measured impact, copy-ready patch, playbook domain, affected engines, or source link | Absent, never invented: no "measured" line, no Apply-patch button, no playbook link; the source reads "AUX finding / Source gap / Displacement / Content" without a link. |
+| `POST /projects/{id}/tasks` takes only `title`, `kind`, `goal_id` | A task created from a GEO action or a Live Answer no longer records where it came from; it reads "Added by hand". |
+| `POST /api-keys` requires `permissions`; the form has no picker | New keys are read-only (workspace, project, tracking, AUX, task read) and the form says so. A permission picker is a product decision. |
+| `POST /command/parse` cost is typed as the literal 0 (the spec says 1 credit for a model parse) | The command bar shows the served `cost.credits`; the billing schedule still lists 1. One of the two is wrong. |
+| `GET /billing/credit-packs` / `min_plan_key` | Shown as served; the app does not filter or gate packs by plan. |
+| The credit-pack return URL is `/settings/plan?credit_pack=success\|cancel` | The Plan page shows the return notice and refreshes the wallet for about a minute, or until the balance moves. |
+| Verification dates on task completion are nullable | When null the toast says no re-measurement is scheduled. |
+| `GET /billing/addons`, `/billing/usage`, `/billing/invoices`, `/billing/wallet/auto-topup`, `/audit-log`, `/agency/domains`, `/integrations/gsc`, `/scheduled-reports`, goals, `/tools/*`, `/projects/{id}/rendering-quality` | Still called through `pending()`; not in the client. |
