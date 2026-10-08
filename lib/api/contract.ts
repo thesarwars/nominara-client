@@ -180,3 +180,17 @@ export type UpdateTaskBody = BodyOf<paths["/v1/tasks/{id}"]["patch"]>;
 export type TaskCompletion = DataOf<paths["/v1/tasks/{id}/complete"]["post"]>;
 export type ServedTaskEvent = DataOf<paths["/v1/tasks/{id}/events"]["get"]>[number];
 export type CommandParse = DataOf<paths["/v1/command/parse"]["post"]>;
+
+/** Checkpoint 3 (fe-4a): billing settings, goals and rendering quality, now served. */
+export type AutoTopup = DataOf<paths["/v1/billing/wallet/auto-topup"]["put"]>;
+export type AutoTopupBody = BodyOf<paths["/v1/billing/wallet/auto-topup"]["put"]>;
+export type Invoice = DataOf<paths["/v1/billing/invoices"]["get"]>[number];
+export type Addon = DataOf<paths["/v1/billing/addons"]["get"]>[number];
+export type AddonKind = Addon["kind"];
+/** The 202 answer to an add-on change: `status: "pending"` until the billing webhook reconciles. */
+export type AddonChange = DataOf<paths["/v1/billing/addons"]["post"]>;
+export type BillingUsage = DataOf<paths["/v1/billing/usage"]["get"]>;
+export type Goal = DataOf<paths["/v1/projects/{id}/goals"]["get"]>[number];
+export type CreateGoalBody = BodyOf<paths["/v1/projects/{id}/goals"]["post"]>;
+export type RenderingQuality = DataOf<paths["/v1/projects/{id}/rendering-quality"]["get"]>;
+export type RenderingAttribute = RenderingQuality["blended"]["attributes"][number];

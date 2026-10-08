@@ -1,6 +1,7 @@
 /** DEMO ONLY. The action plan: tasks (generated from findings) and goals, per project. */
 import type { ActionItem } from "@/lib/api/contract";
-import type { Goal, Task } from "@/lib/api/pending";
+import type { Goal } from "@/lib/api/contract";
+import type { Task } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { PATCHES, findingsOf } from "./aux";
 import { displacementsOf } from "./competitive";
@@ -110,13 +111,21 @@ export function goalsOf(p: WithPlan): Goal[] {
     const id = uuidFrom(p.id, "goal", 0);
     const mine = tasks.filter((t) => t.goal_id === id);
     goals.push({
-      goal_id: id,
+      id,
+      project_id: p.id,
       title: "Be recommended for enterprise CRM reliability",
+      kind: "topic_authority",
+      target: { metric: "visibility_score", target_value: 80, prompt_cluster_id: uuidFrom(p.id, "cluster", "t-scale") },
+      baseline: { value: 61, cells: 120, at: new Date(Date.now() - 20 * DAY).toISOString() },
+      current: { value: 74, cells: 120, at: new Date().toISOString() },
+      progress_pct: Math.round(((74 - 61) / (80 - 61)) * 10000) / 100,
+      sample_state: "sufficient",
+      status: "active",
       target_date: new Date(Date.now() + 24 * DAY).toISOString().slice(0, 10),
-      topic_id: "t-scale",
-      metric: { label: "Visibility on this topic", start: 61, current: 74, target: 80 },
+      achieved_at: null,
       tasks_done: mine.filter((t) => t.status === "done").length,
       tasks_total: mine.length,
+      created_at: new Date(Date.now() - 20 * DAY).toISOString(),
     });
   }
   p.goals = goals;

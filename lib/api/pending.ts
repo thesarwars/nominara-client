@@ -3,7 +3,6 @@
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
- *   GET   /projects/{id}/rendering-quality     attribute coverage (D4)
  *   GET   /tools/runs                          shared tools history timeline
  *
  * Not documented anywhere yet (a request to the docs repo): a pre-creation URL fingerprint for
@@ -171,12 +170,6 @@ export interface ReparseDiff {
   after: { brand_present: boolean | null; rank: number | null; share_of_voice: number | null; sentiment_label: string | null };
 }
 
-export interface RenderingAttributes {
-  /** `cause`: the open AUX finding that suppresses a missing attribute (FR-RQ-03, FR-AX-UI-03). Pending field. */
-  attributes: { key: "price" | "rating" | "image" | "spec" | "description" | "link" | "availability"; present: boolean; cause?: { rule_code: string; title: string } | null }[];
-  rich_rendering_engines: string[];
-}
-
 export interface ToolRun {
   tool_run_id: string;
   tool_key: string;
@@ -238,16 +231,6 @@ export interface Task {
   dismissed: { reason: string; resurfaces_at: string | null } | null;
   patch: Patch | null;
   playbook_domain: string | null;
-}
-
-export interface Goal {
-  goal_id: string;
-  title: string;
-  target_date: string;
-  topic_id: string | null;
-  metric: { label: string; start: number | null; current: number | null; target: number };
-  tasks_done: number;
-  tasks_total: number;
 }
 
 /** AUX Health (page-inventory §10, aux-and-geo-analysis §2–§5). */
@@ -481,31 +464,6 @@ export interface AuditEntry {
   category: "security" | "billing" | "workspace" | "data";
   severity: "info" | "notice" | "warning";
   ip: string | null;
-}
-
-export interface Invoice {
-  id: string;
-  number: string;
-  period: string;
-  amount_usd: string;
-  status: "paid" | "open" | "void";
-  url: string;
-}
-
-export interface AutoTopup {
-  enabled: boolean;
-  pack_key: string | null;
-  threshold: number | null;
-  max_per_cycle: number | null;
-  used_this_cycle: number;
-}
-
-export interface Addon {
-  key: "extra_project" | "extra_seat";
-  quantity: number;
-  monthly_usd: number;
-  /** What one unit grants — an extra project always carries its own prompt slots (FR-CRD-05). */
-  grants: string;
 }
 
 export interface GscConnection {

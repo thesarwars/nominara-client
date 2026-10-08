@@ -1,22 +1,30 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { ApiKey, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
-import type { Addon, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice } from "@/lib/api/pending";
+import type { Addon, AddonChange, AddonKind, ApiKey, AutoTopup, BillingUsage, Invoice, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
+import type { AuditEntry, CustomDomain, GscConnection } from "@/lib/api/pending";
 import { json, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
+import { uuidFrom } from "../prompts";
 import { state, type DemoWorkspace } from "../state";
 
 type Ext = WsExt & {
   apiKeys?: ApiKey[];
   audit?: AuditEntry[];
   autoTopup?: AutoTopup;
-  addons?: Addon[];
+  addons?: DemoAddon[];
   gsc?: GscConnection;
   domains?: CustomDomain[];
   deletionAt?: string | null;
   transfer?: { to_user_id: string; requested_at: string } | null;
 };
+
+/** What the demo holds per add-on; the wire shape (`Addon`) is derived from it. */
+interface DemoAddon {
+  key: AddonKind;
+  quantity: number;
+  monthly_usd: number;
+}
 
 /** Matches the API's step-up window: a strong authentication counts for five minutes. */
 const STEP_UP_WINDOW_MS = 5 * 60_000;
@@ -77,11 +85,36 @@ function detail(ws: Ext): WorkspaceDetail {
   };
 }
 
-function addonsOf(ws: Ext): Addon[] {
+function addonsOf(ws: Ext): DemoAddon[] {
   return (ws.addons ??= [
-    { key: "extra_project", quantity: 0, monthly_usd: 49, grants: `+1 project with its own ${planValue(ws.plan, "prompts.max_per_project") ?? 0} prompt slots` },
-    { key: "extra_seat", quantity: 0, monthly_usd: 15, grants: "+1 seat" },
+    { key: "extra_project", quantity: 0, monthly_usd: 49 },
+    { key: "extra_seat", quantity: 0, monthly_usd: 15 },
   ]);
+}
+
+/** `grant` as the API states it: an extra project always carries its own prompt slots (FR-CRD-05). */
+function grantOf(ws: Ext, key: AddonKind): Addon["grant"] {
+  if (key === "extra_seat") return { projects: 0, prompt_slots: 0, seats: 1, statement: "+1 seat" };
+  const slots = Number(planValue(ws.plan, "prompts.max_per_project") ?? 0);
+  return { projects: 1, prompt_slots: slots, seats: 0, statement: `+1 project with its own ${slots} prompt slots` };
+}
+
+/** Like the API, only add-ons in force are listed. */
+function addonWire(ws: Ext, a: DemoAddon): Addon {
+  return { id: uuidFrom(ws.id, "addon", a.key), kind: a.key, quantity: a.quantity, unit_price_usd: a.monthly_usd.toFixed(2), grant: grantOf(ws, a.key), active_from: new Date(ws.createdAt).toISOString(), active_until: null };
+}
+
+/**
+ * The API answers 202 `pending` and the add-on lands when billing reconciles. The demo has no
+ * billing webhook, so it applies the change at once and still answers `pending`.
+ */
+function addonChange(ws: Ext, key: AddonKind, requested: number): AddonChange {
+  return { kind: key, status: "pending", quantity_requested: requested, effective: requested === 0 ? "period_end" : "immediate", effective_at: null, grant: grantOf(ws, key) };
+}
+
+/** The wallet's `auto_topup` member (GET /billing/wallet), off until configured. */
+export function autoTopupOf(ws: DemoWorkspace): AutoTopup {
+  return ((ws as Ext).autoTopup ??= { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0, trigger_active: false });
 }
 
 const isOwner = (ws: DemoWorkspace, ctx: Ctx) => ws.members.some((m) => m.userId === ctx.userId && m.role === "owner");
@@ -306,22 +339,17 @@ export const settingsRoutes: Route[] = [
     },
   ],
   [
-    "GET",
-    /^\/v1\/billing\/wallet\/auto-topup$/,
-    (ctx) => json(((workspaceOf(ctx) as Ext).autoTopup ??= { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0 })),
-  ],
-  [
     "PUT",
     /^\/v1\/billing\/wallet\/auto-topup$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      const b = ctx.body as Partial<AutoTopup>;
+      const b = ctx.body as Partial<Pick<AutoTopup, "enabled" | "pack_key" | "threshold" | "max_per_cycle">>;
       if (b.enabled) {
         if (!b.pack_key || !CREDIT_PACKS.some((p) => p.key === b.pack_key)) return problem(400, "validation_failed", "Pick a pack.");
         if (!b.threshold || b.threshold < 1) return problem(400, "validation_failed", "Set the balance that triggers a top-up.");
         if (!b.max_per_cycle || b.max_per_cycle < 1 || b.max_per_cycle > 10) return problem(400, "validation_failed", "Cap top-ups at 1–10 per cycle.");
       }
-      ws.autoTopup = { enabled: !!b.enabled, pack_key: b.enabled ? b.pack_key! : null, threshold: b.enabled ? b.threshold! : null, max_per_cycle: b.enabled ? b.max_per_cycle! : null, used_this_cycle: ws.autoTopup?.used_this_cycle ?? 0 };
+      ws.autoTopup = { enabled: !!b.enabled, pack_key: b.enabled ? b.pack_key! : null, threshold: b.enabled ? b.threshold! : null, max_per_cycle: b.enabled ? b.max_per_cycle! : null, used_this_cycle: ws.autoTopup?.used_this_cycle ?? 0, trigger_active: false };
       audit(ws, ctx, b.enabled ? "auto_topup.enabled" : "auto_topup.disabled", null, "billing", "notice");
       return json(ws.autoTopup);
     },
@@ -334,8 +362,10 @@ export const settingsRoutes: Route[] = [
       const price = planValue(ws.plan, "price.monthly_usd");
       const d = new Date();
       const rows: Invoice[] = [1, 2, 3].map((i) => {
-        const p = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
-        return { id: `inv-${i}`, number: `APX-${2026}${String(p.getUTCMonth() + 1).padStart(2, "0")}`, period: p.toISOString().slice(0, 7), amount_usd: typeof price === "number" ? `${price}.00` : "—", status: "paid", url: "#" };
+        const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
+        const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i + 1, 1));
+        const total = typeof price === "number" ? `${price}.00` : "0.00";
+        return { id: uuidFrom(ws.id, "invoice", i), number: `APX-${start.getUTCFullYear()}${String(start.getUTCMonth() + 1).padStart(2, "0")}`, status: "paid", subtotal: total, addon_amount: "0.00", credit_pack_amount: "0.00", total, currency: "usd", period_start: start.toISOString(), period_end: end.toISOString(), hosted_invoice_url: null, pdf_url: null, paid_at: end.toISOString() };
       });
       return json(rows);
     },
@@ -345,7 +375,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/addons$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      return json(addonsOf(ws));
+      return json(addonsOf(ws).filter((a) => a.quantity > 0).map((a) => addonWire(ws, a)));
     },
   ],
   // personal security (contract: /me/passkeys, /me/oauth)
@@ -392,14 +422,17 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/addons$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      const key = (ctx.body as { key?: string }).key;
-      const allowed = key === "extra_project" ? planValue(ws.plan, "projects.addon_allowed") : key === "extra_seat" ? planValue(ws.plan, "seats.addon_allowed") : false;
+      const { kind, quantity } = ctx.body as { kind?: string; quantity?: number };
+      const key = kind === "extra_project" || kind === "extra_seat" ? kind : null;
+      if (!key || typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1) return problem(400, "validation_failed", "Send an add-on kind and a whole quantity of at least 1.");
+      const allowed = key === "extra_project" ? planValue(ws.plan, "projects.addon_allowed") : planValue(ws.plan, "seats.addon_allowed");
       if (allowed !== true) return problem(403, "feature_not_in_plan", "That add-on isn't available on your plan.", { key: key === "extra_seat" ? "seats.addon_allowed" : "projects.addon_allowed", min_plan: key === "extra_seat" ? "starter" : "growth" });
-      const a = addonsOf(ws).find((x) => x.key === key);
-      if (!a) return problem(404, "not_found", "Unknown add-on.");
-      a.quantity += 1;
-      audit(ws, ctx, "addon.added", key!, "billing");
-      return json(a, 201);
+      const a = addonsOf(ws).find((x) => x.key === key)!;
+      // `quantity` is the desired total, never an increment; a lower total is a removal.
+      if (quantity < a.quantity) return problem(409, "conflict", "The requested total is below what this workspace holds: remove the add-on instead.");
+      a.quantity = quantity;
+      audit(ws, ctx, "addon.added", key, "billing");
+      return json(addonChange(ws, key, quantity), 202);
     },
   ],
   [
@@ -407,11 +440,11 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/addons\/([a-z_]+)$/,
     (ctx, m) => {
       const ws = workspaceOf(ctx) as Ext;
-      const a = (ws.addons ?? []).find((x) => x.key === m[1]);
+      const a = addonsOf(ws).find((x) => x.key === m[1]);
       if (!a || a.quantity === 0) return problem(404, "not_found", "Nothing to remove.");
-      a.quantity -= 1;
+      a.quantity = 0;
       audit(ws, ctx, "addon.removed", m[1]!, "billing");
-      return json(a);
+      return json(addonChange(ws, a.key, 0), 202);
     },
   ],
   [
@@ -420,7 +453,9 @@ export const settingsRoutes: Route[] = [
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
       const cap = planValue(ws.plan, "exports.pdf_per_cycle");
-      return json({ pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length });
+      const now = new Date();
+      const body: BillingUsage = { period_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(), pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length };
+      return json(body);
     },
   ],
   ["POST", /^\/v1\/billing\/portal-session$/, () => json({ portal_url: "https://billing.stripe.com/p/session/demo" })],

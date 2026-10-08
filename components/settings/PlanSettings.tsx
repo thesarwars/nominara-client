@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import type { AddonChange, AddonKind } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { addAddon, listAddons, openBillingPortal, removeAddon } from "@/lib/api/settings";
 import { startCheckout } from "@/lib/api/workspaces";
@@ -18,6 +20,8 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { Section } from "./SettingsShell";
+
+const ADDON_KINDS: AddonKind[] = ["extra_project", "extra_seat"];
 
 /** The rows a buyer compares. Deferred keys and the unpublished fair-use ceiling never render (FR-CRD-19/20). */
 const ROWS: [string, string][] = [
@@ -85,8 +89,17 @@ export function PlanSettings() {
     onError: (e: Error) => push({ title: "Couldn't change the plan", body: e.message, tone: "critical" }),
   });
   const portal = useMutation({ mutationFn: async () => unwrap(await openBillingPortal()), onSuccess: (r) => window.open(r.portal_url, "_blank", "noopener") });
-  const add = useMutation({ mutationFn: async (k: "extra_project" | "extra_seat") => unwrap(await addAddon(k)), onSuccess: refresh, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
-  const remove = useMutation({ mutationFn: async (k: "extra_project" | "extra_seat") => unwrap(await removeAddon(k)), onSuccess: refresh });
+  // 202 pending: billing changes the add-on and the webhook reconciles it, so the list below moves only then.
+  const [requested, setRequested] = useState<Partial<Record<AddonKind, AddonChange>>>({});
+  const held = (k: AddonKind) => addons.data?.find((a) => a.kind === k);
+  const noteRequest = (r: AddonChange) => {
+    setRequested((prev) => ({ ...prev, [r.kind]: r }));
+    refresh();
+    push({ title: r.quantity_requested === 0 ? "Removal scheduled" : "Add-on change requested", body: r.effective === "period_end" ? "It takes effect at the end of this billing period." : "It applies as soon as billing confirms it." });
+  };
+  // `quantity` is the desired total after the change, so adding one unit asks for held + 1.
+  const add = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await addAddon(k, (held(k)?.quantity ?? 0) + 1)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
+  const remove = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await removeAddon(k)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't remove it", body: e.message, tone: "critical" }) });
   const live = (key: string) => (ents.data?.entitlements as Record<string, { live: boolean }> | undefined)?.[key]?.live !== false;
   const rows = ROWS.filter(([k]) => live(k));
 
@@ -155,22 +168,29 @@ export function PlanSettings() {
 
       <Section title="Add-ons" subtitle="Billed monthly and pro-rated on your next invoice">
         <div id="addons" className="grid gap-3 md:grid-cols-2">
-          {(addons.data ?? []).map((a) => {
-            const allowed = a.key === "extra_project" ? ent(ents.data, "projects.addon_allowed") === true : ent(ents.data, "seats.addon_allowed") === true;
+          {ADDON_KINDS.map((kind) => {
+            const a = held(kind);
+            const qty = a?.quantity ?? 0;
+            const allowed = kind === "extra_project" ? ent(ents.data, "projects.addon_allowed") === true : ent(ents.data, "seats.addon_allowed") === true;
+            const req = requested[kind];
+            const waiting = req && (req.quantity_requested === 0 ? qty > 0 : req.quantity_requested > qty);
             return (
-              <div key={a.key} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-[13px]">
+              <div key={kind} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-[13px]">
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-fg">{a.key === "extra_project" ? "Extra project" : "Extra seat"}</p>
-                  <p className="text-[12px] text-fg-2">
-                    {a.grants} · ${a.monthly_usd}/month
-                  </p>
+                  <p className="font-medium text-fg">{kind === "extra_project" ? "Extra project" : "Extra seat"}</p>
+                  <p className="text-[12px] text-fg-2">{a ? `${a.grant.statement} · $${a.unit_price_usd}/month` : "The unit price isn’t shown until one is added."}</p>
                   {!allowed && <p className="text-[12px] text-muted">Not available on {PLAN_NAME[current]}.</p>}
+                  {waiting && (
+                    <p role="status" className="text-[12px] text-muted">
+                      {req.quantity_requested === 0 ? "Removal scheduled for the end of this billing period." : "Change requested. It shows here once billing confirms it."}
+                    </p>
+                  )}
                 </div>
-                <span className="tnum text-fg">× {a.quantity}</span>
-                <Button size="sm" variant="ghost" onClick={() => remove.mutate(a.key)} disabled={a.quantity === 0 || remove.isPending} aria-label={`Remove one ${a.key}`}>
-                  −
+                <span className="tnum text-fg">× {qty}</span>
+                <Button size="sm" variant="ghost" onClick={() => remove.mutate(kind)} disabled={qty === 0 || remove.isPending || waiting === true} aria-label={`Remove all ${kind === "extra_project" ? "extra projects" : "extra seats"} at the end of the billing period`}>
+                  Remove
                 </Button>
-                <Button size="sm" onClick={() => add.mutate(a.key)} disabled={!allowed || add.isPending}>
+                <Button size="sm" onClick={() => add.mutate(kind)} disabled={!allowed || add.isPending || waiting === true} aria-label={`Add one ${kind === "extra_project" ? "extra project" : "extra seat"}`}>
                   Add
                 </Button>
               </div>

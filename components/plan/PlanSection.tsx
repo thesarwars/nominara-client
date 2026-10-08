@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import type { Goal, Task } from "@/lib/api/pending";
+import type { Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { getTopics } from "@/lib/api/projects";
 import { completeTask, createGoal, createTask, listGoals, listTasks, updateTask } from "@/lib/api/tasks";
@@ -27,12 +27,6 @@ import { TaskDrawer } from "./TaskDrawer";
 type Sort = "impact" | "priority" | "age" | "goal";
 const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
 const OPEN: Task["status"][] = ["todo", "in_progress"];
-
-function goalProgress(g: Goal): number | null {
-  const { start, current, target } = g.metric;
-  if (start === null || current === null || target === start) return null;
-  return Math.max(0, Math.min(1, (current - start) / (target - start)));
-}
 
 /**
  * Action Plan — /p/{project}/plan (page-inventory §11, D5): a simple to-do list ordered by impact.
@@ -63,9 +57,9 @@ export function PlanSection() {
   const [title, setTitle] = useState("");
   const [goalForm, setGoalForm] = useState({ title: "", topic_id: "", target: "", target_date: "" });
 
-  const goalId = search.get("goal") ?? goals.data?.[0]?.goal_id ?? "";
+  const goalId = search.get("goal") ?? goals.data?.[0]?.id ?? "";
   const taskId = search.get("task");
-  const goal = goals.data?.find((g) => g.goal_id === goalId) ?? null;
+  const goal = goals.data?.find((g) => g.id === goalId) ?? null;
   const setParam = (k: string, v: string | null) => {
     const q = new URLSearchParams(search.toString());
     if (v) q.set(k, v);
@@ -90,7 +84,7 @@ export function PlanSection() {
     onError: (e: Error) => push({ title: "Couldn't complete the task", body: e.message, tone: "critical" }),
   });
   const addTask = useMutation({
-    mutationFn: async () => unwrap(await createTask(pid, { title: title.trim(), goal_id: goal?.goal_id ?? null })),
+    mutationFn: async () => unwrap(await createTask(pid, { title: title.trim(), goal_id: goal?.id ?? null })),
     onSuccess: (t) => {
       refresh();
       setNewTask(false);
@@ -100,12 +94,12 @@ export function PlanSection() {
     onError: (e: Error) => push({ title: "Couldn't add the task", body: e.message, tone: "critical" }),
   });
   const addGoal = useMutation({
-    mutationFn: async () => unwrap(await createGoal(pid, { title: goalForm.title.trim(), topic_id: goalForm.topic_id || null, target: Number(goalForm.target), target_date: goalForm.target_date })),
+    mutationFn: async () => unwrap(await createGoal(pid, { title: goalForm.title.trim(), kind: goalForm.topic_id ? "topic_authority" : "engine_score", target_value: Number(goalForm.target), ...(goalForm.topic_id ? { prompt_cluster_id: goalForm.topic_id } : {}), ...(goalForm.target_date ? { target_date: goalForm.target_date } : {}) })),
     onSuccess: (g) => {
       refresh();
       setNewGoal(false);
       setGoalForm({ title: "", topic_id: "", target: "", target_date: "" });
-      setParam("goal", g.goal_id);
+      setParam("goal", g.id);
     },
     onError: (e: Error) => push({ title: "Couldn't set the goal", body: e.message, tone: "critical" }),
   });
@@ -123,10 +117,10 @@ export function PlanSection() {
   if (!project || !ws) return <Skeleton className="m-6 h-96" />;
   const openCount = all.filter((t) => OPEN.includes(t.status)).length;
   const doneCount = all.filter((t) => t.status === "done").length;
-  const progress = goal ? goalProgress(goal) : null;
+  const progress = goal?.progress_pct ?? null;
   const drawerTask = taskId ? (all.find((t) => t.task_id === taskId) ?? null) : null;
   /** The goal's open tasks, ordered by what they contribute (impact) — FR-AP-UI-03. */
-  const goalTasks = goal ? all.filter((t) => t.goal_id === goal.goal_id && OPEN.includes(t.status)).sort((x, y) => y.impact_score - x.impact_score) : [];
+  const goalTasks = goal ? all.filter((t) => t.goal_id === goal.id && OPEN.includes(t.status)).sort((x, y) => y.impact_score - x.impact_score) : [];
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
@@ -158,9 +152,9 @@ export function PlanSection() {
                 <Icon name="target" size={15} className="text-primary" />
                 <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Goal</span>
                 {goals.data!.length > 1 ? (
-                  <Select value={goal.goal_id} onChange={(e) => setParam("goal", e.target.value)} aria-label="Goal" className="max-w-sm">
+                  <Select value={goal.id} onChange={(e) => setParam("goal", e.target.value)} aria-label="Goal" className="max-w-sm">
                     {goals.data!.map((g) => (
-                      <option key={g.goal_id} value={g.goal_id}>
+                      <option key={g.id} value={g.id}>
                         {g.title}
                       </option>
                     ))}
@@ -168,15 +162,15 @@ export function PlanSection() {
                 ) : (
                   <span className="text-[14px] font-medium text-fg">“{goal.title}”</span>
                 )}
-                <span className="ml-auto text-[12px] text-muted">target {fmtDate(goal.target_date, tz)}</span>
+                <span className="ml-auto text-[12px] text-muted">{goal.target_date ? `target ${fmtDate(goal.target_date, tz)}` : "no target date"}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="block h-2 w-56 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                  <span className="block h-full rounded-full bg-primary" style={{ width: `${(progress ?? 0) * 100}%` }} />
+                  <span className="block h-full rounded-full bg-primary" style={{ width: `${progress ?? 0}%` }} />
                 </span>
-                <span className="tnum text-[13px] font-medium text-fg">{progress === null ? "—" : `${Math.round(progress * 100)}%`}</span>
+                <span className="tnum text-[13px] font-medium text-fg">{progress === null ? "—" : `${Math.round(progress)}%`}</span>
                 <span className="tnum text-[13px] text-fg-2">
-                  {goal.metric.label} {goal.metric.start ?? "—"} → {goal.metric.current ?? "—"} (target {goal.metric.target}) · {goal.tasks_done} of {goal.tasks_total} tasks done
+                  {goal.kind === "topic_authority" ? "Visibility on this topic" : "Visibility Score"} {goal.baseline?.value ?? "—"} → {goal.current?.value ?? "—"} (target {goal.target.target_value}) · {goal.tasks_done} of {goal.tasks_total} tasks done{goal.sample_state === "insufficient" ? " · not enough answers yet to show progress" : ""}
                 </span>
               </div>
               {goalTasks.length > 0 && (
@@ -272,7 +266,7 @@ export function PlanSection() {
                   )}
                   {t.affects_engines.length > 0 && <span>affects {t.affects_engines.map((e) => engineLabel(e)).join(", ")}</span>}
                   {t.due_date && <span>due {fmtDate(t.due_date, tz)}</span>}
-                  {t.goal_id && t.goal_id === goal?.goal_id && <span className="text-primary-ink">goal</span>}
+                  {t.goal_id && t.goal_id === goal?.id && <span className="text-primary-ink">goal</span>}
                   {t.status === "done" && (
                     <span className="text-fg-2">
                       done {fmtDate(t.completed_at, tz)} · pinned
@@ -375,13 +369,13 @@ export function PlanSection() {
               <input type="number" min={1} max={100} value={goalForm.target} onChange={(e) => setGoalForm({ ...goalForm, target: e.target.value })} required className="h-8 w-full rounded-md border border-line px-2.5 focus:border-primary focus:outline-none" />
             </label>
             <label className="block">
-              <span className="mb-1 block text-fg-2">By</span>
-              <input type="date" value={goalForm.target_date} onChange={(e) => setGoalForm({ ...goalForm, target_date: e.target.value })} required className="h-8 w-full rounded-md border border-line px-2.5 focus:border-primary focus:outline-none" />
+              <span className="mb-1 block text-fg-2">By (optional)</span>
+              <input type="date" value={goalForm.target_date} onChange={(e) => setGoalForm({ ...goalForm, target_date: e.target.value })} className="h-8 w-full rounded-md border border-line px-2.5 focus:border-primary focus:outline-none" />
             </label>
           </div>
           <div className="flex justify-end gap-2">
             <Button onClick={() => setNewGoal(false)}>Cancel</Button>
-            <Button type="submit" variant="primary" disabled={addGoal.isPending || !goalForm.title.trim() || !goalForm.target || !goalForm.target_date}>
+            <Button type="submit" variant="primary" disabled={addGoal.isPending || !goalForm.title.trim() || !goalForm.target}>
               Set goal
             </Button>
           </div>

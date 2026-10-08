@@ -1,7 +1,7 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectList, Topic, Topics } from "./contract";
-import type { Fingerprint, RenderingAttributes } from "./pending";
+import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
+import type { Fingerprint } from "./pending";
 
 import { routeServed } from "./availability";
 import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
@@ -36,8 +36,8 @@ export async function getTopics(projectId: string): Promise<ApiResult<Topic[]>> 
   return r.ok ? { ...r, data: r.data.topics } : r;
 }
 
-export async function getRenderingAttributes(projectId: string): Promise<ApiResult<RenderingAttributes>> {
-  return routeServed.renderingQuality ? pending<RenderingAttributes>("GET", `/projects/${projectId}/rendering-quality`) : notAvailableYet("Rendering detail");
+export async function getRenderingQuality(projectId: string): Promise<ApiResult<RenderingQuality>> {
+  return settle((await client()).GET("/v1/projects/{id}/rendering-quality", params({ id: projectId })));
 }
 
 /** Undocumented endpoint (see pending.ts). A failure is non-blocking by design (FR-ONB-04). */

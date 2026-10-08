@@ -33,7 +33,7 @@ describe("AUX Health (page-inventory §10)", () => {
     expect(z.excluded_rules.length).toBeGreaterThan(0);
 
     const rq = (await call("GET", `/v1/projects/${zen.id}/rendering-quality`, cookie)).json.data;
-    expect(rq.attributes.find((x: { key: string }) => x.key === "price").cause.rule_code).toBe("AUX-R-012");
+    expect(rq.blended.attributes.find((x: { attribute: string }) => x.attribute === "price").cause.rule_code).toBe("AUX-R-012");
   });
 
   it("never lets a client resolve a finding; won't-fix needs a reason; re-audit echoes the exact price", async () => {

@@ -7,7 +7,8 @@
 import type { CreateProjectBody, CreateProjectResult, CreateWorkspaceBody, Discovery, Entitlements, ProjectList, Run, RunEstimate, Wallet, Workspace, WorkspaceList } from "@/lib/api/contract";
 import type { Topics } from "@/lib/api/contract";
 import type { AccessGrant, CommandParse } from "@/lib/api/contract";
-import type { Fingerprint, RenderingAttributes } from "@/lib/api/pending";
+import type { RenderingQuality } from "@/lib/api/contract";
+import type { Fingerprint } from "@/lib/api/pending";
 import type { Me, Persona, WorkspaceSummaryWire } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
 import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
@@ -18,6 +19,7 @@ import { hash, rng, round1 } from "./random";
 import { DEMO_EMAIL } from "./seed";
 import { findingsOf } from "./aux";
 import { sectionRoutes } from "./routes";
+import { autoTopupOf } from "./routes/settings";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
 
 import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
@@ -436,8 +438,8 @@ const coreRoutes: Route[] = [
         lifetime_granted: w.included,
         lifetime_purchased: w.purchased,
         lifetime_spent: 0,
-        // The wallet carries the auto-top-up configuration (API NEW-D-6); the demo wallet reports it off.
-        auto_topup: { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0, trigger_active: false },
+        // The wallet carries the auto-top-up configuration (API NEW-D-6); PUT /billing/wallet/auto-topup changes it.
+        auto_topup: autoTopupOf(workspaceOf(ctx)!),
       } satisfies Wallet;
       // Pending field: the shared daily counter for capture-backed tools, where the plan sets one.
       const daily_lookups =
@@ -590,13 +592,40 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
+      const ws = workspaceOf(ctx)!;
       const attrs = p.profile?.attributes ?? {};
-      const body: RenderingAttributes = {
-        attributes: (["price", "rating"] as const).map((key) => {
-          const f = attrs[key] ? undefined : findingsOf(p).find((x) => x.rendering === key && x.status !== "resolved" && x.status !== "wont_fix");
-          return { key, present: Boolean(attrs[key]), cause: f ? { rule_code: f.rule_code, title: f.title } : null };
+      const tf = ctx.url.searchParams.get("timeframe");
+      const timeframe = tf === "7d" || tf === "90d" ? tf : "30d";
+      const days = { "7d": 7, "30d": 30, "90d": 90 }[timeframe];
+      const to = new Date();
+      const rich = ["google_ai_mode"];
+      // Demo coverage: price and rating are all-or-nothing from the profile; the rest is not measured (null, never 0).
+      const WEIGHT = { price: 0.25, rating: 0.2, image: 0.15, spec: 0.15, description: 0.1, link: 0.1, availability: 0.05 } as const;
+      const attributesFor = (priced: boolean): RenderingQuality["blended"]["attributes"] =>
+        (Object.keys(WEIGHT) as (keyof typeof WEIGHT)[]).map((attribute) => {
+          const measured = priced && (attribute === "price" || attribute === "rating");
+          const f = measured && !attrs[attribute] ? findingsOf(p).find((x) => x.rendering === attribute && x.status !== "resolved" && x.status !== "wont_fix") : undefined;
+          return {
+            attribute,
+            weight: WEIGHT[attribute],
+            coverage: measured ? (attrs[attribute] ? 1 : 0) : null,
+            surface_unavailable: !priced && (attribute === "price" || attribute === "rating" || attribute === "availability"),
+            cause: f ? { finding_id: f.finding_id, rule_code: f.rule_code, severity: f.severity, title: f.title } : null,
+          };
+        });
+      const sc = scorecards(p, ws.plan, { timeframe, engines: [], topics: [] }, ws.timezone);
+      const score = sc.blended.metrics.rendering_quality;
+      const mentions = sc.blended.metrics.mentions_total;
+      const body: RenderingQuality = {
+        project_id: p.id,
+        timeframe,
+        window: { from: new Date(to.getTime() - days * 86_400_000).toISOString(), to: to.toISOString(), timezone: ws.timezone },
+        rich_rendering_engines: rich,
+        engines: PLAN_ENGINES[ws.plan].map((e) => {
+          const priced = rich.includes(e);
+          return { engine_key: e, display_name: null, renders_attributes: priced, has_priced_elements: priced, score: priced ? score : null, mentions_counted: priced ? mentions : 0, attributes: attributesFor(priced), data_source: "demo" };
         }),
-        rich_rendering_engines: ["google_ai_mode"],
+        blended: { score, mentions_counted: mentions, attributes: attributesFor(true), data_source: "demo" },
       };
       return json(body);
     },
