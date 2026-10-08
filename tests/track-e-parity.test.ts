@@ -45,10 +45,11 @@ describe("NEW-E-FE: the demo's Track E routes carry exactly the contract's keys"
     const revoked = (await call("DELETE", `/v1/share-tokens/${minted.token.id}`, cookie)).json.data;
     expect(keys(revoked)).toEqual(TOKEN_KEYS);
     expect(revoked.revoked_at).not.toBeNull();
-    // After revoke the link gets the same neutral refusal as an unknown one (no oracle).
+    // After revoke the API answers 401 token_revoked; an unknown link is 401 unauthenticated (portal-gate.test AC20 pins both codes).
     const after = await call("POST", "/v1/portal/session", undefined, { secret: minted.secret, password: "correct-horse" });
     const unknown = await call("POST", "/v1/portal/session", undefined, { secret: "x".repeat(43), password: "correct-horse" });
-    expect(after.res.status).toBe(unknown.res.status);
-    expect(after.json.error.code).toBe(unknown.json.error.code);
+    expect(after.res.status).toBe(401);
+    expect(unknown.res.status).toBe(401);
+    expect(after.json.error.code).toBe("token_revoked");
   });
 });

@@ -58,6 +58,6 @@ describe("Client portal (page-inventory §16)", () => {
     expect((await call("GET", `/v1/portal/tasks?project=${hub.id}`, pc)).status).toBe(403);
 
     await call("DELETE", `/v1/share-tokens/${m2.token.id}`, cookie);
-    expect((await call("GET", "/v1/portal/overview", pc)).status).toBe(410);
+    expect((await call("GET", "/v1/portal/overview", pc)).status).toBe(401); // 401 token_revoked, as the API answers
   });
 });

@@ -25,7 +25,7 @@ RED commit: aab026b — 11 of 11 failing, exit 1 (tests/credit-packs.test.tsx ag
 ## Not met this week, stated plainly
 
 - Running against the real API with Stripe sandbox (redirect to a real Checkout page, return, credit lands from the real webhook): needs a running real API; collected in NEW-A-17.
-- Keyboard-path Playwright journey for the buy flow: not run (no e2e run in this change).
+- Browser flow against the demo stub: e2e/credit-pack.spec.ts — **run**, 1 passed (Buy -> return URL -> status says the credits arrive when Stripe confirms -> "1,000 credits added" only after the wallet shows +1000), port 3178. A keyboard-only path was not separately scripted.
 - Visual regression: not applicable (no shape-carrying visual added).
 - The `credit_pack` return lands on `/settings/billing` only because the API names `/settings/plan` as its return path. If the API changes its return URL, `packReturnRedirect` is the single place to follow.
 - `settlement()` infers "landed" from the balance rising by the pack's credits. A concurrent debit during the wait can delay the message; it can never produce a false "added" (a debit lowers the balance). Reported as a known limitation.

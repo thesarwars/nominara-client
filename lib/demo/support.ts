@@ -25,3 +25,8 @@ export function grantSupportAccess(wsId: string, opts: { scope?: "metadata" | "f
   });
   s.supportGrants.set(wsId, rows);
 }
+
+/** Test hygiene for e2e: the demo workspace is shared across specs, so a spec that grants must also clear. */
+export function clearSupportAccess(wsId: string): void {
+  state().supportGrants.delete(wsId);
+}

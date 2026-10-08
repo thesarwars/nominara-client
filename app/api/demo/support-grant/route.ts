@@ -5,7 +5,7 @@
  */
 import { DATA_SOURCE } from "@/lib/api/transport";
 import { demoSession } from "@/lib/demo/backend";
-import { grantSupportAccess } from "@/lib/demo/support";
+import { clearSupportAccess, grantSupportAccess } from "@/lib/demo/support";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +15,14 @@ export async function POST(req: Request) {
   if (!session?.workspaceId) return new Response(null, { status: 401 });
   const body = (await req.json().catch(() => ({}))) as Parameters<typeof grantSupportAccess>[1];
   grantSupportAccess(session.workspaceId, body);
+  return new Response(null, { status: 204 });
+}
+
+/** Clears the workspace's grants so an e2e spec leaves the shared demo workspace as it found it. */
+export async function DELETE(req: Request) {
+  if (DATA_SOURCE !== "demo") return new Response(null, { status: 404 });
+  const session = demoSession(req.headers.get("cookie"));
+  if (!session?.workspaceId) return new Response(null, { status: 401 });
+  clearSupportAccess(session.workspaceId);
   return new Response(null, { status: 204 });
 }

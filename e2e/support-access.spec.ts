@@ -10,8 +10,17 @@ async function signInDemo(page: Page) {
   await expect(page.getByRole("heading", { name: "Active projects" })).toBeVisible({ timeout: 60_000 });
 }
 
-test("STORY-096 scenario 8 / NEW-D-5: an active support grant appears in the top-bar banner AND the trust panel", async ({ page }) => {
+// The demo workspace is shared by every spec: start with no grant and leave none behind.
+test.beforeEach(async ({ page }) => {
   await signInDemo(page);
+  expect((await page.request.delete("/api/demo/support-grant")).status()).toBe(204);
+});
+test.afterEach(async ({ page }) => {
+  await page.request.delete("/api/demo/support-grant");
+});
+
+test("STORY-096 scenario 8 / NEW-D-5: an active support grant appears in the top-bar banner AND the trust panel", async ({ page }) => {
+  await page.goto("/settings/trust");
   await expect(page.getByText("Support access: none")).toBeVisible();
 
   // The demo-only stand-in for the ops CLI (the product has no route that creates a grant).
