@@ -100,7 +100,7 @@ describe("NEW-D-5 FE: the trust panel lists the grants with all four async state
     mount(<SupportAccess ws="w1" tz="UTC" />);
     await screen.findByText(/SUP-4821/);
     expect(screen.queryByRole("button", { name: /grant|revoke|extend/i })).toBeNull();
-    expect(screen.getByText(/expires on its own|ends automatically|time-boxed/i)).toBeInTheDocument();
+    expect(screen.getByText(/expires on its own/i)).toBeInTheDocument();
   });
 });
 

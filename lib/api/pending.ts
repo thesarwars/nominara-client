@@ -4,7 +4,6 @@
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
  *   GET   /projects/{id}/rendering-quality     attribute coverage (D4)
- *   GET   /trust/access-grants                 support-access banner
  *   GET   /tools/runs                          shared tools history timeline
  *   POST  /command/parse                       server-side command parse
  *
@@ -177,12 +176,6 @@ export interface RenderingAttributes {
   /** `cause`: the open AUX finding that suppresses a missing attribute (FR-RQ-03, FR-AX-UI-03). Pending field. */
   attributes: { key: "price" | "rating" | "image" | "spec" | "description" | "link" | "availability"; present: boolean; cause?: { rule_code: string; title: string } | null }[];
   rich_rendering_engines: string[];
-}
-
-export interface AccessGrant {
-  grant_id: string;
-  scope: string;
-  expires_at: string;
 }
 
 export interface ToolRun {

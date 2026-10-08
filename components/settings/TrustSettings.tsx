@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { unwrap } from "@/lib/api/errors";
 import { getAuditLog } from "@/lib/api/settings";
-import { getAccessGrants } from "@/lib/api/session";
 import { fmtDateTime } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { ent } from "@/lib/session";
@@ -15,13 +14,13 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { Section } from "./SettingsShell";
+import { SupportAccess } from "./SupportAccess";
 
 /** Trust & Access (FR-SET-04): live support grants, the audit log with filters and export, security events. */
 export function TrustSettings() {
   const { ws, ents, me } = useShell();
   const tz = me.data?.timezone ?? "UTC";
   const [category, setCategory] = useState("");
-  const grants = useQuery({ queryKey: ["ws", ws ?? "", "grants"], queryFn: async () => unwrap(await getAccessGrants()), enabled: !!ws });
   const log = useQuery({ queryKey: ["ws", ws ?? "", "audit", category], queryFn: async () => unwrap(await getAuditLog({ category: category || undefined })), enabled: !!ws, placeholderData: (p) => p });
   const security = useQuery({ queryKey: ["ws", ws ?? "", "audit", "security"], queryFn: async () => unwrap(await getAuditLog({ category: "security" })), enabled: !!ws });
   const canExport = ent(ents.data, "audit_log.export") === true;
@@ -34,21 +33,7 @@ export function TrustSettings() {
   };
   return (
     <>
-      <Section title="Support access" subtitle="Nominara staff can see your data only through a time-boxed grant, shown here and in the top bar">
-        {(grants.data ?? []).length === 0 ? (
-          <p className="flex items-center gap-2 text-[13px] text-ok">
-            <Icon name="check" size={14} /> No one from Nominara has access right now.
-          </p>
-        ) : (
-          <ul className="space-y-1 text-[13px]">
-            {grants.data!.map((g) => (
-              <li key={g.grant_id} className="text-fg">
-                {g.scope} · until {fmtDateTime(g.expires_at, tz)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+      <SupportAccess ws={ws} tz={tz} />
       <Section
         title="Audit log"
         actions={

@@ -1,9 +1,8 @@
 "use server";
 
-import type { ApiResult, Entitlements, Wallet, WorkspaceList } from "./contract";
-import type { AccessGrant } from "./pending";
+import type { AccessGrant, ApiResult, Entitlements, Wallet, WorkspaceList } from "./contract";
 import type { Me, Persona } from "./contract";
-import { client, pending, settle } from "./transport";
+import { client, settle } from "./transport";
 
 export async function getMe(): Promise<ApiResult<Me>> {
   return settle((await client()).GET("/v1/me"));
@@ -25,6 +24,7 @@ export async function getWallet(): Promise<ApiResult<Wallet>> {
   return settle((await client()).GET("/v1/billing/wallet"));
 }
 
+/** Active support grants only (revoked_at IS NULL AND expires_at > now()): the transparency read. */
 export async function getAccessGrants(): Promise<ApiResult<AccessGrant[]>> {
-  return pending<AccessGrant[]>("GET", "/trust/access-grants");
+  return settle((await client()).GET("/v1/trust/access-grants"));
 }
