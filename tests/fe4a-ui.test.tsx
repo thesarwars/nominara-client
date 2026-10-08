@@ -35,7 +35,7 @@ const s = vi.mocked(settings);
 const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, data, wallet: null }) as ApiResult<T>;
 let qc: QueryClient;
 const wrap = (ui: ReactNode) => render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
-const addon = (kind: Addon["kind"], quantity: number): Addon => ({ id: "a1", kind, quantity, unit_price_usd: "15.00", grant: { projects: 0, prompt_slots: 0, seats: 1, statement: "+1 seat" }, active_from: "2026-10-01T00:00:00Z", active_until: null });
+const addon = (kind: Addon["kind"], quantity: number): Addon => ({ id: "a1", kind, display_name: kind, purchasable: true, quantity, unit_price_usd: "15.00", grant: { projects: 0, prompt_slots: 0, seats: 1, statement: "+1 seat" }, active_from: "2026-10-01T00:00:00Z", active_until: null });
 const change = (kind: Addon["kind"], q: number) => ({ kind, status: "pending" as const, quantity_requested: q, effective: q === 0 ? ("period_end" as const) : ("immediate" as const), effective_at: null, grant: { projects: 0, prompt_slots: 0, seats: 1, statement: "+1 seat" } });
 
 beforeEach(() => {

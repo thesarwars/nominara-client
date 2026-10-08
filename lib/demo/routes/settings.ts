@@ -101,7 +101,7 @@ function grantOf(ws: Ext, key: AddonKind): Addon["grant"] {
 
 /** Like the API, only add-ons in force are listed. */
 function addonWire(ws: Ext, a: DemoAddon): Addon {
-  return { id: uuidFrom(ws.id, "addon", a.key), kind: a.key, quantity: a.quantity, unit_price_usd: a.monthly_usd.toFixed(2), grant: grantOf(ws, a.key), active_from: new Date(ws.createdAt).toISOString(), active_until: null };
+  return { id: uuidFrom(ws.id, "addon", a.key), kind: a.key, display_name: a.key === "extra_seat" ? "Extra seat" : "Extra project", purchasable: true, quantity: a.quantity, unit_price_usd: a.monthly_usd.toFixed(2), grant: grantOf(ws, a.key), active_from: new Date(ws.createdAt).toISOString(), active_until: null };
 }
 
 /**
