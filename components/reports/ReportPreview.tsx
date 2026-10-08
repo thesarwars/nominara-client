@@ -2,11 +2,11 @@
 
 import type { CSSProperties } from "react";
 import type { GrowthMap, Scorecards } from "@/lib/api/contract";
-import type { MethodologyFooter } from "@/lib/api/contract";
-import type { AuxAudit, ReportSection, Task } from "@/lib/api/pending";
-import type { AgencyTheme, SourceIndex } from "@/lib/api/contract";
+import type { AuxAudit, Task } from "@/lib/api/pending";
+import type { AgencyTheme, MethodologyFooter, ReportSection, SourceIndex } from "@/lib/api/contract";
+import { MethodologyFooterView } from "./MethodologyFooterView";
 import { engineLabel } from "@/lib/engines";
-import { fmtDateTime, fmtPct, fmtScore } from "@/lib/format";
+import { fmtPct, fmtScore } from "@/lib/format";
 import { Skeleton } from "@/components/ui/States";
 
 export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibility overview", growth_map: "Growth Map", matrix: "Prompt matrix", competitors: "Competitors", sources: "Sources", tasks: "Action plan", aux: "AUX health" };
@@ -45,7 +45,8 @@ export function ReportPreview({
   sections: ReportSection[];
   hideCompetitors: boolean;
   theme: AgencyTheme | null;
-  footer: MethodologyFooter | undefined;
+  /** undefined = loading, null = unavailable (said out loud). */
+  footer: MethodologyFooter | null | undefined;
   sc: Scorecards | undefined;
   gm: GrowthMap | undefined;
   tasks: Task[] | undefined;
@@ -154,18 +155,7 @@ export function ReportPreview({
         )}
 
         <footer className="border-t pt-3 text-[10px] leading-relaxed opacity-75" style={{ borderColor: "color-mix(in oklab, currentColor 15%, transparent)" }}>
-          {footer ? (
-            <>
-              <p className="tnum">
-                Data through {footer.data_through ? fmtDateTime(footer.data_through, tz) : "n/a (nothing measured yet)"} · {footer.timeframe} · {footer.sample_size} answers · live-capture ratio {footer.live_capture_ratio === null ? "n/a" : fmtPct(footer.live_capture_ratio)} · scoring {footer.scoring_version}
-                {footer.weight_overrides ? " · custom weights" : ""}
-              </p>
-              <p>Engines: {footer.engines.join(", ")}</p>
-              <p>{footer.note}</p>
-            </>
-          ) : (
-            <Skeleton className="h-8 w-full" />
-          )}
+          <MethodologyFooterView footer={footer} tz={tz} />
           {!theme?.hide_nominara_brand && <p className="mt-1 opacity-70">Measured by Nominara</p>}
         </footer>
       </div>

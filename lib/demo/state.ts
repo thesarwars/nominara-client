@@ -99,7 +99,7 @@ export type DemoEvent = { event: string; data: Record<string, unknown> };
 
 export interface DemoState {
   users: Map<string, DemoUser>;
-  sessions: Map<string, { userId: string; workspaceId: string | null }>;
+  sessions: Map<string, { userId: string; workspaceId: string | null; /** ms epoch of the last strong authentication (step-up window). */ strongAt?: number }>;
   workspaces: Map<string, DemoWorkspace>;
   wallets: Map<string, DemoWallet>;
   projects: Map<string, DemoProject>;
@@ -111,6 +111,10 @@ export interface DemoState {
   dailyLookups: Map<string, number>;
   ledgers: Map<string, Record<string, unknown>[]>;
   listeners: Map<string, Set<(e: DemoEvent) => void>>;
+  /** Credit-pack purchases awaiting their (simulated) webhook, by purchase id. */
+  purchases: Map<string, { wsId: string; settleAt: number; key: string; credits: number; price_usd: string }>;
+  /** Support-access grants per workspace (the ops CLI's table; there is no HTTP route that writes it). */
+  supportGrants: Map<string, { id: string; scope: "metadata" | "findings" | "full"; allow_write: boolean; ticket_ref: string; justification: string; expires_at: string; created_at: string; revoked_at: string | null }[]>;
 }
 
 const g = globalThis as typeof globalThis & { __nominaraDemo?: DemoState };
@@ -129,6 +133,8 @@ export function state(): DemoState {
       dailyLookups: new Map(),
       ledgers: new Map(),
       listeners: new Map(),
+      purchases: new Map(),
+      supportGrants: new Map(),
     };
     seed(g.__nominaraDemo);
   }

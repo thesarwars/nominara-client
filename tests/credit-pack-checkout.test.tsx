@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkoutTarget, packReturn, usePackReturnRefresh, PACK_RETURN_COPY } from "@/lib/billing/pack-return";
+import { checkoutTarget, packReturn, PACK_RETURN_COPY } from "@/lib/billing/pack-return";
+import { usePackReturnRefresh } from "@/lib/billing/use-pack-return-refresh";
 
 /**
  * NEW-A-1 checkpoint-2 (the app half of STORY-076a): a pack is paid on Stripe's hosted page, and

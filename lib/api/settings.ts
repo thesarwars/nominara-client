@@ -1,6 +1,6 @@
 "use server";
 
-import type { AgencyTheme, AgencyThemeBody, ApiKey, ApiKeyPermission, ApiResult, BillingPortalSession, CreatedApiKey, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { Addon, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice } from "./pending";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
@@ -42,12 +42,12 @@ export async function listApiKeys(): Promise<ApiResult<ApiKey[]>> {
   return settle((await client()).GET("/v1/api-keys"));
 }
 
-/** The secret is returned once. */
-export async function createApiKey(name: string, permissions: ApiKeyPermission[]): Promise<ApiResult<CreatedApiKey>> {
-  return settle((await client()).POST("/v1/api-keys", { body: { name, permissions }, headers: { "Idempotency-Key": idempotencyKey("api-key") } }));
+/** Needs a fresh step-up (401 step_up_required). The secret is in this response and nowhere else, ever. */
+export async function createApiKey(body: CreateApiKeyBody): Promise<ApiResult<CreatedApiKey>> {
+  return settle((await client()).POST("/v1/api-keys", { body, headers: { "Idempotency-Key": idempotencyKey("api-key") } }));
 }
 
-/** Revocation keeps the row (with `revoked_at`); the key stops working at once. */
+/** Soft, idempotent revoke: the key stays in the list, marked revoked. */
 export async function revokeApiKey(id: string): Promise<ApiResult<ApiKey>> {
   return settle((await client()).DELETE("/v1/api-keys/{id}", params({ id })));
 }
@@ -82,7 +82,7 @@ export async function listCreditPacks(): Promise<ApiResult<CreditPack[]>> {
   return settle((await client()).GET("/v1/billing/credit-packs"));
 }
 
-/** Starts hosted Checkout. Credits land only when Stripe's verified webhook settles the purchase, never from this response. */
+/** Starts hosted Checkout. Pending until Stripe's webhook is verified: the response carries NO credits. */
 export async function purchasePack(key: string): Promise<ApiResult<CreditPackPurchase>> {
   return settle((await client()).POST("/v1/billing/credit-packs/{key}/purchase", { ...params({ key }), body: {}, headers: { "Idempotency-Key": idempotencyKey("pack") } }));
 }

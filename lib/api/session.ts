@@ -24,6 +24,7 @@ export async function getWallet(): Promise<ApiResult<Wallet>> {
   return settle((await client()).GET("/v1/billing/wallet"));
 }
 
+/** Active support grants only (revoked_at IS NULL AND expires_at > now()): the transparency read. */
 export async function getAccessGrants(): Promise<ApiResult<AccessGrant[]>> {
   return settle((await client()).GET("/v1/trust/access-grants", params({}, { limit: "100" })));
 }

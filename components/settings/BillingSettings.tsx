@@ -1,16 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { DailyLookups } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
-import { getAutoTopup, getLedger, getUsage, listCreditPacks, listInvoices, purchasePack, setAutoTopup } from "@/lib/api/settings";
-import { checkoutTarget } from "@/lib/billing/pack-return";
-import { METRIC_COPY, PACK_RETURN_COPY } from "@/lib/copy/metrics";
+import { getAutoTopup, getLedger, getUsage, listCreditPacks, listInvoices, setAutoTopup } from "@/lib/api/settings";
+import { METRIC_COPY } from "@/lib/copy/metrics";
 import { COMMAND_PARSE_CREDITS, priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { fmtCredits, fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
-import { entNumber, useWalletSink } from "@/lib/session";
+import { entNumber } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
@@ -18,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { cx } from "@/components/ui/cx";
+import { CreditPacks } from "./CreditPacks";
 import { field, Section } from "./SettingsShell";
 
 const ACTION_LABEL: Record<string, string> = { lookup: "Tools", manual_scan: "Deep scan", nlp_command: "Command bar", aux_manual: "Manual AUX audit", prompt_activate: "Prompt activation", other: "Other" };
@@ -25,11 +24,8 @@ const ACTION_LABEL: Record<string, string> = { lookup: "Tools", manual_scan: "De
 /** Billing & Usage (FR-SET-05): one balance, the verbatim schedule, and a ledger that explains every debit. */
 export function BillingSettings() {
   const qc = useQueryClient();
-  const search = useSearchParams();
-  const router = useRouter();
   const push = useToasts((s) => s.push);
   const { ws, ents, wallet, me, projects } = useShell();
-  const sink = useWalletSink(ws);
   const tz = me.data?.timezone ?? "UTC";
   const [filters, setFilters] = useState({ action: "", project_id: "", from: "", to: "" });
   const ledger = useQuery({ queryKey: ["ws", ws ?? "", "ledger", filters], queryFn: async () => unwrap(await getLedger({ action: (filters.action || undefined) as never, project_id: filters.project_id || undefined, from: filters.from || undefined, to: filters.to || undefined })), enabled: !!ws, placeholderData: (p) => p });
@@ -39,17 +35,6 @@ export function BillingSettings() {
   const usage = useQuery({ queryKey: ["ws", ws ?? "", "usage"], queryFn: async () => unwrap(await getUsage()), enabled: !!ws });
   const topup = useQuery({ queryKey: ["ws", ws ?? "", "auto-topup"], queryFn: async () => unwrap(await getAutoTopup()), enabled: !!ws });
   const [tu, setTu] = useState<{ pack_key: string; threshold: string; max_per_cycle: string } | null>(null);
-  const buy = useMutation({
-    mutationFn: async (key: string) => unwrap(await purchasePack(key), sink),
-    // Hosted Checkout: credits land only when Stripe's verified webhook settles the purchase, so this response is a redirect, never "credits added".
-    onSuccess: (r) => {
-      const target = checkoutTarget(r.checkout_url);
-      if (target.kind === "hosted") window.location.assign(target.url);
-      else if (target.kind === "demo") router.push(target.path);
-      else push({ title: "Purchase not started", body: PACK_RETURN_COPY.refused, tone: "critical" });
-    },
-    onError: (e: Error) => push({ title: "Purchase failed", body: e.message, tone: "critical" }),
-  });
   const saveTopup = useMutation({
     mutationFn: async (enabled: boolean) => unwrap(await setAutoTopup(enabled && tu ? { enabled, pack_key: tu.pack_key, threshold: Number(tu.threshold), max_per_cycle: Number(tu.max_per_cycle) } : { enabled: false, pack_key: null, threshold: null, max_per_cycle: null })),
     onSuccess: (d) => {
@@ -70,7 +55,6 @@ export function BillingSettings() {
   const daily = (w as { daily_lookups?: DailyLookups | null } | undefined)?.daily_lookups ?? null;
   const deep = entNumber(ents.data, "deep_scan.credits");
   const keepRate = entNumber(ents.data, "prompts.credits_per_generated");
-  const highlight = search.get("pack");
   const name = (pid: string | null) => (pid ? (projects.data?.find((p) => p.id === pid)?.name ?? "Project") : "Workspace");
   const exportCsv = () => {
     const rows = [["occurred_at", "entry_type", "action", "credits", "project", "actor", "reason"], ...(ledger.data ?? []).map((e) => [e.occurred_at, e.entry_type, e.action_code ?? "", String(e.credits), name(e.project_id), e.actor_pseudonym ?? e.actor_type, e.reason ?? ""])];
@@ -114,21 +98,7 @@ export function BillingSettings() {
         </div>
       </Section>
 
-      <Section title="Buy credits" subtitle="One-time packs; purchased credits last 12 months">
-        <div className="flex flex-wrap gap-3">
-          {(packs.data ?? []).map((p) => (
-            <div key={p.key} className={cx("flex items-center gap-3 rounded-md border px-3 py-2 text-[13px]", highlight === p.key ? "border-primary ring-2 ring-primary-soft" : "border-line")}>
-              <span className="tnum font-semibold text-fg">{fmtCredits(p.credits)}</span>
-              <span className="text-fg-2">
-                {p.display_name} · ${p.price_usd}
-              </span>
-              <Button size="sm" variant={highlight === p.key ? "primary" : "secondary"} onClick={() => buy.mutate(p.key)} disabled={buy.isPending}>
-                Buy — pay on Stripe
-              </Button>
-            </div>
-          ))}
-        </div>
-      </Section>
+      <CreditPacks ws={ws} />
 
       <Section title="Auto top-up" subtitle="Off by default. Hard-capped per cycle, and the billing contact is emailed every time it fires.">
         {topup.data && !tu && (

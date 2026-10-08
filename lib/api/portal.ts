@@ -1,9 +1,8 @@
 "use server";
 
 import type { ApiResult, GrowthMap } from "./contract";
-import type { MethodologyFooter } from "./contract";
 import type { Task } from "./pending";
-import type { PortalTab } from "./contract";
+import type { MethodologyFooter, PortalTab } from "./contract";
 import type { AgencyTheme, SourceIndex } from "./contract";
 import { pending } from "./transport";
 

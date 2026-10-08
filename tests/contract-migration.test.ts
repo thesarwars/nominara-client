@@ -82,7 +82,7 @@ describe("NEW-A-1 settings and trust", () => {
     replies.set("DELETE /v1/api-keys/{id}", { data: { ...key, revoked_at: "y" }, meta });
     const l = await listApiKeys();
     expect(l.ok && l.data[0]!.name).toBe("CI");
-    const c = await createApiKey("CI", ["project:read"]);
+    const c = await createApiKey({ name: "CI", permissions: ["project:read"] });
     expect(calls.find((x) => x.method === "POST")!.init!.body).toEqual({ name: "CI", permissions: ["project:read"] });
     expect(calls.find((x) => x.method === "POST")!.init!.headers!["Idempotency-Key"]).toMatch(/^api-key-/);
     expect(c.ok && c.data.secret).toBe("nk_live_secret");

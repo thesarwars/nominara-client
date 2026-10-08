@@ -20,7 +20,7 @@ import { findingsOf } from "./aux";
 import { sectionRoutes } from "./routes";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
 
-import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, signIn, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
+import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
 
 // ---------------------------------------------------------------- runs ---
 
@@ -421,6 +421,7 @@ const coreRoutes: Route[] = [
     "GET",
     /^\/v1\/billing\/wallet$/,
     (ctx) => {
+      if (ctx.workspaceId) settleDuePurchases(ctx.workspaceId);
       const w = ctx.workspaceId ? state().wallets.get(ctx.workspaceId) : null;
       if (!w) return problem(403, "forbidden", "Choose a workspace first.");
       const cap = planValue(workspaceOf(ctx)!.plan, "credits.lookups_per_day_max");
@@ -435,6 +436,8 @@ const coreRoutes: Route[] = [
         lifetime_granted: w.included,
         lifetime_purchased: w.purchased,
         lifetime_spent: 0,
+        // The wallet carries the auto-top-up configuration (API NEW-D-6); the demo wallet reports it off.
+        auto_topup: { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0, trigger_active: false },
       } satisfies Wallet;
       // Pending field: the shared daily counter for capture-backed tools, where the plan sets one.
       const daily_lookups =
@@ -697,7 +700,17 @@ const coreRoutes: Route[] = [
     },
   ],
   // trust, tools, command
-  ["GET", /^\/v1\/trust\/access-grants$/, () => json([] as AccessGrant[], 200, {}, { cursor_next: null, has_more: false, limit: 100 })],
+  [
+    "GET",
+    /^\/v1\/trust\/access-grants$/,
+    (ctx) => {
+      // Active grants of THIS workspace only (revoked_at IS NULL AND expires_at > now()); no requested_by / approved_by.
+      const rows = (ctx.workspaceId ? (state().supportGrants.get(ctx.workspaceId) ?? []) : [])
+        .filter((g) => g.revoked_at === null && Date.parse(g.expires_at) > Date.now())
+        .map(({ revoked_at: _revoked, ...g }) => g satisfies AccessGrant);
+      return json(rows, 200, {}, { cursor_next: null, has_more: false, limit: 50 });
+    },
+  ],
   [
     "POST",
     /^\/v1\/command\/parse$/,

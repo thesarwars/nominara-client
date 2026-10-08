@@ -33,7 +33,10 @@ function usable(t: { revoked_at: string | null; expires_at: string | null; max_v
   return true;
 }
 
-const gone = () => problem(410, "token_revoked", "This link has expired.");
+/** Revoked, expired or over its view cap: the API answers 401 token_revoked (api-specification §2) — never 410. */
+const gone = () => problem(401, "token_revoked", "This link is no longer available.");
+/** An unknown link and a wrong password are the same refusal, so the response is no oracle. */
+const refused = () => problem(401, "unauthenticated", "The link or password is not valid.");
 
 /** Resolves the portal session from its cookie and re-checks the token on every request (FR-AGY-01m). */
 function portal(ctx: Ctx) {
@@ -53,27 +56,28 @@ export const portalRoutes: Route[] = [
     (ctx) => {
       const b = ctx.body as { secret?: string; password?: string; email?: string };
       const hit = b.secret ? tokenFor(b.secret) : null;
-      if (!hit || !usable(hit.t, true)) return gone();
+      if (!hit) return refused();
+      if (!usable(hit.t, true)) return gone();
       const lock = store().locks.get(hit.t.id);
-      if (lock && lock.until > Date.now()) return problem(429, "rate_limited", "Too many attempts. Try again in 15 minutes.", { retry_after: Math.ceil((lock.until - Date.now()) / 1000) });
+      if (lock && lock.until > Date.now()) return problem(429, "rate_limited", "Too many attempts. Try again later.", { retry_after_ms: lock.until - Date.now() });
       if (hit.t.password_required && b.password !== hit.t.password) {
         const l = store().locks.get(hit.t.id) ?? { fails: 0, until: 0 };
         l.fails += 1;
         if (l.fails >= 5) Object.assign(l, { fails: 0, until: Date.now() + 15 * 60_000 });
         store().locks.set(hit.t.id, l);
-        return problem(401, "unauthenticated", "That password isn't right.");
+        return refused();
       }
       if (hit.t.allowed_email_domains.length) {
         const domain = b.email?.split("@")[1]?.toLowerCase();
-        if (!domain) return problem(400, "validation_failed", "Enter your work email.", { email_required: true });
-        if (!hit.t.allowed_email_domains.includes(domain)) return problem(403, "forbidden", "This link isn't shared with that email domain.");
+        if (!domain) return problem(400, "validation_failed", "An email address is required for this link.", { issues: [{ path: ["email"], message: "required for this link" }] });
+        if (!hit.t.allowed_email_domains.includes(domain)) return refused();
       }
       store().locks.delete(hit.t.id);
       const sid = crypto.randomUUID();
       store().sessions.set(sid, { tokenId: hit.t.id, wsId: hit.ws.id, until: Date.now() + TTL });
       hit.t.view_count += 1;
       hit.t.last_viewed_at = new Date().toISOString();
-      return json({ ok: true }, 201, { "set-cookie": `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL / 1000}` });
+      return json({ expires_at: new Date(Date.now() + TTL).toISOString() }, 200, { "set-cookie": `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL / 1000}` });
     },
     { auth: false },
   ],
@@ -99,7 +103,7 @@ export const portalRoutes: Route[] = [
         timeframe_locked: t.timeframe_lock !== null,
         projects: projects.map((pr) => {
           const sc = scorecards(pr, ws.plan, { timeframe: tf, engines: [], topics: [] }, ws.timezone);
-          return { id: pr.id, name: pr.name, visibility: sc.blended.visibility_score, delta: sc.blended.visibility_delta, confidence: sc.blended.confidence, sentiment: sc.blended.metrics.sentiment_score, citations: sc.blended.metrics.citations_total, footer: footerFor(pr, ws, tf) };
+          return { id: pr.id, name: pr.name, visibility: sc.blended.visibility_score, delta: sc.blended.visibility_delta, confidence: sc.blended.confidence, sentiment: sc.blended.metrics.sentiment_score, citations: sc.blended.metrics.citations_total, footer: footerFor(pr, ws, (["24h", "7d", "30d", "90d"] as const).find((x) => x === tf) ?? "90d") };
         }),
       });
     },

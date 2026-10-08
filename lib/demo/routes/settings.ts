@@ -1,7 +1,7 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
 import type { ApiKey, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
 import type { Addon, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice } from "@/lib/api/pending";
-import { json, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { json, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
@@ -17,6 +17,13 @@ type Ext = WsExt & {
   deletionAt?: string | null;
   transfer?: { to_user_id: string; requested_at: string } | null;
 };
+
+/** Matches the API's step-up window: a strong authentication counts for five minutes. */
+const STEP_UP_WINDOW_MS = 5 * 60_000;
+
+function keysOf(ws: Ext): ApiKey[] {
+  return (ws.apiKeys ??= [{ id: "key-1", name: "Reporting pipeline", key_prefix: "nk_live_7Q2c", permissions: ["workspace:read", "project:read", "tracking:read"], project_scope: null, created_by: "", last_used_at: new Date(Date.now() - 3_600_000).toISOString(), expires_at: null, revoked_at: null, created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString() }]);
+}
 
 const ROLES = ["admin", "manager", "analyst", "viewer"] as const;
 const LEDGER_ACTION: Record<string, LedgerEntry["action_code"]> = {
@@ -68,23 +75,6 @@ function detail(ws: Ext): WorkspaceDetail {
     updated_at: new Date(ws.createdAt).toISOString(),
     deletion_scheduled_at: ws.deletionAt ?? null,
   };
-}
-
-function keysOf(ws: Ext): ApiKey[] {
-  return (ws.apiKeys ??= [
-    {
-      id: "key-1",
-      name: "Reporting pipeline",
-      key_prefix: "nk_live_7Q2c",
-      permissions: ["project:read", "tracking:read"],
-      project_scope: null,
-      created_by: "demo",
-      last_used_at: new Date(Date.now() - 3_600_000).toISOString(),
-      expires_at: null,
-      revoked_at: null,
-      created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString(),
-    },
-  ]);
 }
 
 function addonsOf(ws: Ext): Addon[] {
@@ -207,7 +197,7 @@ export const settingsRoutes: Route[] = [
       return json(null);
     },
   ],
-  // api keys — secret returned once
+  // api keys — secret returned once; create needs a fresh step-up (NEW-D-4)
   [
     "GET",
     /^\/v1\/api-keys$/,
@@ -218,19 +208,23 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/api-keys$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
+      const strongAt = ctx.sid ? state().sessions.get(ctx.sid)?.strongAt : undefined;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to create an API key.", { methods: ["webauthn", "email_otp"] });
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      // .strict(): the contract has no other fields (the pre-contract `label` is refused).
+      const extra = Object.keys(body).filter((k) => !["name", "permissions", "project_scope", "expires_at"].includes(k));
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const permissions = Array.isArray(body.permissions) ? (body.permissions as string[]) : ["workspace:read", "project:read", "tracking:read"];
+      if (extra.length || !name || permissions.some((p) => !/^[a-z_]+:[a-z_]+$/.test(p))) return problem(400, "validation_failed", "Name the key and give it valid permissions.", { issues: extra.map((k) => ({ path: [k], message: "unrecognized key" })) });
       const max = planValue(ws.plan, "api.keys_max");
       const keys = keysOf(ws);
-      const live = keys.filter((k) => !k.revoked_at).length;
+      const activeCount = keys.filter((k) => !k.revoked_at).length;
       if (max === 0) return problem(403, "feature_not_in_plan", "API keys are not in your plan.", { key: "api.keys_max", min_plan: "business" });
-      if (typeof max === "number" && live >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: live });
-      const b = ctx.body as { name?: string; permissions?: string[] };
-      const label = b.name?.trim();
-      if (!label) return problem(400, "validation_failed", "Name the key.");
-      if (!Array.isArray(b.permissions) || b.permissions.length === 0) return problem(400, "validation_failed", "Choose at least one permission.", { issues: [{ path: ["permissions"], message: "Required" }] });
+      if (typeof max === "number" && activeCount >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: activeCount });
       const secret = `nk_live_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/[^A-Za-z0-9]/g, "")}`;
-      const key: ApiKey = { id: crypto.randomUUID(), name: label, key_prefix: secret.slice(0, 12), permissions: b.permissions, project_scope: null, created_by: ctx.userId ?? "system", last_used_at: null, expires_at: null, revoked_at: null, created_at: new Date().toISOString() };
+      const key: ApiKey = { id: crypto.randomUUID(), name, key_prefix: secret.slice(0, 12), permissions, project_scope: null, created_by: ctx.userId ?? "", last_used_at: null, expires_at: null, revoked_at: null, created_at: new Date().toISOString() };
       keys.unshift(key);
-      audit(ws, ctx, "api_key.created", label, "security", "warning");
+      audit(ws, ctx, "api_key.created", name, "security", "warning");
       return json({ key, secret }, 201);
     },
   ],
@@ -242,7 +236,7 @@ export const settingsRoutes: Route[] = [
       const key = keysOf(ws).find((k) => k.id === m[1]);
       if (!key) return problem(404, "not_found", "Key not found.");
       if (!key.revoked_at) {
-        key.revoked_at = new Date().toISOString();
+        key.revoked_at = new Date().toISOString(); // soft, idempotent: a second revoke keeps the first timestamp
         audit(ws, ctx, "api_key.revoked", key.name, "security", "notice");
       }
       return json(key);
@@ -263,6 +257,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/wallet\/ledger$/,
     (ctx) => {
       const ws = workspaceOf(ctx)!;
+      settleDuePurchases(ws.id);
       const q = ctx.url.searchParams;
       const actor = (ctx.userId && state().users.get(ctx.userId)?.name) || null;
       const rows: LedgerEntry[] = (state().ledgers.get(ws.id) ?? []).map((r) => {
@@ -295,7 +290,7 @@ export const settingsRoutes: Route[] = [
       return json(all);
     },
   ],
-  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ key: p.key, display_name: p.key === "agency_vault" ? "Agency vault" : "Starter vault", credits: p.credits, price_usd: p.price_usd, currency: "usd", min_plan_key: p.key === "agency_vault" ? "growth" : null })))],
+  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : null })))],
   [
     "POST",
     /^\/v1\/billing\/credit-packs\/([^/]+)\/purchase$/,
@@ -303,17 +298,11 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx)!;
       const pack = CREDIT_PACKS.find((p) => p.key === m[1]);
       if (!pack) return problem(404, "not_found", "Unknown pack.");
-      // DEMO: like the real API, the response grants nothing. A stand-in for Stripe's verified webhook settles the purchase a moment later.
-      const wsId = ws.id;
-      const settle = setTimeout(() => {
-        const w = state().wallets.get(wsId);
-        if (!w) return;
-        w.purchased += pack.credits;
-        ledger(wsId, { entry_type: "purchase", action_code: null, credits: pack.credits, reference_type: "credit_pack", reason: `${pack.key} · $${pack.price_usd}` });
-        audit(ws, ctx, "credits.purchased", `${pack.key} · ${pack.credits} credits`, "billing");
-      }, 2500);
-      (settle as { unref?: () => void }).unref?.();
-      return json({ purchase_id: crypto.randomUUID(), status: "pending", checkout_url: "/settings/plan?credit_pack=success" }, 200, walletHeaders(ws.id));
+      // DEMO: mirrors the contract. The purchase is PENDING and the response carries no credits; they
+      // land later, as the verified Stripe webhook would settle them (lib/demo/http.ts startPurchase).
+      const purchaseId = startPurchase(ws.id, pack);
+      audit(ws, ctx, "credits.purchase_started", `${pack.key} · ${pack.credits} credits`, "billing");
+      return json({ purchase_id: purchaseId, status: "pending", checkout_url: `/settings/billing?credit_pack=success&demo_purchase=${purchaseId}` }, 200, walletHeaders(ws.id));
     },
   ],
   [

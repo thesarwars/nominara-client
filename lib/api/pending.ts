@@ -355,7 +355,8 @@ export interface Attribution {
 }
 
 /** Reports, sharing and themes (page-inventory §13, integrations-and-sharing §2–§5). */
-export type ReportSection = "overview" | "growth_map" | "matrix" | "competitors" | "sources" | "tasks" | "aux";
+export type { ReportSection } from "./contract";
+import type { ReportSection } from "./contract";
 
 export interface ScheduledReport {
   id: string;

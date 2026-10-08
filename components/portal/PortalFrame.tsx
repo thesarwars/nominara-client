@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { MethodologyFooter } from "@/lib/api/contract";
-import type { AgencyTheme } from "@/lib/api/contract";
-import { fmtDateTime, fmtInt, fmtPct, fmtScore } from "@/lib/format";
+import type { AgencyTheme, MethodologyFooter } from "@/lib/api/contract";
+import { MethodologyFooterView } from "@/components/reports/MethodologyFooterView";
+import { fmtInt, fmtScore } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
 
 /** Theme tokens for the portal tree — the same CSS custom properties the stored theme drives (§2). */
@@ -35,15 +35,7 @@ export function PortalFrame({ theme, agency, title, subtitle, footer, tz, childr
       </header>
       <main className="mx-auto max-w-5xl space-y-6 px-6 py-6">{children}</main>
       <footer className="mx-auto max-w-5xl px-6 pb-8 text-[11px] leading-relaxed opacity-70">
-        {footer && (
-          <>
-            <p className="tnum">
-              Data through {fmtDateTime(footer.data_through, tz)} · {footer.timeframe} · {fmtInt(footer.sample_size)} answers · live-capture ratio {footer.live_capture_ratio === null ? "n/a" : fmtPct(footer.live_capture_ratio)} · scoring {footer.scoring_version}
-            </p>
-            <p>Engines: {footer.engines.join(", ")}</p>
-            <p>{footer.note}</p>
-          </>
-        )}
+        <MethodologyFooterView footer={footer} tz={tz} />
         {!theme.hide_nominara_brand && <p className="mt-1">Measured by Nominara</p>}
       </footer>
     </div>

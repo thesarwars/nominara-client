@@ -22,7 +22,7 @@ describe("Settings (page-inventory §15)", () => {
     const ledger = await data(await call("GET", "/v1/billing/wallet/ledger", cookie));
     expect(ledger.every((e: { entry_type: string; action_code: string | null }) => e.entry_type !== "commit" || e.action_code)).toBe(true);
 
-    const k = await data(await call("POST", "/v1/api-keys", cookie, { name: "CI", permissions: ["project:read"] }));
+    const k = await data(await call("POST", "/v1/api-keys", cookie, { name: "CI", permissions: ["workspace:read"] }));
     expect(k.secret.startsWith(k.key.key_prefix)).toBe(true);
     const listed = await data(await call("GET", "/v1/api-keys", cookie));
     expect(JSON.stringify(listed)).not.toContain(k.secret);
@@ -58,6 +58,6 @@ describe("Client portal (page-inventory §16)", () => {
     expect((await call("GET", `/v1/portal/tasks?project=${hub.id}`, pc)).status).toBe(403);
 
     await call("DELETE", `/v1/share-tokens/${m2.token.id}`, cookie);
-    expect((await call("GET", "/v1/portal/overview", pc)).status).toBe(410);
+    expect((await call("GET", "/v1/portal/overview", pc)).status).toBe(401); // 401 token_revoked, as the API answers
   });
 });

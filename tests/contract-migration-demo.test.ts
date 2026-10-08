@@ -32,11 +32,11 @@ describe("NEW-A-1 demo conformance: served shapes", () => {
     const { json } = await call(c, "GET", `/v1/workspaces/${me.active_workspace_id}`);
     for (const k of ["status", "updated_at", "entitlement_version"]) expect(json.data).toHaveProperty(k);
   });
-  it("NEW-A-1: api keys use name/key_prefix/permissions/revoked_at; revoke returns the row with revoked_at; create needs permissions", async () => {
+  it("NEW-A-1: api keys use name/key_prefix/permissions/revoked_at; revoke returns the row with revoked_at; create needs a name (permissions default to read-only, trust/api-key.schema.ts)", async () => {
     const c = await session();
     const list = (await call(c, "GET", "/v1/api-keys")).json.data;
     expect(keys(list[0])).toEqual(["created_at", "created_by", "expires_at", "id", "key_prefix", "last_used_at", "name", "permissions", "project_scope", "revoked_at"]);
-    const bad = await call(c, "POST", "/v1/api-keys", { name: "x" });
+    const bad = await call(c, "POST", "/v1/api-keys", { permissions: ["project:read"] });
     expect(bad.res.status).toBe(400);
     const made = await call(c, "POST", "/v1/api-keys", { name: "CI", permissions: ["project:read"] });
     expect(made.res.status).toBe(201);
@@ -57,17 +57,24 @@ describe("NEW-A-1 demo conformance: served shapes", () => {
     expect(after).toBe(before);
   });
   it("NEW-A-1: the demo's stand-in for Stripe's webhook settles the pack a moment later: balance up by the pack, one ledger purchase row", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    // The demo settles a purchase lazily on the next read, against Date.now() (lib/demo/http.ts startPurchase).
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     try {
       const c = await session();
+      // A purchase left pending by an earlier case in this shared demo state settles on the next read; drain it so `before` is the balance with nothing pending.
+      await vi.advanceTimersByTimeAsync(3000);
+      await call(c, "GET", "/v1/billing/wallet");
       const before = Number((await call(c, "GET", "/v1/billing/wallet")).res.headers.get("x-nominara-credits-available"));
+      const purchaseRows = async () => ((await call(c, "GET", "/v1/billing/wallet/ledger")).json.data as { entry_type: string; credits: number }[]).filter((e) => e.entry_type === "purchase");
+      const rowsBefore = (await purchaseRows()).length;
       const packs = (await call(c, "GET", "/v1/billing/credit-packs")).json.data;
       await call(c, "POST", `/v1/billing/credit-packs/${packs[0].key}/purchase`, {});
       await vi.advanceTimersByTimeAsync(3000);
       const after = Number((await call(c, "GET", "/v1/billing/wallet")).res.headers.get("x-nominara-credits-available"));
       expect(after - before).toBe(packs[0].credits);
-      const ledger = (await call(c, "GET", "/v1/billing/wallet/ledger")).json.data as { entry_type: string; credits: number }[];
-      expect(ledger.filter((e) => e.entry_type === "purchase" && e.credits === packs[0].credits)).toHaveLength(1);
+      const rows = await purchaseRows();
+      expect(rows.length - rowsBefore).toBe(1);
+      expect(rows.filter((e) => e.credits === packs[0].credits).length).toBeGreaterThan(0);
     } finally {
       vi.useRealTimers();
     }

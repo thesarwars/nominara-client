@@ -158,18 +158,22 @@ export type BillingPortalSession = DataOf<paths["/v1/billing/portal-session"]["p
 export type AgencyThemeBody = BodyOf<paths["/v1/agency/theme"]["put"]>;
 export type MemberUpdated = DataOf<paths["/v1/members/{id}"]["patch"]>;
 
-/** NEW-A-1 checkpoint-2: shapes the API now serves for what used to be hand-declared in pending.ts. */
+// STORY-076a / NEW-D-2 / NEW-D-4 / NEW-D-5 (Track D).
+export type CreditPack = DataOf<paths["/v1/billing/credit-packs"]["get"]>[number];
+export type CreditPackPurchase = DataOf<paths["/v1/billing/credit-packs/{key}/purchase"]["post"]>;
+export type ApiKey = DataOf<paths["/v1/api-keys"]["get"]>[number];
+export type CreatedApiKey = DataOf<paths["/v1/api-keys"]["post"]>;
+export type CreateApiKeyBody = BodyOf<paths["/v1/api-keys"]["post"]>;
+export type AccessGrant = DataOf<paths["/v1/trust/access-grants"]["get"]>[number];
+
+// NEW-E-FE (Track E): the methodology footer and the on-demand export.
 export type MethodologyFooter = DataOf<paths["/v1/projects/{id}/reports/methodology"]["get"]>;
 export type ReportExport = DataOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
 export type ReportExportBody = BodyOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
-export type AccessGrant = DataOf<paths["/v1/trust/access-grants"]["get"]>[number];
+export type ReportSection = ReportExportBody["sections"][number];
+/** NEW-A-1 checkpoint-2: shapes the API now serves for what used to be hand-declared in pending.ts. */
 export type WorkspaceDetail = DataOf<paths["/v1/workspaces/{id}"]["get"]>;
-export type ApiKey = DataOf<paths["/v1/api-keys"]["get"]>[number];
-export type CreateApiKeyBody = BodyOf<paths["/v1/api-keys"]["post"]>;
 export type ApiKeyPermission = CreateApiKeyBody["permissions"][number];
-export type CreatedApiKey = DataOf<paths["/v1/api-keys"]["post"]>;
-export type CreditPack = DataOf<paths["/v1/billing/credit-packs"]["get"]>[number];
-export type CreditPackPurchase = DataOf<paths["/v1/billing/credit-packs/{key}/purchase"]["post"]>;
 export type ServedTask = DataOf<paths["/v1/projects/{id}/tasks"]["get"]>[number];
 export type CreateTaskBody = BodyOf<paths["/v1/projects/{id}/tasks"]["post"]>;
 export type UpdateTaskBody = BodyOf<paths["/v1/tasks/{id}"]["patch"]>;

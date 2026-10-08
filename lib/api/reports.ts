@@ -15,6 +15,7 @@ export async function getMethodology(projectId: string, timeframe: string): Prom
   return settle((await client()).GET("/v1/projects/{id}/reports/methodology", params({ id: projectId }, { timeframe })));
 }
 
+/** Free: exports never cost credits. The footer is baked into the artifact server-side and echoed here. */
 export async function exportReport(projectId: string, body: ReportExportBody): Promise<ApiResult<ReportExport>> {
   return settle((await client()).POST("/v1/projects/{id}/reports/export", { ...params({ id: projectId }), body, headers: { "Idempotency-Key": idempotencyKey("report-export") } }));
 }
