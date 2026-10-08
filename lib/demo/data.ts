@@ -318,7 +318,7 @@ export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: stri
     granularity: "day",
     timeframe: { from: isoDay(start), to: isoDay(today), timezone },
     series,
-    engines: sc.engines.map((e) => ({ engine_key: e.engine_key, data_source: e.data_source })),
+    engines: sc.engines.map((e) => ({ engine_key: e.engine_key, data_source: e.data_source ?? null })),
     milestones,
     annotations: { data_gaps: gaps, cadence_changes: [] },
     summary: {

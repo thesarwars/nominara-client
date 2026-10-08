@@ -35,7 +35,7 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
           </div>
           <div className="mt-3 space-y-0.5">
             <ConfidenceTag confidence={b.confidence} />
-            <BlendDisclosure blend={sc.blend} />
+            {sc.blend ? <BlendDisclosure blend={sc.blend} /> : null}
             <p className="tnum text-[12px] text-muted">n = {fmtInt(b.measured_cells)} cells</p>
             {b.confidence === "low" && (
               <Link href={promptsHref} className="text-[12px] font-medium text-primary-ink hover:underline">

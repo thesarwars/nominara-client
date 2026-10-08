@@ -305,7 +305,7 @@ export function PromptsSection() {
                   {matrix.data!.engine_keys.map((e) => (
                     <th key={e} className="px-2 py-2 font-medium">
                       {engineLabel(e)}
-                      <DataSourceTag source={matrix.data!.engines.find((x) => x.engine_key === e)?.data_source} className="ml-1.5" />
+                      <DataSourceTag source={matrix.data?.engines?.find((x) => x.engine_key === e)?.data_source} className="ml-1.5" />
                     </th>
                   ))}
                   <th className="px-2 py-2 text-right font-medium" title="Share of measured answers that mention you">
