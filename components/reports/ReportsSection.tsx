@@ -56,7 +56,7 @@ export function ReportsSection() {
   const pid = project?.id ?? "";
   const enabled = !!ws && !!project;
   const tz = me.data?.timezone ?? "UTC";
-  const tf = ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d";
+  const tf = (["7d", "30d", "90d"] as const).find((t) => t === filters.timeframe) ?? "30d";
   const q = { timeframe: tf, engines: "", topics: "" };
 
   const [sections, setSections] = useState<ReportSection[]>(["overview", "growth_map", "sources", "tasks"]);
@@ -184,7 +184,7 @@ export function ReportsSection() {
           sections={sections}
           hideCompetitors={hideCompetitors}
           theme={theme}
-          footer={footer.data}
+          footer={footer.isError ? null : footer.data}
           sc={sc.data}
           gm={gm.data}
           tasks={tasks.data}

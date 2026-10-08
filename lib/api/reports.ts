@@ -1,7 +1,7 @@
 "use server";
 
-import type { ApiResult, MintShareTokenBody } from "./contract";
-import type { MethodologyFooter, ReportExport, ReportSection, ScheduledReport } from "./pending";
+import type { ApiResult, MethodologyFooter, MintShareTokenBody, ReportExport, ReportExportBody } from "./contract";
+import type { ScheduledReport } from "./pending";
 import type { MintedShareToken, ShareToken, ShareTokenView } from "./contract";
 import type { AgencyTheme } from "./contract";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -12,11 +12,12 @@ export async function listThemes(): Promise<ApiResult<AgencyTheme[]>> {
 
 /** The non-removable footer, generated server-side for this project and timeframe (NFR-AGY-05). */
 export async function getMethodology(projectId: string, timeframe: string): Promise<ApiResult<MethodologyFooter>> {
-  return pending<MethodologyFooter>("GET", `/projects/${projectId}/reports/methodology?timeframe=${timeframe}`);
+  return settle((await client()).GET("/v1/projects/{id}/reports/methodology", params({ id: projectId }, { timeframe })));
 }
 
-export async function exportReport(projectId: string, body: { format: "pdf" | "csv"; sections: ReportSection[]; timeframe: string; hide_competitors: boolean; hide_costs: boolean }): Promise<ApiResult<ReportExport>> {
-  return pending<ReportExport>("POST", `/projects/${projectId}/reports/export`, body, { "Idempotency-Key": idempotencyKey("report-export") });
+/** Free: exports never cost credits. The footer is baked into the artifact server-side and echoed here. */
+export async function exportReport(projectId: string, body: ReportExportBody): Promise<ApiResult<ReportExport>> {
+  return settle((await client()).POST("/v1/projects/{id}/reports/export", { ...params({ id: projectId }), body, headers: { "Idempotency-Key": idempotencyKey("report-export") } }));
 }
 
 export async function listShareTokens(): Promise<ApiResult<ShareToken[]>> {

@@ -1,12 +1,13 @@
 /** DEMO ONLY. Report exports, share tokens, scheduled reports, theme (api-specification §3 Agency, sharing & portal). */
-import type { ReportExport, ReportSection, ScheduledReport } from "@/lib/api/pending";
-import type { PortalTab, ShareTokenView } from "@/lib/api/contract";
+import type { ScheduledReport } from "@/lib/api/pending";
+import type { PortalTab, ReportExport, ReportSection, ShareTokenView } from "@/lib/api/contract";
 import { APP_URL, json, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
 import { DAY } from "../random";
 import { csvOf, footerFor, mintToken, nextRun, pdfCap, pdfOf, publicToken, reportRows, schedulesOf, SECTION_LABEL, themesOf, tokensOf, type WsExt } from "../reports";
 import { state } from "../state";
 
+const TIMEFRAMES = ["24h", "7d", "30d", "90d"] as const;
 const SECTIONS: ReportSection[] = ["overview", "growth_map", "matrix", "competitors", "sources", "tasks", "aux"];
 const TABS: PortalTab[] = ["overview", "growth_map", "matrix", "sources", "tasks"];
 const CADENCES: ScheduledReport["cadence"][] = ["weekly", "biweekly", "monthly", "quarterly"];
@@ -26,7 +27,7 @@ export const reportRoutes: Route[] = [
     /^\/v1\/projects\/([^/]+)\/reports\/methodology$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
-      return p ? json(footerFor(p, workspaceOf(ctx)!, ctx.url.searchParams.get("timeframe") ?? "30d")) : problem(404, "not_found", "Project not found.");
+      return p ? json(footerFor(p, workspaceOf(ctx)!, TIMEFRAMES.find((t) => t === ctx.url.searchParams.get("timeframe")) ?? "30d")) : problem(404, "not_found", "Project not found.");
     },
   ],
   [
@@ -39,7 +40,7 @@ export const reportRoutes: Route[] = [
       const b = ctx.body as { format?: "pdf" | "csv"; sections?: ReportSection[]; timeframe?: string; hide_competitors?: boolean; hide_costs?: boolean };
       const sections = (b.sections ?? []).filter((s) => SECTIONS.includes(s));
       if (!sections.length) return problem(400, "validation_failed", "Pick at least one section.");
-      const tf = b.timeframe ?? "30d";
+      const tf = TIMEFRAMES.find((t) => t === b.timeframe) ?? "30d";
       const footer = footerFor(p, ws, tf);
       const cap = pdfCap(ws.plan);
       if (b.format === "csv") {

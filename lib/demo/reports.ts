@@ -2,10 +2,10 @@
  * DEMO ONLY. Reports, share tokens, scheduled reports and the agency theme
  * (integrations-and-sharing §2–§5). Exports are real files: CSV text and a minimal valid PDF.
  */
-import type { MethodologyFooter, ReportSection, ScheduledReport } from "@/lib/api/pending";
-import type { PortalTab, ShareToken } from "@/lib/api/contract";
+import type { ScheduledReport } from "@/lib/api/pending";
+import type { MethodologyFooter, PortalTab, ReportSection, ShareToken } from "@/lib/api/contract";
 import type { AgencyTheme } from "@/lib/api/contract";
-import { ENGINE_LABEL, type EngineKey } from "@/lib/engines";
+import { engineLabel } from "@/lib/engines";
 import { scorecards } from "./data";
 import { PLAN_ENGINES, planValue, type Tier } from "./plans";
 import { DAY, hash } from "./random";
@@ -28,14 +28,18 @@ export function themesOf(ws: WsExt): AgencyTheme[] {
   return ws.themes;
 }
 
-export function footerFor(p: DemoProject, ws: DemoWorkspace, timeframe: string): MethodologyFooter {
+export function footerFor(p: DemoProject, ws: DemoWorkspace, timeframe: MethodologyFooter["timeframe"]): MethodologyFooter {
   const sc = scorecards(p, ws.plan, { timeframe, engines: [], topics: [] }, ws.timezone);
+  const engines = [...PLAN_ENGINES[ws.plan]] as string[];
   return {
-    data_through: new Date(p.lastRunAt ?? Date.now()).toISOString(),
-    engines: PLAN_ENGINES[ws.plan].map((e) => ENGINE_LABEL[e as EngineKey] ?? e),
+    // Absent is not "now": a project that has never run has no data-through date and no capture ratio.
+    data_through: p.lastRunAt === null ? null : new Date(p.lastRunAt).toISOString().slice(0, 10),
+    engines,
+    // The demo is demo data throughout: every engine says so (live | demo | mixed | null).
+    engine_data_sources: engines.map((engine_key) => ({ engine_key, data_source: "demo" as const })),
     timeframe,
     sample_size: sc.blended.metrics.cells_total,
-    live_capture_ratio: p.profile ? 0.82 : null,
+    live_capture_ratio: p.lastRunAt !== null && p.profile ? 0.82 : null,
     scoring_version: "v1",
     weight_overrides: null,
     note: "Visibility Score = 40% presence, 25% share of voice, 20% owned-citation share, 15% sentiment quality. Absent answers count as zero; failed captures are excluded. Milestone impacts are observational; concurrent changes are not controlled for.",
@@ -44,8 +48,8 @@ export function footerFor(p: DemoProject, ws: DemoWorkspace, timeframe: string):
 
 export function footerLines(f: MethodologyFooter): string[] {
   return [
-    `Data through ${f.data_through.slice(0, 16).replace("T", " ")} UTC · ${f.timeframe} · ${f.sample_size} answers · live-capture ratio ${f.live_capture_ratio === null ? "n/a" : `${Math.round(f.live_capture_ratio * 100)}%`} · scoring ${f.scoring_version}${f.weight_overrides ? " · custom weights" : ""}`,
-    `Engines: ${f.engines.join(", ")}`,
+    `Data through ${f.data_through ?? "—"} · ${f.timeframe} · ${f.sample_size} answers · live-capture ratio ${f.live_capture_ratio === null ? "—" : `${Math.round(f.live_capture_ratio * 100)}%`} · scoring ${f.scoring_version}${f.weight_overrides ? " · custom weights" : ""}`,
+    `Engines: ${f.engines.map((k) => `${engineLabel(k)} (${f.engine_data_sources.find((s) => s.engine_key === k)?.data_source ?? "no data"})`).join(", ")}`,
     f.note,
   ];
 }

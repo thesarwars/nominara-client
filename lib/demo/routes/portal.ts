@@ -99,7 +99,7 @@ export const portalRoutes: Route[] = [
         timeframe_locked: t.timeframe_lock !== null,
         projects: projects.map((pr) => {
           const sc = scorecards(pr, ws.plan, { timeframe: tf, engines: [], topics: [] }, ws.timezone);
-          return { id: pr.id, name: pr.name, visibility: sc.blended.visibility_score, delta: sc.blended.visibility_delta, confidence: sc.blended.confidence, sentiment: sc.blended.metrics.sentiment_score, citations: sc.blended.metrics.citations_total, footer: footerFor(pr, ws, tf) };
+          return { id: pr.id, name: pr.name, visibility: sc.blended.visibility_score, delta: sc.blended.visibility_delta, confidence: sc.blended.confidence, sentiment: sc.blended.metrics.sentiment_score, citations: sc.blended.metrics.citations_total, footer: footerFor(pr, ws, (["24h", "7d", "30d", "90d"] as const).find((x) => x === tf) ?? "90d") };
         }),
       });
     },

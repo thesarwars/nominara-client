@@ -362,28 +362,8 @@ export interface Attribution {
 }
 
 /** Reports, sharing and themes (page-inventory §13, integrations-and-sharing §2–§5). */
-export type ReportSection = "overview" | "growth_map" | "matrix" | "competitors" | "sources" | "tasks" | "aux";
-
-/** Generated server-side into every artifact; survives branding removal (NFR-AGY-05). */
-export interface MethodologyFooter {
-  data_through: string;
-  engines: string[];
-  timeframe: string;
-  sample_size: number;
-  live_capture_ratio: number | null;
-  scoring_version: string;
-  weight_overrides: Record<string, number> | null;
-  note: string;
-}
-
-export interface ReportExport {
-  export_id: string;
-  format: "pdf" | "csv";
-  filename: string;
-  download_url: string;
-  footer: MethodologyFooter;
-  pdf: { used: number; cap: number | null };
-}
+export type { ReportSection } from "./contract";
+import type { ReportSection } from "./contract";
 
 export interface ScheduledReport {
   id: string;
