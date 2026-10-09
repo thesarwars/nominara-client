@@ -103,7 +103,7 @@ Routes the Track A screens use that nominara-api does not serve. In api mode eac
 
 Now served and called through `@nominara/client` (no `pending()`): `GET /projects/{id}/aux-audits`, `GET /projects/{id}/aux-findings`, `PATCH /aux-findings/{id}`, `POST /displacements/{id}/dismiss`, `GET /projects/{id}/displacements`, `GET /portal/growth-map · /tasks · /matrix`, `GET/POST /scheduled-reports`, `PATCH/DELETE /scheduled-reports/{id}`, `POST /scheduled-reports/{id}/send-now`.
 
-Still not served, so in api mode the control says "not available yet" and makes no request (flags in `lib/api/availability.ts`): `POST /projects/{id}/aux-audits` (the priced manual re-audit), `POST /aux-findings/{id}/create-task`, `POST /displacements/{id}/recovery-plan`.
+Still not served, so in api mode the control says "not available yet" and makes no request (flags in `lib/api/availability.ts`): `POST /projects/{id}/aux-audits` (the priced manual re-audit), `POST /aux-findings/{id}/create-task`. (`POST /displacements/{id}/recovery-plan` is served since checkpoint 4 and called through the typed client.)
 
 | Gap | What the UI does |
 |---|---|
@@ -116,3 +116,10 @@ Still not served, so in api mode the control says "not available yet" and makes 
 ### The demo allow-list (NEW-A-16)
 
 `lib/api/demo-served.ts` is the single constant of routes still answered by the demo backend while `DATA_SOURCE=api`: geo alignment, attribution, the tools routes and the Search Console connection. The decision is made in `upstream()` before the request; a 404, 5xx or network failure from the API is never replaced by demo data. Every demo response carries `x-nominara-data-source: demo` and no wallet headers; the screens show the Demo-data badge. When the API serves a route, delete its entry (a test fails until you do).
+
+## Checkpoint 4, lane fe (2026-10-09)
+
+- `GET /audit-log`, `GET /portal/overview` and `POST /displacements/{id}/recovery-plan` are on the typed client; the stale `AuditEntry` shape is deleted from `pending.ts`. `GET /billing/credit-packs` is a cursor envelope and `listCreditPacks` reads every page.
+- `GET /billing/addons` is the purchasable catalog (a kind not held is listed at quantity 0); `POST /billing/addons` adds, so the Add control sends `quantity: 1`.
+- The installed `@nominara/client` (built from `api-wt-int/client/src`, generated 2026-10-08 19:27) is older than `contracts/openapi.generated.json` (2026-10-09 11:40): it does not yet declare the `Idempotency-Key` header on the recovery-plan POST or the `cursor`/`limit` query and `pagination` member on credit packs. The wrappers send both through the untyped `headers` / `params()` escape hatches; regenerating the client (`pnpm client:generate` in the API repo) makes the types match and needs no change here.
+- `open_playbook` still lands on Sources (the contract's target is a playbook slug, the only playbook route is keyed by domain): API gap, week 2.
