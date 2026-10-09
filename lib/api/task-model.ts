@@ -1,5 +1,5 @@
 import type { ServedTask, ServedTaskEvent } from "./contract";
-import type { Task, TaskEvent } from "./pending";
+import type { MemberRow, Task, TaskEvent } from "./pending";
 
 /**
  * The UI's Task / TaskEvent models, built from the rows GET /v1/projects/{id}/tasks and
@@ -74,7 +74,15 @@ export function eventFromServed(e: ServedTaskEvent): TaskEvent {
     event_id: e.id,
     kind: EVENT_KIND[e.event],
     actor: e.actor.display_name ?? (e.actor.type === "system" ? "Nominara" : "Someone"),
+    actor_id: e.actor.id ?? null,
     at: e.occurred_at,
     text: EVENT_TEXT[e.event](e),
   };
+}
+
+/** The actor to show: the served name, else the member the id resolves to (name, then email), else the fallback. */
+export function actorLabel(e: TaskEvent, members: MemberRow[]): string {
+  if (e.actor !== "Someone" || !e.actor_id) return e.actor;
+  const m = members.find((x) => x.user_id === e.actor_id);
+  return m?.name || m?.email || e.actor;
 }

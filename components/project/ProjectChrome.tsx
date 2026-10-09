@@ -158,7 +158,7 @@ export function FilterBar({
   retentionDays: number | null;
   onChange: (p: { timeframe?: Timeframe; engines?: string[] }) => void;
 }) {
-  const allEngines = engineOptions ?? ["perplexity", "google_aio", "chatgpt", "google_ai_mode", "gemini", "claude"];
+  const allEngines = engineOptions?.length ? engineOptions : ["perplexity", "google_aio", "chatgpt", "google_ai_mode", "gemini", "claude"];
   const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2";
   const toggle = (list: string[], all: string[], v: string, on: boolean) => {
     const base = list.length === 0 ? all : list;
@@ -194,7 +194,7 @@ export function FilterBar({
 
       <Menu.Root>
         <Menu.Trigger className={btn}>
-          <Icon name="engine" size={13} /> Engines: {engines.length === 0 ? `all ${allEngines.length}` : engines.length} <Icon name="chevronDown" size={12} />
+          <Icon name="engine" size={13} /> Engines: {engines.length === 0 ? (engineOptions?.length ? `all ${allEngines.length}` : "all") : engines.length} <Icon name="chevronDown" size={12} />
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Content align="start" sideOffset={4} className="z-50 min-w-[240px] rounded-lg border border-line bg-surface p-1 shadow-pop">
