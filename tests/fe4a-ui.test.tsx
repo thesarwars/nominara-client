@@ -148,3 +148,33 @@ describe("NEW-A-14 AC3 (frontend half): the topic filter is hidden", () => {
     expect(screen.queryByText(/topics apply/i)).toBeNull();
   });
 });
+
+describe("STORY-075b FE (checkpoint-5): the Invoices section has all four async states", () => {
+  beforeEach(() => {
+    s.getUsage.mockResolvedValue(ok({ period_start: "2026-10-01T00:00:00Z", pdf_exports: { used: 0, cap: null }, share_links_active: 0 }));
+  });
+
+  it("STORY-075b FE: a workspace never invoiced sees 'No invoices yet', not an empty section", async () => {
+    s.listInvoices.mockResolvedValue(ok([]));
+    wrap(<BillingSettings />);
+    expect(await screen.findByText(/no invoices yet/i)).toBeTruthy();
+  });
+
+  it("STORY-075b FE: while invoices load the section shows a skeleton, not 'No invoices yet'", async () => {
+    s.listInvoices.mockReturnValue(new Promise(() => {}));
+    wrap(<BillingSettings />);
+    await screen.findByText("Invoices");
+    expect(screen.queryByText(/no invoices yet/i)).toBeNull();
+    expect(document.querySelector('[data-testid="invoices-skeleton"]')).not.toBeNull();
+  });
+
+  it("STORY-075b FE: a failed GET /billing/invoices is an error with Retry, never read as 'no invoices'", async () => {
+    s.listInvoices.mockResolvedValueOnce({ ok: false, status: 500, error: { code: "internal_error", message: "Invoices are unavailable.", request_id: "r" }, wallet: null } as ApiResult<never>);
+    s.listInvoices.mockResolvedValueOnce(ok([]));
+    wrap(<BillingSettings />);
+    expect(await screen.findByText(/invoices are unavailable/i)).toBeTruthy();
+    expect(screen.queryByText(/no invoices yet/i)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /retry/i }));
+    expect(await screen.findByText(/no invoices yet/i)).toBeTruthy();
+  });
+});

@@ -24,7 +24,7 @@ vi.mock("@/lib/api/transport", async (orig) => ({
 }));
 
 import { getMethodology, exportReport } from "@/lib/api/reports";
-import { createApiKey, getWorkspace, listApiKeys, listCreditPacks, purchasePack, revokeApiKey, revokeInvitation } from "@/lib/api/settings";
+import { createApiKey, getWorkspace, listApiKeys, listCreditPacks, listInvoices, purchasePack, revokeApiKey, revokeInvitation } from "@/lib/api/settings";
 import { getAccessGrants } from "@/lib/api/session";
 import { addComment, completeTask, createTask, getTaskEvents, listTasks, updateTask } from "@/lib/api/tasks";
 import { parseCommand } from "@/lib/api/tools";
@@ -174,5 +174,40 @@ describe("NEW-A-1 tasks: the typed client, and the served row mapped without inv
     replies.set("GET /v1/tasks/{id}/events", { data: [ev], pagination: { cursor_next: null, has_more: false, limit: 50 }, meta });
     const r = await getTaskEvents("t1");
     expect(r.ok && r.data[0]!.actor).toBe("Nominara");
+  });
+});
+
+describe("TRACK-D-FE checkpoint-5: list endpoints follow the cursor envelope", () => {
+  const key = (id: string) => ({ id, name: id, key_prefix: "nk_live_ab", permissions: ["project:read"], project_scope: null, created_by: "u", last_used_at: null, expires_at: null, revoked_at: null, created_at: "x" });
+  it("NEW-D-1 AC3 FE: listApiKeys reads data[] and follows pagination.cursor_next to the last page", async () => {
+    const pages = [
+      { data: [key("k1")], pagination: { cursor_next: "c2", has_more: true, limit: 1 }, meta },
+      { data: [key("k2")], pagination: { cursor_next: null, has_more: false, limit: 1 }, meta },
+    ];
+    replies.set("GET /v1/api-keys", () => pages.shift());
+    const r = await listApiKeys();
+    expect(r.ok && r.data.map((k) => k.id)).toEqual(["k1", "k2"]);
+    const gets = calls.filter((c) => c.path === "/v1/api-keys" && c.method === "GET");
+    expect(gets).toHaveLength(2);
+    expect(gets[1]!.init!.params!.query!.cursor).toBe("c2");
+  });
+  it("NEW-D-1 AC3 FE: listApiKeys still reads a reply with no pagination member (pre-merge API) as one page", async () => {
+    replies.set("GET /v1/api-keys", { data: [key("k1")], meta });
+    const r = await listApiKeys();
+    expect(r.ok && r.data).toHaveLength(1);
+    expect(calls.filter((c) => c.path === "/v1/api-keys" && c.method === "GET")).toHaveLength(1);
+  });
+  it("STORY-075b FE: listInvoices follows pagination.cursor_next, so an invoice past the first page is not dropped", async () => {
+    const inv = (id: string) => ({ id, number: id, status: "paid", subtotal: "1.00", addon_amount: "0.00", credit_pack_amount: "0.00", total: "1.00", currency: "usd", period_start: "x", period_end: "y", hosted_invoice_url: null, pdf_url: null, paid_at: null });
+    const pages = [
+      { data: [inv("i1")], pagination: { cursor_next: "c2", has_more: true, limit: 1 }, meta },
+      { data: [inv("i2")], pagination: { cursor_next: null, has_more: false, limit: 1 }, meta },
+    ];
+    replies.set("GET /v1/billing/invoices", () => pages.shift());
+    const r = await listInvoices();
+    expect(r.ok && r.data.map((i) => i.id)).toEqual(["i1", "i2"]);
+    const gets = calls.filter((c) => c.path === "/v1/billing/invoices");
+    expect(gets).toHaveLength(2);
+    expect(gets[1]!.init!.params!.query!.cursor).toBe("c2");
   });
 });
