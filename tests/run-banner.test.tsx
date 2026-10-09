@@ -8,7 +8,7 @@ import { useLiveStore } from "@/lib/stores/useLiveStore";
 vi.mock("@/lib/api/tracking", () => ({ getRun: vi.fn(), cancelRun: vi.fn() }));
 vi.mock("@/lib/api/analytics", () => ({ getScorecards: vi.fn() }));
 vi.mock("@/lib/api/settings", () => ({ getLedger: vi.fn() }));
-vi.mock("@/lib/run-rollup", () => ({ ROLLUP_POLL_MS: 15, ROLLUP_MAX_POLLS: 4 }));
+vi.mock("@/lib/run-rollup", () => ({ ROLLUP_POLL_MS: 150, ROLLUP_MAX_POLLS: 3 }));
 import * as analytics from "@/lib/api/analytics";
 import * as settings from "@/lib/api/settings";
 import * as tracking from "@/lib/api/tracking";
@@ -32,7 +32,7 @@ const a = vi.mocked(analytics);
 beforeEach(() => {
   vi.resetAllMocks();
   useLiveStore.setState({ runs: {} });
-  vi.mocked(settings.getLedger).mockResolvedValue(ok({ data: [] }) as never);
+  vi.mocked(settings.getLedger).mockResolvedValue(ok([]) as never);
 });
 afterEach(cleanup);
 
@@ -52,7 +52,7 @@ describe("E2E-B5: complete is claimed only once results are rolled up", () => {
     mount();
     expect(await screen.findByText(/captured — processing results/i)).toBeInTheDocument();
     expect(await screen.findByText(/deep scan complete/i)).toBeInTheDocument();
-    expect(a.getScorecards.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(a.getScorecards.mock.calls.length).toBeLessThanOrEqual(3);
   });
   it("E2E-B5: when results land, the Overview's scorecards cache is invalidated so it refetches", async () => {
     t.getRun.mockResolvedValue(ok(run()));
