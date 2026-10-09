@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { expect, type Page } from "@playwright/test";
 
 export const API = process.env.E2E_API_URL ?? "http://localhost:4100";
-const API_LOG = process.env.E2E_API_LOG ?? "/Users/sarwaralam/Desktop/Projects/ElegantTech/nominara/plans-7day/test-stack/logs/api.log";
+const API_LOG = process.env.E2E_API_LOG ?? "/Users/sarwaralam/Desktop/Projects/ElegantTech/nominara/plans-7day/logs/ts-api.log";
 
 export function lastOtp(): string {
   const out = execSync(`sed 's/\\x1b\\[[0-9;]*m//g' "${API_LOG}" | grep -o 'code is [0-9]*' | tail -1`).toString().trim();
