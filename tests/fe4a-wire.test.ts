@@ -50,11 +50,11 @@ describe("NEW-A-1 (fe-4a): settings wrappers use the typed client", () => {
     expect(pendingCalls).toEqual([]);
   });
 
-  it("NEW-A-1 fe-4a: listAddons is a typed GET and addAddon sends the desired TOTAL as {kind, quantity} with an Idempotency-Key", async () => {
+  it("NEW-A-1 fe-4a: listAddons is a typed GET and addAddon sends the units to ADD as {kind, quantity} with an Idempotency-Key", async () => {
     await settings.listAddons();
-    await settings.addAddon("extra_seat", 3);
+    await settings.addAddon("extra_seat", 1);
     expect(calls[0]).toMatchObject({ method: "GET", path: "/v1/billing/addons" });
-    expect(calls[1]).toMatchObject({ method: "POST", path: "/v1/billing/addons", init: { body: { kind: "extra_seat", quantity: 3 } } });
+    expect(calls[1]).toMatchObject({ method: "POST", path: "/v1/billing/addons", init: { body: { kind: "extra_seat", quantity: 1 } } });
     expect(calls[1]!.init!.headers!["Idempotency-Key"]).toMatch(/^addon-/);
     expect(pendingCalls).toEqual([]);
   });

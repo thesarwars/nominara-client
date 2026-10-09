@@ -52,16 +52,29 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("NEW-A-1 fe-4a: add-ons on the Plan screen", () => {
-  it("NEW-A-1 fe-4a: Add asks for the held total plus one, and says the change is requested, not done (202 pending)", async () => {
+  it("STORY-076b FE: one click on add a seat with 2 held sends quantity 1 (the API adds), and says the change is requested, not done (202 pending)", async () => {
     s.listAddons.mockResolvedValue(ok([addon("extra_seat", 2)]));
     s.addAddon.mockResolvedValue(ok(change("extra_seat", 3)));
     wrap(<PlanSettings />);
     const add = await screen.findByRole("button", { name: /add one extra seat/i });
     await waitFor(() => expect(screen.getByText("× 2")).toBeTruthy());
     await userEvent.click(add);
-    await waitFor(() => expect(s.addAddon).toHaveBeenCalledWith("extra_seat", 3));
+    await waitFor(() => expect(s.addAddon).toHaveBeenCalledWith("extra_seat", 1));
+    expect(s.addAddon).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/shows here once billing confirms it/i)).toBeTruthy();
     expect(screen.getByText("× 2")).toBeTruthy();
+  });
+
+  it("STORY-076b FE: the catalog comes from GET /billing/addons: a kind not held shows its display name and price before it is bought; a non-purchasable kind is disabled and says why", async () => {
+    const catalog = (kind: Addon["kind"], purchasable: boolean, price: string, name: string): Addon => ({ id: null, kind, display_name: name, purchasable, quantity: 0, unit_price_usd: price, grant: { projects: 1, prompt_slots: 25, seats: 0, statement: "+1 project" }, active_from: null, active_until: null });
+    s.listAddons.mockResolvedValue(ok([catalog("extra_project", false, "49.00", "Additional project"), catalog("extra_seat", true, "15.00", "Additional seat")]));
+    wrap(<PlanSettings />);
+    expect(await screen.findByText("Additional seat")).toBeTruthy();
+    expect(screen.getByText(/\$15\.00\/month/)).toBeTruthy();
+    expect(screen.getByText(/\$49\.00\/month/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /add one extra project/i })).toBeDisabled();
+    expect(screen.getByText(/not available on growth/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /add one extra seat/i })).toBeEnabled();
   });
 
   it("NEW-A-1 fe-4a: a kind that is not held is still offered at × 0, and Remove stays disabled", async () => {

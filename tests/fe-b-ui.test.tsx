@@ -82,23 +82,23 @@ const displacement: Displacement = {
 };
 
 describe("FE-B displacement card on the served shape", () => {
-  const card = (planAvailable: boolean, promptText: string | null) =>
-    wrap(<DisplacementCard d={displacement} promptText={promptText} slug="acme" highlighted={false} planCreated={false} planAvailable={planAvailable} busy={false} timeZone="UTC" onPlan={() => undefined} onCompare={() => undefined} onDismiss={() => undefined} />);
+  const card = (promptText: string | null) =>
+    wrap(<DisplacementCard d={displacement} promptText={promptText} slug="acme" highlighted={false} planCreated={false} busy={false} timeZone="UTC" onPlan={() => undefined} onCompare={() => undefined} onDismiss={() => undefined} />);
 
-  it("FE-B-UI-4: the recovery plan control is disabled and names the reason while the API does not serve it", () => {
-    card(false, "best crm");
+  it("FE-B-UI-4 (checkpoint-4): the recovery plan is served, so its control is enabled and carries no 'not available yet'", () => {
+    card("best crm");
     const b = screen.getByRole("button", { name: /recovery plan/i }) as HTMLButtonElement;
-    expect(b.disabled).toBe(true);
-    expect(b.textContent).toMatch(/not available yet/i);
+    expect(b.disabled).toBe(false);
+    expect(b.textContent).not.toMatch(/not available yet/i);
   });
 
   it("FE-B-UI-5: absent from the answer reads 'absent'; the prompt words appear only when the prompt list supplied them", () => {
-    const { rerender } = card(true, null);
+    const { rerender } = card(null);
     expect(screen.getByText(/absent/)).toBeTruthy();
     expect(screen.queryByText(/best crm/)).toBeNull();
     rerender(
       <QueryClientProvider client={new QueryClient()}>
-        <DisplacementCard d={displacement} promptText="best crm" slug="acme" highlighted={false} planCreated={false} planAvailable busy={false} timeZone="UTC" onPlan={() => undefined} onCompare={() => undefined} onDismiss={() => undefined} />
+        <DisplacementCard d={displacement} promptText="best crm" slug="acme" highlighted={false} planCreated={false} busy={false} timeZone="UTC" onPlan={() => undefined} onCompare={() => undefined} onDismiss={() => undefined} />
       </QueryClientProvider>,
     );
     expect(screen.getByText(/best crm/)).toBeTruthy();

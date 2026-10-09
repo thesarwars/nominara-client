@@ -12,16 +12,19 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], get: 
 const meta = { request_id: "r", scoring_version: "v1", computed_at: "2026-10-01T00:00:00Z" };
 const seen: { method: string; path: string; query: string; body: unknown; headers: Headers }[] = [];
 let reply: { status: number; body: unknown } = { status: 200, body: { data: [], meta } };
+const queue: { status: number; body: unknown }[] = [];
 
 const fetchSpy = vi.fn(async (req: Request) => {
   const u = new URL(req.url);
   const text = req.method === "GET" || req.method === "HEAD" ? "" : await req.text();
   seen.push({ method: req.method, path: u.pathname, query: u.search, body: text ? JSON.parse(text) : undefined, headers: req.headers });
-  return reply.status === 204 ? new Response(null, { status: 204 }) : new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } });
+  const r = queue.shift() ?? reply;
+  return r.status === 204 ? new Response(null, { status: 204 }) : new Response(JSON.stringify(r.body), { status: r.status, headers: { "content-type": "application/json" } });
 });
 
 beforeEach(() => {
   seen.length = 0;
+  queue.length = 0;
   reply = { status: 200, body: { data: [], meta } };
   fetchSpy.mockClear();
   vi.stubGlobal("fetch", fetchSpy);
@@ -76,10 +79,41 @@ describe("FE-B competitors: POST displacements/{id}/dismiss", () => {
     expect(r.ok && r.data).toEqual({ id: "d1", dismissed_at: "2026-10-01T00:00:00Z" });
   });
 
-  it("FE-B-COMP-2: the recovery plan (not served) makes no request and says not-available-yet", async () => {
+  it("FE-B-COMP-2 (checkpoint-4): createRecoveryPlan POSTs the typed route with an Idempotency-Key and returns the created tasks", async () => {
     const { createRecoveryPlan } = await import("@/lib/api/competitors");
-    expect(await createRecoveryPlan("d1")).toMatchObject({ ok: false, error: { details: { reason: "not_available_yet" } } });
-    expect(seen).toEqual([]);
+    reply = { status: 201, body: { data: [{ id: "t1", title: "Fix" }], meta } };
+    const r = await createRecoveryPlan("d1");
+    expect(last()).toMatchObject({ method: "POST", path: "/v1/displacements/d1/recovery-plan" });
+    expect(last().headers.get("idempotency-key")).toMatch(/^recovery-plan-/);
+    expect(r.ok && r.data).toHaveLength(1);
+  });
+});
+
+describe("checkpoint-4: portal overview, audit log and credit packs on the typed client", () => {
+  it("NEW-E-FE (checkpoint-4): getPortalOverview is the typed GET /v1/portal/overview with the timeframe", async () => {
+    const { getPortalOverview } = await import("@/lib/api/portal");
+    await getPortalOverview("7d");
+    expect(last()).toMatchObject({ method: "GET", path: "/v1/portal/overview", query: "?timeframe=7d" });
+    await getPortalOverview();
+    expect(last()).toMatchObject({ method: "GET", path: "/v1/portal/overview", query: "" });
+  });
+
+  it("NEW-D-3 FE (checkpoint-4): getAuditLog is the typed GET /v1/audit-log with category, actor_id, cursor and limit, and returns the page cursor", async () => {
+    const { getAuditLog } = await import("@/lib/api/settings");
+    reply = { status: 200, body: { data: [], pagination: { cursor_next: "c2", has_more: true, limit: 50 }, meta } };
+    const r = await getAuditLog({ category: "security", actor_id: "u1", cursor: "c1", limit: 50 });
+    expect(last()).toMatchObject({ method: "GET", path: "/v1/audit-log" });
+    expect(Object.fromEntries(new URLSearchParams(last().query))).toEqual({ category: "security", actor_id: "u1", cursor: "c1", limit: "50" });
+    expect(r.ok && r.pagination).toEqual({ cursor_next: "c2", has_more: true, limit: 50 });
+  });
+
+  it("NEW-D-1 FE (checkpoint-4): listCreditPacks follows the cursor envelope to the last page, so no pack is silently dropped", async () => {
+    const { listCreditPacks } = await import("@/lib/api/settings");
+    const pack = (key: string) => ({ key, display_name: key, credits: 1, price_usd: "1.00", currency: "USD", min_plan_key: null });
+    queue.push({ status: 200, body: { data: [pack("a")], pagination: { cursor_next: "c2", has_more: true, limit: 1 }, meta } }, { status: 200, body: { data: [pack("b")], pagination: { cursor_next: null, has_more: false, limit: 1 }, meta } });
+    const r = await listCreditPacks();
+    expect(seen.map((x) => `${x.method} ${x.path}${x.query}`)).toEqual(["GET /v1/billing/credit-packs", "GET /v1/billing/credit-packs?cursor=c2"]);
+    expect(r.ok && r.data.map((p) => p.key)).toEqual(["a", "b"]);
   });
 });
 

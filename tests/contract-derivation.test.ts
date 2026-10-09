@@ -21,17 +21,52 @@ function servedOperations(): Map<string, Set<string>> {
   return out;
 }
 
+/**
+ * The path argument of a pending() call, read as a TEMPLATE LITERAL: `${...}` expressions (which may contain
+ * their own `?`, quotes and nested template literals) become `{}` (or `?` when the expression yields a query string),
+ * and the path ends at the first `?`.
+ * Checkpoint 4: the earlier regex stopped at the `?` inside `${x ? ... : ""}` and never matched such a call.
+ */
+function pathArgument(src: string, from: number): string {
+  const quote = src[from]!;
+  let out = "";
+  for (let i = from + 1; i < src.length; i++) {
+    const c = src[i]!;
+    if (c === quote) return out;
+    if (c === "$" && src[i + 1] === "{") {
+      let depth = 1;
+      const start = (i += 2);
+      while (i < src.length && depth > 0) {
+        if (src[i] === "{") depth++;
+        else if (src[i] === "}") depth--;
+        i++;
+      }
+      // An expression that yields a literal "?..." is the query string; any other is a path parameter.
+      out += /[`"']\?/.test(src.slice(start, i - 1)) ? "?" : "{}";
+      i--;
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
 function pendingCalls(): { file: string; method: string; path: string }[] {
   const dir = join(process.cwd(), "lib/api");
   const calls: { file: string; method: string; path: string }[] = [];
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".ts") && f !== "transport.ts")) {
     const src = readFileSync(join(dir, file), "utf8");
-    for (const m of src.matchAll(/pending(?:<[^>]*>)?\(\s*"(GET|POST|PATCH|PUT|DELETE)",\s*[`"]([^`"?]*)/g)) {
-      calls.push({ file, method: m[1]!, path: `/v1${m[2]!.replace(/\$\{[^}]+\}/g, "{}")}` });
+    for (const m of src.matchAll(/pending(?:<[^>]*>)?\(\s*"(GET|POST|PATCH|PUT|DELETE)",\s*(?=[`"])/g)) {
+      calls.push({ file, method: m[1]!, path: `/v1${pathArgument(src, m.index! + m[0].length).split("?")[0]}` });
     }
   }
   return calls;
 }
+
+it("NEW-A-1 (checkpoint-4): the guard reads a path whose template holds a ternary with a '?' and a nested template literal", () => {
+  const src = 'pending("GET", `/audit-log${p.size ? `?${p}` : ""}`)';
+  expect(pathArgument(src, src.indexOf("`")).split("?")[0]).toBe("/audit-log");
+});
 
 describe("NEW-A-1: the typed client is used wherever it serves the endpoint", () => {
   it("served operations are parsed from the built client", () => {
