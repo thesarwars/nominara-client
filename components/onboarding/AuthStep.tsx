@@ -2,7 +2,8 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { listWorkspaces } from "@/lib/api/session";
+import { getMe, listWorkspaces } from "@/lib/api/session";
+import { useWorkspaceStore } from "@/lib/stores/useWorkspaceStore";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
@@ -16,11 +17,27 @@ const PROVIDERS = [
   { key: "microsoft", label: "Microsoft" },
 ] as const;
 
-/** After any successful sign-in: no workspace yet → step 2, otherwise where they were going. */
+/**
+ * After any successful sign-in: no workspace yet → step 2, otherwise where they were going. A user who has
+ * workspaces but no active one (the token carries none) gets one selected first — the last-used if it is
+ * still theirs, else the first — so they never land on an empty Command Center (E2E-B1). When the API
+ * already selected one server-side nothing is switched; a failed switch still lands, the switcher remains.
+ */
 export async function routeAfterAuth(router: ReturnType<typeof useRouter>, next: string | null) {
-  const ws = await listWorkspaces();
-  if (ws.ok && ws.data.length === 0) router.push("/onboarding/persona");
-  else router.push(next && next.startsWith("/") ? next : "/");
+  const [ws, me] = await Promise.all([listWorkspaces(), getMe()]);
+  if (ws.ok && ws.data.length === 0) {
+    router.push("/onboarding/persona");
+  } else {
+    if (ws.ok && !(me.ok && me.data.active_workspace_id)) {
+      const lastUsed = useWorkspaceStore.getState().activeWorkspaceId;
+      const pick = ws.data.find((w) => w.workspace_id === lastUsed) ?? ws.data[0];
+      if (pick) {
+        const res = await fetch(`/api/auth/switch/${pick.workspace_id}`, { method: "POST" }).catch(() => null);
+        if (res?.ok) useWorkspaceStore.getState().setActiveWorkspace(pick.workspace_id);
+      }
+    }
+    router.push(next && next.startsWith("/") ? next : "/");
+  }
   router.refresh();
 }
 
