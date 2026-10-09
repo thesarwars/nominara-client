@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { Persona } from "@/lib/api/pending";
+import type { Persona } from "@/lib/api/contract";
 import { savePersona } from "@/lib/api/session";
 import { personaDefaults } from "@/lib/persona";
 import { qk } from "@/lib/query/keys";

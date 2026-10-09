@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import type { GeoAction, GeoAnalysisSummary } from "@/lib/api/pending";
+import type { GeoAction, GeoAnalysisSummary } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { createTask } from "@/lib/api/tasks";
 import { engineLabel } from "@/lib/engines";
@@ -19,7 +19,7 @@ export function GeoActions({ summary, actions, projectId, ws, base }: { summary:
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
   const create = useMutation({
-    mutationFn: async (a: GeoAction) => unwrap(await createTask(projectId, { title: a.task_title!, source: { type: "geo", label: `${summary.code} · ${summary.title}`, href: `${base}/geo?analysis=${summary.slug}` } })),
+    mutationFn: async (a: GeoAction) => unwrap(await createTask(projectId, { title: a.task_title! })),
     onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: qk.geoAnalysis(ws, projectId, summary.slug) });
       qc.invalidateQueries({ queryKey: qk.tasks(ws, projectId) });

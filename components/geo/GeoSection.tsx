@@ -3,7 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { GeoAnalysis, GeoAnalysisSummary, GeoSlug } from "@/lib/api/pending";
+import type { GeoAnalysis } from "@/lib/api/pending";
+import type { GeoAnalysisSummary, GeoSlug } from "@/lib/api/contract";
 import { getGeoDigest } from "@/lib/api/analytics";
 import { unwrap } from "@/lib/api/errors";
 import { getGeoAnalysis } from "@/lib/api/geo";

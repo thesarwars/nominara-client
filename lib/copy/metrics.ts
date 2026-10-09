@@ -61,8 +61,28 @@ export const METRIC_COPY = {
   scheduled_tracking_continues: "Your scheduled tracking is unaffected.",
   scheduled_runs_free:
     "Your scheduled runs are already included and cost 0 credits. This one runs immediately, outside that schedule, and updates every metric the same way.",
+  data_source_demo: "Demo data — seeded example answers, not measured from a live engine.",
+  data_source_mixed: "Mixed — this figure combines live and demo answers.",
+  data_source_live: "Live — measured from a real engine capture.",
+  blend_includes_demo: "This blend includes demo engines, so it is not a purely measured figure.",
   deep_scan_scope:
     "A deep scan re-runs every prompt on every engine, re-runs the AUX audit, and refreshes every metric — exactly like a scheduled run.",
+} as const;
+
+/** Deep-scan refusals and outcomes (NEW-A-9). Each reason has its own remedy; none is a purchase prompt. */
+export const RUN_COPY = {
+  not_capturable:
+    "Nothing capturable is in scope: this project has no active prompt on an engine that can capture right now. Nothing was reserved or charged.",
+  no_capturable_scope:
+    "The server found nothing capturable in scope, so no scan was started. Activate a prompt on a tracked engine, then try again. Nothing was reserved or charged.",
+  price_not_agreed:
+    "The price for this plan's deep scan has not been agreed yet, so the scan cannot start and nothing was charged. Contact support or your account manager to settle it. More credits will not help.",
+  precondition_unknown: "The scan could not start because a precondition was not met. Nothing was reserved or charged.",
+  undo_action_was_confirmed: "This scan needed your confirmation, so it cannot be undone. Cancel it from the run status instead.",
+  undo_work_started: "Work on this scan has already started, so it cannot be undone. You can cancel it from the run status.",
+  undo_window_closed: "The 5-second undo window has closed. You can cancel the scan from the run status.",
+  undo_failed: "The undo did not go through. The scan is unchanged.",
+  cancel_failed: "The scan could not be cancelled. It is unchanged.",
 } as const;
 
 export type MetricKey = Exclude<
@@ -75,4 +95,23 @@ export type MetricKey = Exclude<
   | "scheduled_tracking_continues"
   | "scheduled_runs_free"
   | "deep_scan_scope"
+  | "data_source_demo"
+  | "data_source_mixed"
+  | "data_source_live"
+  | "blend_includes_demo"
 >;
+
+/** A plan change, after the operator returns from Stripe's hosted Checkout. The plan changes only on the verified webhook. */
+export const CHECKOUT_RETURN_COPY = {
+  confirming: "Payment received. Confirming your plan change with billing; this page updates by itself, usually within a minute.",
+  landed: "Your plan is updated. The new limits apply now.",
+  slow: "Your plan change is still being confirmed by billing. It will appear here once confirmed; nothing more is needed from you.",
+  cancel: "Checkout cancelled. Your plan is unchanged and nothing was charged.",
+} as const;
+
+/** Credit-pack purchase, after the operator returns from Stripe's hosted Checkout. Credits land only on the verified webhook. */
+export const PACK_RETURN_COPY = {
+  success: "Payment received. Your credits appear as soon as Stripe confirms the payment, usually within a minute.",
+  cancel: "Purchase cancelled. Nothing was charged.",
+  refused: "The payment page address could not be verified, so you were not sent there. Nothing was charged.",
+} as const;

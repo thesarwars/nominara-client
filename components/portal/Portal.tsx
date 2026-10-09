@@ -2,15 +2,16 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import type { PortalTab } from "@/lib/api/pending";
-import { unwrap } from "@/lib/api/errors";
+import type { PortalTab } from "@/lib/api/contract";
+import { ApiError, unwrap } from "@/lib/api/errors";
 import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalSources, getPortalTasks } from "@/lib/api/portal";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtPct, fmtScore } from "@/lib/format";
+import { DataSourceTag } from "@/components/metrics";
 import { Sparkline } from "@/components/metrics/Sparkline";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
-import { Skeleton } from "@/components/ui/States";
+import { ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { PortalFrame, PortalKpis } from "./PortalFrame";
 
@@ -35,10 +36,21 @@ export function Portal({ secret }: { secret: string }) {
     const res = await fetch("/api/auth/portal-session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret, password, ...(email ? { email } : {}) }) });
     setBusy(false);
     if (res.ok) return setState("open");
-    const body = (await res.json().catch(() => null)) as { error?: { message: string; details?: { email_required?: boolean } } } | null;
-    if (res.status === 410) return setState("gone");
-    if (body?.error?.details?.email_required) setNeedEmail(true);
-    setError(body?.error?.message ?? "Something went wrong.");
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string; details?: { issues?: { path?: (string | number)[] }[]; retry_after_ms?: number } } } | null;
+    const e = body?.error;
+    // The refusals are the API's (api-specification §2): a revoked or expired link is 401 token_revoked and
+    // gets the neutral page; a wrong password, an unknown link and a refused domain are one message.
+    if (e?.code === "token_revoked") return setState("gone");
+    if (e?.code === "validation_failed" && e.details?.issues?.some((i) => i.path?.[0] === "email")) {
+      setNeedEmail(true);
+      return setError("Enter the work email this link was shared with.");
+    }
+    if (e?.code === "rate_limited") {
+      const minutes = Math.max(1, Math.ceil((e.details?.retry_after_ms ?? 0) / 60_000));
+      return setError(`Too many attempts. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+    }
+    if (res.status >= 500) return setError("The report is temporarily unavailable. Try again in a moment.");
+    setError(e?.message ?? "Something went wrong. Try again.");
   };
 
   if (state === "gone")
@@ -80,18 +92,22 @@ export function Portal({ secret }: { secret: string }) {
         </form>
       </div>
     );
-  return <PortalView onGone={gone} />;
+  return <PortalView onGone={gone} onGate={() => setState("gate")} />;
 }
 
-function PortalView({ onGone }: { onGone: () => void }) {
+function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void }) {
   const [tf, setTf] = useState<string | undefined>(undefined);
   const ov = useQuery({ queryKey: ["portal", "overview", tf], queryFn: async () => unwrap(await getPortalOverview(tf)), retry: false });
   const [projectId, setProjectId] = useState<string | null>(null);
   const [tab, setTab] = useState<PortalTab>("overview");
+  // Revoked while open: the neutral page. An expired portal session: back to the gate. Anything else
+  // (an outage) is an error with Retry — it is not evidence the link is dead.
+  const code = ov.error instanceof ApiError ? ov.error.problem.code : null;
   useEffect(() => {
-    if (ov.isError) onGone();
-  }, [ov.isError, onGone]);
-  if (ov.isError) return null;
+    if (code === "token_revoked") onGone();
+    else if (code === "unauthenticated") onGate();
+  }, [code, onGone, onGate]);
+  if (ov.isError) return code === "token_revoked" || code === "unauthenticated" ? null : <ErrorState message="The report couldn't be loaded. It may be a short outage." onRetry={() => void ov.refetch()} />;
   if (!ov.data) return <Skeleton className="m-6 h-96" />;
   const o = ov.data;
   const p = o.projects.find((x) => x.id === projectId) ?? o.projects[0];
@@ -215,7 +231,9 @@ function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTa
         <tbody className="tnum">
           {matrix.data.engines.map((e) => (
             <tr key={e.engine_key}>
-              <td className="py-1">{engineLabel(e.engine_key)}</td>
+              <td className="py-1">
+                {engineLabel(e.engine_key)} <DataSourceTag source={e.data_source} />
+              </td>
               <td className="py-1 text-right font-semibold">{fmtScore(e.visibility_score)}</td>
               <td className="py-1 text-right opacity-70">presence {fmtPct(e.presence_rate)}</td>
             </tr>

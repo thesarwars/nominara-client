@@ -3,7 +3,7 @@
  * same scan run twice differs only where the demo deliberately varies it (for Compare Runs).
  * Tool results never touch a project's scored data (FR-TL-11).
  */
-import type { AuxFinding, CompareResult, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { CompareResult, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
@@ -215,7 +215,7 @@ export function auditTool(ws: DemoWorkspace, mode: "site_files" | "full", url: s
   const domain = domainOf(url, "site");
   const project = projectFor(ws.id, domain);
   const verified = project ? isVerified(project) : false;
-  if (mode === "site_files") return { domain, verified, project, findings: [] as AuxFinding[], score: null, excluded: [] as { rule_code: string; title: string }[], pages: 0 };
+  if (mode === "site_files") return { domain, verified, project, findings: [] as ToolAuxFinding[], score: null, excluded: [] as { rule_code: string; title: string }[], pages: 0 };
   if (project) {
     const a = latestAudit(project)!;
     const open = findingsOf(project).filter((f) => f.status !== "resolved" && f.status !== "wont_fix");
@@ -228,7 +228,7 @@ export function auditTool(ws: DemoWorkspace, mode: "site_files" | "full", url: s
     { rule_code: "AUX-R-029", title: "Slow first byte for bots" },
     { rule_code: "AUX-R-031", title: "Content stale versus the category" },
   ];
-  return { domain, verified: false, project: null, findings: [] as AuxFinding[], score: { aux_score: 88.4, capped: false, categories: [] }, excluded, pages: 1 };
+  return { domain, verified: false, project: null, findings: [] as ToolAuxFinding[], score: { aux_score: 88.4, capped: false, categories: [] }, excluded, pages: 1 };
 }
 
 // ── schema check on a stored fetch ──────────────────────────────────────────────────────────────

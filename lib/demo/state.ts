@@ -2,7 +2,8 @@
  * DEMO ONLY. In-memory state behind the demo backend. Lives on the dev server (one process), kept
  * on globalThis so hot reloads do not reset it. Restart `pnpm dev` to reset the demo.
  */
-import type { Lever, Persona, Severity, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { Severity, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { Lever, Persona } from "@/lib/api/contract";
 import type { Run } from "@/lib/api/contract";
 import type { Tier } from "./plans";
 import { seed } from "./seed";
@@ -98,7 +99,7 @@ export type DemoEvent = { event: string; data: Record<string, unknown> };
 
 export interface DemoState {
   users: Map<string, DemoUser>;
-  sessions: Map<string, { userId: string; workspaceId: string | null }>;
+  sessions: Map<string, { userId: string; workspaceId: string | null; /** ms epoch of the last strong authentication (step-up window). */ strongAt?: number }>;
   workspaces: Map<string, DemoWorkspace>;
   wallets: Map<string, DemoWallet>;
   projects: Map<string, DemoProject>;
@@ -110,6 +111,12 @@ export interface DemoState {
   dailyLookups: Map<string, number>;
   ledgers: Map<string, Record<string, unknown>[]>;
   listeners: Map<string, Set<(e: DemoEvent) => void>>;
+  /** Credit-pack purchases awaiting their (simulated) webhook, by purchase id. */
+  /** Plan changes awaiting their (simulated) checkout webhook, by workspace id (STORY-075a). */
+  planChanges: Map<string, { plan: Tier; settleAt: number }>;
+  purchases: Map<string, { wsId: string; settleAt: number; key: string; credits: number; price_usd: string }>;
+  /** Support-access grants per workspace (the ops CLI's table; there is no HTTP route that writes it). */
+  supportGrants: Map<string, { id: string; scope: "metadata" | "findings" | "full"; allow_write: boolean; ticket_ref: string; justification: string; expires_at: string; created_at: string; revoked_at: string | null }[]>;
 }
 
 const g = globalThis as typeof globalThis & { __nominaraDemo?: DemoState };
@@ -128,10 +135,35 @@ export function state(): DemoState {
       dailyLookups: new Map(),
       ledgers: new Map(),
       listeners: new Map(),
+      purchases: new Map(),
+      planChanges: new Map(),
+      supportGrants: new Map(),
     };
     seed(g.__nominaraDemo);
   }
   return g.__nominaraDemo;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * NEW-A-16: the demo state is keyed by demo project ids, but an api-mode session names REAL project
+ * ids. When an allow-listed demo route is asked about a project it has never seen, it seeds one
+ * under that id (a copy of the Stripe Payments demo project, so every demo analysis has something to
+ * read) in the seeded workspace. Returns null for anything that is not a UUID.
+ */
+export function hybridProject(id: string): DemoProject | null {
+  if (!UUID.test(id)) return null;
+  const s = state();
+  const known = s.projects.get(id);
+  if (known) return known;
+  const template = [...s.projects.values()].find((p) => p.slug === "stripe-payments");
+  if (!template) return null;
+  const copy = structuredClone(template);
+  copy.id = id;
+  copy.name = "Your project (demo data)";
+  s.projects.set(id, copy);
+  return copy;
 }
 
 export function emit(workspaceId: string, event: string, data: Record<string, unknown>) {

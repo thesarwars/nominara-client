@@ -1,8 +1,9 @@
 "use server";
 
-import type { ApiResult, CreateInvitationBody, CreateWorkspaceBody, Workspace } from "./contract";
-import type { ActionItem, MemberRow, WorkspaceSummary } from "./pending";
-import { client, idempotencyKey, params, pending, settle } from "./transport";
+import type { ActionItem, ApiResult, CheckoutSession, CreateInvitationBody, CreateWorkspaceBody, ProjectListItem, Workspace, WorkspaceSummary } from "./contract";
+import { composeSummary } from "./summary";
+import type { MemberRow } from "./pending";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function createWorkspace(body: CreateWorkspaceBody): Promise<ApiResult<Workspace>> {
   const c = await client();
@@ -14,18 +15,38 @@ export async function inviteMember(workspaceId: string, body: CreateInvitationBo
   return settle(c.POST("/v1/workspaces/{id}/invitations", { ...params({ id: workspaceId }), body }));
 }
 
-export async function getWorkspaceSummary(workspaceId: string, q: { timeframe: string; engines: string }): Promise<ApiResult<WorkspaceSummary>> {
-  const qs = new URLSearchParams({ timeframe: q.timeframe, ...(q.engines ? { engines: q.engines } : {}) });
-  return pending<WorkspaceSummary>("GET", `/workspaces/${workspaceId}/summary?${qs}`);
+const MAX_PROJECT_PAGES = 20;
+
+/**
+ * The Command Center view model, composed from GET /v1/projects (cursor-followed to the end). The
+ * workspace summary endpoint is deliberately not called (NEW-A-11); plan limits come from the
+ * entitlements the shell already holds.
+ */
+export async function getWorkspaceSummary(_workspaceId: string): Promise<ApiResult<WorkspaceSummary>> {
+  const c = await client();
+  const rows: ProjectListItem[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PROJECT_PAGES; page += 1) {
+    const r = await settle<ProjectListItem[]>(c.GET("/v1/projects", params({}, { cursor })));
+    if (!r.ok) return r;
+    rows.push(...r.data);
+    cursor = r.pagination?.cursor_next ?? undefined;
+    if (!cursor) return { ...r, data: composeSummary(rows) };
+  }
+  return { ok: false, status: 502, error: { code: "internal_error", message: "The project list did not end.", request_id: "" }, wallet: null };
 }
 
-export async function getActionItems(workspaceId: string): Promise<ApiResult<ActionItem[]>> {
-  return pending<ActionItem[]>("GET", `/workspaces/${workspaceId}/action-items`);
+export type ActionItemPage = { items: ActionItem[]; next: string | null };
+
+/** One page of the cross-project queue (cursor-paginated, NFR-API-03). `next` is null on the last page. */
+export async function getActionItems(workspaceId: string, cursor?: string): Promise<ApiResult<ActionItemPage>> {
+  const r = await settle<ActionItem[]>((await client()).GET("/v1/workspaces/{id}/action-items", params({ id: workspaceId }, { cursor })));
+  return r.ok ? { ...r, data: { items: r.data, next: r.pagination?.cursor_next ?? null } } : r;
 }
 
 /** Paid plan choice at onboarding (page-inventory §2 step 3). Returns where to continue. */
-export async function startCheckout(planKey: string): Promise<ApiResult<{ url: string }>> {
-  return pending<{ url: string }>("POST", "/billing/checkout-session", { plan_key: planKey }, { "Idempotency-Key": idempotencyKey("checkout") });
+export async function startCheckout(planKey: string, billingInterval: "monthly" | "annual" = "monthly"): Promise<ApiResult<CheckoutSession>> {
+  return settle((await client()).POST("/v1/billing/checkout-session", { body: { plan_key: planKey, billing_interval: billingInterval }, headers: { "Idempotency-Key": idempotencyKey("checkout") } }));
 }
 
 /** Members, for assignee pickers and Team & Access. `name`/`email` are pending on the contract row. */

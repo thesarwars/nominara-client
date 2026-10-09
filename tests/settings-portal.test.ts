@@ -22,13 +22,15 @@ describe("Settings (page-inventory §15)", () => {
     const ledger = await data(await call("GET", "/v1/billing/wallet/ledger", cookie));
     expect(ledger.every((e: { entry_type: string; action_code: string | null }) => e.entry_type !== "commit" || e.action_code)).toBe(true);
 
-    const k = await data(await call("POST", "/v1/api-keys", cookie, { label: "CI" }));
-    expect(k.secret.startsWith(k.key.prefix)).toBe(true);
+    const k = await data(await call("POST", "/v1/api-keys", cookie, { name: "CI", permissions: ["workspace:read"] }));
+    expect(k.secret.startsWith(k.key.key_prefix)).toBe(true);
     const listed = await data(await call("GET", "/v1/api-keys", cookie));
     expect(JSON.stringify(listed)).not.toContain(k.secret);
 
     const before = (await data(await call("GET", "/v1/billing/entitlements", cookie))).entitlements["projects.max"].value;
-    await call("POST", "/v1/billing/addons", cookie, { key: "extra_project" });
+    const change = await call("POST", "/v1/billing/addons", cookie, { kind: "extra_project", quantity: 1 });
+    expect(change.status).toBe(202);
+    expect((await change.json()).data).toMatchObject({ kind: "extra_project", status: "pending", quantity_requested: 1 });
     const after = (await data(await call("GET", "/v1/billing/entitlements", cookie))).entitlements;
     expect(after["projects.max"].value).toBe(before + 1);
     expect(after["projects.max"].source).toBe("addon");
@@ -58,6 +60,6 @@ describe("Client portal (page-inventory §16)", () => {
     expect((await call("GET", `/v1/portal/tasks?project=${hub.id}`, pc)).status).toBe(403);
 
     await call("DELETE", `/v1/share-tokens/${m2.token.id}`, cookie);
-    expect((await call("GET", "/v1/portal/overview", pc)).status).toBe(410);
+    expect((await call("GET", "/v1/portal/overview", pc)).status).toBe(401); // 401 token_revoked, as the API answers
   });
 });

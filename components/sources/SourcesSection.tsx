@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useState } from "react";
-import type { SourceDomain, SourceIndex } from "@/lib/api/pending";
+import type { SourceDomain, SourceIndex } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getPlaybook, getSourceIndex } from "@/lib/api/sources";
 import { fmtDate, fmtInt, fmtPct } from "@/lib/format";
@@ -34,7 +34,7 @@ const CLASS: Record<string, string> = {
 
 function Gap({ d }: { d: SourceDomain }) {
   if (!d.seedable) return <span className="text-[12px] text-muted">— not seedable</span>;
-  if (d.gap_severity === "none") return <span className="text-muted">—</span>;
+  if (d.gap_severity === "none" || d.gap_severity === null) return <span className="text-muted">—</span>;
   const tone = d.gap_severity === "critical" ? "critical" : d.gap_severity === "high" ? "warn" : "neutral";
   return (
     <Badge tone={tone}>

@@ -1,11 +1,13 @@
 /** DEMO ONLY. Report exports, share tokens, scheduled reports, theme (api-specification §3 Agency, sharing & portal). */
-import type { PortalTab, ReportExport, ReportSection, ScheduledReport, ShareTokenView } from "@/lib/api/pending";
-import { APP_URL, json, problem, projectOf, workspaceOf, type Route } from "../http";
+import type { DemoScheduledReport as ScheduledReport } from "../models";
+import type { PortalTab, ReportExport, ReportSection, ShareTokenView } from "@/lib/api/contract";
+import { APP_URL, json, jsonPage, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
 import { DAY } from "../random";
 import { csvOf, footerFor, mintToken, nextRun, pdfCap, pdfOf, publicToken, reportRows, schedulesOf, SECTION_LABEL, themesOf, tokensOf, type WsExt } from "../reports";
 import { state } from "../state";
 
+const TIMEFRAMES = ["24h", "7d", "30d", "90d"] as const;
 const SECTIONS: ReportSection[] = ["overview", "growth_map", "matrix", "competitors", "sources", "tasks", "aux"];
 const TABS: PortalTab[] = ["overview", "growth_map", "matrix", "sources", "tasks"];
 const CADENCES: ScheduledReport["cadence"][] = ["weekly", "biweekly", "monthly", "quarterly"];
@@ -19,13 +21,13 @@ function shareLimit(plan: string): number | null | false {
 }
 
 export const reportRoutes: Route[] = [
-  ["GET", /^\/v1\/agency\/theme$/, (ctx) => json(themesOf(workspaceOf(ctx) as WsExt))],
+  ["GET", /^\/v1\/agency\/theme$/, (ctx) => jsonPage(themesOf(workspaceOf(ctx) as WsExt), ctx.url)],
   [
     "GET",
     /^\/v1\/projects\/([^/]+)\/reports\/methodology$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
-      return p ? json(footerFor(p, workspaceOf(ctx)!, ctx.url.searchParams.get("timeframe") ?? "30d")) : problem(404, "not_found", "Project not found.");
+      return p ? json(footerFor(p, workspaceOf(ctx)!, TIMEFRAMES.find((t) => t === ctx.url.searchParams.get("timeframe")) ?? "30d")) : problem(404, "not_found", "Project not found.");
     },
   ],
   [
@@ -38,7 +40,7 @@ export const reportRoutes: Route[] = [
       const b = ctx.body as { format?: "pdf" | "csv"; sections?: ReportSection[]; timeframe?: string; hide_competitors?: boolean; hide_costs?: boolean };
       const sections = (b.sections ?? []).filter((s) => SECTIONS.includes(s));
       if (!sections.length) return problem(400, "validation_failed", "Pick at least one section.");
-      const tf = b.timeframe ?? "30d";
+      const tf = TIMEFRAMES.find((t) => t === b.timeframe) ?? "30d";
       const footer = footerFor(p, ws, tf);
       const cap = pdfCap(ws.plan);
       if (b.format === "csv") {
@@ -58,7 +60,7 @@ export const reportRoutes: Route[] = [
     },
   ],
   // share tokens
-  ["GET", /^\/v1\/share-tokens$/, (ctx) => json(tokensOf(workspaceOf(ctx) as WsExt).map(publicToken))],
+  ["GET", /^\/v1\/share-tokens$/, (ctx) => jsonPage(tokensOf(workspaceOf(ctx) as WsExt).map(publicToken), ctx.url)],
   [
     "POST",
     /^\/v1\/share-tokens$/,
@@ -107,12 +109,12 @@ export const reportRoutes: Route[] = [
     (ctx, m) => {
       const t = tokensOf(workspaceOf(ctx) as WsExt).find((x) => x.id === m[1]);
       if (!t) return problem(404, "not_found", "Share link not found.");
-      const views: ShareTokenView[] = Array.from({ length: t.view_count }, (_, i) => ({ at: new Date(Date.now() - i * 2 * DAY).toISOString(), ip: "203.0.113.x", geo: "US · NY", user_agent: "Chrome on macOS", pages: 3 + (i % 3), duration_s: 140 + i * 25 }));
-      return json(views);
+      const views: ShareTokenView[] = Array.from({ length: t.view_count }, (_, i) => ({ at: new Date(Date.now() - i * 2 * DAY).toISOString(), ip: "203.0.113.x", geo: "US · NY", user_agent: "Chrome on macOS", pages: 3 + (i % 3), duration_s: 140 + i * 25, authenticated: false }));
+      return jsonPage(views, ctx.url);
     },
   ],
   // scheduled reports
-  ["GET", /^\/v1\/scheduled-reports$/, (ctx) => json(schedulesOf(workspaceOf(ctx) as WsExt, [...state().projects.values()].filter((p) => p.workspaceId === ctx.workspaceId)))],
+  ["GET", /^\/v1\/scheduled-reports$/, (ctx) => jsonPage(schedulesOf(workspaceOf(ctx) as WsExt, [...state().projects.values()].filter((p) => p.workspaceId === ctx.workspaceId)), ctx.url)],
   [
     "POST",
     /^\/v1\/scheduled-reports$/,
@@ -134,6 +136,8 @@ export const reportRoutes: Route[] = [
         hour: b.hour ?? 8,
         format: b.format ?? "pdf",
         recipients,
+        timeframe: b.timeframe ?? "30d",
+        theme_id: b.theme_id ?? null,
         paused: false,
         next_run_at: nextRun(b.cadence, b.day ?? 1, b.hour ?? 8),
         deliveries: [],
@@ -149,8 +153,11 @@ export const reportRoutes: Route[] = [
     (ctx, m) => {
       const s = schedulesOf(workspaceOf(ctx) as WsExt, []).find((x) => x.id === m[1]);
       if (!s) return problem(404, "not_found", "Schedule not found.");
-      const b = ctx.body as { paused?: boolean };
+      const b = ctx.body as Partial<ScheduledReport>;
       if (typeof b.paused === "boolean") s.paused = b.paused;
+      if (b.label?.trim()) s.label = b.label.trim();
+      if (b.recipients) s.recipients = b.recipients;
+      if (b.timeframe) s.timeframe = b.timeframe;
       s.next_run_at = s.paused ? null : nextRun(s.cadence, s.day, s.hour);
       return json(s);
     },
@@ -176,14 +183,15 @@ export const reportRoutes: Route[] = [
       const cap = pdfCap(ws.plan);
       const capped = s.format !== "csv" && cap !== null && (ws.pdfUsed ?? 0) >= cap;
       if (!capped && s.format !== "csv") ws.pdfUsed = (ws.pdfUsed ?? 0) + 1;
-      s.deliveries.unshift({
+      const delivery: ScheduledReport["deliveries"][number] = {
         delivery_id: crypto.randomUUID(),
         at: new Date().toISOString(),
         status: capped ? "skipped_cap" : "delivered",
         reason: capped ? `PDF export cap of ${cap} reached; resets ${state().wallets.get(ws.id)?.cycleEnd}.` : null,
         recipients: capped ? 0 : s.recipients.length,
-      });
-      return json(s);
+      };
+      s.deliveries.unshift(delivery);
+      return json(delivery);
     },
   ],
 ];

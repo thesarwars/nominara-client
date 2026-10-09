@@ -1,6 +1,5 @@
 import Link from "next/link";
-import type { Scorecards } from "@/lib/api/contract";
-import type { RenderingAttributes } from "@/lib/api/pending";
+import type { RenderingQuality, Scorecards } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
 import { DASH, fmtInt, fmtPct } from "@/lib/format";
 import { Delta, MetricLabel, SentimentPill } from "@/components/metrics";
@@ -31,7 +30,7 @@ function MetricCard({ k, value, delta, detail, badge, id }: { k: MetricKey; valu
  * Five metric cards (FR-OVW-02): presence, share of voice, sentiment, citations, rendering
  * quality — each with a period delta that the server nulls below n=30 and the shared Delta hides.
  */
-export function MetricCards({ sc, trackedEntities, rendering, base }: { sc: Scorecards; trackedEntities: number | null; rendering: RenderingAttributes | undefined; base: string }) {
+export function MetricCards({ sc, trackedEntities, rendering, base }: { sc: Scorecards; trackedEntities: number | null; rendering: RenderingQuality | undefined; base: string }) {
   const m = sc.blended.metrics;
   const d = sc.blended.metrics_delta;
   const conf = sc.blended.confidence;
@@ -76,14 +75,14 @@ export function MetricCards({ sc, trackedEntities, rendering, base }: { sc: Scor
         detail={
           rendering ? (
             <span className="flex flex-wrap items-center gap-x-2">
-              {rendering.attributes.map((a) =>
+              {rendering.blended.attributes.map((a) =>
                 a.cause ? (
-                  <Link key={a.key} href={`${base}/aux?finding=${a.cause.rule_code}`} title={`Missing because: ${a.cause.title} (${a.cause.rule_code})`} className="inline-flex items-center gap-0.5 text-primary-ink hover:underline">
-                    {a.key} <Icon name="x" size={11} className="text-critical" /> ← {a.cause.rule_code}
+                  <Link key={a.attribute} href={`${base}/aux?finding=${a.cause.rule_code}`} title={`Missing because: ${a.cause.title} (${a.cause.rule_code})`} className="inline-flex items-center gap-0.5 text-primary-ink hover:underline">
+                    {a.attribute} <Icon name="x" size={11} className="text-critical" /> ← {a.cause.rule_code}
                   </Link>
                 ) : (
-                  <span key={a.key} className="inline-flex items-center gap-0.5">
-                    {a.key} <Icon name={a.present ? "check" : "x"} size={11} className={a.present ? "text-ok" : "text-critical"} title={a.present ? "shown" : "missing"} />
+                  <span key={a.attribute} className="tnum inline-flex items-center gap-0.5" title={a.coverage === null ? (a.surface_unavailable ? "No engine surface here can show this" : "Not measured yet") : "Share of counted mentions that carry it"}>
+                    {a.attribute} {fmtPct(a.coverage)}
                   </span>
                 ),
               )}

@@ -1,16 +1,17 @@
 "use server";
 
-import type { ApiResult, Invitations, Ledger, LedgerQuery, OauthLinks, Passkeys } from "./contract";
-import type { Addon, ApiKey, AuditEntry, AutoTopup, CreditPack, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "./pending";
+import type { Addon, AddonChange, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { CustomDomain, GscConnection } from "./pending";
+import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetail>> {
-  return pending<WorkspaceDetail>("GET", `/workspaces/${id}`);
+  return settle((await client()).GET("/v1/workspaces/{id}", params({ id })));
 }
 
 /** Region is fixed at creation; only name and timezone change here. */
-export async function updateWorkspace(id: string, body: { name?: string; timezone?: string }): Promise<ApiResult<WorkspaceDetail>> {
-  return pending<WorkspaceDetail>("PATCH", `/workspaces/${id}`, body);
+export async function updateWorkspace(id: string, body: { name?: string; timezone?: string }): Promise<ApiResult<WorkspaceUpdated>> {
+  return settle((await client()).PATCH("/v1/workspaces/{id}", { ...params({ id }), body }));
 }
 
 /** One-way: typed confirmation, then a 30-day grace period (FR-SET-01). */
@@ -22,8 +23,8 @@ export async function transferOwnership(id: string, toUserId: string): Promise<A
   return pending("POST", `/workspaces/${id}/transfer-ownership`, { to_user_id: toUserId }, { "Idempotency-Key": idempotencyKey("transfer") });
 }
 
-export async function changeRole(memberId: string, role: "admin" | "manager" | "analyst" | "viewer"): Promise<ApiResult<{ id: string; role: string }>> {
-  return pending("PATCH", `/members/${memberId}`, { role });
+export async function changeRole(memberId: string, role: "admin" | "manager" | "analyst" | "viewer"): Promise<ApiResult<MemberUpdated>> {
+  return settle((await client()).PATCH("/v1/members/{id}", { ...params({ id: memberId }), body: { role } }));
 }
 
 export async function removeMember(memberId: string): Promise<ApiResult<null>> {
@@ -35,20 +36,22 @@ export async function listInvitations(workspaceId: string): Promise<ApiResult<In
 }
 
 export async function revokeInvitation(workspaceId: string, invitationId: string): Promise<ApiResult<null>> {
-  return pending<null>("DELETE", `/workspaces/${workspaceId}/invitations/${invitationId}`);
+  return settle((await client()).DELETE("/v1/workspaces/{id}/invitations/{invitationId}", params({ id: workspaceId, invitationId })));
 }
 
+/** GET /v1/api-keys is a cursor envelope (NEW-D-1 AC3): `data[]`, every page followed. */
 export async function listApiKeys(): Promise<ApiResult<ApiKey[]>> {
-  return pending<ApiKey[]>("GET", "/api-keys");
+  return readAllPages<ApiKey>((cursor) => settle<ApiKey[]>(client().then((c) => c.GET("/v1/api-keys", params({}, { cursor })))), "The API key list did not end.");
 }
 
-/** The secret is returned once. */
-export async function createApiKey(label: string): Promise<ApiResult<{ key: ApiKey; secret: string }>> {
-  return pending("POST", "/api-keys", { label }, { "Idempotency-Key": idempotencyKey("api-key") });
+/** Needs a fresh step-up (401 step_up_required). The secret is in this response and nowhere else, ever. */
+export async function createApiKey(body: CreateApiKeyBody): Promise<ApiResult<CreatedApiKey>> {
+  return settle((await client()).POST("/v1/api-keys", { body, headers: { "Idempotency-Key": idempotencyKey("api-key") } }));
 }
 
-export async function revokeApiKey(id: string): Promise<ApiResult<null>> {
-  return pending<null>("DELETE", `/api-keys/${id}`);
+/** Soft, idempotent revoke: the key stays in the list, marked revoked. */
+export async function revokeApiKey(id: string): Promise<ApiResult<ApiKey>> {
+  return settle((await client()).DELETE("/v1/api-keys/{id}", params({ id })));
 }
 
 export async function listPasskeys(): Promise<ApiResult<Passkeys>> {
@@ -67,9 +70,9 @@ export async function unlinkOauth(provider: "google" | "github" | "microsoft"): 
   return settle((await client()).DELETE("/v1/me/oauth/{provider}", params({ provider })));
 }
 
-export async function getAuditLog(q: { category?: string; actor?: string }): Promise<ApiResult<AuditEntry[]>> {
-  const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
-  return pending<AuditEntry[]>("GET", `/audit-log${p.size ? `?${p}` : ""}`);
+/** One page of the audit log, newest first; `pagination.cursor_next` is the next page (the caller offers "load more"). */
+export async function getAuditLog(q: Pick<AuditLogQuery, "category" | "actor_id" | "severity" | "cursor" | "limit">): Promise<ApiResult<AuditEvent[]>> {
+  return settle((await client()).GET("/v1/audit-log", params({}, q as Record<string, string | undefined>)));
 }
 
 /** Answers "what spent my credits?" for every debit (FR-SET-05). */
@@ -77,28 +80,28 @@ export async function getLedger(q: Pick<LedgerQuery, "action" | "project_id" | "
   return settle((await client()).GET("/v1/billing/wallet/ledger", params({}, q as Record<string, string | undefined>)));
 }
 
+/** The catalog is a cursor envelope: every page is read, so a pack is never silently dropped. */
 export async function listCreditPacks(): Promise<ApiResult<CreditPack[]>> {
-  return pending<CreditPack[]>("GET", "/billing/credit-packs");
+  return readAllPages<CreditPack>((cursor) => settle<CreditPack[]>(client().then((c) => c.GET("/v1/billing/credit-packs", params({}, { cursor })))), "The credit pack catalog did not end.");
 }
 
-export async function purchasePack(key: string): Promise<ApiResult<{ status: string; credits: number; available: number }>> {
-  return pending("POST", `/billing/credit-packs/${key}/purchase`, {}, { "Idempotency-Key": idempotencyKey("pack") });
+/** Starts hosted Checkout. Pending until Stripe's webhook is verified: the response carries NO credits. */
+export async function purchasePack(key: string): Promise<ApiResult<CreditPackPurchase>> {
+  return settle((await client()).POST("/v1/billing/credit-packs/{key}/purchase", { ...params({ key }), body: {}, headers: { "Idempotency-Key": idempotencyKey("pack") } }));
 }
 
-export async function getAutoTopup(): Promise<ApiResult<AutoTopup>> {
-  return pending<AutoTopup>("GET", "/billing/wallet/auto-topup");
+/** The current config is `auto_topup` on GET /billing/wallet (the shell's wallet query); this saves it. */
+export async function setAutoTopup(body: AutoTopupBody): Promise<ApiResult<AutoTopup>> {
+  return settle((await client()).PUT("/v1/billing/wallet/auto-topup", { body }));
 }
 
-export async function setAutoTopup(body: { enabled: boolean; pack_key: string | null; threshold: number | null; max_per_cycle: number | null }): Promise<ApiResult<AutoTopup>> {
-  return pending<AutoTopup>("PUT", "/billing/wallet/auto-topup", body);
-}
-
+/** Every page of the invoice list is read (cursor envelope), so an invoice is never silently dropped. */
 export async function listInvoices(): Promise<ApiResult<Invoice[]>> {
-  return pending<Invoice[]>("GET", "/billing/invoices");
+  return readAllPages<Invoice>((cursor) => settle<Invoice[]>(client().then((c) => c.GET("/v1/billing/invoices", params({}, { cursor })))), "The invoice list did not end.");
 }
 
 export async function listAddons(): Promise<ApiResult<Addon[]>> {
-  return pending<Addon[]>("GET", "/billing/addons");
+  return settle((await client()).GET("/v1/billing/addons"));
 }
 
 export async function getGsc(): Promise<ApiResult<GscConnection>> {
@@ -114,8 +117,8 @@ export async function disconnectGsc(): Promise<ApiResult<null>> {
   return pending<null>("DELETE", "/integrations/gsc");
 }
 
-export async function saveTheme(body: Record<string, unknown>): Promise<ApiResult<unknown>> {
-  return pending("PUT", "/agency/theme", body);
+export async function saveTheme(body: AgencyThemeBody): Promise<ApiResult<AgencyTheme>> {
+  return settle((await client()).PUT("/v1/agency/theme", { body }));
 }
 
 export async function listDomains(): Promise<ApiResult<CustomDomain[]>> {
@@ -135,19 +138,21 @@ export async function removeDomain(id: string): Promise<ApiResult<null>> {
   return pending<null>("DELETE", `/agency/domains/${id}`);
 }
 
-export async function addAddon(key: "extra_project" | "extra_seat"): Promise<ApiResult<Addon>> {
-  return pending<Addon>("POST", "/billing/addons", { key }, { "Idempotency-Key": idempotencyKey("addon") });
+/** `quantity` is the number of units to ADD to what is held (the API adds on POST; removal is DELETE); the answer is 202 pending until billing reconciles. */
+export async function addAddon(kind: AddonKind, quantity: number): Promise<ApiResult<AddonChange>> {
+  return settle((await client()).POST("/v1/billing/addons", { body: { kind, quantity }, headers: { "Idempotency-Key": idempotencyKey("addon") } }));
 }
 
-export async function removeAddon(key: "extra_project" | "extra_seat"): Promise<ApiResult<Addon>> {
-  return pending<Addon>("DELETE", `/billing/addons/${key}`);
+/** Removes the whole add-on, scheduled for the period end; 202 pending. */
+export async function removeAddon(kind: AddonKind): Promise<ApiResult<AddonChange>> {
+  return settle((await client()).DELETE("/v1/billing/addons/{kind}", params({ kind })));
 }
 
-export async function getUsage(): Promise<ApiResult<{ pdf_exports: { used: number; cap: number | null }; share_links_active: number }>> {
-  return pending("GET", "/billing/usage");
+export async function getUsage(): Promise<ApiResult<BillingUsage>> {
+  return settle((await client()).GET("/v1/billing/usage"));
 }
 
 /** The Stripe customer portal: plan changes, cards, cancellation. */
-export async function openBillingPortal(): Promise<ApiResult<{ url: string }>> {
-  return pending("POST", "/billing/portal-session", {});
+export async function openBillingPortal(): Promise<ApiResult<BillingPortalSession>> {
+  return settle((await client()).POST("/v1/billing/portal-session", { body: {} }));
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import { unwrap } from "@/lib/api/errors";
-import { getActionItems, getWorkspaceSummary } from "@/lib/api/workspaces";
+import { getWorkspaceSummary } from "@/lib/api/workspaces";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { personaDefaults } from "@/lib/persona";
 import { qk, STALE } from "@/lib/query/keys";
@@ -17,13 +17,15 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { ActionItems } from "./ActionItems";
+import { useActionItems } from "./useActionItems";
 import { HealthStrip } from "./HealthStrip";
 import { MatrixToolbar, NewProjectTile, ProjectGrid, ProjectTable, sortRows, type MatrixControls } from "./ProjectMatrix";
 import { ToolsStrip } from "./ToolsStrip";
 
 /**
  * Command Center — `/` (page-inventory §3, FR-DASH-01..08). The matrix renders from ONE
- * GET /workspaces/{id}/summary; sparklines come from the denormalised series in that payload.
+ * GET /v1/projects (composed in lib/api/summary.ts; the
+ * summary endpoint is not called); sparklines come from each row's sparkline_30d.
  * Controls persist per user and mirror to the URL, which wins on load.
  */
 export function CommandCenter() {
@@ -62,15 +64,14 @@ export function CommandCenter() {
     router.replace(`${pathname}?${q}`, { scroll: false });
   };
 
-  const filters = { timeframe: c.timeframe, engines: c.engines.join(",") };
   const summary = useQuery({
-    queryKey: qk.summary(ws ?? "", filters),
-    queryFn: async () => unwrap(await getWorkspaceSummary(ws!, filters), sink),
+    queryKey: qk.summary(ws ?? ""),
+    queryFn: async () => unwrap(await getWorkspaceSummary(ws!), sink),
     enabled: !!ws && !zeroProjectTier,
     staleTime: STALE.summary,
     placeholderData: (prev) => prev,
   });
-  const items = useQuery({ queryKey: qk.actionItems(ws ?? ""), queryFn: async () => unwrap(await getActionItems(ws!), sink), enabled: !!ws && !zeroProjectTier });
+  const items = useActionItems(ws, !zeroProjectTier, sink);
 
   useEffect(() => {
     if (zeroProjectTier) router.replace("/tools"); // FR-DASH-07: /tools becomes the home route
@@ -96,7 +97,7 @@ export function CommandCenter() {
       </button>
 
       {ents.data && wallet.data ? (
-        <HealthStrip ws={ws!} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.projects_used ?? 0} promptsUsed={summary.data?.prompts_used ?? 0} />
+        <HealthStrip ws={ws!} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
       ) : (
         <Skeleton className="h-14 w-full" />
       )}
@@ -138,13 +139,13 @@ export function CommandCenter() {
             />
           </div>
         ) : c.view === "grid" ? (
-          <ProjectGrid rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} tile={<NewProjectTile atLimit={atLimit} used={rows.length} max={projectsMax} unlockPlan={unlockPlan} />} />
+          <ProjectGrid engines={c.engines} rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} tile={<NewProjectTile atLimit={atLimit} used={rows.length} max={projectsMax} unlockPlan={unlockPlan} />} />
         ) : (
-          <ProjectTable rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} />
+          <ProjectTable engines={c.engines} rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} />
         )}
       </section>
 
-      <ActionItems items={items.data} loading={items.isLoading} error={items.isError ? items.error.message : null} onRetry={() => items.refetch()} limit={6} />
+      <ActionItems items={items.items} loading={items.loading} error={items.error} onRetry={items.retry} hasMore={items.hasMore} limit={6} />
       <ToolsStrip available={wallet.data?.available ?? null} />
     </div>
   );

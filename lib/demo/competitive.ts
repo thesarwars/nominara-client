@@ -1,8 +1,9 @@
 /** DEMO ONLY. Displacement events and the competitive panel, derived from the matrix. */
-import type { Displacement } from "@/lib/api/pending";
+import type { CompetitorPanel, CompetitorRow } from "@/lib/api/contract";
+import type { DemoDisplacement as Displacement } from "./models";
 import { PLAN_ENGINES, planValue, type Tier } from "./plans";
 import { cellFor, promptsOf, uuidFrom } from "./prompts";
-import { DAY, hash, rng } from "./random";
+import { DAY, hash, isoDay, rng } from "./random";
 import type { DemoProject } from "./state";
 
 const COUNT: Record<string, number> = { "hubspot-crm": 7, "zendesk-service-hub": 4, "stripe-payments": 2 };
@@ -63,13 +64,14 @@ const DETECTED: Record<string, { name: string; domain: string; appearances: numb
 };
 
 /** The competitive panel: you, tracked competitors, then detected-not-tracked (FR-CO-01a, 02a). */
-export function competitorPanel(p: DemoProject & { untracked?: string[]; tracked?: string[] }, plan: Tier): import("@/lib/api/pending").CompetitorPanel {
+export function competitorPanel(p: DemoProject & { untracked?: string[]; tracked?: string[] }, plan: Tier, timeframe: CompetitorPanel["timeframe"] = "30d", timezone = "UTC", now = Date.now()): CompetitorPanel {
   const engines = PLAN_ENGINES[plan];
   const prof = p.profile;
   const brandScores = Object.fromEntries(engines.map((e) => [e, prof?.engines[e]?.score ?? null]));
   const blended = prof ? Math.round((engines.reduce((a, e) => a + (prof.engines[e]?.score ?? 0), 0) / engines.length) * 10) / 10 : null;
-  const rows: import("@/lib/api/pending").CompetitorRow[] = [
-    { entity_id: p.id, label: `${p.name}`, root_domain: p.rootDomain, is_brand: true, tracked: true, appearances: null, blended, per_engine: brandScores, sov: prof?.sov ?? null, sentiment: prof?.sentiment ?? null, citation_share: prof?.citationShare ?? null, h2h_win_rate: null },
+  const nulls = Object.fromEntries(engines.map((e) => [e, null]));
+  const rows: CompetitorRow[] = [
+    { entity_id: p.id, label: `${p.name}`, root_domain: p.rootDomain, is_brand: true, tracked: true, appearances: null, blended, per_engine: brandScores, sov: prof?.sov ?? null, category_share: null, sentiment: prof?.sentiment ?? null, citation_share: prof?.citationShare ?? null, h2h_win_rate: null, detection_variance: nulls, delta: null },
   ];
   for (const c of p.competitors) {
     const r = rng(hash(`panel|${p.id}|${c.name}`));
@@ -88,11 +90,26 @@ export function competitorPanel(p: DemoProject & { untracked?: string[]; tracked
       sentiment: prof ? Math.round(50 + r() * 25) : null,
       citation_share: prof ? Math.round((0.03 + r() * 0.18) * 1000) / 1000 : null,
       h2h_win_rate: prof ? Math.round((0.35 + r() * 0.45) * 100) / 100 : null,
+      category_share: null,
+      detection_variance: nulls,
+      delta: null,
     });
   }
   for (const d of DETECTED[p.slug] ?? []) {
     if (p.competitors.some((c) => c.name === d.name)) continue;
-    rows.push({ entity_id: null, label: d.name, root_domain: d.domain, is_brand: false, tracked: false, appearances: d.appearances, blended: null, per_engine: Object.fromEntries(engines.map((e) => [e, null])), sov: 0.093, sentiment: 58, citation_share: 0.03, h2h_win_rate: 0.78 });
+    rows.push({ entity_id: null, label: d.name, root_domain: d.domain, is_brand: false, tracked: false, appearances: d.appearances, blended: null, per_engine: Object.fromEntries(engines.map((e) => [e, null])), sov: 0.093, category_share: null, sentiment: 58, citation_share: 0.03, h2h_win_rate: 0.78, detection_variance: nulls, delta: null });
   }
-  return { engines, competitors_cap: Number(planValue(plan, "competitors.max_per_project") ?? 0) || 0, tracked_count: p.competitors.length, rows };
+  const cap = planValue(plan, "competitors.max_per_project");
+  const days = timeframe === "7d" ? 7 : timeframe === "90d" ? 90 : 30;
+  return {
+    project_id: p.id,
+    timeframe,
+    window: { from: isoDay(now - (days - 1) * DAY), to: isoDay(now), timezone },
+    engines,
+    // Fabricated answers are `demo`; an unmeasured project has no source to name.
+    engine_data_source: Object.fromEntries(engines.map((e) => [e, prof ? ("demo" as const) : null])),
+    competitors_cap: typeof cap === "number" ? cap : null,
+    tracked_count: p.competitors.length,
+    rows,
+  };
 }

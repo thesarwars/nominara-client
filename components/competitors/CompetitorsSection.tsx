@@ -3,16 +3,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import type { CompetitorRow, Displacement } from "@/lib/api/pending";
+import type { Displacement } from "@/lib/api/contract";
+import type { CompetitorRow } from "@/lib/api/contract";
 import { createRecoveryPlan, dismissDisplacement, getCompetitorPanel, trackCompetitor, untrackCompetitor } from "@/lib/api/competitors";
 import { unwrap } from "@/lib/api/errors";
-import { getDisplacements } from "@/lib/api/prompts";
+import { getDisplacements, listPrompts } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
 import { fmtPct, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { useWalletSink } from "@/lib/session";
-import { MetricLabel } from "@/components/metrics";
+import { DataSourceTag, MetricLabel } from "@/components/metrics";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { useToasts } from "@/components/feedback/toast";
 import { Button } from "@/components/ui/Button";
@@ -46,6 +47,9 @@ export function CompetitorsSection() {
 
   const panel = useQuery({ queryKey: qk.competitors(ws ?? "", pid, q), queryFn: async () => unwrap(await getCompetitorPanel(pid, q), sink), enabled, placeholderData: (p) => p });
   const disp = useQuery({ queryKey: qk.displacements(ws ?? "", pid), queryFn: async () => unwrap(await getDisplacements(pid)), enabled });
+  // The served displacement row names its prompt by id only; the words come from the prompt list.
+  const promptList = useQuery({ queryKey: qk.prompts(ws ?? "", pid), queryFn: async () => unwrap(await listPrompts(pid)), enabled });
+  const promptText = useMemo(() => new Map((promptList.data?.prompts ?? []).map((p) => [p.id, p.text])), [promptList.data]);
 
   const [view, setView] = useState<"engine" | "blended">("engine");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "blended", desc: true });
@@ -75,15 +79,15 @@ export function CompetitorsSection() {
   });
   const untrack = useMutation({ mutationFn: async (r: CompetitorRow) => unwrap(await untrackCompetitor(pid, r.entity_id!)), onSuccess: invalidate });
   const plan = useMutation({
-    mutationFn: async (d: Displacement) => unwrap(await createRecoveryPlan(d.event_id)),
+    mutationFn: async (d: Displacement) => unwrap(await createRecoveryPlan(d.id)),
     onSuccess: (tasks, d) => {
-      setPlanned((x) => [...x, d.event_id]);
+      setPlanned((x) => [...x, d.id]);
       qc.invalidateQueries({ queryKey: qk.tasks(ws ?? "", pid) });
       qc.invalidateQueries({ queryKey: qk.actionItems(ws ?? "") });
       push({ title: `Recovery plan: ${tasks.length} tasks`, body: "Linked to this loss in the Action Plan.", href: `/p/${slug}/plan` });
     },
   });
-  const dismiss = useMutation({ mutationFn: async (d: Displacement) => unwrap(await dismissDisplacement(d.event_id)), onSuccess: () => qc.invalidateQueries({ queryKey: qk.displacements(ws ?? "", pid) }) });
+  const dismiss = useMutation({ mutationFn: async (d: Displacement) => unwrap(await dismissDisplacement(d.id)), onSuccess: () => qc.invalidateQueries({ queryKey: qk.displacements(ws ?? "", pid) }) });
 
   const rows = useMemo(() => {
     const all = panel.data?.rows ?? [];
@@ -100,7 +104,7 @@ export function CompetitorsSection() {
 
   const feed = (disp.data ?? []).filter((d) => (!engineF || d.engine_key === engineF) && (showRecovered || !d.recovered_at)).sort((a, b) => b.impact_score - a.impact_score);
   const shown = showAll || focus ? feed : feed.slice(0, 3);
-  const atCap = panel.data ? panel.data.tracked_count >= panel.data.competitors_cap : false;
+  const atCap = panel.data ? panel.data.competitors_cap !== null && panel.data.tracked_count >= panel.data.competitors_cap : false;
   const capPlan = minPlanFor("competitors.max_per_project", (v) => typeof v === "number" && v > (panel.data?.competitors_cap ?? 0));
 
   const th = (key: SortKey, label: React.ReactNode, name: string, cls = "") => (
@@ -152,7 +156,7 @@ export function CompetitorsSection() {
                     {view === "engine" &&
                       panel.data!.engines.map((e) => (
                         <th key={e} className="px-3 py-2 text-right font-medium">
-                          {engineLabel(e)}
+                          {engineLabel(e)} <DataSourceTag source={panel.data!.engine_data_source[e]} />
                         </th>
                       ))}
                     {th("sov", <MetricLabel k="share_of_voice" />, "share of voice", "text-right")}
@@ -232,11 +236,12 @@ export function CompetitorsSection() {
           <>
             {shown.map((d) => (
               <DisplacementCard
-                key={d.event_id}
+                key={d.id}
                 d={d}
+                promptText={promptText.get(d.prompt_id) ?? null}
                 slug={slug}
-                highlighted={focus === d.event_id}
-                planCreated={planned.includes(d.event_id)}
+                highlighted={focus === d.id}
+                planCreated={planned.includes(d.id)}
                 busy={plan.isPending || dismiss.isPending}
                 timeZone={tz}
                 onPlan={() => plan.mutate(d)}
@@ -257,7 +262,7 @@ export function CompetitorsSection() {
           </>
         )}
       </section>
-      <SideBySide ws={ws} d={compare} timeZone={tz} onClose={() => setCompare(null)} />
+      <SideBySide ws={ws} d={compare} promptText={compare ? (promptText.get(compare.prompt_id) ?? null) : null} timeZone={tz} onClose={() => setCompare(null)} />
     </div>
   );
 }

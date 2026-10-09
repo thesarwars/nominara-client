@@ -21,6 +21,7 @@ export function StatusChip({ status }: { status: Task["status"] }) {
   );
 }
 
-export function SeverityBadge({ severity }: { severity: Severity }) {
+export function SeverityBadge({ severity }: { severity: Severity | null }) {
+  if (severity === null) return <Badge tone="neutral">UNRATED</Badge>;
   return <Badge tone={severity === "critical" ? "critical" : severity === "high" ? "warn" : "neutral"}>{severity.toUpperCase()}</Badge>;
 }

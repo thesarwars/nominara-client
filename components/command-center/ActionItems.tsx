@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import type { ActionItem, Severity } from "@/lib/api/pending";
+import type { ActionItem } from "@/lib/api/contract";
+import type { Severity } from "@/lib/api/pending";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
-import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
+import { EmptyState, ErrorState, PartialBanner, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 
 const SEV: Record<Severity, { label: string; cls: string }> = {
@@ -15,6 +16,24 @@ const SEV: Record<Severity, { label: string; cls: string }> = {
   low: { label: "Low", cls: "bg-surface-2 text-fg-2" },
 };
 
+/** Where a primary action leads. `target` is a bare id whose meaning is fixed by `kind` (contract). */
+function actionLink(i: ActionItem): { label: string; href: string } {
+  const base = `/p/${i.project_slug}`;
+  const t = encodeURIComponent(i.primary_action.target);
+  switch (i.primary_action.kind) {
+    case "open_playbook":
+      // `target` is a playbook slug; the playbook endpoint is keyed by domain, so a slug cannot be
+      // resolved to one here. Land on the Sources section rather than pass a slug as a domain.
+      return { label: "Sources & playbook", href: `${base}/sources` };
+    case "diagnose":
+      return { label: "Diagnose", href: `${base}/competitors?displacement=${t}` };
+    case "copy_patch":
+      return { label: "Copy patch", href: `${base}/aux?finding=${t}` };
+    case "open_task":
+      return { label: "Open task", href: `${base}/plan?task=${t}` };
+  }
+}
+
 /** Cross-project action items (page-inventory §3): severity, project, rule, impact, effort, actions. */
 export function ActionItems({
   items,
@@ -22,18 +41,25 @@ export function ActionItems({
   error,
   onRetry,
   limit,
+  hasMore,
+  loadingMore,
+  onLoadMore,
 }: {
   items: ActionItem[] | undefined;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
   limit?: number;
+  /** More pages exist behind the cursor; the count is then a lower bound. */
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
 }) {
   const [sev, setSev] = useState<string>("");
   const [kind, setKind] = useState<string>("");
   const [project, setProject] = useState<string>("");
-  const projects = useMemo(() => [...new Map((items ?? []).map((i) => [i.project.slug, i.project.name])).entries()], [items]);
-  const filtered = (items ?? []).filter((i) => (!sev || i.severity === sev) && (!kind || i.kind === kind) && (!project || i.project.slug === project));
+  const projects = useMemo(() => [...new Map((items ?? []).map((i) => [i.project_slug, i.project_name])).entries()], [items]);
+  const filtered = (items ?? []).filter((i) => (!sev || i.severity === sev) && (!kind || i.kind === kind) && (!project || i.project_slug === project));
   const shown = limit ? filtered.slice(0, limit) : filtered;
 
   return (
@@ -44,9 +70,9 @@ export function ActionItems({
         </span>
         <div className="mr-auto">
           <h2 id="ai-h" className="text-[13px] font-semibold text-fg">
-            Cross-project action items <span className="tnum font-normal text-muted">({items?.length ?? "—"})</span>
+            Cross-project action items <span className="tnum font-normal text-muted">({items ? `${items.length}${hasMore ? "+" : ""}` : "—"})</span>
           </h2>
-          <p className="text-xs text-muted">Ranked by severity, then impact</p>
+          <p className="text-xs text-muted">Ranked by impact, then severity, then age</p>
         </div>
         <label className="sr-only" htmlFor="ai-sev">
           Severity
@@ -96,37 +122,65 @@ export function ActionItems({
         ) : error ? (
           <ErrorState message={error} onRetry={onRetry} />
         ) : shown.length === 0 ? (
-          <EmptyState title="Nothing to act on" body="New findings from scans, audits and alerts land here." />
+          <EmptyState title="Nothing to act on" body="Open tasks from every project you can see appear here. Tasks you create by hand are included." />
         ) : (
+          <>
+          {limit && filtered.length > shown.length && (
+            <div className="mb-2">
+              <PartialBanner>
+                Showing the top {shown.length} of {filtered.length}
+                {hasMore ? "+" : ""} items — open all items for the rest.
+              </PartialBanner>
+            </div>
+          )}
           <ul className="divide-y divide-line">
-            {shown.map((i) => (
-              <li key={i.task_id} className="flex flex-wrap items-center gap-3 py-3">
-                <span className={cx("inline-flex w-20 shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold uppercase", SEV[i.severity].cls)}>
-                  <Icon name={i.severity === "critical" || i.severity === "high" ? "alert" : "flag"} size={11} />
-                  {SEV[i.severity].label}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] text-fg">
-                    <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-fg-2 uppercase">{i.project.name.split(" ")[0]}</span>
-                    {i.title}
-                  </p>
-                  <p className="tnum mt-0.5 text-[12px] text-muted">
-                    {i.rule_code} · impact {i.impact_score} · effort {i.effort}
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  <Link href={`/p/${i.project.slug}/plan?task=${i.task_id}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
-                    Open task
-                  </Link>
-                  {i.primary_action && (
-                    <Link href={i.primary_action.href} className="inline-flex h-7 items-center gap-1 rounded-md border border-primary-soft bg-primary-soft px-2.5 text-[12px] font-medium text-primary-ink hover:bg-primary hover:text-on-primary">
-                      {i.primary_action.label} <Icon name="arrowRight" size={12} />
+            {shown.map((i) => {
+              const act = actionLink(i);
+              const sv = i.severity ? SEV[i.severity] : null;
+              return (
+                <li key={i.id} className="flex flex-wrap items-center gap-3 py-3">
+                  {/* Absence is not a severity: an unrated task says so, it is never shown as "low". */}
+                  <span className={cx("inline-flex w-20 shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold uppercase", sv?.cls ?? "bg-surface-2 text-muted")}>
+                    <Icon name={i.severity === "critical" || i.severity === "high" ? "alert" : "flag"} size={11} />
+                    {sv?.label ?? "Unrated"}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] text-fg">
+                      <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-fg-2 uppercase">{i.project_name}</span>
+                      {i.title}
+                    </p>
+                    <p className="tnum mt-0.5 text-[12px] text-muted">
+                      {i.code ?? "—"} · impact {i.impact ?? "—"} · effort {i.effort ? i.effort.toUpperCase() : "—"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    {i.primary_action.kind !== "open_task" && (
+                      <Link href={`/p/${i.project_slug}/plan?task=${i.id}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+                        Open task
+                      </Link>
+                    )}
+                    <Link href={act.href} className="inline-flex h-7 items-center gap-1 rounded-md border border-primary-soft bg-primary-soft px-2.5 text-[12px] font-medium text-primary-ink hover:bg-primary hover:text-on-primary">
+                      {act.label} <Icon name="arrowRight" size={12} />
                     </Link>
-                  )}
-                </div>
-              </li>
-            ))}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
+          </>
+        )}
+        {!loading && !error && onLoadMore && hasMore && (
+          <div className="space-y-2 pt-3">
+            <PartialBanner>More items exist beyond these — load more to see them.</PartialBanner>
+            <button
+              type="button"
+              onClick={onLoadMore}
+              disabled={loadingMore}
+              className="inline-flex h-8 items-center rounded-md border border-line px-3 text-[12px] font-medium text-fg-2 hover:bg-surface-2 disabled:opacity-60"
+            >
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          </div>
         )}
       </div>
     </section>

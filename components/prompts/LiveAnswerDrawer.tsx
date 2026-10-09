@@ -3,8 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import type { Displacement, ReparseDiff } from "@/lib/api/pending";
+import type { Displacement } from "@/lib/api/contract";
+import type { ReparseDiff } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
+import { routeServed } from "@/lib/api/availability";
 import { getRawUrl, getResult, reparseResult } from "@/lib/api/prompts";
 import { createTask } from "@/lib/api/tasks";
 import { engineLabel } from "@/lib/engines";
@@ -49,7 +51,7 @@ export function LiveAnswerDrawer({
   const doc = useQuery({ queryKey: qk.result(ws, resultId ?? ""), queryFn: async () => unwrap(await getResult(resultId!)), enabled: !!resultId, staleTime: Infinity });
   const reparse = useMutation({ mutationFn: async () => unwrap(await reparseResult(resultId!)), onSuccess: setDiff });
   const task = useMutation({
-    mutationFn: async () => unwrap(await createTask(projectId, { title: `Recover: "${doc.data!.prompt.text}" on ${doc.data!.engine.display_name}`, source: { type: "result", label: "Live answer", href: null } })),
+    mutationFn: async () => unwrap(await createTask(projectId, { title: `Recover: "${doc.data!.prompt.text}" on ${doc.data!.engine.display_name}`})),
     onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: qk.tasks(ws, projectId) });
       qc.invalidateQueries({ queryKey: qk.actionItems(ws) });
@@ -80,14 +82,14 @@ export function LiveAnswerDrawer({
       footer={
         d && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={raw}>
+            <Button size="sm" onClick={raw} disabled={!routeServed.rawResponse} title={routeServed.rawResponse ? undefined : "Not available yet: the API does not serve the raw response"}>
               <Icon name="download" size={13} /> Raw — free
             </Button>
-            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending}>
+            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending || !routeServed.reparse} title={routeServed.reparse ? undefined : "Not available yet: the API does not serve re-parse"}>
               <Icon name="refresh" size={13} /> Re-parse — free
             </Button>
             {displacement && (
-              <Link href={`/p/${projectSlug}/competitors?displacement=${displacement.event_id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-fg hover:bg-surface-2">
+              <Link href={`/p/${projectSlug}/competitors?displacement=${displacement.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-fg hover:bg-surface-2">
                 <Icon name="flag" size={13} /> Diagnose displacement — free
               </Link>
             )}

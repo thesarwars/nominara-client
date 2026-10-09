@@ -1,12 +1,14 @@
 "use server";
 
 import type { ApiResult } from "./contract";
-import type { GeoAlignment, GeoAnalysis, GeoPatch, GeoSlug } from "./pending";
-import { pending } from "./transport";
+import type { GeoAlignment, GeoAnalysis, GeoPatch } from "./pending";
+import type { GeoSlug } from "./contract";
+import { client, params, pending, settle } from "./transport";
 
 /** One analysis in full (FR-GEO-UI-01). 0 credits, unmetered (FR-GEO-03). */
 export async function getGeoAnalysis(projectId: string, slug: GeoSlug): Promise<ApiResult<GeoAnalysis>> {
-  return pending<GeoAnalysis>("GET", `/projects/${projectId}/geo-insights/${slug}`);
+  // The generated type leaves `detail` as `{ slug }`; the per-analysis detail union stays declared in pending.ts until the contract types it.
+  return settle((await client()).GET("/v1/projects/{id}/geo-insights/{analysis}", params({ id: projectId, analysis: slug }))) as Promise<ApiResult<GeoAnalysis>>;
 }
 
 /** Opens an alignment analysis for one URL. 0 credits, unlimited. */

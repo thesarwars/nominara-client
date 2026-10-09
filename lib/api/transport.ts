@@ -9,15 +9,26 @@
 import { cookies } from "next/headers";
 import { createNominaraClient, isErrorCode, type NominaraClient } from "@nominara/client";
 import { demoFetch } from "@/lib/demo/backend";
-import { parseWalletHeaders, type ApiResult, type Problem, type ResponseMeta } from "./contract";
+import { parseWalletHeaders, type ApiResult, type Pagination, type Problem, type ResponseMeta } from "./contract";
 
 import { DATA_SOURCE } from "@/lib/env";
+import { NOT_AVAILABLE_REASON } from "./availability";
+import { DEMO_SOURCE_HEADER, isDemoServed } from "./demo-served";
+import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 
 export { DATA_SOURCE };
 const BASE_URL = DATA_SOURCE === "api" ? (process.env.NOMINARA_API_URL ?? "http://localhost:4000") : "http://demo.nominara.internal";
 
+/**
+ * Where a request goes. In demo mode, to the in-memory backend. In api mode, to nominara-api, with ONE
+ * exception: a route on the reviewed allow-list (lib/api/demo-served.ts) is answered by the demo
+ * backend and its response is marked. This is a routing decision made BEFORE the request: nothing the
+ * API answers (404, 5xx, a network failure) is ever replaced by demo data.
+ */
 export function upstream(req: Request): Promise<Response> {
-  return DATA_SOURCE === "demo" ? demoFetch(req) : fetch(req);
+  if (DATA_SOURCE === "demo") return demoFetch(req);
+  if (isDemoServed(req.method, new URL(req.url).pathname)) return demoFetch(req, { hybrid: true });
+  return fetch(req);
 }
 
 export function upstreamUrl(path: string): string {
@@ -37,8 +48,47 @@ export async function forwardedHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+/**
+ * A 401 the session can recover from by rotating: the access token expired, or a plan/entitlement change left its
+ * `ent_v` behind (the closed taxonomy carries that as `unauthenticated` + `details.reason: "entitlement_stale"`).
+ */
+export function isRefreshableProblem(problem: { error?: { code?: string; details?: { reason?: string } | null } } | null): boolean {
+  const e = problem?.error;
+  return e?.code === "token_expired" || (e?.code === "unauthenticated" && e.details?.reason === "entitlement_stale");
+}
+
+/**
+ * `upstream` plus one silent session refresh: a refreshable 401 (see `isRefreshableProblem`) triggers a single
+ * (single-flight) /auth/refresh, the rotated cookies are written to the browser where the runtime
+ * allows it, and the request is retried once with them. A second 401 is returned as-is.
+ */
+export async function upstreamWithRefresh(req: Request): Promise<Response> {
+  const retry = req.clone();
+  const res = await upstream(req);
+  if (DATA_SOURCE !== "api" || res.status !== 401) return res;
+  const problem = (await res.clone().json().catch(() => null)) as Parameters<typeof isRefreshableProblem>[0];
+  if (!isRefreshableProblem(problem)) return res;
+  const jar = await cookies();
+  const refresh = jar.get(REFRESH_COOKIE)?.value;
+  if (!refresh) return res;
+  const result = await refreshSession(refresh, upstream, upstreamUrl("/v1/auth/refresh"));
+  if (!result.ok) return res;
+  for (const c of result.cookies) {
+    try {
+      jar.set(c.name, c.value, { httpOnly: c.httpOnly, secure: c.secure, sameSite: c.sameSite, path: c.path, maxAge: c.maxAge });
+    } catch {
+      // Server Components cannot write cookies; the proxy refreshes before render, so this is a backstop.
+    }
+  }
+  const headers = new Headers(retry.headers);
+  headers.set("cookie", mergeCookieHeader(headers.get("cookie") ?? "", result.cookies));
+  const csrf = result.cookies.find((c) => c.name === "__Host-nominara-csrf")?.value;
+  if (csrf) headers.set("x-nominara-csrf-token", csrf);
+  return upstream(new Request(retry, { headers }));
+}
+
 export async function client(): Promise<NominaraClient> {
-  return createNominaraClient({ baseUrl: BASE_URL, fetch: upstream, headers: await forwardedHeaders() });
+  return createNominaraClient({ baseUrl: BASE_URL, fetch: upstreamWithRefresh, headers: await forwardedHeaders() });
 }
 
 /**
@@ -66,8 +116,9 @@ export async function settle<T>(call: Promise<{ data?: { data: T } | unknown; er
   try {
     const { data, error, response } = await call;
     const wallet = parseWalletHeaders(response.headers);
-    if (error !== undefined || !response.ok) return { ok: false, status: response.status, error: toProblem(error, response.status), wallet };
-    return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta };
+    const demo = response.headers.get(DEMO_SOURCE_HEADER) === "demo" ? ({ demo: true } as const) : {};
+    if (error !== undefined || !response.ok) return { ok: false, status: response.status, error: toProblem(error, response.status), wallet, ...demo };
+    return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta, pagination: (data as { pagination?: Pagination }).pagination, ...demo };
   } catch {
     return { ok: false, status: 503, error: { code: "degraded", message: "The service could not be reached.", request_id: "" }, wallet: null };
   }
@@ -76,7 +127,7 @@ export async function settle<T>(call: Promise<{ data?: { data: T } | unknown; er
 /** A documented endpoint not yet in @nominara/client (see pending.ts). Same transport, same envelope. */
 export async function pending<T>(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown, extra?: Record<string, string>): Promise<ApiResult<T>> {
   try {
-    const res = await upstream(
+    const res = await upstreamWithRefresh(
       new Request(upstreamUrl(`/v1${path}`), {
         method,
         headers: { ...(await forwardedHeaders()), ...(body !== undefined ? { "content-type": "application/json" } : {}), ...extra },
@@ -84,10 +135,16 @@ export async function pending<T>(method: "GET" | "POST" | "PATCH" | "PUT" | "DEL
       }),
     );
     const wallet = parseWalletHeaders(res.headers);
+    const demo = res.headers.get(DEMO_SOURCE_HEADER) === "demo" ? ({ demo: true } as const) : {};
     const json = res.status === 204 ? null : await res.json().catch(() => null);
-    if (!res.ok) return { ok: false, status: res.status, error: toProblem(json, res.status), wallet };
-    return { ok: true, data: (json === null ? null : (json as { data: T }).data) as T, wallet };
+    if (!res.ok) return { ok: false, status: res.status, error: toProblem(json, res.status), wallet, ...demo };
+    return { ok: true, data: (json === null ? null : (json as { data: T }).data) as T, wallet, ...demo };
   } catch {
     return { ok: false, status: 503, error: { code: "degraded", message: "The service could not be reached.", request_id: "" }, wallet: null };
   }
+}
+
+/** The answer for a route the API does not serve yet: no request is made. See lib/api/availability.ts. */
+export function notAvailableYet<T>(what: string): ApiResult<T> {
+  return { ok: false, status: 404, error: { code: "not_found", message: `${what} isn’t available yet.`, details: { reason: NOT_AVAILABLE_REASON }, request_id: "" }, wallet: null };
 }

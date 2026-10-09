@@ -23,6 +23,8 @@ export type WorkspaceList = DataOf<paths["/v1/workspaces"]["get"]>;
 export type Workspace = DataOf<paths["/v1/workspaces"]["post"]>;
 export type CreateWorkspaceBody = BodyOf<paths["/v1/workspaces"]["post"]>;
 export type CreateInvitationBody = BodyOf<paths["/v1/workspaces/{id}/invitations"]["post"]>;
+export type ActionItem = DataOf<paths["/v1/workspaces/{id}/action-items"]["get"]>[number];
+export type ActionItemPrimaryAction = ActionItem["primary_action"];
 export type ProjectList = DataOf<paths["/v1/projects"]["get"]>;
 export type ProjectListItem = ProjectList[number];
 export type CreateProjectBody = BodyOf<paths["/v1/projects"]["post"]>;
@@ -37,6 +39,9 @@ export type GrowthSeries = GrowthMap["series"][number];
 export type Milestone = GrowthMap["milestones"][number];
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;
 export type Run = DataOf<paths["/v1/runs/{id}"]["get"]>;
+export type UndoRunResult = DataOf<paths["/v1/runs/{id}/undo"]["post"]>;
+export type UndoRefusal = NonNullable<UndoRunResult["refusal"]>;
+export type CancelRunResult = DataOf<paths["/v1/runs/{id}/cancel"]["post"]>;
 export type OauthStart = DataOf<paths["/v1/auth/oauth/{provider}/start"]["post"]>;
 export type PromptList = DataOf<paths["/v1/projects/{id}/prompts"]["get"]>;
 export type PromptListItem = PromptList["prompts"][number];
@@ -58,6 +63,28 @@ export type LedgerQuery = NonNullable<paths["/v1/billing/wallet/ledger"]["get"][
 export type DomainVerification = DataOf<paths["/v1/projects/{id}/domain-verification"]["get"]>;
 export type VerificationState = DataOf<paths["/v1/projects/{id}/domain-verification"]["post"]>;
 export type VerificationMethod = VerificationState["method"];
+/**
+ * Paginated list routes (`listOf: true` in nominara-api) put the ROW type, not an array, in the
+ * generated document's `data` (the runtime envelope's `data` is the array of rows). Item types are
+ * taken from either form so the day the document says "array" nothing here changes.
+ * Reported to the API team with the checkpoint-3 evidence.
+ */
+type RowOf<D> = D extends readonly (infer I)[] ? I : D;
+export type AuxAudit = RowOf<DataOf<paths["/v1/projects/{id}/aux-audits"]["get"]>>;
+export type AuxFinding = RowOf<DataOf<paths["/v1/projects/{id}/aux-findings"]["get"]>>;
+export type UpdateAuxFindingBody = BodyOf<paths["/v1/aux-findings/{id}"]["patch"]>;
+export type Displacement = RowOf<DataOf<paths["/v1/projects/{id}/displacements"]["get"]>>;
+export type RecoveryPlan = DataOf<paths["/v1/displacements/{id}/recovery-plan"]["post"]>;
+export type DisplacementDismissal = DataOf<paths["/v1/displacements/{id}/dismiss"]["post"]>;
+export type ScheduledReport = DataOf<paths["/v1/scheduled-reports"]["get"]>[number];
+export type ScheduledReportBody = BodyOf<paths["/v1/scheduled-reports"]["post"]>;
+export type ScheduleDelivery = ScheduledReport["deliveries"][number];
+export type PortalOverview = DataOf<paths["/v1/portal/overview"]["get"]>;
+export type AuditEvent = RowOf<DataOf<paths["/v1/audit-log"]["get"]>>;
+export type AuditLogQuery = NonNullable<paths["/v1/audit-log"]["get"]["parameters"]["query"]>;
+export type PortalGrowthMap = DataOf<paths["/v1/portal/growth-map"]["get"]>;
+export type PortalTasks = DataOf<paths["/v1/portal/tasks"]["get"]>;
+export type PortalMatrix = DataOf<paths["/v1/portal/matrix"]["get"]>;
 
 export type { ErrorCode };
 
@@ -79,6 +106,13 @@ export interface WalletHeaders {
   plan: string | null;
 }
 
+/** List envelope `pagination` member (contracts/common/pagination.schema.ts). */
+export interface Pagination {
+  cursor_next: string | null;
+  has_more: boolean;
+  limit: number;
+}
+
 export interface ResponseMeta {
   request_id: string;
   scoring_version: string;
@@ -86,8 +120,8 @@ export interface ResponseMeta {
 }
 
 export type ApiResult<T> =
-  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta }
-  | { ok: false; status: number; error: Problem; wallet: WalletHeaders | null };
+  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta; pagination?: Pagination; demo?: true }
+  | { ok: false; status: number; error: Problem; wallet: WalletHeaders | null; demo?: true };
 
 export function parseWalletHeaders(h: Headers): WalletHeaders | null {
   const available = h.get("x-nominara-credits-available");
@@ -100,3 +134,87 @@ export function parseWalletHeaders(h: Headers): WalletHeaders | null {
     plan: h.get("x-nominara-plan"),
   };
 }
+
+export type Me = DataOf<paths["/v1/me"]["get"]>;
+/**
+ * The Command Center view model (NEW-A-11). It is composed client-side from GET /v1/projects: the
+ * workspace summary endpoint is not called. `engine_scores[].data_source` is not on the list row, so
+ * it is optional here (absent = not stated, no marker); last_run_at and measured_cells are not in the
+ * contract and are not part of this model (O7).
+ */
+/** The wire shape of GET /v1/workspaces/{id}/summary. The app does not call it (NEW-A-11); the demo backend still serves it. */
+export type WorkspaceSummaryWire = DataOf<paths["/v1/workspaces/{id}/summary"]["get"]>;
+export type ProjectSummaryRow = Omit<ProjectListItem, "engine_scores"> & {
+  engine_scores: (NonNullable<ProjectListItem["engine_scores"]>[number] & { data_source?: "live" | "demo" })[] | null;
+};
+export type WorkspaceSummary = {
+  projects: ProjectSummaryRow[];
+  engines: { engine_key: string; data_source?: "live" | "demo" }[];
+  health: { projects_used: number; prompts_used: number };
+};
+export type GeoDigest = DataOf<paths["/v1/projects/{id}/geo-insights"]["get"]>;
+export type GeoAnalysisSummary = NonNullable<GeoDigest["analyses"]>[number];
+export type GeoSlug = GeoAnalysisSummary["slug"];
+export type Lever = GeoDigest["levers"][number];
+export type GeoAction = DataOf<paths["/v1/projects/{id}/geo-insights/{analysis}"]["get"]>["actions"][number];
+export type Persona = NonNullable<Me["persona"]>;
+export type Topic = Topics["topics"][number];
+export type CompetitorRow = CompetitorPanel["rows"][number];
+export type SourceDomain = SourceIndex["domains"][number];
+export type Topics = DataOf<paths["/v1/projects/{id}/topics"]["get"]>;
+export type CompetitorPanel = DataOf<paths["/v1/projects/{id}/competitors/panel"]["get"]>;
+export type SourceIndex = DataOf<paths["/v1/projects/{id}/sources"]["get"]>;
+export type Playbook = DataOf<paths["/v1/projects/{id}/sources/{domain}/playbook"]["get"]>;
+export type AgencyThemes = DataOf<paths["/v1/agency/theme"]["get"]>;
+export type AgencyTheme = AgencyThemes[number];
+export type CheckoutSessionBody = BodyOf<paths["/v1/billing/checkout-session"]["post"]>;
+export type CheckoutSession = DataOf<paths["/v1/billing/checkout-session"]["post"]>;
+export type ShareToken = DataOf<paths["/v1/share-tokens"]["get"]>[number];
+export type MintedShareToken = DataOf<paths["/v1/share-tokens"]["post"]>;
+export type MintShareTokenBody = BodyOf<paths["/v1/share-tokens"]["post"]>;
+export type ShareTokenView = DataOf<paths["/v1/share-tokens/{id}/views"]["get"]>[number];
+export type PortalTab = ShareToken["scope_tabs"][number];
+export type WorkspaceUpdated = DataOf<paths["/v1/workspaces/{id}"]["patch"]>;
+export type TrackedCompetitor = DataOf<paths["/v1/projects/{id}/competitors"]["post"]>;
+export type BillingPortalSession = DataOf<paths["/v1/billing/portal-session"]["post"]>;
+export type AgencyThemeBody = BodyOf<paths["/v1/agency/theme"]["put"]>;
+export type MemberUpdated = DataOf<paths["/v1/members/{id}"]["patch"]>;
+
+// STORY-076a / NEW-D-2 / NEW-D-4 / NEW-D-5 (Track D).
+export type CreditPack = DataOf<paths["/v1/billing/credit-packs"]["get"]>[number];
+export type CreditPackPurchase = DataOf<paths["/v1/billing/credit-packs/{key}/purchase"]["post"]>;
+export type ApiKey = DataOf<paths["/v1/api-keys"]["get"]>[number];
+export type CreatedApiKey = DataOf<paths["/v1/api-keys"]["post"]>;
+export type CreateApiKeyBody = BodyOf<paths["/v1/api-keys"]["post"]>;
+export type AccessGrant = DataOf<paths["/v1/trust/access-grants"]["get"]>[number];
+
+// NEW-E-FE (Track E): the methodology footer and the on-demand export.
+export type MethodologyFooter = DataOf<paths["/v1/projects/{id}/reports/methodology"]["get"]>;
+/** The portal's footer: `sample_size` is dropped when the share hides costs (owner decision 2026-10-08), so it is optional. */
+export type PortalFooter = Omit<MethodologyFooter, "sample_size"> & { sample_size?: number };
+export type ReportExport = DataOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
+export type ReportExportBody = BodyOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
+export type ReportSection = ReportExportBody["sections"][number];
+/** NEW-A-1 checkpoint-2: shapes the API now serves for what used to be hand-declared in pending.ts. */
+export type WorkspaceDetail = DataOf<paths["/v1/workspaces/{id}"]["get"]>;
+export type ApiKeyPermission = CreateApiKeyBody["permissions"][number];
+export type ServedTask = DataOf<paths["/v1/projects/{id}/tasks"]["get"]>[number];
+export type CreateTaskBody = BodyOf<paths["/v1/projects/{id}/tasks"]["post"]>;
+export type UpdateTaskBody = BodyOf<paths["/v1/tasks/{id}"]["patch"]>;
+export type TaskCompletion = DataOf<paths["/v1/tasks/{id}/complete"]["post"]>;
+export type ServedTaskEvent = DataOf<paths["/v1/tasks/{id}/events"]["get"]>[number];
+export type CommandParse = DataOf<paths["/v1/command/parse"]["post"]>;
+
+/** Checkpoint 3 (fe-4a): billing settings, goals and rendering quality, now served. */
+export type AutoTopup = DataOf<paths["/v1/billing/wallet/auto-topup"]["put"]>;
+export type AutoTopupBody = BodyOf<paths["/v1/billing/wallet/auto-topup"]["put"]>;
+export type Invoice = DataOf<paths["/v1/billing/invoices"]["get"]>[number];
+export type Addon = DataOf<paths["/v1/billing/addons"]["get"]>[number];
+export type AddonKind = Addon["kind"];
+/** The 202 answer to an add-on change: `status: "pending"` until the billing webhook reconciles. */
+export type AddonChange = DataOf<paths["/v1/billing/addons"]["post"]>;
+export type BillingUsage = DataOf<paths["/v1/billing/usage"]["get"]>;
+export type Goal = DataOf<paths["/v1/projects/{id}/goals"]["get"]>[number];
+export type CreateGoalBody = BodyOf<paths["/v1/projects/{id}/goals"]["post"]>;
+export type RenderingQuality = DataOf<paths["/v1/projects/{id}/rendering-quality"]["get"]>;
+export type RenderingAttribute = RenderingQuality["blended"]["attributes"][number];

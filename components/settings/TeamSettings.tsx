@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { unwrap } from "@/lib/api/errors";
-import { changeRole, createApiKey, listApiKeys, listInvitations, removeMember, revokeApiKey, revokeInvitation, transferOwnership } from "@/lib/api/settings";
+import { changeRole, listInvitations, removeMember, revokeInvitation, transferOwnership } from "@/lib/api/settings";
 import { inviteMember, listMembers } from "@/lib/api/workspaces";
 import { fmtDate } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
@@ -18,9 +18,12 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
+import { ApiKeysPanel } from "./ApiKeysPanel";
 import { field, Section } from "./SettingsShell";
 
 type Role = "admin" | "manager" | "analyst" | "viewer";
+/** The permissions a new key gets. The create form has no picker yet, so a key is read-only and the form says so. */
+
 const ROLE_HELP: Record<Role, string> = { admin: "everything except billing ownership", manager: "projects they're scoped to", analyst: "read and comment", viewer: "read-only, client-facing" };
 
 /** Team & Access (FR-SET-02/03): roles apply within 30 s; ownership transfer needs both sides to accept. */
@@ -31,12 +34,9 @@ export function TeamSettings() {
   const tz = me.data?.timezone ?? "UTC";
   const members = useQuery({ queryKey: qk.members(ws ?? ""), queryFn: async () => unwrap(await listMembers(ws!)), enabled: !!ws });
   const invites = useQuery({ queryKey: ["ws", ws ?? "", "invitations"], queryFn: async () => unwrap(await listInvitations(ws!)), enabled: !!ws });
-  const keys = useQuery({ queryKey: ["ws", ws ?? "", "api-keys"], queryFn: async () => unwrap(await listApiKeys()), enabled: !!ws });
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("analyst");
   const [scope, setScope] = useState<string[]>([]);
-  const [keyLabel, setKeyLabel] = useState("");
-  const [secret, setSecret] = useState<string | null>(null);
   const [transferTo, setTransferTo] = useState("");
   const [transferOpen, setTransferOpen] = useState(false);
   const refresh = () => {
@@ -60,16 +60,6 @@ export function TeamSettings() {
     onError: err("Couldn't invite"),
   });
   const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokeInvitation(ws!, id)), onSuccess: refresh });
-  const mint = useMutation({
-    mutationFn: async () => unwrap(await createApiKey(keyLabel.trim())),
-    onSuccess: (r) => {
-      setSecret(r.secret);
-      setKeyLabel("");
-      qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "api-keys"] });
-    },
-    onError: err("Couldn't create the key"),
-  });
-  const revokeKey = useMutation({ mutationFn: async (id: string) => unwrap(await revokeApiKey(id)), onSuccess: () => qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "api-keys"] }) });
   const transfer = useMutation({
     mutationFn: async () => unwrap(await transferOwnership(ws!, transferTo)),
     onSuccess: () => {
@@ -189,42 +179,7 @@ export function TeamSettings() {
         )}
       </Section>
 
-      <Section title="API keys" subtitle="The secret is shown once, when the key is created">
-        {keysMax === 0 ? (
-          <EntitlementGate plan={minPlanFor("api.keys_max", (v) => typeof v === "number" ? v > 0 : v === "uncapped")}>
-            <Icon name="key" size={13} /> Create API key
-          </EntitlementGate>
-        ) : (
-          <>
-            <ul className="mb-3 divide-y divide-line rounded-md border border-line text-[13px]">
-              {(keys.data ?? []).map((k) => (
-                <li key={k.id} className="flex items-center gap-3 px-3 py-2">
-                  <span className="font-medium text-fg">{k.label}</span>
-                  <code className="font-mono text-[12px] text-fg-2">{k.prefix}…</code>
-                  <span className="text-[12px] text-muted">last used {k.last_used_at ? fmtDate(k.last_used_at, tz) : "never"}</span>
-                  <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px] text-critical" onClick={() => revokeKey.mutate(k.id)}>
-                    Revoke
-                  </Button>
-                </li>
-              ))}
-              {(keys.data ?? []).length === 0 && <li className="px-3 py-2 text-muted">No keys.</li>}
-            </ul>
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                mint.mutate();
-              }}
-            >
-              <input value={keyLabel} onChange={(e) => setKeyLabel(e.target.value)} placeholder="What it's for" aria-label="Key name" className={field} />
-              <Button size="sm" type="submit" disabled={!keyLabel.trim() || mint.isPending || (typeof keysMax === "number" && (keys.data?.length ?? 0) >= keysMax)}>
-                Create key
-              </Button>
-            </form>
-            {typeof keysMax === "number" && <p className="mt-1 text-[11px] text-muted">{keys.data?.length ?? 0} of {keysMax} keys</p>}
-          </>
-        )}
-      </Section>
+      <ApiKeysPanel ws={ws} tz={tz} keysMax={keysMax} role={members.data?.find((m) => m.user_id === meId)?.role} email={me.data?.user.email} />
 
       <Section title="Single sign-on and provisioning" subtitle="OIDC SSO and SCIM">
         {sso ? (
@@ -242,19 +197,6 @@ export function TeamSettings() {
         </Button>
       </Section>
 
-      <Modal open={!!secret} onOpenChange={(o) => !o && setSecret(null)} title="Your new API key" description="Copy it now — it won't be shown again.">
-        <div className="space-y-3 text-[13px]">
-          <code className="block rounded-md border border-line bg-surface-2 p-2 font-mono text-[12px] break-all text-fg">{secret}</code>
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => navigator.clipboard?.writeText(secret ?? "").then(() => push({ title: "Key copied" }))}>
-              <Icon name="copy" size={13} /> Copy
-            </Button>
-            <Button variant="primary" onClick={() => setSecret(null)}>
-              Done
-            </Button>
-          </div>
-        </div>
-      </Modal>
       <Modal open={transferOpen} onOpenChange={setTransferOpen} title="Transfer ownership" description="Both of you must accept before anything changes.">
         <form
           className="space-y-3 text-[13px]"

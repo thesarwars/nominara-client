@@ -1,5 +1,5 @@
 /** DEMO ONLY. GEO Insights and the alignment session (api-specification §3 Analytics, §8). */
-import type { GeoSlug } from "@/lib/api/pending";
+import type { GeoSlug } from "@/lib/api/contract";
 import { geoAnalysis, geoDigest, alignmentFor, editAlignment, openAlignment, patchAlignment } from "../geo";
 import { json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
 import { state } from "../state";

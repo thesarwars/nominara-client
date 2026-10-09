@@ -1,34 +1,37 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import type { Wallet } from "@/lib/api/contract";
 import type { DailyLookups } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
-import { getAutoTopup, getLedger, getUsage, listCreditPacks, listInvoices, purchasePack, setAutoTopup } from "@/lib/api/settings";
+import { getLedger, getUsage, listCreditPacks, listInvoices, setAutoTopup } from "@/lib/api/settings";
 import { METRIC_COPY } from "@/lib/copy/metrics";
+import { qk } from "@/lib/query/keys";
 import { COMMAND_PARSE_CREDITS, priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { fmtCredits, fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
-import { qk } from "@/lib/query/keys";
-import { entNumber, useWalletSink } from "@/lib/session";
+import { entNumber } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { CreditPacks } from "./CreditPacks";
 import { field, Section } from "./SettingsShell";
 
 const ACTION_LABEL: Record<string, string> = { lookup: "Tools", manual_scan: "Deep scan", nlp_command: "Command bar", aux_manual: "Manual AUX audit", prompt_activate: "Prompt activation", other: "Other" };
 
 /** Billing & Usage (FR-SET-05): one balance, the verbatim schedule, and a ledger that explains every debit. */
+/** The range of `max_per_cycle`: contracts/billing/auto-topup.schema.ts (AUTO_TOPUP_MAX_PER_CYCLE_MIN/MAX); the generated client does not export the bounds. */
+const AUTO_TOPUP_MAX_PER_CYCLE = { min: 1, max: 20 } as const;
+
 export function BillingSettings() {
   const qc = useQueryClient();
-  const search = useSearchParams();
   const push = useToasts((s) => s.push);
   const { ws, ents, wallet, me, projects } = useShell();
-  const sink = useWalletSink(ws);
   const tz = me.data?.timezone ?? "UTC";
   const [filters, setFilters] = useState({ action: "", project_id: "", from: "", to: "" });
   const ledger = useQuery({ queryKey: ["ws", ws ?? "", "ledger", filters], queryFn: async () => unwrap(await getLedger({ action: (filters.action || undefined) as never, project_id: filters.project_id || undefined, from: filters.from || undefined, to: filters.to || undefined })), enabled: !!ws, placeholderData: (p) => p });
@@ -36,21 +39,12 @@ export function BillingSettings() {
   const packs = useQuery({ queryKey: ["billing", "packs"], queryFn: async () => unwrap(await listCreditPacks()) });
   const invoices = useQuery({ queryKey: ["ws", ws ?? "", "invoices"], queryFn: async () => unwrap(await listInvoices()), enabled: !!ws });
   const usage = useQuery({ queryKey: ["ws", ws ?? "", "usage"], queryFn: async () => unwrap(await getUsage()), enabled: !!ws });
-  const topup = useQuery({ queryKey: ["ws", ws ?? "", "auto-topup"], queryFn: async () => unwrap(await getAutoTopup()), enabled: !!ws });
   const [tu, setTu] = useState<{ pack_key: string; threshold: string; max_per_cycle: string } | null>(null);
-  const buy = useMutation({
-    mutationFn: async (key: string) => unwrap(await purchasePack(key), sink),
-    onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
-      qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "ledger"] });
-      push({ title: `${fmtCredits(r.credits)} added`, body: "Purchased credits roll over for 12 months." });
-    },
-    onError: (e: Error) => push({ title: "Purchase failed", body: e.message, tone: "critical" }),
-  });
   const saveTopup = useMutation({
     mutationFn: async (enabled: boolean) => unwrap(await setAutoTopup(enabled && tu ? { enabled, pack_key: tu.pack_key, threshold: Number(tu.threshold), max_per_cycle: Number(tu.max_per_cycle) } : { enabled: false, pack_key: null, threshold: null, max_per_cycle: null })),
     onSuccess: (d) => {
-      qc.setQueryData(["ws", ws ?? "", "auto-topup"], d);
+      // The config lives on the wallet (`auto_topup`); fold the saved answer into the cached wallet, no refetch.
+      qc.setQueryData<Wallet>(qk.wallet(ws ?? ""), (w) => (w ? { ...w, auto_topup: d } : w));
       setTu(null);
       push({ title: d.enabled ? "Auto top-up on" : "Auto top-up off", body: d.enabled ? "The billing contact is emailed every time it fires." : undefined });
     },
@@ -64,10 +58,10 @@ export function BillingSettings() {
   }, [allLedger.data]);
 
   const w = wallet.data;
+  const topup = w?.auto_topup;
   const daily = (w as { daily_lookups?: DailyLookups | null } | undefined)?.daily_lookups ?? null;
   const deep = entNumber(ents.data, "deep_scan.credits");
   const keepRate = entNumber(ents.data, "prompts.credits_per_generated");
-  const highlight = search.get("pack");
   const name = (pid: string | null) => (pid ? (projects.data?.find((p) => p.id === pid)?.name ?? "Project") : "Workspace");
   const exportCsv = () => {
     const rows = [["occurred_at", "entry_type", "action", "credits", "project", "actor", "reason"], ...(ledger.data ?? []).map((e) => [e.occurred_at, e.entry_type, e.action_code ?? "", String(e.credits), name(e.project_id), e.actor_pseudonym ?? e.actor_type, e.reason ?? ""])];
@@ -111,34 +105,22 @@ export function BillingSettings() {
         </div>
       </Section>
 
-      <Section title="Buy credits" subtitle="One-time packs; purchased credits last 12 months">
-        <div className="flex flex-wrap gap-3">
-          {(packs.data ?? []).map((p) => (
-            <div key={p.key} className={cx("flex items-center gap-3 rounded-md border px-3 py-2 text-[13px]", highlight === p.key ? "border-primary ring-2 ring-primary-soft" : "border-line")}>
-              <span className="tnum font-semibold text-fg">{fmtCredits(p.credits)}</span>
-              <span className="text-fg-2">${p.price_usd}</span>
-              <Button size="sm" variant={highlight === p.key ? "primary" : "secondary"} onClick={() => buy.mutate(p.key)} disabled={buy.isPending}>
-                Buy
-              </Button>
-            </div>
-          ))}
-        </div>
-      </Section>
+      <CreditPacks ws={ws} />
 
       <Section title="Auto top-up" subtitle="Off by default. Hard-capped per cycle, and the billing contact is emailed every time it fires.">
-        {topup.data && !tu && (
+        {topup && !tu && (
           <div className="flex flex-wrap items-center gap-3 text-[13px]">
-            {topup.data.enabled ? (
+            {topup.enabled ? (
               <span className="text-fg">
-                On — buys {topup.data.pack_key} when the balance drops below {fmtInt(topup.data.threshold ?? 0)}, at most {topup.data.max_per_cycle} times a cycle ({topup.data.used_this_cycle} used)
+                On — buys {topup.pack_key} when the balance drops below {fmtInt(topup.threshold ?? 0)}, at most {topup.max_per_cycle} times a cycle ({topup.used_this_cycle} used)
               </span>
             ) : (
-              <span className="text-fg-2">Off</span>
+              <span className="text-fg-2">{topup.disabled_reason === "payment_failed" ? "Off — the last top-up payment failed, so it was turned off. Check your card, then set it up again." : "Off"}</span>
             )}
-            <Button size="sm" onClick={() => setTu({ pack_key: topup.data!.pack_key ?? packs.data?.[0]?.key ?? "", threshold: String(topup.data!.threshold ?? 100), max_per_cycle: String(topup.data!.max_per_cycle ?? 2) })}>
-              {topup.data.enabled ? "Change" : "Set up"}
+            <Button size="sm" onClick={() => setTu({ pack_key: topup.pack_key ?? packs.data?.[0]?.key ?? "", threshold: String(topup.threshold ?? 100), max_per_cycle: String(topup.max_per_cycle ?? 2) })}>
+              {topup.enabled ? "Change" : "Set up"}
             </Button>
-            {topup.data.enabled && (
+            {topup.enabled && (
               <Button size="sm" variant="ghost" onClick={() => saveTopup.mutate(false)}>
                 Turn off
               </Button>
@@ -169,7 +151,7 @@ export function BillingSettings() {
             </label>
             <label className="block text-[13px]">
               <span className="mb-1 block text-fg-2">At most per cycle</span>
-              <input type="number" min={1} max={10} value={tu.max_per_cycle} onChange={(e) => setTu({ ...tu, max_per_cycle: e.target.value })} className={field} />
+              <input type="number" min={AUTO_TOPUP_MAX_PER_CYCLE.min} max={AUTO_TOPUP_MAX_PER_CYCLE.max} value={tu.max_per_cycle} onChange={(e) => setTu({ ...tu, max_per_cycle: e.target.value })} className={field} />
             </label>
             <div className="flex gap-2">
               <Button size="sm" type="submit" variant="primary" disabled={saveTopup.isPending}>
@@ -305,16 +287,27 @@ export function BillingSettings() {
           </ul>
         </Section>
         <Section title="Invoices">
-          <ul className="space-y-1 text-[13px]">
-            {(invoices.data ?? []).map((i) => (
-              <li key={i.id} className="flex items-center justify-between gap-3">
-                <span className="text-fg">{i.number}</span>
-                <span className="text-fg-2">{i.period}</span>
-                <span className="tnum text-fg-2">${i.amount_usd}</span>
-                <Badge tone={i.status === "paid" ? "ok" : "neutral"}>{i.status}</Badge>
-              </li>
-            ))}
-          </ul>
+          {invoices.isPending ? (
+            <div data-testid="invoices-skeleton" className="space-y-2">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-full" />
+            </div>
+          ) : invoices.isError ? (
+            <ErrorState message={invoices.error.message} onRetry={() => void invoices.refetch()} />
+          ) : invoices.data.length === 0 ? (
+            <EmptyState title="No invoices yet" body="Invoices appear here after your first billing period closes." />
+          ) : (
+            <ul className="space-y-1 text-[13px]">
+              {invoices.data.map((i) => (
+                <li key={i.id} className="flex items-center justify-between gap-3">
+                  <span className="text-fg">{i.hosted_invoice_url ? <a href={i.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-primary-ink hover:underline">{i.number ?? "Draft invoice"}</a> : (i.number ?? "Draft invoice")}</span>
+                  <span className="text-fg-2">{fmtDate(i.period_start, tz)} – {fmtDate(i.period_end, tz)}</span>
+                  <span className="tnum text-fg-2">{i.total} {i.currency.toUpperCase()}</span>
+                  <Badge tone={i.status === "paid" ? "ok" : "neutral"}>{i.status}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
         </Section>
       </div>
     </>

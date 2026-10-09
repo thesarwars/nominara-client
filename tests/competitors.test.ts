@@ -29,15 +29,19 @@ describe("Competitors & Displacement (page-inventory §7)", () => {
     const feed = (await call("GET", `/v1/projects/${hub.id}/displacements`, cookie)).json.data;
     const d = feed.find((x: { recovered_at: string | null }) => !x.recovered_at);
     expect(d.takers.length).toBeGreaterThan(0);
-    const plan = await call("POST", `/v1/displacements/${d.event_id}/recovery-plan`, cookie, {});
+    const dispBefore = (await call("GET", `/v1/projects/${hub.id}/tasks`, cookie)).json.data.filter((t: { source: string }) => t.source === "displacement").length;
+    const plan = await call("POST", `/v1/displacements/${d.id}/recovery-plan`, cookie, {});
     expect(plan.json.data).toHaveLength(d.recovery_task_count);
-    expect((await call("POST", `/v1/displacements/${d.event_id}/recovery-plan`, cookie, {})).res.status).toBe(409);
+    expect((await call("POST", `/v1/displacements/${d.id}/recovery-plan`, cookie, {})).res.status).toBe(409);
     const tasks = (await call("GET", `/v1/projects/${hub.id}/tasks`, cookie)).json.data;
-    expect(tasks.filter((t: { source: { href: string | null } }) => t.source.href?.includes(d.event_id))).toHaveLength(d.recovery_task_count);
+    // The served task row names the kind of source only, so the link to one displacement event is the count it adds.
+    expect(tasks.filter((t: { source: string }) => t.source === "displacement")).toHaveLength(dispBefore + d.recovery_task_count);
 
-    await call("POST", `/v1/displacements/${d.event_id}/dismiss`, cookie, {});
+    const dismissed = (await call("POST", `/v1/displacements/${d.id}/dismiss`, cookie, {})).json.data;
+    expect(dismissed).toMatchObject({ id: d.id });
+    expect(dismissed.dismissed_at).toBeTruthy();
     const after = (await call("GET", `/v1/projects/${hub.id}/displacements`, cookie)).json.data;
-    expect(after.some((x: { event_id: string }) => x.event_id === d.event_id)).toBe(false);
+    expect(after.some((x: { id: string }) => x.id === d.id)).toBe(false);
 
     const before = await call("GET", `/v1/results/${d.before_result_id}`, cookie);
     expect(before.json.data.metrics.brand_present).toBe(true);

@@ -1,0 +1,9 @@
+# FE checkpoint-6: five paged lists, "both shapes" code removed
+
+RED commit (tests only): "test(reports): NEW-E-7, NEW-B, NEW-D-1 checkpoint-6 RED" (3 test files, 17 tests; failing before the fix).
+
+- Client: the @nominara/client in api-wt-int was NOT actually regenerated (gitignored `client/src/types.ts` dated Oct 8, 32 `cursor` mentions; the five lists typed with `query?: never` and no `pagination`), although `contracts/openapi.generated.json` already carried the envelopes. `pnpm client:generate` + `pnpm build` were run in api-wt-int/client (gitignored build output only; no tracked file changed): 48 `cursor` mentions, the five lists now typed with `cursor`/`limit` and `pagination`. Anyone consuming that path needs the regenerated output; the release job regenerates at publish time.
+- Brand themes, goals, scheduled reports, share links (NEW-E-7, NEW-B): `listThemes`, `listGoals`, `listSchedules`, `listShareTokens` read `data[]` and follow `pagination.cursor_next` through the shared, bounded `readAllPages` (lib/api/paging.ts, 20 pages max, a failed page is the error, an endless cursor is `degraded`). These are pickers/tables that need the whole set.
+- Share-link views: the access log can outgrow any page, so `getShareTokenViews(id, cursor?)` returns one page; Settings > White-label uses `useInfiniteQuery` with "Load more", a skeleton, and an error with Retry.
+- "Both shapes accepted" removed (NEW-D-1): the `as never` cast and TODO on `listApiKeys` are gone, `listCreditPacks` shares `readAllPages`; the demo backend now answers api-keys and invoices (and the five lists) with the cursor envelope (`jsonPage`, lib/demo/http.ts), so a screen that ignored the cursor would show in demo too.
+- Gate: `pnpm gate` exit 0 (lint, typecheck, 49 files / 313 tests, build). Not run: Playwright, axe, visual regression.

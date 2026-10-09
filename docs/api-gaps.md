@@ -67,3 +67,59 @@ The demo backend implements them; against a real API the affected panel shows it
 10. **The matrix cell has no `position_class`.** page-inventory §6 filters the matrix by position class; the filter is shown disabled until the cell carries it.
 9. **Run discovery.** The first-results panel learns the onboarding run from `run.progress` events
    (`POST /projects` returns no run id). Returning one would allow a status link immediately.
+
+## Checkpoint 2 (2026-10-08): what the served contract still lacks
+
+The table above predates the regenerated client; most rows are served now. What the app still cannot show, and how it behaves until the API serves it:
+
+| Gap | Behaviour in the app |
+|---|---|
+| `open_playbook` action item carries a playbook slug; the only playbook route is keyed by domain (`/projects/{id}/sources/{domain}/playbook`) | Lands on the project's Sources section. Needs the domain on `primary_action`, or a slug-keyed route. |
+| The served task row has no measured impact, copy-ready patch, playbook domain, affected engines, or source link | Absent, never invented: no "measured" line, no Apply-patch button, no playbook link; the source reads "AUX finding / Source gap / Displacement / Content" without a link. |
+| `POST /projects/{id}/tasks` takes only `title`, `kind`, `goal_id` | A task created from a GEO action or a Live Answer no longer records where it came from; it reads "Added by hand". |
+| `POST /api-keys` requires `permissions`; the form has no picker | New keys are read-only (workspace, project, tracking, AUX, task read) and the form says so. A permission picker is a product decision. |
+| `POST /command/parse` cost is typed as the literal 0 (the spec says 1 credit for a model parse) | The command bar shows the served `cost.credits`; the billing schedule still lists 1. One of the two is wrong. |
+| `GET /billing/credit-packs` / `min_plan_key` | Shown as served; the app does not filter or gate packs by plan. |
+| The credit-pack return URL is `/settings/plan?credit_pack=success\|cancel` | The Plan page shows the return notice and refreshes the wallet for about a minute, or until the balance moves. |
+| Verification dates on task completion are nullable | When null the toast says no re-measurement is scheduled. |
+| `GET /billing/addons`, `/billing/usage`, `/billing/invoices`, `/billing/wallet/auto-topup`, `/audit-log`, `/agency/domains`, `/integrations/gsc`, `/scheduled-reports`, goals, `/tools/*`, `/projects/{id}/rendering-quality` | Still called through `pending()`; not in the client. |
+
+## NEW-A-15 (2026-10-08): Track A in api mode
+
+Routes the Track A screens use that nominara-api does not serve. In api mode each makes **no request** and the screen says "not available yet" (flags in `lib/api/availability.ts`; the O6 hybrid allow-list is empty; demo mode still serves them from the in-memory backend):
+
+| Route | Screen | Behaviour in api mode |
+|---|---|---|
+| `GET /projects/{id}/rendering-quality` | Overview, rendering card | "Per-attribute detail isn't available yet" |
+| `GET /projects/{id}/displacements` | Prompts markers, Competitors feed | Prompts: a note, no cell marked lost. Competitors: a not-available state (no Retry that cannot succeed) |
+| `GET /results/{id}/raw`, `POST /results/{id}/reparse` | Live Answer drawer | Both buttons disabled, title names the reason |
+| `POST /projects/fingerprint` (in no spec) | Onboarding URL blur | Silently skipped (FR-ONB-04) |
+
+`GET /projects/{id}/topics` and `PATCH /topics/{id}` ARE served (controller in `src/modules/prompts/topics.controller.ts`); the plan's "getTopics is unserved" was stale.
+
+**O7b (decision, not an owner answer):** onboarding does not get a discovery-confirm step this week. page-inventory's onboarding (FR-ONB-01..06) has no such step, and the served contract states "confirmation is not required to use the project". `POST /projects/{id}/discovery/confirm` is therefore not called by any screen; `FirstResults` shows the discovery status read-only. Adding a review step is a product call (new screen, per-field accept/override UI) and needs the owner.
+
+## Checkpoint 3, lane fe-b (2026-10-08): wired to the typed client, and the demo allow-list
+
+Now served and called through `@nominara/client` (no `pending()`): `GET /projects/{id}/aux-audits`, `GET /projects/{id}/aux-findings`, `PATCH /aux-findings/{id}`, `POST /displacements/{id}/dismiss`, `GET /projects/{id}/displacements`, `GET /portal/growth-map · /tasks · /matrix`, `GET/POST /scheduled-reports`, `PATCH/DELETE /scheduled-reports/{id}`, `POST /scheduled-reports/{id}/send-now`.
+
+Still not served, so in api mode the control says "not available yet" and makes no request (flags in `lib/api/availability.ts`): `POST /projects/{id}/aux-audits` (the priced manual re-audit), `POST /aux-findings/{id}/create-task`. (`POST /displacements/{id}/recovery-plan` is served since checkpoint 4 and called through the typed client.)
+
+| Gap | What the UI does |
+|---|---|
+| The generated OpenAPI describes the paginated lists (`aux-audits`, `aux-findings`, `displacements`) with `data` as one row object; the runtime envelope's `data` is the array of rows (`Page` in `src/api/pagination/page.ts`). `listOf: true` is the cause. | `contract.ts` takes the row type from either form (`RowOf`). The API document needs `data: array` for `listOf` routes; a client generated from it types these three as single objects. |
+| The audit has no `manual_price`, `credits_charged`, `passed`, `uncapped_score` or `next_scheduled_at`; the finding has no `fix`, `patch`, `links`, `impact_score`, human `measured`/`threshold` wording or a wont-fix review date | The screen draws only what is served. The re-audit control is disabled ("not available yet") without a price, so no cost is invented. The optional members are `AuxAuditExtras` / `AuxFindingExtras` in `pending.ts`; only the demo fills them. |
+| The displacement row names the prompt by id only; it has no `previous_at`, citation `note` or concept `absent_from` | The prompt words come from the prompt list; the other three are not shown. |
+| `send-now` answers with the delivery, not the schedule; delivery status can be `logged` (email is only logged) | The card says "logged for N, not emailed yet", never "delivered". |
+| `GET /audit-log`, `GET /billing/usage|invoices|addons`, `PUT /billing/wallet/auto-topup`, goals, `rendering-quality` are served by the client but still wrapped in `pending()` | Lane A's contract-derivation entries; unchanged here. |
+
+### The demo allow-list (NEW-A-16)
+
+`lib/api/demo-served.ts` is the single constant of routes still answered by the demo backend while `DATA_SOURCE=api`: geo alignment, attribution, the tools routes and the Search Console connection. The decision is made in `upstream()` before the request; a 404, 5xx or network failure from the API is never replaced by demo data. Every demo response carries `x-nominara-data-source: demo` and no wallet headers; the screens show the Demo-data badge. When the API serves a route, delete its entry (a test fails until you do).
+
+## Checkpoint 4, lane fe (2026-10-09)
+
+- `GET /audit-log`, `GET /portal/overview` and `POST /displacements/{id}/recovery-plan` are on the typed client; the stale `AuditEntry` shape is deleted from `pending.ts`. `GET /billing/credit-packs` is a cursor envelope and `listCreditPacks` reads every page.
+- `GET /billing/addons` is the purchasable catalog (a kind not held is listed at quantity 0); `POST /billing/addons` adds, so the Add control sends `quantity: 1`.
+- The installed `@nominara/client` (built from `api-wt-int/client/src`, generated 2026-10-08 19:27) is older than `contracts/openapi.generated.json` (2026-10-09 11:40): it does not yet declare the `Idempotency-Key` header on the recovery-plan POST or the `cursor`/`limit` query and `pagination` member on credit packs. The wrappers send both through the untyped `headers` / `params()` escape hatches; regenerating the client (`pnpm client:generate` in the API repo) makes the types match and needs no change here.
+- `open_playbook` still lands on Sources (the contract's target is a playbook slug, the only playbook route is keyed by domain): API gap, week 2.

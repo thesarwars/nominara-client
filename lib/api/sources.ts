@@ -1,13 +1,13 @@
 "use server";
 
 import type { ApiResult } from "./contract";
-import type { Playbook, SourceIndex } from "./pending";
-import { pending } from "./transport";
+import type { Playbook, SourceIndex } from "./contract";
+import { client, params, settle } from "./transport";
 
 export async function getSourceIndex(projectId: string, timeframe: string): Promise<ApiResult<SourceIndex>> {
-  return pending<SourceIndex>("GET", `/projects/${projectId}/sources?timeframe=${timeframe}`);
+  return settle((await client()).GET("/v1/projects/{id}/sources", params({ id: projectId }, { timeframe })));
 }
 
 export async function getPlaybook(projectId: string, domain: string): Promise<ApiResult<Playbook>> {
-  return pending<Playbook>("GET", `/projects/${projectId}/sources/${encodeURIComponent(domain)}/playbook`);
+  return settle((await client()).GET("/v1/projects/{id}/sources/{domain}/playbook", params({ id: projectId, domain })));
 }

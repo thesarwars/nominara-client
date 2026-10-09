@@ -1,7 +1,10 @@
 /** DEMO ONLY. Prompts, matrix, results (api-specification §3 Prompts, Tracking; §6). */
 import type { ActivatePromptsResult, GeneratePromptsResult, PromptList } from "@/lib/api/contract";
-import type { ReparseDiff, Topic } from "@/lib/api/pending";
+import type { ReparseDiff } from "@/lib/api/pending";
+import type { Topic } from "@/lib/api/contract";
 import { displacementsOf } from "../competitive";
+import { toWireDisplacement } from "../wire";
+import { topicWire } from "../data";
 import { available, debit, json, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
 import { locateResult, matrixFor, promptsOf, resultDocument, uuidFrom, type DemoPrompt } from "../prompts";
@@ -242,7 +245,15 @@ export const promptRoutes: Route[] = [
     /^\/v1\/projects\/([^/]+)\/displacements$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
-      return p ? json(displacementsOf(p, workspaceOf(ctx)!.plan)) : problem(404, "not_found", "Project not found.");
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const plan = workspaceOf(ctx)!.plan;
+      const withDismissed = ctx.url.searchParams.get("include_dismissed") === "true";
+      const dismissedAt = (p as { dismissedAt?: Record<string, string> }).dismissedAt ?? {};
+      const rows = displacementsOf(p, plan, withDismissed).map((d) => toWireDisplacement(d, p, { dismissedAt: dismissedAt[d.event_id] ?? null }));
+      const kind = ctx.url.searchParams.get("kind");
+      const engine = ctx.url.searchParams.get("engine");
+      const list = rows.filter((d) => (!kind || d.kind === kind) && (!engine || d.engine_key === engine)).sort((a, b) => b.impact_score - a.impact_score);
+      return json(list, 200, {}, { cursor_next: null, has_more: false, limit: Number(ctx.url.searchParams.get("limit") ?? 50) });
     },
   ],
   [
@@ -256,7 +267,7 @@ export const promptRoutes: Route[] = [
         const label = String((ctx.body as { label?: string }).label ?? "").trim();
         if (!label) return problem(400, "validation_failed", "A topic needs a name.");
         t.label = label;
-        return json(t satisfies Topic);
+        return json(topicWire(p, t, null) satisfies Topic);
       }
       return problem(404, "not_found", "Topic not found.");
     },

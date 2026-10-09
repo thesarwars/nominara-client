@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, Run, RunEstimate } from "./contract";
+import type { ApiResult, CancelRunResult, Run, RunEstimate, UndoRunResult } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
 
 /** Free. Returns the exact flat price, the wallet after, and whether the modal is required. */
@@ -25,7 +25,15 @@ export async function getRun(runId: string): Promise<ApiResult<Run>> {
   return settle((await client()).GET("/v1/runs/{id}", params({ id: runId })));
 }
 
-/** The 5-second undo below the escalation thresholds (FR-CST-03). */
-export async function undoRun(runId: string): Promise<ApiResult<unknown>> {
+/**
+ * The 5-second undo below the escalation thresholds (FR-CST-03). A refusal is a 200 carrying a
+ * code — callers must read `refusal`, not assume success.
+ */
+export async function undoRun(runId: string): Promise<ApiResult<UndoRunResult>> {
   return settle((await client()).POST("/v1/runs/{id}/undo", params({ id: runId })));
+}
+
+/** Cancels a queued or running scan; queued cells drain and the run reads `canceled`. */
+export async function cancelRun(runId: string): Promise<ApiResult<CancelRunResult>> {
+  return settle((await client()).POST("/v1/runs/{id}/cancel", params({ id: runId })));
 }

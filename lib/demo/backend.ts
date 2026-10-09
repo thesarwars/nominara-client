@@ -5,20 +5,25 @@
  * api-specification.md, so switching NEXT_PUBLIC_NOMINARA_DATA to "api" changes no screen code.
  */
 import type { CreateProjectBody, CreateProjectResult, CreateWorkspaceBody, Discovery, Entitlements, ProjectList, Run, RunEstimate, Wallet, Workspace, WorkspaceList } from "@/lib/api/contract";
-import type { AccessGrant, CommandParse, Fingerprint, Me, Persona, RenderingAttributes, WorkspaceSummary } from "@/lib/api/pending";
+import type { Topics } from "@/lib/api/contract";
+import type { AccessGrant, CommandParse } from "@/lib/api/contract";
+import type { RenderingQuality } from "@/lib/api/contract";
+import type { Fingerprint } from "@/lib/api/pending";
+import type { Me, Persona, WorkspaceSummaryWire } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
-import { requiresConfirmation } from "@/lib/credits/escalation";
-import { growthMap, openBySeverity, scorecards, summaryRow } from "./data";
+import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
+import { growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
 import { hash, rng, round1 } from "./random";
-import { DEMO_EMAIL } from "./seed";
+import { DEMO_EMAIL, DEMO_WORKSPACE_ID } from "./seed";
+import { DEMO_SOURCE_HEADER } from "@/lib/api/demo-served";
 import { findingsOf } from "./aux";
-import { topicLeaders } from "./geo";
 import { sectionRoutes } from "./routes";
+import { autoTopupOf } from "./routes/settings";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
 
-import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, signIn, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
+import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
 
 // ---------------------------------------------------------------- runs ---
 
@@ -174,6 +179,7 @@ function estimate(ws: DemoWorkspace, p: DemoProject): RunEstimate {
     forecast: { planned_cells: planned, live_cells: planned - cached, cached_cells: cached, cached_by_layer: { l1: cached, l2: 0 } },
     prompt_count: p.promptsActive,
     engine_keys: engines,
+    capturable: planned > 0,
     credits_charged: 0,
     wallet: { available: avail, after: avail - price, shortfall: avail < price ? price - avail : null, cycle_end: w.cycleEnd },
     scans_affordable: price > 0 ? Math.floor(avail / price) : 0,
@@ -350,13 +356,22 @@ const coreRoutes: Route[] = [
       const ws = workspaceOf(ctx);
       if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
       const projects = [...state().projects.values()].filter((p) => p.workspaceId === ws.id);
-      const f = filters(ctx.url);
-      const body: WorkspaceSummary = {
+      const projectsLimit = planValue(ws.plan, "projects.max");
+      const promptsLimit = planValue(ws.plan, "prompts.max_total");
+      const body: WorkspaceSummaryWire = {
         workspace_id: ws.id,
-        engines: PLAN_ENGINES[ws.plan],
-        projects_used: projects.length,
-        prompts_used: projects.reduce((a, p) => a + p.promptsActive, 0),
-        projects: projects.map((p) => summaryRow(p, ws.plan, f.timeframe, f.engines, ws.timezone)),
+        plan_key: ws.plan,
+        window_days: 30,
+        projects: projects.map((p) => summaryRow(p, ws.plan, ws.timezone)),
+        // Everything the demo backend serves is fabricated, so every engine is `demo`.
+        engines: PLAN_ENGINES[ws.plan].map((engine_key) => ({ engine_key, data_source: "demo" as const })),
+        health: {
+          projects_used: projects.length,
+          projects_limit: typeof projectsLimit === "number" ? projectsLimit : null,
+          prompts_used: projects.reduce((a, p) => a + p.promptsActive, 0),
+          prompts_limit: typeof promptsLimit === "number" ? promptsLimit : null,
+          credits: null,
+        },
       };
       return json(body);
     },
@@ -367,11 +382,19 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const ws = workspaceOf(ctx);
       if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
+      // FR-GD-02 order: impact, then severity, then age (oldest first). Cursor = opaque base64 offset.
       const SEV = ["critical", "high", "medium", "low"];
+      const rank = (v: string | null) => (v === null ? SEV.length : SEV.indexOf(v));
       const items = [...state().projects.values()]
         .filter((p) => p.workspaceId === ws.id)
-        .flatMap((p) => tasksOf(p).filter((t) => t.status === "todo" || t.status === "in_progress").map((t) => toActionItem(p, t)));
-      return json(items.sort((a, b) => SEV.indexOf(a.severity) - SEV.indexOf(b.severity) || b.impact_score - a.impact_score));
+        .flatMap((p) => tasksOf(p).filter((t) => t.status === "todo" || t.status === "in_progress").map((t) => toActionItem(p, t, ws.plan)));
+      items.sort((a, b) => (b.impact ?? 0) - (a.impact ?? 0) || rank(a.severity) - rank(b.severity) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+      const limit = Math.min(200, Math.max(1, Number(ctx.url.searchParams.get("limit") ?? 50) || 50));
+      const cursor = ctx.url.searchParams.get("cursor");
+      const start = cursor ? Number(Buffer.from(cursor, "base64").toString()) : 0;
+      if (!Number.isInteger(start) || start < 0) return problem(400, "validation_failed", "Invalid cursor.");
+      const end = start + limit;
+      return json(items.slice(start, end), 200, {}, { cursor_next: end < items.length ? Buffer.from(String(end)).toString("base64") : null, has_more: end < items.length, limit });
     },
   ],
   // billing
@@ -401,6 +424,7 @@ const coreRoutes: Route[] = [
     "GET",
     /^\/v1\/billing\/wallet$/,
     (ctx) => {
+      if (ctx.workspaceId) settleDuePurchases(ctx.workspaceId);
       const w = ctx.workspaceId ? state().wallets.get(ctx.workspaceId) : null;
       if (!w) return problem(403, "forbidden", "Choose a workspace first.");
       const cap = planValue(workspaceOf(ctx)!.plan, "credits.lookups_per_day_max");
@@ -415,6 +439,8 @@ const coreRoutes: Route[] = [
         lifetime_granted: w.included,
         lifetime_purchased: w.purchased,
         lifetime_spent: 0,
+        // The wallet carries the auto-top-up configuration (API NEW-D-6); PUT /billing/wallet/auto-topup changes it.
+        auto_topup: autoTopupOf(workspaceOf(ctx)!),
       } satisfies Wallet;
       // Pending field: the shared daily counter for capture-backed tools, where the plan sets one.
       const daily_lookups =
@@ -429,10 +455,12 @@ const coreRoutes: Route[] = [
       const ws = workspaceOf(ctx);
       const plan = (ctx.body as { plan_key: Tier }).plan_key;
       if (!ws || !TIERS.includes(plan)) return problem(400, "validation_failed", "Unknown plan.");
-      ws.plan = plan;
-      const w = state().wallets.get(ws.id)!;
-      w.included = Number(planValue(plan, "credits.included_per_cycle") ?? 0) || 0;
-      return json({ url: Number(planValue(plan, "projects.max")) === 0 ? "/tools" : "/onboarding/project" }, 201);
+      // The plan changes when the (simulated) webhook lands, not here (STORY-075a): the return page waits for entitlement_version.
+      startPlanChange(ws.id, plan);
+      // Like the API, the answer is the hosted page, and Checkout returns to Plan & Add-ons (?checkout=success), where the
+      // page waits for entitlement_version to change. The demo's page is that return URL itself.
+      const checkout_url = "/settings/plan?checkout=success";
+      return json({ checkout_url, session_id: `cs_demo_${crypto.randomUUID()}` }, 201);
     },
   ],
   // projects
@@ -446,26 +474,8 @@ const coreRoutes: Route[] = [
         [...state().projects.values()]
           .filter((p) => p.workspaceId === ws.id)
           .map((p) => {
-            const row = summaryRow(p, ws.plan, "30d", [], ws.timezone);
-            const t = openBySeverity(p);
-            return {
-              id: p.id,
-              name: p.name,
-              slug: p.slug,
-              root_domain: p.rootDomain,
-              kind: "brand" as const,
-              status: p.status,
-              discovery_status: p.discoveryStatus,
-              prompts_active: p.promptsActive,
-              prompts_cap: p.promptsCap,
-              open_task_count: t.critical + t.high + t.medium + t.low,
-              domain_verified_at: null,
-              created_at: new Date(p.createdAt).toISOString(),
-              visibility_blended: row.visibility_blended,
-              visibility_delta_30d: row.visibility_delta_30d,
-              aux_score_current: row.aux_score_current,
-              sparkline_30d: row.sparkline_30d,
-            };
+            const { engine_scores, ...rest } = summaryRow(p, ws.plan, ws.timezone);
+            return { ...rest, engine_scores: engine_scores?.map(({ data_source: _source, ...e }) => e) ?? null };
           }) satisfies ProjectList,
       );
     },
@@ -570,14 +580,12 @@ const coreRoutes: Route[] = [
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
       const ws = workspaceOf(ctx)!;
-      // Per-topic visibility and the entity with the most topical authority (scoring-models §10 A5).
-      const leaders = topicLeaders(p, ws.plan);
-      return json(
-        p.topics.map((t) => {
+      return json({
+        topics: p.topics.map((t) => {
           const sc = scorecards(p, ws.plan, { timeframe: "30d", engines: [], topics: [t.topic_id] }, ws.timezone);
-          return { ...t, visibility_score: sc.blended.visibility_score, owner: p.profile ? (leaders.get(t.topic_id) ?? null) : null };
+          return topicWire(p, t, sc.blended.visibility_score);
         }),
-      );
+      } satisfies Topics);
     },
   ],
   [
@@ -586,13 +594,40 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
+      const ws = workspaceOf(ctx)!;
       const attrs = p.profile?.attributes ?? {};
-      const body: RenderingAttributes = {
-        attributes: (["price", "rating"] as const).map((key) => {
-          const f = attrs[key] ? undefined : findingsOf(p).find((x) => x.rendering === key && x.status !== "resolved" && x.status !== "wont_fix");
-          return { key, present: Boolean(attrs[key]), cause: f ? { rule_code: f.rule_code, title: f.title } : null };
+      const tf = ctx.url.searchParams.get("timeframe");
+      const timeframe = tf === "7d" || tf === "90d" ? tf : "30d";
+      const days = { "7d": 7, "30d": 30, "90d": 90 }[timeframe];
+      const to = new Date();
+      const rich = ["google_ai_mode"];
+      // Demo coverage: price and rating are all-or-nothing from the profile; the rest is not measured (null, never 0).
+      const WEIGHT = { price: 0.25, rating: 0.2, image: 0.15, spec: 0.15, description: 0.1, link: 0.1, availability: 0.05 } as const;
+      const attributesFor = (priced: boolean): RenderingQuality["blended"]["attributes"] =>
+        (Object.keys(WEIGHT) as (keyof typeof WEIGHT)[]).map((attribute) => {
+          const measured = priced && (attribute === "price" || attribute === "rating");
+          const f = measured && !attrs[attribute] ? findingsOf(p).find((x) => x.rendering === attribute && x.status !== "resolved" && x.status !== "wont_fix") : undefined;
+          return {
+            attribute,
+            weight: WEIGHT[attribute],
+            coverage: measured ? (attrs[attribute] ? 1 : 0) : null,
+            surface_unavailable: !priced && (attribute === "price" || attribute === "rating" || attribute === "availability"),
+            cause: f ? { finding_id: f.finding_id, rule_code: f.rule_code, severity: f.severity, title: f.title } : null,
+          };
+        });
+      const sc = scorecards(p, ws.plan, { timeframe, engines: [], topics: [] }, ws.timezone);
+      const score = sc.blended.metrics.rendering_quality;
+      const mentions = sc.blended.metrics.mentions_total;
+      const body: RenderingQuality = {
+        project_id: p.id,
+        timeframe,
+        window: { from: new Date(to.getTime() - days * 86_400_000).toISOString(), to: to.toISOString(), timezone: ws.timezone },
+        rich_rendering_engines: rich,
+        engines: PLAN_ENGINES[ws.plan].map((e) => {
+          const priced = rich.includes(e);
+          return { engine_key: e, display_name: null, renders_attributes: priced, has_priced_elements: priced, score: priced ? score : null, mentions_counted: priced ? mentions : 0, attributes: attributesFor(priced), data_source: "demo" };
         }),
-        rich_rendering_engines: ["google_ai_mode"],
+        blended: { score, mentions_counted: mentions, attributes: attributesFor(true), data_source: "demo" },
       };
       return json(body);
     },
@@ -663,33 +698,70 @@ const coreRoutes: Route[] = [
   ],
   [
     "POST",
+    /^\/v1\/runs\/([^/]+)\/cancel$/,
+    (ctx, m) => {
+      const r = state().runs.get(m[1]!);
+      if (!r || r.workspaceId !== ctx.workspaceId) return problem(404, "not_found", "Run not found.");
+      if (r.settled) return problem(409, "conflict", "The scan has already finished or been cancelled.", { current_state: r.run.status });
+      r.settled = true;
+      r.run.status = "canceled";
+      r.run.finished_at = new Date().toISOString();
+      r.run.eta_ms = null;
+      state().wallets.get(r.workspaceId)!.reserved -= r.reservation;
+      return json(runPublic(r), 200, walletHeaders(r.workspaceId));
+    },
+  ],
+  // The API answers an undo with 200 {run, credits_refunded, refusal}: a refusal is a code, not an error.
+  [
+    "POST",
     /^\/v1\/runs\/([^/]+)\/undo$/,
     (ctx, m) => {
       const r = state().runs.get(m[1]!);
       if (!r || r.workspaceId !== ctx.workspaceId) return problem(404, "not_found", "Run not found.");
-      if (Date.now() >= r.startsAt || r.settled) return problem(409, "conflict", "The scan has started, so it can no longer be undone.", { current_state: r.run.status });
+      const refuse = (refusal: "action_was_confirmed" | "work_started" | "window_closed") => json({ run: runPublic(r), credits_refunded: 0, refusal }, 200, walletHeaders(r.workspaceId));
+      if (r.reservation > ESCALATION.absoluteCredits) return refuse("action_was_confirmed");
+      if (r.settled && r.run.status !== "canceled") return refuse("work_started");
+      if (r.settled) return refuse("window_closed");
+      if (Date.now() >= r.startsAt) return refuse("work_started");
       r.settled = true;
       r.run.status = "canceled";
+      r.run.finished_at = new Date().toISOString();
       state().wallets.get(r.workspaceId)!.reserved -= r.reservation;
-      return json({ run_id: r.run.run_id, status: "canceled", released_credits: r.reservation } as never);
+      return json({ run: runPublic(r), credits_refunded: r.reservation, refusal: null }, 200, walletHeaders(r.workspaceId));
     },
   ],
   // trust, tools, command
-  ["GET", /^\/v1\/trust\/access-grants$/, () => json([] as AccessGrant[])],
+  [
+    "GET",
+    /^\/v1\/trust\/access-grants$/,
+    (ctx) => {
+      // Active grants of THIS workspace only (revoked_at IS NULL AND expires_at > now()); no requested_by / approved_by.
+      const rows = (ctx.workspaceId ? (state().supportGrants.get(ctx.workspaceId) ?? []) : [])
+        .filter((g) => g.revoked_at === null && Date.parse(g.expires_at) > Date.now())
+        .map(({ revoked_at: _revoked, ...g }) => g satisfies AccessGrant);
+      return json(rows, 200, {}, { cursor_next: null, has_more: false, limit: 50 });
+    },
+  ],
   [
     "POST",
     /^\/v1\/command\/parse$/,
-    () => {
-      const body: CommandParse = { parse_id: crypto.randomUUID(), resolved_by: "model", intent: "unresolved", cost: { credits: 1 } };
+    (ctx) => {
+      const query = (ctx.body as { query?: unknown } | null)?.query;
+      if (typeof query !== "string" || !query.trim()) return problem(400, "validation_failed", "Type something to parse.", { issues: [{ path: ["query"], message: "Required" }] });
+      // DEMO: no model is behind this; it resolves nothing and says so.
+      const body: CommandParse = { parse_id: crypto.randomUUID(), resolved_by: null, intent: "unresolved", confidence: 0, slots: {}, candidates: [], suggestions: [], actions: [], cost: { credits: 0 }, cached: false };
       return json(body);
     },
   ],
 ];
 
-export async function demoFetch(req: Request): Promise<Response> {
+export async function demoFetch(req: Request, opts: { hybrid?: boolean } = {}): Promise<Response> {
   const url = new URL(req.url);
+  const hybrid = opts.hybrid === true;
   const sid = (req.headers.get("cookie") ?? "").match(new RegExp(`${SESSION}=([^;]+)`))?.[1] ?? null;
-  const session = sid ? state().sessions.get(sid) : undefined;
+  // Hybrid (NEW-A-16): the caller's real session is the API's, not ours. The route is answered as the
+  // seeded demo user in the seeded workspace, and the answer is marked and carries no wallet figures.
+  const session = hybrid ? { userId: userByEmail(DEMO_EMAIL, false) ?? "u-demo", workspaceId: DEMO_WORKSPACE_ID } : sid ? state().sessions.get(sid) : undefined;
   let body: unknown = undefined;
   if (req.method !== "GET" && req.method !== "HEAD") {
     const text = await req.text();
@@ -700,13 +772,18 @@ export async function demoFetch(req: Request): Promise<Response> {
     const m = url.pathname.match(re);
     if (!m) continue;
     if (opts?.auth !== false && !session) return problem(401, "unauthenticated", "Sign in to continue.");
-    const ctx: Ctx = { req, url, userId: session?.userId ?? null, sid, workspaceId: session?.workspaceId ?? null, body };
+    const ctx: Ctx = { req, url, userId: session?.userId ?? null, sid, workspaceId: session?.workspaceId ?? null, body, hybrid };
     const res = await handler(ctx, [...m]);
     const headers = new Headers(res.headers);
-    for (const [k, v] of Object.entries(walletHeaders(ctx.workspaceId))) if (!headers.has(k)) headers.set(k, v);
+    if (hybrid) {
+      for (const k of [...headers.keys()]) if (k.startsWith("x-nominara-credits-") || k === "x-nominara-plan") headers.delete(k);
+      headers.set(DEMO_SOURCE_HEADER, "demo");
+    } else for (const [k, v] of Object.entries(walletHeaders(ctx.workspaceId))) if (!headers.has(k)) headers.set(k, v);
     return new Response(res.body, { status: res.status, headers });
   }
-  return problem(404, "not_found", `No demo route for ${req.method} ${url.pathname}.`);
+  const miss = problem(404, "not_found", `No demo route for ${req.method} ${url.pathname}.`);
+  if (hybrid) miss.headers.set(DEMO_SOURCE_HEADER, "demo");
+  return miss;
 }
 
 /** Demo realtime: the SSE route subscribes here for the caller's workspace. */

@@ -72,7 +72,7 @@ export function SchedulePanel({
             <span className="font-medium text-fg">Need it now?</span> {METRIC_COPY.deep_scan_scope}
           </p>
           <div className="flex flex-col items-start gap-1">
-            <Button variant="primary" onClick={scan.start} disabled={short > 0 || scan.busy}>
+            <Button variant="primary" onClick={scan.start} disabled={short > 0 || scan.busy || scan.blocked?.kind === "not_capturable"}>
               <Icon name="play" size={13} /> Run deep scan now — {fmtCredits(price)}
             </Button>
             {short > 0 ? (
@@ -86,6 +86,16 @@ export function SchedulePanel({
             ) : (
               <span className="tnum text-[12px] text-muted">
                 {available === null ? "—" : fmtInt(available)} available · {affordable} more this cycle
+              </span>
+            )}
+            {scan.blocked && (
+              <span role={scan.blocked.kind === "not_capturable" ? "status" : "alert"} className="max-w-sm text-[12px] text-warn">
+                {scan.blocked.message}
+                {scan.blocked.kind === "not_capturable" && (
+                  <button type="button" onClick={scan.clearBlock} className="ml-1 font-medium underline">
+                    Check again
+                  </button>
+                )}
               </span>
             )}
             {scan.error && <span className="text-[12px] text-critical">{scan.error}</span>}

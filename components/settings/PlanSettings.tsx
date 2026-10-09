@@ -1,9 +1,17 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import type { AddonChange, AddonKind } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { addAddon, listAddons, openBillingPortal, removeAddon } from "@/lib/api/settings";
 import { startCheckout } from "@/lib/api/workspaces";
+import { CHECKOUT_RETURN_COPY } from "@/lib/copy/metrics";
+import { parseCheckoutReturn, rememberCheckout } from "@/lib/billing/checkout-return";
+import { checkoutTarget, packReturn, PACK_RETURN_COPY } from "@/lib/billing/pack-return";
+import { useCheckoutReturn } from "@/lib/billing/use-checkout-return";
+import { usePackReturnRefresh } from "@/lib/billing/use-pack-return-refresh";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { fmtInt } from "@/lib/format";
 import { PLAN_NAME, planValue, TIERS, type EntitlementValue, type Tier } from "@/lib/plans/snapshot";
@@ -15,6 +23,8 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { Section } from "./SettingsShell";
+
+const ADDON_KINDS: AddonKind[] = ["extra_project", "extra_seat"];
 
 /** The rows a buyer compares. Deferred keys and the unpublished fair-use ceiling never render (FR-CRD-19/20). */
 const ROWS: [string, string][] = [
@@ -57,31 +67,92 @@ function show(v: EntitlementValue | undefined): string {
 export function PlanSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { ws, ents } = useShell();
+  const { ws, ents, wallet } = useShell();
+  const router = useRouter();
+  const search = useSearchParams();
+  const returned = packReturn(search);
+  const checkoutReturn = parseCheckoutReturn(search);
+  usePackReturnRefresh({ state: returned, available: wallet.data?.available ?? null, refetch: wallet.refetch });
+  const checkout = useCheckoutReturn({ state: checkoutReturn, ws: ws ?? null, version: ents.data?.entitlement_version, refetch: ents.refetch });
   const addons = useQuery({ queryKey: ["ws", ws ?? "", "addons"], queryFn: async () => unwrap(await listAddons()), enabled: !!ws });
-  const current = (ents.data?.plan_key ?? "free") as Tier;
+  // Never default to "free": an entitlements read that is loading or failed says so instead of misreporting the plan.
+  const current = ents.data ? (ents.data.plan_key as Tier) : null;
   const refresh = () => {
     qc.invalidateQueries({ queryKey: qk.entitlements(ws ?? "") });
     qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "addons"] });
     qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
   };
+  // The plan changes when the verified webhook lands, never at the click: leave for hosted Checkout, and read the
+  // result on the return page (?checkout=success|cancel) by polling the entitlements.
+  useEffect(() => {
+    if (checkout !== "landed") return;
+    qc.invalidateQueries({ queryKey: qk.workspaces() });
+    qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "addons"] });
+    qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
+  }, [checkout, qc, ws]);
   const upgrade = useMutation({
     mutationFn: async (t: Tier) => unwrap(await startCheckout(t)),
-    onSuccess: () => {
-      refresh();
-      qc.invalidateQueries({ queryKey: qk.workspaces() });
-      push({ title: "Plan changed", body: "New limits apply now; included credits are topped up pro rata." });
+    onSuccess: (r) => {
+      const target = checkoutTarget(r.checkout_url);
+      if (target.kind === "refused") {
+        push({ title: "Couldn't open the payment page", body: PACK_RETURN_COPY.refused, tone: "critical" });
+        return;
+      }
+      if (ws && ents.data) rememberCheckout(sessionStorage, { ws, version: ents.data.entitlement_version, at: Date.now() });
+      if (target.kind === "hosted") window.location.assign(target.url);
+      else router.push(target.path);
     },
     onError: (e: Error) => push({ title: "Couldn't change the plan", body: e.message, tone: "critical" }),
   });
-  const portal = useMutation({ mutationFn: async () => unwrap(await openBillingPortal()), onSuccess: (r) => window.open(r.url, "_blank", "noopener") });
-  const add = useMutation({ mutationFn: async (k: "extra_project" | "extra_seat") => unwrap(await addAddon(k)), onSuccess: refresh, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
-  const remove = useMutation({ mutationFn: async (k: "extra_project" | "extra_seat") => unwrap(await removeAddon(k)), onSuccess: refresh });
+  const portal = useMutation({ mutationFn: async () => unwrap(await openBillingPortal()), onSuccess: (r) => window.open(r.portal_url, "_blank", "noopener") });
+  // 202 pending: billing changes the add-on and the webhook reconciles it, so the list below moves only then.
+  const [requested, setRequested] = useState<Partial<Record<AddonKind, AddonChange>>>({});
+  // The list is the purchasable catalog (a kind not held is listed at quantity 0).
+  const entry = (k: AddonKind) => addons.data?.find((a) => a.kind === k);
+  const noteRequest = (r: AddonChange) => {
+    setRequested((prev) => ({ ...prev, [r.kind]: r }));
+    refresh();
+    push({ title: r.quantity_requested === 0 ? "Removal scheduled" : "Add-on change requested", body: r.effective === "period_end" ? "It takes effect at the end of this billing period." : "It applies as soon as billing confirms it." });
+  };
+  // POST adds: `quantity` is the units to add, so one click on Add sends 1 whatever is held.
+  const add = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await addAddon(k, 1)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
+  const remove = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await removeAddon(k)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't remove it", body: e.message, tone: "critical" }) });
   const live = (key: string) => (ents.data?.entitlements as Record<string, { live: boolean }> | undefined)?.[key]?.live !== false;
   const rows = ROWS.filter(([k]) => live(k));
 
+  if (current === null) {
+    return (
+      <Section title="Your plan">
+        {ents.isError ? (
+          <div className="flex items-center gap-3 text-[13px] text-fg-2">
+            <span>We couldn’t load your plan.</span>
+            <Button size="sm" onClick={() => ents.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="text-[13px] text-fg-2">
+            Loading your plan…
+          </p>
+        )}
+      </Section>
+    );
+  }
+
   return (
     <>
+      {(checkout || checkoutReturn === "cancel") && (
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+          <Icon name={checkout === "landed" ? "check" : "info"} size={14} className="shrink-0" />
+          {checkout ? CHECKOUT_RETURN_COPY[checkout] : CHECKOUT_RETURN_COPY.cancel}
+        </p>
+      )}
+      {returned && (
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+          <Icon name="info" size={14} className="shrink-0" />
+          {returned === "success" ? PACK_RETURN_COPY.success : PACK_RETURN_COPY.cancel}
+        </p>
+      )}
       <Section
         title={`You're on ${PLAN_NAME[current]}`}
         subtitle={`Scheduled tracking is always included at 0 credits. ${METRIC_COPY.scheduled_tracking_continues}`}
@@ -139,22 +210,29 @@ export function PlanSettings() {
 
       <Section title="Add-ons" subtitle="Billed monthly and pro-rated on your next invoice">
         <div id="addons" className="grid gap-3 md:grid-cols-2">
-          {(addons.data ?? []).map((a) => {
-            const allowed = a.key === "extra_project" ? ent(ents.data, "projects.addon_allowed") === true : ent(ents.data, "seats.addon_allowed") === true;
+          {ADDON_KINDS.map((kind) => {
+            const a = entry(kind);
+            const qty = a?.quantity ?? 0;
+            const allowed = a?.purchasable === true;
+            const req = requested[kind];
+            const waiting = req && (req.quantity_requested === 0 ? qty > 0 : req.quantity_requested > qty);
             return (
-              <div key={a.key} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-[13px]">
+              <div key={kind} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-[13px]">
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-fg">{a.key === "extra_project" ? "Extra project" : "Extra seat"}</p>
-                  <p className="text-[12px] text-fg-2">
-                    {a.grants} · ${a.monthly_usd}/month
-                  </p>
-                  {!allowed && <p className="text-[12px] text-muted">Not available on {PLAN_NAME[current]}.</p>}
+                  <p className="font-medium text-fg">{a?.display_name ?? (kind === "extra_project" ? "Extra project" : "Extra seat")}</p>
+                  <p className="text-[12px] text-fg-2">{a ? `${a.grant.statement} · $${a.unit_price_usd}/month` : addons.isError ? "The price couldn’t be loaded." : "Loading the price…"}</p>
+                  {a && !allowed && <p className="text-[12px] text-muted">Not available on {PLAN_NAME[current]}.</p>}
+                  {waiting && (
+                    <p role="status" className="text-[12px] text-muted">
+                      {req.quantity_requested === 0 ? "Removal scheduled for the end of this billing period." : "Change requested. It shows here once billing confirms it."}
+                    </p>
+                  )}
                 </div>
-                <span className="tnum text-fg">× {a.quantity}</span>
-                <Button size="sm" variant="ghost" onClick={() => remove.mutate(a.key)} disabled={a.quantity === 0 || remove.isPending} aria-label={`Remove one ${a.key}`}>
-                  −
+                <span className="tnum text-fg">× {qty}</span>
+                <Button size="sm" variant="ghost" onClick={() => remove.mutate(kind)} disabled={qty === 0 || remove.isPending || waiting === true} aria-label={`Remove all ${kind === "extra_project" ? "extra projects" : "extra seats"} at the end of the billing period`}>
+                  Remove
                 </Button>
-                <Button size="sm" onClick={() => add.mutate(a.key)} disabled={!allowed || add.isPending}>
+                <Button size="sm" onClick={() => add.mutate(kind)} disabled={!allowed || add.isPending || waiting === true} aria-label={`Add one ${kind === "extra_project" ? "extra project" : "extra seat"}`}>
                   Add
                 </Button>
               </div>

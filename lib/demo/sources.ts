@@ -1,5 +1,5 @@
 /** DEMO ONLY. The Source Citation Index and seeding playbooks. */
-import type { Playbook, SourceDomain, SourceIndex } from "@/lib/api/pending";
+import type { Playbook, SourceDomain, SourceIndex } from "@/lib/api/contract";
 import { DAY, hash, isoDay, rng } from "./random";
 import type { DemoProject } from "./state";
 
@@ -44,6 +44,7 @@ export function sourceIndex(p: DemoProject, timeframe: string): SourceIndex {
   const domains: SourceDomain[] = BASE.map((b) => {
     const domain = b.domain === "COMPETITOR" ? compDomain : b.domain;
     const r = rng(hash(`${p.id}|${domain}`));
+    const seen = new Date(now - Math.floor(r() * 5) * DAY).toISOString();
     const present = b.source_class === "vendor_owned" ? null : !(ABSENT[p.slug] ?? ABSENT["hubspot-crm"]!).includes(domain);
     return {
       ...b,
@@ -56,10 +57,10 @@ export function sourceIndex(p: DemoProject, timeframe: string): SourceIndex {
       top_urls:
         domain === "reddit.com"
           ? [
-              { url: "reddit.com/r/sales/comments/1abcd", citations: Math.round(41 * scale) },
-              { url: "reddit.com/r/CRM/comments/9xyz", citations: Math.round(33 * scale) },
+              { url: "reddit.com/r/sales/comments/1abcd", citations: Math.round(41 * scale), last_seen: seen },
+              { url: "reddit.com/r/CRM/comments/9xyz", citations: Math.round(33 * scale), last_seen: seen },
             ]
-          : [{ url: `${domain}/${b.source_class === "review_marketplace" ? "categories/crm" : "best-crm-2026"}`, citations: Math.max(1, Math.round(b.citations * 0.4 * scale)) }],
+          : [{ url: `${domain}/${b.source_class === "review_marketplace" ? "categories/crm" : "best-crm-2026"}`, citations: Math.max(1, Math.round(b.citations * 0.4 * scale)), last_seen: seen }],
     };
   });
   const gapWeight = domains.filter((d) => (d.gap_severity === "critical" || d.gap_severity === "high") && d.seedable).reduce((a, d) => a + d.influence, 0);
@@ -87,6 +88,9 @@ export function playbookFor(p: DemoProject, domain: string): Playbook {
         : [`Claim and complete your ${p.name} profile on ${domain}.`, "Add pricing, the integrations you support and current screenshots.", "Invite real customers to review, following the platform's policy."],
     disclosure: `State that you work for ${p.name} in every contribution.`,
     do_not: ["No undisclosed affiliation or sock-puppet accounts.", "No incentives conditioned on positive reviews.", "No mass posting or copy-pasted answers.", "No posting on behalf of anyone else."],
+    rules_unavailable_reason: RULES[domain] ? null : "Platform rules for this domain were not retrieved; the generic guidance below applies.",
+    template_slug: "seeding-playbook",
+    template_version: 1,
     verification: "Complete the task with the URL of your contribution. Nominara fetches it, confirms the brand mention and records a milestone.",
   };
 }

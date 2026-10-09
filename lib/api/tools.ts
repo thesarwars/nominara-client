@@ -1,8 +1,8 @@
 "use server";
 
-import type { ApiResult, CreateProjectResult } from "./contract";
-import type { CommandParse, CompareResult, ToolRun, ToolRunDetail } from "./pending";
-import { idempotencyKey, pending } from "./transport";
+import type { ApiResult, CommandParse, CreateProjectResult } from "./contract";
+import type { CompareResult, ToolRun, ToolRunDetail } from "./pending";
+import { client, idempotencyKey, pending, settle } from "./transport";
 
 /** The shared timeline (FR-TL-06). Reading is 0 credits, always. */
 export async function listToolRuns(q: { tool_key?: string; brand?: string; pinned?: boolean } = {}): Promise<ApiResult<ToolRun[]>> {
@@ -53,5 +53,5 @@ export async function convertRun(id: string, body: { name: string; root_url: str
 
 /** Only reached when the local grammar cannot resolve the input (FR-CMD-02). */
 export async function parseCommand(text: string): Promise<ApiResult<CommandParse>> {
-  return pending<CommandParse>("POST", "/command/parse", { text });
+  return settle((await client()).POST("/v1/command/parse", { body: { query: text } }));
 }

@@ -1,8 +1,10 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectList } from "./contract";
-import type { Fingerprint, RenderingAttributes, Topic } from "./pending";
-import { client, idempotencyKey, params, pending, settle } from "./transport";
+import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
+import type { Fingerprint } from "./pending";
+
+import { routeServed } from "./availability";
+import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
 
 export async function listProjects(): Promise<ApiResult<ProjectList>> {
   return settle((await client()).GET("/v1/projects"));
@@ -30,14 +32,15 @@ export async function generatePrompts(projectId: string, batchSize: number): Pro
 }
 
 export async function getTopics(projectId: string): Promise<ApiResult<Topic[]>> {
-  return pending<Topic[]>("GET", `/projects/${projectId}/topics`);
+  const r = await settle<Topics>((await client()).GET("/v1/projects/{id}/topics", params({ id: projectId })));
+  return r.ok ? { ...r, data: r.data.topics } : r;
 }
 
-export async function getRenderingAttributes(projectId: string): Promise<ApiResult<RenderingAttributes>> {
-  return pending<RenderingAttributes>("GET", `/projects/${projectId}/rendering-quality`);
+export async function getRenderingQuality(projectId: string): Promise<ApiResult<RenderingQuality>> {
+  return settle((await client()).GET("/v1/projects/{id}/rendering-quality", params({ id: projectId })));
 }
 
 /** Undocumented endpoint (see pending.ts). A failure is non-blocking by design (FR-ONB-04). */
 export async function fingerprintUrl(url: string): Promise<ApiResult<Fingerprint>> {
-  return pending<Fingerprint>("POST", "/projects/fingerprint", { root_url: url });
+  return routeServed.urlFingerprint ? pending<Fingerprint>("POST", "/projects/fingerprint", { root_url: url }) : notAvailableYet("URL suggestions");
 }

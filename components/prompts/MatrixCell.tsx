@@ -1,5 +1,5 @@
 import type { MatrixCell as Cell } from "@/lib/api/contract";
-import { fmtDateTime } from "@/lib/format";
+import { DASH, fmtDateTime } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 
@@ -19,9 +19,10 @@ function age(ms: number): string {
  * "We could not ask" (failed) and "the engine did not mention you" (absent) look different.
  */
 export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: string; onOpen: () => void }) {
+  // `skipped` is a cache layer ANSWERING the cell (matrix-response.schema.ts): it has a row and an answer.
   if (cell.status === "pending" || cell.status === "captured")
     return <span className="text-[12px] text-subtle" title="Waiting for the first capture">…</span>;
-  if (cell.status === "failed" || cell.status === "blocked" || cell.status === "skipped")
+  if (cell.status === "failed" || cell.status === "blocked")
     return (
       <span className="inline-flex items-center gap-1 text-[12px] text-critical" title={`Capture failed (${cell.error_code ?? cell.status})${cell.last_success_at ? ` · last success ${fmtDateTime(cell.last_success_at, timeZone)}` : ""}`}>
         <Icon name="ban" size={13} />
@@ -29,9 +30,16 @@ export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: s
       </span>
     );
   const cached = cell.cache_layer && cell.cache_layer !== "live";
-  const label = cell.brand_present
-    ? `Rank ${cell.brand_rank_position}, share of voice ${Math.round((cell.sov ?? 0) * 100)}%, ${cell.sentiment_label}${cached ? `, cached ${age(cell.cache_age_ms ?? 0)}` : ""}. Open the answer.`
-    : `Not mentioned${cached ? `, cached ${age(cell.cache_age_ms ?? 0)}` : ""}. Open the answer.`;
+  const demo = cell.data_source === "demo" || cell.data_source === "mixed" ? ` ${cell.data_source === "demo" ? "Demo" : "Mixed"} data.` : "";
+  // Absence is not zero: a null figure is "not measured" and is drawn as a dash, never as 0 or "not mentioned".
+  const sov = cell.sov === null ? null : `${Math.round(cell.sov * 100)}%`;
+  const age_ = cached && cell.cache_age_ms !== null ? `, cached ${age(cell.cache_age_ms)}` : cached ? ", cached" : "";
+  const label =
+    cell.brand_present === null
+      ? `Not measured${age_}. Open the answer.${demo}`
+      : cell.brand_present
+        ? `Rank ${cell.brand_rank_position ?? "not stated"}, share of voice ${sov ?? "not measured"}, ${cell.sentiment_label ?? "sentiment not measured"}${age_}. Open the answer.${demo}`
+        : `Not mentioned${age_}. Open the answer.${demo}`;
   const s = cell.sentiment_label && cell.sentiment_label !== "absent" ? SENT[cell.sentiment_label] : null;
   return (
     <button
@@ -43,8 +51,8 @@ export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: s
     >
       {cell.brand_present ? (
         <>
-          <span className="grid size-[18px] place-items-center rounded-full border border-line-strong text-[10px] font-semibold text-fg">{cell.brand_rank_position}</span>
-          <span className="text-fg-2">{Math.round((cell.sov ?? 0) * 100)}%</span>
+          <span className="grid size-[18px] place-items-center rounded-full border border-line-strong text-[10px] font-semibold text-fg">{cell.brand_rank_position ?? DASH}</span>
+          <span className="text-fg-2">{sov ?? DASH}</span>
           {s && <Icon name={s.glyph} size={8} className={s.cls} />}
         </>
       ) : (

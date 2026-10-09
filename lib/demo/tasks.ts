@@ -1,8 +1,12 @@
 /** DEMO ONLY. The action plan: tasks (generated from findings) and goals, per project. */
-import type { ActionItem, Goal, Task } from "@/lib/api/pending";
+import type { ActionItem } from "@/lib/api/contract";
+import type { Goal } from "@/lib/api/contract";
+import type { Task } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
-import { PATCHES } from "./aux";
-import { actionItems } from "./data";
+import { PATCHES, findingsOf } from "./aux";
+import { displacementsOf } from "./competitive";
+import type { Tier } from "./plans";
+import { actionItems, type DemoActionItem } from "./data";
 import { uuidFrom } from "./prompts";
 import { DAY } from "./random";
 import type { DemoProject } from "./state";
@@ -24,7 +28,7 @@ export function tasksOf(p: WithPlan): Task[] {
   const open = actionItems([p]);
   const prefix = p.name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
   const now = p.lastRunAt ?? Date.now();
-  const tasks: Task[] = open.map((a: ActionItem, i) => ({
+  const tasks: Task[] = open.map((a: DemoActionItem, i) => ({
     task_id: a.task_id,
     project_id: p.id,
     short_ref: `${prefix}-${140 + i}`,
@@ -107,32 +111,59 @@ export function goalsOf(p: WithPlan): Goal[] {
     const id = uuidFrom(p.id, "goal", 0);
     const mine = tasks.filter((t) => t.goal_id === id);
     goals.push({
-      goal_id: id,
+      id,
+      project_id: p.id,
       title: "Be recommended for enterprise CRM reliability",
+      kind: "topic_authority",
+      target: { metric: "visibility_score", target_value: 80, prompt_cluster_id: uuidFrom(p.id, "cluster", "t-scale") },
+      baseline: { value: 61, cells: 120, at: new Date(Date.now() - 20 * DAY).toISOString() },
+      current: { value: 74, cells: 120, at: new Date().toISOString() },
+      progress_pct: Math.round(((74 - 61) / (80 - 61)) * 10000) / 100,
+      sample_state: "sufficient",
+      status: "active",
       target_date: new Date(Date.now() + 24 * DAY).toISOString().slice(0, 10),
-      topic_id: "t-scale",
-      metric: { label: "Visibility on this topic", start: 61, current: 74, target: 80 },
+      achieved_at: null,
       tasks_done: mine.filter((t) => t.status === "done").length,
       tasks_total: mine.length,
+      created_at: new Date(Date.now() - 20 * DAY).toISOString(),
     });
   }
   p.goals = goals;
   return goals;
 }
 
-/** Open tasks in the shape of the cross-project queue. */
-export function toActionItem(p: DemoProject, t: Task): ActionItem {
-  const primary =
-    t.patch ? { label: "Copy patch", href: `/p/${p.slug}/plan?task=${t.task_id}` } : t.playbook_domain ? { label: "Playbook", href: `/p/${p.slug}/sources?playbook=${t.playbook_domain}` } : t.source.type === "displacement" ? { label: "Diagnose", href: `/p/${p.slug}/competitors` } : null;
+/** Open tasks in the wire shape of the cross-project queue (contract ActionItem). */
+/**
+ * `primary_action.target` carries the contract's meaning per kind (actionItemPrimaryActionSchema):
+ * open_playbook -> playbook slug, diagnose -> displacements.id, copy_patch -> aux_findings.id,
+ * open_task -> tasks.id. When the evidence row a kind points at does not exist, the action falls
+ * back to open_task rather than naming an id that resolves to nothing.
+ */
+export function toActionItem(p: DemoProject, t: Task, plan: Tier): ActionItem {
+  const displacement = t.source.type === "displacement" ? displacementsOf(p, plan, true)[0] : undefined;
+  const finding = t.patch || t.rule_code === "AUX-R-001" ? findingsOf(p).find((f) => f.rule_code === t.rule_code) : undefined;
+  const primary: ActionItem["primary_action"] = t.playbook_domain
+    ? { kind: "open_playbook", target: `seed-${t.playbook_domain.replace(/\./g, "-")}` }
+    : displacement
+      ? { kind: "diagnose", target: displacement.event_id }
+      : finding
+        ? { kind: "copy_patch", target: finding.finding_id }
+        : { kind: "open_task", target: t.task_id };
+  const source: ActionItem["source"] = (t.rule_code ?? "").startsWith("AUX") ? "aux" : t.source.type === "displacement" ? "displacement" : t.playbook_domain ? "source" : "content";
   return {
-    task_id: t.task_id,
-    severity: t.severity,
-    kind: t.kind,
-    project: { project_id: p.id, slug: p.slug, name: p.name },
+    id: t.task_id,
+    short_ref: t.short_ref,
+    project_id: p.id,
+    project_name: p.name,
+    project_slug: p.slug,
+    code: t.rule_code,
     title: t.title,
-    rule_code: t.rule_code,
-    impact_score: t.impact_score,
-    effort: t.effort,
-    primary_action: t.rule_code === "AUX-R-001" ? { label: "Fix now", href: `/p/${p.slug}/aux` } : primary,
+    severity: t.severity,
+    source,
+    kind: t.kind,
+    impact: t.impact_score,
+    effort: t.effort ? (t.effort.toLowerCase() as NonNullable<ActionItem["effort"]>) : null,
+    primary_action: primary,
+    created_at: t.created_at,
   };
 }

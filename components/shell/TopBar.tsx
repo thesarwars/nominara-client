@@ -1,40 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { creditTone } from "@/lib/credits/escalation";
-import { getAccessGrants } from "@/lib/api/session";
-import { unwrap } from "@/lib/api/errors";
 import { fmtDate, fmtInt } from "@/lib/format";
-import { qk } from "@/lib/query/keys";
-import { entNumber } from "@/lib/session";
+import { entNumber, useActiveGrants } from "@/lib/session";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
 import { Pop } from "@/components/ui/Overlay";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
+import { SupportBanner } from "./SupportBanner";
 import { useShell } from "./useShell";
 
 /** Top bar (ui-ux §1): ⌘K trigger · credit chip · notifications · connection pip · support access. */
 export function TopBar({ onOpenCommand, onOpenMenu }: { onOpenCommand: () => void; onOpenMenu: () => void }) {
-  const { ws, wallet, ents } = useShell();
-  const grants = useQuery({
-    queryKey: qk.accessGrants(ws ?? ""),
-    queryFn: async () => unwrap(await getAccessGrants()),
-    enabled: !!ws,
-    staleTime: 60_000,
-    select: (gs) => gs.filter((g) => Date.parse(g.expires_at) > Date.now()),
-  });
+  const { ws, wallet, ents, me } = useShell();
+  const grants = useActiveGrants(ws);
   const active = grants.data ?? [];
   return (
     <>
-      {active.length > 0 && (
-        <div role="status" className="flex items-center gap-2 bg-warn-bg px-4 py-1.5 text-[12px] text-warn">
-          <Icon name="shield" size={13} /> Support access is active ({active[0]!.scope}) until {fmtDate(active[0]!.expires_at)}.{" "}
-          <Link href="/settings/trust" className="font-semibold underline">
-            Review or revoke
-          </Link>
-        </div>
-      )}
+      <SupportBanner ws={ws} tz={me.data?.timezone ?? "UTC"} />
       <header className="flex h-14 items-center gap-3 border-b border-line bg-surface px-4">
         <button type="button" onClick={onOpenMenu} className="rounded-md p-1.5 text-fg-2 hover:bg-surface-2 min-[900px]:hidden" aria-label="Open navigation">
           <Icon name="menu" size={18} />
@@ -54,7 +38,7 @@ export function TopBar({ onOpenCommand, onOpenMenu }: { onOpenCommand: () => voi
         )}
         <Bell />
         <ConnectionPip />
-        {active.length === 0 && <span className="hidden text-[12px] text-muted lg:inline">Support access: none</span>}
+        {grants.isSuccess && active.length === 0 && <span className="hidden text-[12px] text-muted lg:inline">Support access: none</span>}
       </header>
     </>
   );

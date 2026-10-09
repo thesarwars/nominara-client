@@ -6,7 +6,6 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { unwrap } from "@/lib/api/errors";
-import { getTopics } from "@/lib/api/projects";
 import { getWorkspaceSummary } from "@/lib/api/workspaces";
 import { SECTIONS } from "@/lib/command/grammar";
 import { engineLabel } from "@/lib/engines";
@@ -38,13 +37,12 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
   const degraded = useLiveStore((s) => s.degradedEngines);
   // The plan's engine set (filter options) — the default Command Center summary, shared from cache.
   const planEngines = useQuery({
-    queryKey: qk.summary(ws ?? "", { timeframe: "30d", engines: "" }),
-    queryFn: async () => unwrap(await getWorkspaceSummary(ws!, { timeframe: "30d", engines: "" })),
+    queryKey: qk.summary(ws ?? ""),
+    queryFn: async () => unwrap(await getWorkspaceSummary(ws!)),
     enabled: !!ws,
     staleTime: 60_000,
-    select: (d) => d.engines,
+    select: (d) => d.engines.map((e) => e.engine_key),
   });
-  const topics = useQuery({ queryKey: qk.topics(project?.id ?? "", project?.id ?? ""), queryFn: async () => unwrap(await getTopics(project!.id)), enabled: !!project });
 
   if (loading) return <Skeleton className="m-6 h-24" />;
   if (!project)
@@ -126,9 +124,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
       <FilterBar
         timeframe={filters.timeframe}
         engines={filters.engines}
-        topics={filters.topics}
         engineOptions={planEngines.data}
-        topicOptions={topics.data ?? []}
         degraded={degraded}
         retentionDays={typeof ent(ents.data, "retention.rollups_days") === "number" ? (ent(ents.data, "retention.rollups_days") as number) : null}
         onChange={set}
@@ -146,27 +142,23 @@ const TIMEFRAMES: { key: Timeframe; label: string; supported: boolean }[] = [
   { key: "custom", label: "Custom range…", supported: false },
 ];
 
-/** Filter bar (FR-OVW-03, FR-NAV-01): timeframe · engines with health · topics. One refetch updates every widget. */
-function FilterBar({
+/** Filter bar (FR-OVW-03, FR-NAV-01): timeframe · engines with health. The topic filter is hidden until topic filtering exists (NEW-A-14: the analytics endpoints reject `topics`). One refetch updates every widget. */
+export function FilterBar({
   timeframe,
   engines,
-  topics,
   engineOptions,
-  topicOptions,
   degraded,
   retentionDays,
   onChange,
 }: {
   timeframe: Timeframe;
   engines: string[];
-  topics: string[];
   engineOptions?: string[];
-  topicOptions: { topic_id: string; label: string; prompt_count: number }[];
   degraded: Record<string, string>;
   retentionDays: number | null;
-  onChange: (p: { timeframe?: Timeframe; engines?: string[]; topics?: string[] }) => void;
+  onChange: (p: { timeframe?: Timeframe; engines?: string[] }) => void;
 }) {
-  const allEngines = engineOptions ?? ["perplexity", "google_aio", "chatgpt", "google_ai_mode", "gemini", "claude"];
+  const allEngines = engineOptions?.length ? engineOptions : ["perplexity", "google_aio", "chatgpt", "google_ai_mode", "gemini", "claude"];
   const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2";
   const toggle = (list: string[], all: string[], v: string, on: boolean) => {
     const base = list.length === 0 ? all : list;
@@ -202,7 +194,7 @@ function FilterBar({
 
       <Menu.Root>
         <Menu.Trigger className={btn}>
-          <Icon name="engine" size={13} /> Engines: {engines.length === 0 ? `all ${allEngines.length}` : engines.length} <Icon name="chevronDown" size={12} />
+          <Icon name="engine" size={13} /> Engines: {engines.length === 0 ? (engineOptions?.length ? `all ${allEngines.length}` : "all") : engines.length} <Icon name="chevronDown" size={12} />
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Content align="start" sideOffset={4} className="z-50 min-w-[240px] rounded-lg border border-line bg-surface p-1 shadow-pop">
@@ -230,43 +222,8 @@ function FilterBar({
         </Menu.Portal>
       </Menu.Root>
 
-      <Menu.Root>
-        <Menu.Trigger className={btn} disabled={topicOptions.length === 0}>
-          <Icon name="target" size={13} /> Topic: {topics.length === 0 ? "all" : topics.length} <Icon name="chevronDown" size={12} />
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Content align="start" sideOffset={4} className="z-50 min-w-[260px] rounded-lg border border-line bg-surface p-1 shadow-pop">
-            {topicOptions.map((t) => (
-              <Menu.CheckboxItem
-                key={t.topic_id}
-                checked={topics.length === 0 || topics.includes(t.topic_id)}
-                onSelect={(ev) => ev.preventDefault()}
-                onCheckedChange={(on) =>
-                  onChange({
-                    topics: toggle(
-                      topics,
-                      topicOptions.map((x) => x.topic_id),
-                      t.topic_id,
-                      on,
-                    ),
-                  })
-                }
-                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-fg outline-none data-[highlighted]:bg-surface-2"
-              >
-                <span className="grid size-4 place-items-center rounded border border-line-strong">
-                  <Menu.ItemIndicator>
-                    <Icon name="check" size={11} />
-                  </Menu.ItemIndicator>
-                </span>
-                <span className="flex-1">{t.label}</span>
-                <span className="tnum text-[11px] text-muted">{t.prompt_count}</span>
-              </Menu.CheckboxItem>
-            ))}
-          </Menu.Content>
-        </Menu.Portal>
-      </Menu.Root>
       <Pop trigger={<button className="ml-auto text-[12px] text-muted underline decoration-dotted underline-offset-4">Filters apply to every section</button>} align="end">
-        Timeframe, engines and topics apply to every section of this project and are kept in the address, so a copied link opens the exact same view.
+        Timeframe and engines apply to every section of this project and are kept in the address, so a copied link opens the exact same view.
       </Pop>
     </div>
   );

@@ -24,6 +24,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { GenerateDialog } from "./GenerateDialog";
 import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
+import { DataSourceTag } from "@/components/metrics";
 import { MatrixCell, MatrixLegend } from "./MatrixCell";
 
 const UNSTABLE = 0.6;
@@ -304,6 +305,7 @@ export function PromptsSection() {
                   {matrix.data!.engine_keys.map((e) => (
                     <th key={e} className="px-2 py-2 font-medium">
                       {engineLabel(e)}
+                      <DataSourceTag source={matrix.data?.engines?.find((x) => x.engine_key === e)?.data_source} className="ml-1.5" />
                     </th>
                   ))}
                   <th className="px-2 py-2 text-right font-medium" title="Share of measured answers that mention you">
@@ -337,7 +339,7 @@ export function PromptsSection() {
                             </span>
                           )}
                           {displaced.map((d) => (
-                            <Link key={d!.event_id} href={`/p/${slug}/competitors?displacement=${d!.event_id}`} className="inline-flex items-center gap-0.5 font-medium text-critical hover:underline">
+                            <Link key={d!.id} href={`/p/${slug}/competitors?displacement=${d!.id}`} className="inline-flex items-center gap-0.5 font-medium text-critical hover:underline">
                               <Icon name="flag" size={11} /> displaced on {engineLabel(d!.engine_key)} → diagnose
                             </Link>
                           ))}

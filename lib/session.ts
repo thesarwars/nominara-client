@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { Entitlements, Wallet, WalletHeaders } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
-import { getEntitlements, getMe, getWallet, listWorkspaces } from "@/lib/api/session";
+import { getAccessGrants, getEntitlements, getMe, getWallet, listWorkspaces } from "@/lib/api/session";
 import { qk, STALE } from "@/lib/query/keys";
 
 /** The active workspace is the `ws` claim of the session, reported by GET /me. */
@@ -50,4 +50,18 @@ export function ent(e: Entitlements | undefined, key: string): number | boolean 
 export function entNumber(e: Entitlements | undefined, key: string): number | null {
   const v = ent(e, key);
   return typeof v === "number" ? v : null;
+}
+
+/**
+ * Active support-access grants (NEW-D-5). The server returns only active ones; the select also drops one
+ * that has expired since the fetch, so the banner never outlives its grant by a stale cache.
+ */
+export function useActiveGrants(ws: string | null) {
+  return useQuery({
+    queryKey: qk.accessGrants(ws ?? ""),
+    queryFn: async () => unwrap(await getAccessGrants()),
+    enabled: !!ws,
+    staleTime: 60_000,
+    select: (gs) => gs.filter((g) => Date.parse(g.expires_at) > Date.now()),
+  });
 }

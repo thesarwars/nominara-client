@@ -1,22 +1,39 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { LedgerEntry } from "@/lib/api/contract";
-import type { Addon, ApiKey, AuditEntry, AutoTopup, CustomDomain, GscConnection, Invoice, WorkspaceDetail } from "@/lib/api/pending";
-import { available, json, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, Invoice, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
+import type { CustomDomain, GscConnection } from "@/lib/api/pending";
+import { json, jsonPage, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
+import { uuidFrom } from "../prompts";
 import { state, type DemoWorkspace } from "../state";
 
 type Ext = WsExt & {
   apiKeys?: ApiKey[];
-  audit?: AuditEntry[];
+  audit?: AuditEvent[];
   autoTopup?: AutoTopup;
-  addons?: Addon[];
+  addons?: DemoAddon[];
   gsc?: GscConnection;
   domains?: CustomDomain[];
   deletionAt?: string | null;
   transfer?: { to_user_id: string; requested_at: string } | null;
 };
+
+const ADDON_MAX_QUANTITY = 100;
+
+/** What the demo holds per add-on; the wire shape (`Addon`) is derived from it. */
+interface DemoAddon {
+  key: AddonKind;
+  quantity: number;
+  monthly_usd: number;
+}
+
+/** Matches the API's step-up window: a strong authentication counts for five minutes. */
+const STEP_UP_WINDOW_MS = 5 * 60_000;
+
+function keysOf(ws: Ext): ApiKey[] {
+  return (ws.apiKeys ??= [{ id: "key-1", name: "Reporting pipeline", key_prefix: "nk_live_7Q2c", permissions: ["workspace:read", "project:read", "tracking:read"], project_scope: null, created_by: "", last_used_at: new Date(Date.now() - 3_600_000).toISOString(), expires_at: null, revoked_at: null, created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString() }]);
+}
 
 const ROLES = ["admin", "manager", "analyst", "viewer"] as const;
 const LEDGER_ACTION: Record<string, LedgerEntry["action_code"]> = {
@@ -31,10 +48,17 @@ const LEDGER_ACTION: Record<string, LedgerEntry["action_code"]> = {
   nlp_command: "nlp_command",
 };
 
-function auditOf(ws: Ext): AuditEntry[] {
+/** A demo audit row on the served shape: the actor is a type plus an id, the resource a type plus an id (no names). */
+function auditRow(wsId: string, id: string, at: string, actor: { type: AuditEvent["actor_type"]; id: string | null }, action: string, target: string | null, category: AuditEvent["category"], severity: AuditEvent["severity"]): AuditEvent {
+  return { id, occurred_at: at, actor_type: actor.type, actor_id: actor.id, action, category, resource_type: action.split(".")[0]!, resource_id: target ? uuidFrom(wsId, "audit-resource", target) : null, severity, request_id: `req_${id.slice(0, 12)}`, support_grant_id: null };
+}
+
+function auditOf(ws: Ext): AuditEvent[] {
   if (!ws.audit) {
     const now = Date.now();
-    const row = (i: number, actor: string, action: string, target: string | null, category: AuditEntry["category"], severity: AuditEntry["severity"] = "info"): AuditEntry => ({ id: `al-${i}`, at: new Date(now - i * 7 * 3_600_000).toISOString(), actor, action, target, category, severity, ip: "198.51.100.24" });
+    const person = (name: string) => ({ type: "user" as const, id: uuidFrom(ws.id, "audit-actor", name) });
+    const row = (i: number, actor: string, action: string, target: string | null, category: AuditEvent["category"], severity: AuditEvent["severity"] = "info"): AuditEvent =>
+      auditRow(ws.id, uuidFrom(ws.id, "audit", String(i)), new Date(now - i * 7 * 3_600_000).toISOString(), actor === "system" ? { type: "system", id: null } : person(actor), action, target, category, severity);
     ws.audit = [
       row(1, "Alex Rivera", "share_token.minted", "HubSpot CRM — client view", "data", "notice"),
       row(2, "Dana Kim", "task.completed", "Add JSON-LD Product featureList", "workspace"),
@@ -42,26 +66,67 @@ function auditOf(ws: Ext): AuditEntry[] {
       row(5, "Alex Rivera", "credits.purchased", "Agency vault · 5,000 credits", "billing"),
       row(8, "Sam Patel", "session.signed_in", "passkey · Chrome on macOS", "security"),
       row(11, "system", "aux.audit_completed", "Zendesk Service Hub", "workspace"),
+      row(13, "system", "retention.purge_failed", "raw captures", "data", "critical"),
       row(14, "Alex Rivera", "api_key.created", "Reporting pipeline", "security", "warning"),
     ];
   }
   return ws.audit;
 }
 
-export function audit(ws: DemoWorkspace, ctx: Ctx, action: string, target: string | null, category: AuditEntry["category"], severity: AuditEntry["severity"] = "info") {
-  const actor = (ctx.userId && state().users.get(ctx.userId)?.name) || "system";
-  auditOf(ws as Ext).unshift({ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, target, category, severity, ip: "198.51.100.24" });
+export function audit(ws: DemoWorkspace, ctx: Ctx, action: string, target: string | null, category: AuditEvent["category"], severity: AuditEvent["severity"] = "info") {
+  const actor = ctx.userId ? { type: "user" as const, id: ctx.userId } : { type: "system" as const, id: null };
+  auditOf(ws as Ext).unshift(auditRow(ws.id, crypto.randomUUID(), new Date().toISOString(), actor, action, target, category, severity));
 }
 
 function detail(ws: Ext): WorkspaceDetail {
-  return { id: ws.id, name: ws.name, slug: ws.slug, region: ws.region, timezone: ws.timezone, org_type: ws.orgType, plan_key: ws.plan, created_at: new Date(ws.createdAt).toISOString(), deletion_scheduled_at: ws.deletionAt ?? null };
+  return {
+    id: ws.id,
+    name: ws.name,
+    slug: ws.slug,
+    region: ws.region,
+    timezone: ws.timezone,
+    org_type: ws.orgType,
+    plan_key: ws.plan,
+    entitlement_version: 1,
+    status: ws.deletionAt ? "pending_deletion" : "active",
+    created_at: new Date(ws.createdAt).toISOString(),
+    updated_at: new Date(ws.createdAt).toISOString(),
+    deletion_scheduled_at: ws.deletionAt ?? null,
+  };
 }
 
-function addonsOf(ws: Ext): Addon[] {
+function addonsOf(ws: Ext): DemoAddon[] {
   return (ws.addons ??= [
-    { key: "extra_project", quantity: 0, monthly_usd: 49, grants: `+1 project with its own ${planValue(ws.plan, "prompts.max_per_project") ?? 0} prompt slots` },
-    { key: "extra_seat", quantity: 0, monthly_usd: 15, grants: "+1 seat" },
+    { key: "extra_project", quantity: 0, monthly_usd: 49 },
+    { key: "extra_seat", quantity: 0, monthly_usd: 15 },
   ]);
+}
+
+/** `grant` as the API states it: an extra project always carries its own prompt slots (FR-CRD-05). */
+function grantOf(ws: Ext, key: AddonKind): Addon["grant"] {
+  if (key === "extra_seat") return { projects: 0, prompt_slots: 0, seats: 1, statement: "+1 seat" };
+  const slots = Number(planValue(ws.plan, "prompts.max_per_project") ?? 0);
+  return { projects: 1, prompt_slots: slots, seats: 0, statement: `+1 project with its own ${slots} prompt slots` };
+}
+
+/** Like the API (STORY-076b), the list is the purchasable catalog: one entry per kind, `quantity` 0 and null ids when none is held. */
+function addonWire(ws: Ext, a: DemoAddon): Addon {
+  const allowed = planValue(ws.plan, a.key === "extra_project" ? "projects.addon_allowed" : "seats.addon_allowed") === true;
+  const held = a.quantity > 0;
+  return { id: held ? uuidFrom(ws.id, "addon", a.key) : null, kind: a.key, display_name: a.key === "extra_seat" ? "Additional seat" : "Additional project", purchasable: allowed, quantity: a.quantity, unit_price_usd: a.monthly_usd.toFixed(2), grant: grantOf(ws, a.key), active_from: held ? new Date(ws.createdAt).toISOString() : null, active_until: null };
+}
+
+/**
+ * The API answers 202 `pending` and the add-on lands when billing reconciles. The demo has no
+ * billing webhook, so it applies the change at once and still answers `pending`.
+ */
+function addonChange(ws: Ext, key: AddonKind, requested: number): AddonChange {
+  return { kind: key, status: "pending", quantity_requested: requested, effective: requested === 0 ? "period_end" : "immediate", effective_at: null, grant: grantOf(ws, key) };
+}
+
+/** The wallet's `auto_topup` member (GET /billing/wallet), off until configured. */
+export function autoTopupOf(ws: DemoWorkspace): AutoTopup {
+  return ((ws as Ext).autoTopup ??= { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0, trigger_active: false });
 }
 
 const isOwner = (ws: DemoWorkspace, ctx: Ctx) => ws.members.some((m) => m.userId === ctx.userId && m.role === "owner");
@@ -174,30 +239,37 @@ export const settingsRoutes: Route[] = [
       const i = ws.invitations.findIndex((x) => x.id === m[2]);
       if (i < 0) return problem(404, "not_found", "Invitation not found.");
       ws.invitations.splice(i, 1);
-      return new Response(null, { status: 204 });
+      return json(null);
     },
   ],
-  // api keys — secret returned once
+  // api keys — secret returned once; create needs a fresh step-up (NEW-D-4)
   [
     "GET",
     /^\/v1\/api-keys$/,
-    (ctx) => json(((workspaceOf(ctx) as Ext).apiKeys ??= [{ id: "key-1", label: "Reporting pipeline", prefix: "nk_live_7Q2c", created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString(), last_used_at: new Date(Date.now() - 3_600_000).toISOString() }])),
+    (ctx) => jsonPage(keysOf(workspaceOf(ctx) as Ext), ctx.url),
   ],
   [
     "POST",
     /^\/v1\/api-keys$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
+      const strongAt = ctx.sid ? state().sessions.get(ctx.sid)?.strongAt : undefined;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to create an API key.", { methods: ["webauthn", "email_otp"] });
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      // .strict(): the contract has no other fields (the pre-contract `label` is refused).
+      const extra = Object.keys(body).filter((k) => !["name", "permissions", "project_scope", "expires_at"].includes(k));
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const permissions = Array.isArray(body.permissions) ? (body.permissions as string[]) : ["workspace:read", "project:read", "tracking:read"];
+      if (extra.length || !name || permissions.some((p) => !/^[a-z_]+:[a-z_]+$/.test(p))) return problem(400, "validation_failed", "Name the key and give it valid permissions.", { issues: extra.map((k) => ({ path: [k], message: "unrecognized key" })) });
       const max = planValue(ws.plan, "api.keys_max");
-      const keys = (ws.apiKeys ??= []);
+      const keys = keysOf(ws);
+      const activeCount = keys.filter((k) => !k.revoked_at).length;
       if (max === 0) return problem(403, "feature_not_in_plan", "API keys are not in your plan.", { key: "api.keys_max", min_plan: "business" });
-      if (typeof max === "number" && keys.length >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: keys.length });
-      const label = (ctx.body as { label?: string }).label?.trim();
-      if (!label) return problem(400, "validation_failed", "Name the key.");
+      if (typeof max === "number" && activeCount >= max) return problem(403, "entitlement_exceeded", `Your plan allows ${max} API keys.`, { key: "api.keys_max", limit: max, current: activeCount });
       const secret = `nk_live_${btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/[^A-Za-z0-9]/g, "")}`;
-      const key: ApiKey = { id: crypto.randomUUID(), label, prefix: secret.slice(0, 12), created_at: new Date().toISOString(), last_used_at: null };
+      const key: ApiKey = { id: crypto.randomUUID(), name, key_prefix: secret.slice(0, 12), permissions, project_scope: null, created_by: ctx.userId ?? "", last_used_at: null, expires_at: null, revoked_at: null, created_at: new Date().toISOString() };
       keys.unshift(key);
-      audit(ws, ctx, "api_key.created", label, "security", "warning");
+      audit(ws, ctx, "api_key.created", name, "security", "warning");
       return json({ key, secret }, 201);
     },
   ],
@@ -206,11 +278,13 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/api-keys\/([^/]+)$/,
     (ctx, m) => {
       const ws = workspaceOf(ctx) as Ext;
-      const i = (ws.apiKeys ?? []).findIndex((k) => k.id === m[1]);
-      if (i < 0) return problem(404, "not_found", "Key not found.");
-      audit(ws, ctx, "api_key.revoked", ws.apiKeys![i]!.label, "security", "notice");
-      ws.apiKeys!.splice(i, 1);
-      return new Response(null, { status: 204 });
+      const key = keysOf(ws).find((k) => k.id === m[1]);
+      if (!key) return problem(404, "not_found", "Key not found.");
+      if (!key.revoked_at) {
+        key.revoked_at = new Date().toISOString(); // soft, idempotent: a second revoke keeps the first timestamp
+        audit(ws, ctx, "api_key.revoked", key.name, "security", "notice");
+      }
+      return json(key);
     },
   ],
   // audit log
@@ -219,7 +293,12 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/audit-log$/,
     (ctx) => {
       const q = ctx.url.searchParams;
-      return json(auditOf(workspaceOf(ctx) as Ext).filter((e) => (!q.get("category") || e.category === q.get("category")) && (!q.get("actor") || e.actor === q.get("actor")) && (!q.get("action") || e.action.startsWith(q.get("action")!))));
+      const all = auditOf(workspaceOf(ctx) as Ext).filter((e) => (!q.get("category") || e.category === q.get("category")) && (!q.get("actor_id") || e.actor_id === q.get("actor_id")) && (!q.get("severity") || e.severity === q.get("severity")) && (!q.get("action") || e.action.startsWith(q.get("action")!)));
+      // The cursor is opaque to the client: here, the offset of the next row.
+      const limit = Math.min(200, Math.max(1, Number(q.get("limit")) || 50));
+      const from = Number(q.get("cursor") ? atob(q.get("cursor")!) : 0) || 0;
+      const next = from + limit < all.length ? btoa(String(from + limit)) : null;
+      return json(all.slice(from, from + limit), 200, {}, { cursor_next: next, has_more: next !== null, limit });
     },
   ],
   // billing
@@ -228,6 +307,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/wallet\/ledger$/,
     (ctx) => {
       const ws = workspaceOf(ctx)!;
+      settleDuePurchases(ws.id);
       const q = ctx.url.searchParams;
       const actor = (ctx.userId && state().users.get(ctx.userId)?.name) || null;
       const rows: LedgerEntry[] = (state().ledgers.get(ws.id) ?? []).map((r) => {
@@ -260,7 +340,7 @@ export const settingsRoutes: Route[] = [
       return json(all);
     },
   ],
-  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : "free" })))],
+  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : null })), 200, {}, { cursor_next: null, has_more: false, limit: 50 })],
   [
     "POST",
     /^\/v1\/billing\/credit-packs\/([^/]+)\/purchase$/,
@@ -268,31 +348,25 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx)!;
       const pack = CREDIT_PACKS.find((p) => p.key === m[1]);
       if (!pack) return problem(404, "not_found", "Unknown pack.");
-      // DEMO: the payment succeeds immediately; real credits land on the Stripe `succeeded` webhook.
-      const w = state().wallets.get(ws.id)!;
-      w.purchased += pack.credits;
-      ledger(ws.id, { entry_type: "purchase", action_code: null, credits: pack.credits, reference_type: "credit_pack", reason: `${pack.key} · $${pack.price_usd}` });
-      audit(ws, ctx, "credits.purchased", `${pack.key} · ${pack.credits} credits`, "billing");
-      return json({ status: "succeeded", credits: pack.credits, available: available(w) }, 201, walletHeaders(ws.id));
+      // DEMO: mirrors the contract. The purchase is PENDING and the response carries no credits; they
+      // land later, as the verified Stripe webhook would settle them (lib/demo/http.ts startPurchase).
+      const purchaseId = startPurchase(ws.id, pack);
+      audit(ws, ctx, "credits.purchase_started", `${pack.key} · ${pack.credits} credits`, "billing");
+      return json({ purchase_id: purchaseId, status: "pending", checkout_url: `/settings/billing?credit_pack=success&demo_purchase=${purchaseId}` }, 200, walletHeaders(ws.id));
     },
-  ],
-  [
-    "GET",
-    /^\/v1\/billing\/wallet\/auto-topup$/,
-    (ctx) => json(((workspaceOf(ctx) as Ext).autoTopup ??= { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0 })),
   ],
   [
     "PUT",
     /^\/v1\/billing\/wallet\/auto-topup$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      const b = ctx.body as Partial<AutoTopup>;
+      const b = ctx.body as Partial<Pick<AutoTopup, "enabled" | "pack_key" | "threshold" | "max_per_cycle">>;
       if (b.enabled) {
         if (!b.pack_key || !CREDIT_PACKS.some((p) => p.key === b.pack_key)) return problem(400, "validation_failed", "Pick a pack.");
         if (!b.threshold || b.threshold < 1) return problem(400, "validation_failed", "Set the balance that triggers a top-up.");
         if (!b.max_per_cycle || b.max_per_cycle < 1 || b.max_per_cycle > 10) return problem(400, "validation_failed", "Cap top-ups at 1–10 per cycle.");
       }
-      ws.autoTopup = { enabled: !!b.enabled, pack_key: b.enabled ? b.pack_key! : null, threshold: b.enabled ? b.threshold! : null, max_per_cycle: b.enabled ? b.max_per_cycle! : null, used_this_cycle: ws.autoTopup?.used_this_cycle ?? 0 };
+      ws.autoTopup = { enabled: !!b.enabled, pack_key: b.enabled ? b.pack_key! : null, threshold: b.enabled ? b.threshold! : null, max_per_cycle: b.enabled ? b.max_per_cycle! : null, used_this_cycle: ws.autoTopup?.used_this_cycle ?? 0, trigger_active: false };
       audit(ws, ctx, b.enabled ? "auto_topup.enabled" : "auto_topup.disabled", null, "billing", "notice");
       return json(ws.autoTopup);
     },
@@ -305,10 +379,12 @@ export const settingsRoutes: Route[] = [
       const price = planValue(ws.plan, "price.monthly_usd");
       const d = new Date();
       const rows: Invoice[] = [1, 2, 3].map((i) => {
-        const p = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
-        return { id: `inv-${i}`, number: `APX-${2026}${String(p.getUTCMonth() + 1).padStart(2, "0")}`, period: p.toISOString().slice(0, 7), amount_usd: typeof price === "number" ? `${price}.00` : "—", status: "paid", url: "#" };
+        const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1));
+        const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i + 1, 1));
+        const total = typeof price === "number" ? `${price}.00` : "0.00";
+        return { id: uuidFrom(ws.id, "invoice", i), number: `APX-${start.getUTCFullYear()}${String(start.getUTCMonth() + 1).padStart(2, "0")}`, status: "paid", subtotal: total, addon_amount: "0.00", credit_pack_amount: "0.00", total, currency: "usd", period_start: start.toISOString(), period_end: end.toISOString(), hosted_invoice_url: null, pdf_url: null, paid_at: end.toISOString() };
       });
-      return json(rows);
+      return jsonPage(rows, ctx.url);
     },
   ],
   [
@@ -316,7 +392,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/addons$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      return json(addonsOf(ws));
+      return json(addonsOf(ws).map((a) => addonWire(ws, a)), 200, {}, { cursor_next: null, has_more: false, limit: 50 });
     },
   ],
   // personal security (contract: /me/passkeys, /me/oauth)
@@ -363,14 +439,17 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/addons$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      const key = (ctx.body as { key?: string }).key;
-      const allowed = key === "extra_project" ? planValue(ws.plan, "projects.addon_allowed") : key === "extra_seat" ? planValue(ws.plan, "seats.addon_allowed") : false;
+      const { kind, quantity } = ctx.body as { kind?: string; quantity?: number };
+      const key = kind === "extra_project" || kind === "extra_seat" ? kind : null;
+      if (!key || typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1) return problem(400, "validation_failed", "Send an add-on kind and a whole quantity of at least 1.");
+      const allowed = key === "extra_project" ? planValue(ws.plan, "projects.addon_allowed") : planValue(ws.plan, "seats.addon_allowed");
       if (allowed !== true) return problem(403, "feature_not_in_plan", "That add-on isn't available on your plan.", { key: key === "extra_seat" ? "seats.addon_allowed" : "projects.addon_allowed", min_plan: key === "extra_seat" ? "starter" : "growth" });
-      const a = addonsOf(ws).find((x) => x.key === key);
-      if (!a) return problem(404, "not_found", "Unknown add-on.");
-      a.quantity += 1;
-      audit(ws, ctx, "addon.added", key!, "billing");
-      return json(a, 201);
+      const a = addonsOf(ws).find((x) => x.key === key)!;
+      // `quantity` is the number of units to ADD (the API adds on POST); the response carries the resulting total.
+      if (a.quantity + quantity > ADDON_MAX_QUANTITY) return problem(422, "validation_failed", `A workspace can hold at most ${ADDON_MAX_QUANTITY} of one add-on.`);
+      a.quantity += quantity;
+      audit(ws, ctx, "addon.added", key, "billing");
+      return json(addonChange(ws, key, a.quantity), 202);
     },
   ],
   [
@@ -378,11 +457,11 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/addons\/([a-z_]+)$/,
     (ctx, m) => {
       const ws = workspaceOf(ctx) as Ext;
-      const a = (ws.addons ?? []).find((x) => x.key === m[1]);
+      const a = addonsOf(ws).find((x) => x.key === m[1]);
       if (!a || a.quantity === 0) return problem(404, "not_found", "Nothing to remove.");
-      a.quantity -= 1;
+      a.quantity = 0;
       audit(ws, ctx, "addon.removed", m[1]!, "billing");
-      return json(a);
+      return json(addonChange(ws, a.key, 0), 202);
     },
   ],
   [
@@ -391,10 +470,12 @@ export const settingsRoutes: Route[] = [
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
       const cap = planValue(ws.plan, "exports.pdf_per_cycle");
-      return json({ pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length });
+      const now = new Date();
+      const body: BillingUsage = { period_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(), pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length };
+      return json(body);
     },
   ],
-  ["POST", /^\/v1\/billing\/portal-session$/, () => json({ url: "https://billing.stripe.com/p/session/demo" }, 201)],
+  ["POST", /^\/v1\/billing\/portal-session$/, () => json({ portal_url: "https://billing.stripe.com/p/session/demo" })],
   // integrations
   [
     "GET",
@@ -432,8 +513,8 @@ export const settingsRoutes: Route[] = [
       const t = themesOf(ws).find((x) => x.theme_id === b.theme_id) ?? themesOf(ws)[0]!;
       const hex = /^#[0-9a-f]{6}$/i;
       for (const k of ["color_primary", "color_accent", "color_bg", "color_fg"] as const) if (b[k] !== undefined && !hex.test(b[k]!)) return problem(400, "validation_failed", `${k} must be a 6-digit hex colour.`);
-      const ratio = contrast(b.color_fg ?? t.color_fg, b.color_bg ?? t.color_bg);
-      const pRatio = contrast(b.color_primary ?? t.color_primary, b.color_bg ?? t.color_bg);
+      const ratio = contrast(b.color_fg ?? t.color_fg ?? "#0f172a", b.color_bg ?? t.color_bg ?? "#ffffff");
+      const pRatio = contrast(b.color_primary ?? t.color_primary ?? "#0f766e", b.color_bg ?? t.color_bg ?? "#ffffff");
       if (ratio < 4.5 || pRatio < 3) return problem(422, "validation_failed", `This palette fails WCAG AA — ${ratio < 4.5 ? `text on background is ${ratio.toFixed(2)}:1 (needs 4.5:1)` : `the primary colour on background is ${pRatio.toFixed(2)}:1 (needs 3:1)`}.`, { measured: Math.min(ratio, pRatio), suggestion: ratio < 4.5 ? "#0f172a" : "#0f766e" });
       if (b.hide_nominara_brand && planValue(ws.plan, "whitelabel.remove_branding") !== true) return problem(403, "feature_not_in_plan", "Removing Nominara branding is not in your plan.", { key: "whitelabel.remove_branding", min_plan: "business" });
       Object.assign(t, { ...b, theme_id: t.theme_id, name: b.name?.trim() || t.name });

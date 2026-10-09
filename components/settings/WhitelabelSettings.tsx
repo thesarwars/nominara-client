@@ -1,9 +1,10 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import type { AgencyTheme } from "@/lib/api/pending";
+import { PICKER_FALLBACK } from "@/lib/design/theme-defaults";
+import type { AgencyTheme } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { getShareTokenViews, listSchedules, listShareTokens, listThemes, revokeShareToken } from "@/lib/api/reports";
 import { saveTheme } from "@/lib/api/settings";
@@ -16,6 +17,7 @@ import { PortalFrame, PortalKpis } from "@/components/portal/PortalFrame";
 import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { ErrorState, Skeleton } from "@/components/ui/States";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { field, Section } from "./SettingsShell";
 
@@ -42,7 +44,17 @@ export function WhitelabelSettings() {
   const [draft, setDraft] = useState<Partial<AgencyTheme>>({});
   const [contrastError, setContrastError] = useState<{ message: string; suggestion?: string } | null>(null);
   const [viewsOf, setViewsOf] = useState<string | null>(null);
-  const views = useQuery({ queryKey: qk.shareViews(ws ?? "", viewsOf ?? ""), queryFn: async () => unwrap(await getShareTokenViews(viewsOf!)), enabled: !!viewsOf });
+  // The access log can outgrow any page: one page at a time, "Load more" follows the cursor.
+  const views = useInfiniteQuery({
+    queryKey: qk.shareViews(ws ?? "", viewsOf ?? ""),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const r = await getShareTokenViews(viewsOf!, pageParam);
+      return { rows: unwrap(r), next: r.ok ? (r.pagination?.cursor_next ?? null) : null };
+    },
+    getNextPageParam: (last) => last.next ?? undefined,
+    enabled: !!viewsOf,
+  });
   const base = themes.data?.find((t) => t.is_default) ?? themes.data?.[0];
   const theme = base ? { ...base, ...draft } : null;
   const save = useMutation({
@@ -84,8 +96,8 @@ export function WhitelabelSettings() {
                   <label key={c.key} className="block">
                     <span className="mb-1 block text-fg-2">{c.label}</span>
                     <span className="flex items-center gap-2">
-                      <input type="color" value={theme[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className="size-8 cursor-pointer rounded border border-line" aria-label={`${c.label} colour`} />
-                      <input value={theme[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className={`${field} font-mono`} aria-label={`${c.label} hex`} />
+                      <input type="color" value={theme[c.key] ?? PICKER_FALLBACK[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className="size-8 cursor-pointer rounded border border-line" aria-label={`${c.label} colour`} />
+                      <input value={theme[c.key] ?? ""} placeholder="Default" onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className={`${field} font-mono`} aria-label={`${c.label} hex`} />
                     </span>
                   </label>
                 ))}
@@ -171,14 +183,36 @@ export function WhitelabelSettings() {
             )}
           </tbody>
         </table>
-        {viewsOf && views.data && (
-          <ul className="mt-3 space-y-1 rounded-md bg-surface-2 px-3 py-2 text-[12px] text-fg-2">
-            {views.data.map((v, i) => (
-              <li key={i}>
-                {fmtDateTime(v.at, tz)} · {v.geo} · {v.user_agent} · {v.pages} pages · {Math.round(v.duration_s / 60)} min
-              </li>
-            ))}
-          </ul>
+        {viewsOf && (
+          <div className="mt-3">
+            {views.isPending ? (
+              <div data-testid="share-views-skeleton" className="space-y-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+            ) : views.isError ? (
+              <ErrorState message={views.error.message} onRetry={() => void views.refetch()} />
+            ) : (
+              <>
+                <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-[12px] text-fg-2">
+                  {views.data.pages
+                    .flatMap((p) => p.rows)
+                    .map((v, i) => (
+                      <li key={i}>
+                        {fmtDateTime(v.at, tz)} · {v.geo ?? "—"} · {v.user_agent ?? "—"} · {v.pages === null ? "—" : `${v.pages} pages`} · {v.duration_s === null ? "—" : `${Math.round(v.duration_s / 60)} min`}
+                      </li>
+                    ))}
+                </ul>
+                {views.hasNextPage && (
+                  <div className="mt-2">
+                    <Button size="sm" onClick={() => void views.fetchNextPage()} disabled={views.isFetchingNextPage}>
+                      {views.isFetchingNextPage ? "Loading…" : "Load more"}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         )}
       </Section>
 

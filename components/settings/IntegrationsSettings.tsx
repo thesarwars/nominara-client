@@ -1,5 +1,6 @@
 "use client";
 
+import { DemoDataBadge } from "@/components/ui/DemoDataBadge";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { unwrap } from "@/lib/api/errors";
@@ -30,6 +31,7 @@ export function IntegrationsSettings() {
   return (
     <>
       <Section title="Google Search Console" subtitle="Read-only. AI-surface impressions feed attribution; real queries feed prompt discovery. Free.">
+        <DemoDataBadge data={gsc.data} listed={["GET", "/v1/integrations/gsc"]} />
         {!allowed ? (
           <EntitlementGate plan={minPlanFor("integrations.gsc", (v) => v === true)}>
             <Icon name="link" size={13} /> Connect Search Console

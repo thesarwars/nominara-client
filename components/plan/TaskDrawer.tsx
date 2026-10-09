@@ -3,9 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import type { Goal, MemberRow, Task } from "@/lib/api/pending";
+import type { Goal } from "@/lib/api/contract";
+import type { MemberRow, Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { addComment, completeTask, getTaskEvents, updateTask } from "@/lib/api/tasks";
+import { actorLabel } from "@/lib/api/task-model";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -52,7 +54,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
     onSuccess: (r) => {
       refresh();
       qc.invalidateQueries({ queryKey: qk.growthMap(ws, projectId) });
-      push({ title: "Done — milestone pinned", body: `Re-measured ${fmtDate(r.verification.at_48h, tz)} and ${fmtDate(r.verification.at_14d, tz)}. ${r.verification.caveat}` });
+      push({ title: "Done — milestone pinned", body: r.verification ? `Re-measured ${fmtDate(r.verification.at_48h, tz)} and ${fmtDate(r.verification.at_14d, tz)}. ${METRIC_COPY.milestone_caveat}` : `No re-measurement is scheduled. ${METRIC_COPY.milestone_caveat}` });
     },
     onError: (e: Error) => push({ title: "Couldn't complete the task", body: e.message, tone: "critical" }),
   });
@@ -75,7 +77,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
             <StatusChip status={t.status} />
             <SeverityBadge severity={t.severity} />
             <span className="text-fg-2">{t.kind}</span>
-            <span className="tnum text-muted">impact {t.impact_score} · effort {t.effort}</span>
+            <span className="tnum text-muted">impact {t.impact_score} · effort {t.effort ?? "—"}</span>
           </div>
 
           <section className="grid gap-3 sm:grid-cols-3">
@@ -84,7 +86,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
               <Select value={t.assignee ?? ""} onChange={(e) => patch.mutate({ assignee: e.target.value || null })} disabled={patch.isPending} className="w-full">
                 <option value="">Unassigned</option>
                 {members.map((m) => (
-                  <option key={m.user_id} value={m.name}>
+                  <option key={m.user_id} value={m.user_id}>
                     {m.name}
                   </option>
                 ))}
@@ -95,7 +97,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
               <Select value={t.goal_id ?? ""} onChange={(e) => patch.mutate({ goal_id: e.target.value || null })} disabled={patch.isPending} className="w-full">
                 <option value="">No goal</option>
                 {goals.map((g) => (
-                  <option key={g.goal_id} value={g.goal_id}>
+                  <option key={g.id} value={g.id}>
                     {g.title}
                   </option>
                 ))}
@@ -116,7 +118,11 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
           <section className="space-y-1">
             <h3 className="text-[12px] font-semibold tracking-wide text-muted uppercase">Why this task exists</h3>
             <p className="text-fg-2">
-              Rule <span className="font-mono text-[12px] text-fg">{t.rule_code}</span> ·{" "}
+              {t.rule_code ? (
+                <>
+                  Rule <span className="font-mono text-[12px] text-fg">{t.rule_code}</span> ·{" "}
+                </>
+              ) : null}
               {t.source.href ? (
                 <Link href={t.source.href} className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline">
                   {t.source.label} <Icon name="arrowRight" size={12} />
@@ -161,7 +167,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
           )}
           {t.status === "dismissed" && t.dismissed && (
             <p className="rounded-md bg-surface-2 px-3 py-2 text-fg-2">
-              Dismissed: {t.dismissed.reason} · back for review {fmtDate(t.dismissed.resurfaces_at, tz)}
+              Dismissed: {t.dismissed.reason} · {t.dismissed.resurfaces_at ? `back for review ${fmtDate(t.dismissed.resurfaces_at, tz)}` : "not scheduled to resurface"}
             </p>
           )}
 
@@ -232,7 +238,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
                     <div className="min-w-0">
                       <p className={e.kind === "comment" ? "whitespace-pre-wrap text-fg" : "text-fg-2"}>{e.text}</p>
                       <p className="text-[11px] text-muted">
-                        {e.actor} · {fmtDateTime(e.at, tz)}
+                        {actorLabel(e, members)} · {fmtDateTime(e.at, tz)}
                       </p>
                     </div>
                   </li>

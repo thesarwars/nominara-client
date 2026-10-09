@@ -1,14 +1,23 @@
 /** DEMO ONLY. AUX audits, findings and domain verification (api-specification §3 AUX, Projects). */
-import type { AuxFinding, Task } from "@/lib/api/pending";
+import type { Task } from "@/lib/api/pending";
+import type { DemoAuxFinding as AuxFinding } from "../models";
 import type { VerificationMethod } from "@/lib/api/contract";
 import { checkVerification, findingsOf, latestAudit, manualPrice, runAudit, startVerification, verificationOf, type AuxState } from "../aux";
 import { available, debit, json, problem, projectOf, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { uuidFrom } from "../prompts";
 import { DAY } from "../random";
 import { state } from "../state";
+import { toWireAudit, toWireFinding } from "../wire";
 import { tasksOf } from "../tasks";
 
 const METHODS: VerificationMethod[] = ["dns_txt", "well_known_file", "meta_tag"];
+
+const OPEN_STATUS = ["open", "acknowledged", "in_progress", "regressed"];
+
+/** The served audit row: the open findings feed its severity counts. */
+function wireAudit(p: AuxState, a: NonNullable<ReturnType<typeof latestAudit>>) {
+  return toWireAudit(a, findingsOf(p).filter((f) => OPEN_STATUS.includes(f.status)));
+}
 
 /** Links each finding to the task generated from it (same rule code), so the UI can open it. */
 function withTasks(p: AuxState, list: AuxFinding[]): AuxFinding[] {
@@ -33,7 +42,8 @@ export const auxRoutes: Route[] = [
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
       const a = p.profile ? latestAudit(p) : null;
-      return json(a ? [a] : []);
+      const limit = Number(ctx.url.searchParams.get("limit") ?? 50);
+      return json(a ? [wireAudit(p, a)] : [], 200, {}, { cursor_next: null, has_more: false, limit });
     },
   ],
   [
@@ -43,7 +53,7 @@ export const auxRoutes: Route[] = [
       for (const p of state().projects.values()) {
         if (p.workspaceId !== ctx.workspaceId || !p.profile) continue;
         const a = (p as AuxState).aux?.audits.find((x) => x.audit_id === m[1]);
-        if (a) return json(a);
+        if (a) return json(wireAudit(p as AuxState, a));
       }
       return problem(404, "not_found", "Audit not found.");
     },
@@ -61,7 +71,7 @@ export const auxRoutes: Route[] = [
       const w = state().wallets.get(ws.id)!;
       if (available(w) < price) return problem(402, "insufficient_credits", `This audit needs ${price} credits.`, { required: price, available: available(w), packs: [] }, { kind: "purchase_credits", url: "/settings/billing" });
       debit(ws.id, price, "aux_audit_manual", p.id, "aux_audit");
-      return json(runAudit(p, "manual", price), 201, walletHeaders(ws.id));
+      return json(wireAudit(p, runAudit(p, "manual", price)), 201, walletHeaders(ws.id));
     },
   ],
   [
@@ -70,10 +80,20 @@ export const auxRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
-      if (!p.profile) return json([]);
+      const page = { cursor_next: null, has_more: false, limit: Number(ctx.url.searchParams.get("limit") ?? 50) };
+      if (!p.profile) return json([], 200, {}, page);
       const status = ctx.url.searchParams.get("status");
-      const list = findingsOf(p).filter((f) => !status || status.split(",").includes(f.status));
-      return json(withTasks(p, list).sort((a, b) => b.impact_score - a.impact_score));
+      const severity = ctx.url.searchParams.get("severity");
+      const list = findingsOf(p).filter((f) => (!status || status.split(",").includes(f.status)) && (!severity || f.severity === severity));
+      const audit = latestAudit(p);
+      return json(
+        withTasks(p, list)
+          .sort((a, b) => b.impact_score - a.impact_score)
+          .map((f) => toWireFinding(f, p, audit?.audit_id ?? "", audit?.rule_version ?? "")),
+        200,
+        {},
+        page,
+      );
     },
   ],
   [
@@ -91,7 +111,7 @@ export const auxRoutes: Route[] = [
         hit.f.wont_fix = { reason: b.reason.trim(), resurfaces_at: new Date(Date.now() + 180 * DAY).toISOString() };
       } else if (b.status === "open" && hit.f.status === "acknowledged") hit.f.status = "open";
       else return problem(400, "validation_failed", "Allowed: acknowledged, or wont_fix with a reason.");
-      return json(withTasks(hit.p, [hit.f])[0]);
+      return json(toWireFinding(withTasks(hit.p, [hit.f])[0]!, hit.p, latestAudit(hit.p)?.audit_id ?? "", latestAudit(hit.p)?.rule_version ?? ""));
     },
   ],
   [

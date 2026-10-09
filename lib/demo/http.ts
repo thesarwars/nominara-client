@@ -3,20 +3,30 @@
  * wallet headers, session helpers and the route type.
  */
 import type { ErrorCode } from "@/lib/api/contract";
-import { available, state, type DemoProject, type DemoWorkspace } from "./state";
+import { available, hybridProject, state, type DemoProject, type DemoWorkspace } from "./state";
 import { parseList } from "./data";
+import { planValue, type Tier } from "./plans";
 import { hash } from "./random";
 
 export const SESSION = "nominara_demo";
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
-export type Ctx = { req: Request; url: URL; userId: string | null; sid: string | null; workspaceId: string | null; body: unknown };
+export type Ctx = { req: Request; url: URL; userId: string | null; sid: string | null; workspaceId: string | null; body: unknown; /** An allow-listed route inside an api-mode session (lib/api/demo-served.ts). */ hybrid?: boolean };
 export type Handler = (ctx: Ctx, m: string[]) => Response | Promise<Response>;
 
 export const meta = () => ({ request_id: `req_${crypto.randomUUID().slice(0, 12)}`, scoring_version: "v1", computed_at: new Date().toISOString() });
 
-export function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
-  return new Response(JSON.stringify({ data, meta: meta() }), { status, headers: { "content-type": "application/json", ...headers } });
+export function json(data: unknown, status = 200, headers: HeadersInit = {}, pagination?: { cursor_next: string | null; has_more: boolean; limit: number }): Response {
+  return new Response(JSON.stringify({ data, ...(pagination ? { pagination } : {}), meta: meta() }), { status, headers: { "content-type": "application/json", ...headers } });
+}
+
+/** A cursor-envelope list reply. The cursor is opaque to the client: here, the offset of the next row. */
+export function jsonPage(items: unknown[], url: URL, defaultLimit = 50): Response {
+  const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || defaultLimit));
+  const raw = url.searchParams.get("cursor");
+  const from = Number(raw ? atob(raw) : 0) || 0;
+  const next = from + limit < items.length ? btoa(String(from + limit)) : null;
+  return json(items.slice(from, from + limit), 200, {}, { cursor_next: next, has_more: next !== null, limit });
 }
 
 export function problem(status: number, code: ErrorCode, message: string, details?: Record<string, unknown>, remediation?: Record<string, unknown>): Response {
@@ -30,8 +40,33 @@ export function sessionCookie(sid: string | null): string {
   return sid ? `${SESSION}=${sid}; Path=/; HttpOnly; SameSite=Lax` : `${SESSION}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
+/**
+ * DEMO credit-pack purchases. A purchase starts PENDING and settles after a short delay, the way the
+ * verified Stripe webhook would: credits never land at purchase time (STORY-076a). Settlement is
+ * applied lazily on the next wallet/ledger read.
+ */
+export const DEMO_SETTLE_MS = 1500;
+
+export function startPurchase(wsId: string, pack: { key: string; credits: number; price_usd: string }): string {
+  const id = crypto.randomUUID();
+  state().purchases.set(id, { wsId, settleAt: Date.now() + DEMO_SETTLE_MS, key: pack.key, credits: pack.credits, price_usd: pack.price_usd });
+  return id;
+}
+
+export function settleDuePurchases(wsId: string): void {
+  for (const [id, p] of state().purchases) {
+    if (p.wsId !== wsId || p.settleAt > Date.now()) continue;
+    state().purchases.delete(id); // idempotent: a purchase settles once
+    const w = state().wallets.get(wsId);
+    if (!w) continue;
+    w.purchased += p.credits;
+    ledger(wsId, { entry_type: "purchase", action_code: null, credits: p.credits, reference_type: "credit_pack", reason: `${p.key} · $${p.price_usd}` });
+  }
+}
+
 export function walletHeaders(wsId: string | null): Record<string, string> {
   if (!wsId) return {};
+  settleDuePurchases(wsId);
   const s = state();
   const w = s.wallets.get(wsId);
   const ws = s.workspaces.get(wsId);
@@ -49,7 +84,7 @@ export function signIn(userId: string): string {
   const s = state();
   const sid = crypto.randomUUID();
   const first = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === userId));
-  s.sessions.set(sid, { userId, workspaceId: first?.id ?? null });
+  s.sessions.set(sid, { userId, workspaceId: first?.id ?? null, strongAt: Date.now() });
   return sid;
 }
 
@@ -64,11 +99,31 @@ export function userByEmail(email: string, create: boolean): string | null {
 }
 
 export function workspaceOf(ctx: Ctx): DemoWorkspace | null {
-  return ctx.workspaceId ? (state().workspaces.get(ctx.workspaceId) ?? null) : null;
+  const ws = ctx.workspaceId ? (state().workspaces.get(ctx.workspaceId) ?? null) : null;
+  if (ws) settleDuePlanChange(ws);
+  return ws;
+}
+
+/**
+ * DEMO plan changes (STORY-075a). Checkout does NOT change the plan: the change is applied after a short delay, the
+ * way the verified Stripe webhook would, lazily on the next read of the workspace. Until then `plan_key` and
+ * `entitlement_version` are what they were, so the return page has something real to wait for.
+ */
+export function startPlanChange(wsId: string, plan: Tier): void {
+  state().planChanges.set(wsId, { plan, settleAt: Date.now() + DEMO_SETTLE_MS });
+}
+
+export function settleDuePlanChange(ws: DemoWorkspace): void {
+  const c = state().planChanges.get(ws.id);
+  if (!c || c.settleAt > Date.now()) return;
+  state().planChanges.delete(ws.id); // a change settles once
+  ws.plan = c.plan;
+  const w = state().wallets.get(ws.id);
+  if (w) w.included = Number(planValue(c.plan, "credits.included_per_cycle") ?? 0) || 0;
 }
 
 export function projectOf(ctx: Ctx, id: string): DemoProject | null {
-  const p = state().projects.get(id);
+  const p = state().projects.get(id) ?? (ctx.hybrid ? hybridProject(id) : null);
   return p && p.workspaceId === ctx.workspaceId ? p : null;
 }
 
