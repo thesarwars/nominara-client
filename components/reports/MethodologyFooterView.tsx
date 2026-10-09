@@ -1,4 +1,4 @@
-import type { MethodologyFooter } from "@/lib/api/contract";
+import type { PortalFooter } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt, fmtPct } from "@/lib/format";
 import { Skeleton } from "@/components/ui/States";
@@ -16,7 +16,7 @@ const SOURCE_WORD = { live: "live", demo: "demo", mixed: "mixed" } as const;
  *
  * Absence is not zero: a null date or ratio is "—", never a date, "0%" or "n/a".
  */
-export function MethodologyFooterView({ footer, tz: _tz }: { footer: MethodologyFooter | null | undefined; tz: string }) {
+export function MethodologyFooterView({ footer, tz: _tz }: { footer: PortalFooter | null | undefined; tz: string }) {
   return (
     <div role="contentinfo" aria-label="Methodology">
       {footer === undefined ? (
@@ -26,7 +26,7 @@ export function MethodologyFooterView({ footer, tz: _tz }: { footer: Methodology
       ) : (
         <>
           <p className="tnum">
-            Data through {footer.data_through ?? "—"} · {footer.timeframe} · {fmtInt(footer.sample_size)} answers · live-capture ratio {footer.live_capture_ratio === null ? "—" : fmtPct(footer.live_capture_ratio)} · scoring {footer.scoring_version}
+            Data through {footer.data_through ?? "—"} · {footer.timeframe} · {footer.sample_size === undefined ? "" : `${fmtInt(footer.sample_size)} answers · `}live-capture ratio {footer.live_capture_ratio === null ? "—" : fmtPct(footer.live_capture_ratio)} · scoring {footer.scoring_version}
             {footer.weight_overrides ? " · custom weights" : ""}
           </p>
           <p>

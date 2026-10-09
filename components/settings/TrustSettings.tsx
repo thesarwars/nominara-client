@@ -1,7 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import type { AuditEvent } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getAuditLog } from "@/lib/api/settings";
 import { fmtDateTime } from "@/lib/format";
@@ -13,21 +14,61 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { Section } from "./SettingsShell";
 import { SupportAccess } from "./SupportAccess";
+
+const ACTOR_WORD: Record<AuditEvent["actor_type"], string> = { user: "User", api_key: "API key", system: "System", support: "Support" };
+const CATEGORIES = ["security", "billing", "workspace", "data"] as const;
+const PAGE = 50;
+const EXPORT_MAX_PAGES = 100;
+
+/** The row names its actor by type and id, never by a name it does not carry; the system has no id. */
+function Actor({ e }: { e: AuditEvent }) {
+  if (e.actor_type === "system" || !e.actor_id) return <>{ACTOR_WORD[e.actor_type]}</>;
+  return (
+    <>
+      {ACTOR_WORD[e.actor_type]} <span className="font-mono text-[12px] text-fg-2" title={e.actor_id}>{e.actor_id.slice(0, 8)}</span>
+    </>
+  );
+}
+const actorText = (e: AuditEvent) => (e.actor_id ? `${e.actor_type}:${e.actor_id}` : e.actor_type);
+const resourceText = (e: AuditEvent) => (e.resource_id ? `${e.resource_type} ${e.resource_id.slice(0, 8)}` : e.resource_type);
+const SEVERITY_TONE = { info: "info", notice: "info", warning: "warn", critical: "critical" } as const;
 
 /** Trust & Access (FR-SET-04): live support grants, the audit log with filters and export, security events. */
 export function TrustSettings() {
   const { ws, ents, me } = useShell();
   const tz = me.data?.timezone ?? "UTC";
   const [category, setCategory] = useState("");
-  const log = useQuery({ queryKey: ["ws", ws ?? "", "audit", category], queryFn: async () => unwrap(await getAuditLog({ category: category || undefined })), enabled: !!ws, placeholderData: (p) => p });
-  const security = useQuery({ queryKey: ["ws", ws ?? "", "audit", "security"], queryFn: async () => unwrap(await getAuditLog({ category: "security" })), enabled: !!ws });
+  const log = useInfiniteQuery({
+    queryKey: ["ws", ws ?? "", "audit", category],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const r = await getAuditLog({ category: (category || undefined) as AuditEvent["category"] | undefined, cursor: pageParam, limit: PAGE });
+      return { rows: unwrap(r), next: r.ok ? (r.pagination?.cursor_next ?? null) : null };
+    },
+    getNextPageParam: (last) => last.next ?? undefined,
+    enabled: !!ws,
+    placeholderData: (p) => p,
+  });
+  const security = useQuery({ queryKey: ["ws", ws ?? "", "audit", "security-events"], queryFn: async () => unwrap(await getAuditLog({ category: "security", limit: 8 })), enabled: !!ws });
+  const rows = log.data?.pages.flatMap((p) => p.rows) ?? [];
   const canExport = ent(ents.data, "audit_log.export") === true;
-  const exportCsv = () => {
-    const rows = [["at", "actor", "action", "target", "category", "severity", "ip"], ...(log.data ?? []).map((e) => [e.at, e.actor, e.action, e.target ?? "", e.category, e.severity, e.ip ?? ""])];
+  /** The export is the whole log for the filter, not just the pages on screen. */
+  const exportCsv = async () => {
+    const all: AuditEvent[] = [];
+    let cursor: string | undefined;
+    for (let n = 0; n < EXPORT_MAX_PAGES; n++) {
+      const r = await getAuditLog({ category: (category || undefined) as AuditEvent["category"] | undefined, cursor, limit: 200 });
+      if (!r.ok) return;
+      all.push(...r.data);
+      if (!r.pagination?.has_more || !r.pagination.cursor_next) break;
+      cursor = r.pagination.cursor_next;
+    }
+    const csv = [["occurred_at", "actor", "action", "resource", "category", "severity", "request_id"], ...all.map((e) => [e.occurred_at, actorText(e), e.action, resourceText(e), e.category, e.severity, e.request_id])];
     const a = document.createElement("a");
-    a.href = `data:text/csv;charset=utf-8,${encodeURIComponent(rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n"))}`;
+    a.href = `data:text/csv;charset=utf-8,${encodeURIComponent(csv.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n"))}`;
     a.download = "audit-log.csv";
     a.click();
   };
@@ -40,13 +81,14 @@ export function TrustSettings() {
           <>
             <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" size="xs">
               <option value="">All categories</option>
-              <option value="security">Security</option>
-              <option value="billing">Billing</option>
-              <option value="workspace">Workspace</option>
-              <option value="data">Data and sharing</option>
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c === "data" ? "Data and sharing" : c[0]!.toUpperCase() + c.slice(1)}
+                </option>
+              ))}
             </Select>
             {canExport ? (
-              <Button size="sm" onClick={exportCsv}>
+              <Button size="sm" onClick={() => void exportCsv()}>
                 <Icon name="download" size={13} /> Export CSV
               </Button>
             ) : (
@@ -57,37 +99,56 @@ export function TrustSettings() {
           </>
         }
       >
-        <table className="w-full text-[13px]">
-          <thead className="border-b border-line text-left text-[11px] text-muted">
-            <tr>
-              <th className="py-1.5 font-medium">When</th>
-              <th className="py-1.5 font-medium">Who</th>
-              <th className="py-1.5 font-medium">What</th>
-              <th className="py-1.5 font-medium">Target</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {(log.data ?? []).map((e) => (
-              <tr key={e.id}>
-                <td className="tnum py-1.5 text-fg-2">{fmtDateTime(e.at, tz)}</td>
-                <td className="py-1.5 text-fg">{e.actor}</td>
-                <td className="py-1.5">
-                  <code className="font-mono text-[12px] text-fg">{e.action}</code> {e.severity !== "info" && <Badge tone={e.severity === "warning" ? "warn" : "info"}>{e.severity}</Badge>}
-                </td>
-                <td className="py-1.5 text-fg-2">{e.target ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {log.isPending && !log.data ? (
+          <Skeleton className="h-40 w-full" />
+        ) : log.isError && !log.data ? (
+          <ErrorState message="The audit log could not be loaded." onRetry={() => void log.refetch()} />
+        ) : rows.length === 0 ? (
+          <EmptyState title="No audit events yet" body="Security, billing, workspace and sharing actions appear here as they happen." />
+        ) : (
+          <>
+            <table className="w-full text-[13px]">
+              <thead className="border-b border-line text-left text-[11px] text-muted">
+                <tr>
+                  <th className="py-1.5 font-medium">When</th>
+                  <th className="py-1.5 font-medium">Who</th>
+                  <th className="py-1.5 font-medium">What</th>
+                  <th className="py-1.5 font-medium">Resource</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {rows.map((e) => (
+                  <tr key={e.id}>
+                    <td className="tnum py-1.5 text-fg-2">{fmtDateTime(e.occurred_at, tz)}</td>
+                    <td className="py-1.5 text-fg">
+                      <Actor e={e} />
+                    </td>
+                    <td className="py-1.5">
+                      <code className="font-mono text-[12px] text-fg">{e.action}</code> {e.severity !== "info" && <Badge tone={SEVERITY_TONE[e.severity]}>{e.severity}</Badge>}
+                    </td>
+                    <td className="py-1.5 text-fg-2">{resourceText(e)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {log.hasNextPage && (
+              <div className="mt-3">
+                <Button size="sm" onClick={() => void log.fetchNextPage()} disabled={log.isFetchingNextPage}>
+                  {log.isFetchingNextPage ? "Loading…" : "Load more"}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
       </Section>
       <Section title="Security events" subtitle="Sign-ins, role changes, keys and integrations">
         <ul className="space-y-1 text-[13px]">
           {(security.data ?? []).slice(0, 8).map((e) => (
             <li key={e.id} className="flex gap-2">
-              <span className="tnum w-32 shrink-0 text-fg-2">{fmtDateTime(e.at, tz)}</span>
+              <span className="tnum w-32 shrink-0 text-fg-2">{fmtDateTime(e.occurred_at, tz)}</span>
               <span className="text-fg">
-                {e.actor} · {e.action.replace(/[._]/g, " ")}
-                {e.target ? ` — ${e.target}` : ""}
+                <Actor e={e} /> · {e.action.replace(/[._]/g, " ")}
+                {e.resource_id ? ` — ${resourceText(e)}` : ""}
               </span>
             </li>
           ))}

@@ -25,7 +25,6 @@ export function DisplacementCard({
   slug,
   highlighted,
   planCreated,
-  planAvailable,
   busy,
   timeZone,
   onPlan,
@@ -38,8 +37,6 @@ export function DisplacementCard({
   slug: string;
   highlighted: boolean;
   planCreated: boolean;
-  /** False while the API does not serve the recovery-plan route: the control says so instead of failing after the click. */
-  planAvailable: boolean;
   busy: boolean;
   timeZone: string;
   onPlan: () => void;
@@ -106,8 +103,8 @@ export function DisplacementCard({
             <Icon name="check" size={13} /> Recovery plan created — view tasks <Icon name="arrowRight" size={12} />
           </Link>
         ) : (
-          <Button size="sm" variant="primary" onClick={onPlan} disabled={busy || recovered || !planAvailable} title={planAvailable ? undefined : "Recovery plans aren’t available yet."}>
-            Create recovery plan ({d.recovery_task_count} tasks){planAvailable ? "" : " — not available yet"}
+          <Button size="sm" variant="primary" onClick={onPlan} disabled={busy || recovered}>
+            Create recovery plan ({d.recovery_task_count} tasks)
           </Button>
         )}
         <Button size="sm" onClick={onCompare}>

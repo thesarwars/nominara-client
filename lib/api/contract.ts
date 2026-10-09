@@ -74,10 +74,14 @@ export type AuxAudit = RowOf<DataOf<paths["/v1/projects/{id}/aux-audits"]["get"]
 export type AuxFinding = RowOf<DataOf<paths["/v1/projects/{id}/aux-findings"]["get"]>>;
 export type UpdateAuxFindingBody = BodyOf<paths["/v1/aux-findings/{id}"]["patch"]>;
 export type Displacement = RowOf<DataOf<paths["/v1/projects/{id}/displacements"]["get"]>>;
+export type RecoveryPlan = DataOf<paths["/v1/displacements/{id}/recovery-plan"]["post"]>;
 export type DisplacementDismissal = DataOf<paths["/v1/displacements/{id}/dismiss"]["post"]>;
 export type ScheduledReport = DataOf<paths["/v1/scheduled-reports"]["get"]>[number];
 export type ScheduledReportBody = BodyOf<paths["/v1/scheduled-reports"]["post"]>;
 export type ScheduleDelivery = ScheduledReport["deliveries"][number];
+export type PortalOverview = DataOf<paths["/v1/portal/overview"]["get"]>;
+export type AuditEvent = RowOf<DataOf<paths["/v1/audit-log"]["get"]>>;
+export type AuditLogQuery = NonNullable<paths["/v1/audit-log"]["get"]["parameters"]["query"]>;
 export type PortalGrowthMap = DataOf<paths["/v1/portal/growth-map"]["get"]>;
 export type PortalTasks = DataOf<paths["/v1/portal/tasks"]["get"]>;
 export type PortalMatrix = DataOf<paths["/v1/portal/matrix"]["get"]>;
@@ -186,6 +190,8 @@ export type AccessGrant = DataOf<paths["/v1/trust/access-grants"]["get"]>[number
 
 // NEW-E-FE (Track E): the methodology footer and the on-demand export.
 export type MethodologyFooter = DataOf<paths["/v1/projects/{id}/reports/methodology"]["get"]>;
+/** The portal's footer: `sample_size` is dropped when the share hides costs (owner decision 2026-10-08), so it is optional. */
+export type PortalFooter = Omit<MethodologyFooter, "sample_size"> & { sample_size?: number };
 export type ReportExport = DataOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
 export type ReportExportBody = BodyOf<paths["/v1/projects/{id}/reports/export"]["post"]>;
 export type ReportSection = ReportExportBody["sections"][number];

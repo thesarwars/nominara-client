@@ -54,7 +54,7 @@ describe("NEW-A-15: not-available-yet states in api mode", () => {
     expect(screen.queryByText(/displacement markers aren.t available yet/i)).toBeNull();
   });
 
-  it("NEW-A-15: the Competitors displacement feed asks the API (loading, not a not-available state); the recovery plan, still unserved, is the only not-available part", async () => {
+  it("NEW-A-15: the Competitors displacement feed asks the API (loading, not a not-available state); the recovery plan is served too, so nothing on the screen is not-available", async () => {
     hang.mockClear();
     wrap(<CompetitorsSection />);
     await waitFor(() => expect(hang.mock.calls.some((c) => (c as unknown[])[0] === "/v1/projects/{id}/displacements")).toBe(true));

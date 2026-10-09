@@ -7,7 +7,6 @@ import type { Displacement } from "@/lib/api/contract";
 import type { CompetitorRow } from "@/lib/api/contract";
 import { createRecoveryPlan, dismissDisplacement, getCompetitorPanel, trackCompetitor, untrackCompetitor } from "@/lib/api/competitors";
 import { unwrap } from "@/lib/api/errors";
-import { routeServed } from "@/lib/api/availability";
 import { getDisplacements, listPrompts } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
 import { fmtPct, fmtScore } from "@/lib/format";
@@ -243,7 +242,6 @@ export function CompetitorsSection() {
                 slug={slug}
                 highlighted={focus === d.id}
                 planCreated={planned.includes(d.id)}
-                planAvailable={routeServed.recoveryPlan}
                 busy={plan.isPending || dismiss.isPending}
                 timeZone={tz}
                 onPlan={() => plan.mutate(d)}

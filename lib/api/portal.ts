@@ -1,30 +1,15 @@
 "use server";
 
-import type { ApiResult, PortalGrowthMap, PortalMatrix, PortalTasks } from "./contract";
-import type { MethodologyFooter, PortalTab } from "./contract";
-import type { AgencyTheme, SourceIndex } from "./contract";
+import type { ApiResult, PortalGrowthMap, PortalMatrix, PortalOverview, PortalTasks, SourceIndex } from "./contract";
 import { client, pending, settle } from "./transport";
-
-/** The portal's read surface (api-specification §3 Agency, sharing & portal). GET only. */
-export interface PortalOverview {
-  agency: string;
-  theme: AgencyTheme;
-  label: string;
-  tabs: PortalTab[];
-  hide_competitors: boolean;
-  hide_costs: boolean;
-  timeframe: string;
-  timeframe_locked: boolean;
-  projects: { id: string; name: string; visibility: number | null; delta: number | null; confidence: "low" | "medium" | "high"; sentiment: number | null; citations: number; footer: MethodologyFooter }[];
-}
 
 /** The portal reads scope by `?project=` (the token's own row bounds it server-side), not by a path id. */
 function portalQuery(project: string, timeframe?: string) {
   return { params: { query: { project, ...(timeframe ? { timeframe } : {}) } } as never };
 }
 
-export async function getPortalOverview(timeframe?: string): Promise<ApiResult<PortalOverview>> {
-  return pending<PortalOverview>("GET", `/portal/overview${timeframe ? `?timeframe=${timeframe}` : ""}`);
+export async function getPortalOverview(timeframe?: "24h" | "7d" | "30d" | "90d" | string): Promise<ApiResult<PortalOverview>> {
+  return settle((await client()).GET("/v1/portal/overview", { params: { query: timeframe ? { timeframe } : {} } } as never));
 }
 
 export async function getPortalGrowthMap(projectId: string, timeframe: string): Promise<ApiResult<PortalGrowthMap>> {

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { AgencyTheme, MethodologyFooter } from "@/lib/api/contract";
+import type { AgencyTheme, PortalFooter } from "@/lib/api/contract";
 import { MethodologyFooterView } from "@/components/reports/MethodologyFooterView";
 import { fmtInt, fmtScore } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
@@ -18,7 +18,7 @@ export function themeStyle(t: Pick<AgencyTheme, "color_primary" | "color_accent"
 }
 
 /** The client portal frame: agency header, read-only body, the methodology footer. Used by /r/{token} and the theme preview. */
-export function PortalFrame({ theme, agency, title, subtitle, footer, tz, children }: { theme: AgencyTheme; agency: string; title: string; subtitle: string; footer: MethodologyFooter | null; tz: string; children: ReactNode }) {
+export function PortalFrame({ theme, agency, title, subtitle, footer, tz, children }: { theme: AgencyTheme; agency: string; title: string; subtitle: string; footer: PortalFooter | null; tz: string; children: ReactNode }) {
   return (
     <div className="min-h-full" style={themeStyle(theme)}>
       <header className="border-b py-4" style={{ borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" }}>

@@ -1,6 +1,6 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { Addon, AddonChange, AddonKind, ApiKey, AutoTopup, BillingUsage, Invoice, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
-import type { AuditEntry, CustomDomain, GscConnection } from "@/lib/api/pending";
+import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, Invoice, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
+import type { CustomDomain, GscConnection } from "@/lib/api/pending";
 import { json, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { DAY, hash } from "../random";
@@ -10,7 +10,7 @@ import { state, type DemoWorkspace } from "../state";
 
 type Ext = WsExt & {
   apiKeys?: ApiKey[];
-  audit?: AuditEntry[];
+  audit?: AuditEvent[];
   autoTopup?: AutoTopup;
   addons?: DemoAddon[];
   gsc?: GscConnection;
@@ -18,6 +18,8 @@ type Ext = WsExt & {
   deletionAt?: string | null;
   transfer?: { to_user_id: string; requested_at: string } | null;
 };
+
+const ADDON_MAX_QUANTITY = 100;
 
 /** What the demo holds per add-on; the wire shape (`Addon`) is derived from it. */
 interface DemoAddon {
@@ -46,10 +48,17 @@ const LEDGER_ACTION: Record<string, LedgerEntry["action_code"]> = {
   nlp_command: "nlp_command",
 };
 
-function auditOf(ws: Ext): AuditEntry[] {
+/** A demo audit row on the served shape: the actor is a type plus an id, the resource a type plus an id (no names). */
+function auditRow(wsId: string, id: string, at: string, actor: { type: AuditEvent["actor_type"]; id: string | null }, action: string, target: string | null, category: AuditEvent["category"], severity: AuditEvent["severity"]): AuditEvent {
+  return { id, occurred_at: at, actor_type: actor.type, actor_id: actor.id, action, category, resource_type: action.split(".")[0]!, resource_id: target ? uuidFrom(wsId, "audit-resource", target) : null, severity, request_id: `req_${id.slice(0, 12)}`, support_grant_id: null };
+}
+
+function auditOf(ws: Ext): AuditEvent[] {
   if (!ws.audit) {
     const now = Date.now();
-    const row = (i: number, actor: string, action: string, target: string | null, category: AuditEntry["category"], severity: AuditEntry["severity"] = "info"): AuditEntry => ({ id: `al-${i}`, at: new Date(now - i * 7 * 3_600_000).toISOString(), actor, action, target, category, severity, ip: "198.51.100.24" });
+    const person = (name: string) => ({ type: "user" as const, id: uuidFrom(ws.id, "audit-actor", name) });
+    const row = (i: number, actor: string, action: string, target: string | null, category: AuditEvent["category"], severity: AuditEvent["severity"] = "info"): AuditEvent =>
+      auditRow(ws.id, uuidFrom(ws.id, "audit", String(i)), new Date(now - i * 7 * 3_600_000).toISOString(), actor === "system" ? { type: "system", id: null } : person(actor), action, target, category, severity);
     ws.audit = [
       row(1, "Alex Rivera", "share_token.minted", "HubSpot CRM — client view", "data", "notice"),
       row(2, "Dana Kim", "task.completed", "Add JSON-LD Product featureList", "workspace"),
@@ -57,15 +66,16 @@ function auditOf(ws: Ext): AuditEntry[] {
       row(5, "Alex Rivera", "credits.purchased", "Agency vault · 5,000 credits", "billing"),
       row(8, "Sam Patel", "session.signed_in", "passkey · Chrome on macOS", "security"),
       row(11, "system", "aux.audit_completed", "Zendesk Service Hub", "workspace"),
+      row(13, "system", "retention.purge_failed", "raw captures", "data", "critical"),
       row(14, "Alex Rivera", "api_key.created", "Reporting pipeline", "security", "warning"),
     ];
   }
   return ws.audit;
 }
 
-export function audit(ws: DemoWorkspace, ctx: Ctx, action: string, target: string | null, category: AuditEntry["category"], severity: AuditEntry["severity"] = "info") {
-  const actor = (ctx.userId && state().users.get(ctx.userId)?.name) || "system";
-  auditOf(ws as Ext).unshift({ id: crypto.randomUUID(), at: new Date().toISOString(), actor, action, target, category, severity, ip: "198.51.100.24" });
+export function audit(ws: DemoWorkspace, ctx: Ctx, action: string, target: string | null, category: AuditEvent["category"], severity: AuditEvent["severity"] = "info") {
+  const actor = ctx.userId ? { type: "user" as const, id: ctx.userId } : { type: "system" as const, id: null };
+  auditOf(ws as Ext).unshift(auditRow(ws.id, crypto.randomUUID(), new Date().toISOString(), actor, action, target, category, severity));
 }
 
 function detail(ws: Ext): WorkspaceDetail {
@@ -99,9 +109,11 @@ function grantOf(ws: Ext, key: AddonKind): Addon["grant"] {
   return { projects: 1, prompt_slots: slots, seats: 0, statement: `+1 project with its own ${slots} prompt slots` };
 }
 
-/** Like the API, only add-ons in force are listed. */
+/** Like the API (STORY-076b), the list is the purchasable catalog: one entry per kind, `quantity` 0 and null ids when none is held. */
 function addonWire(ws: Ext, a: DemoAddon): Addon {
-  return { id: uuidFrom(ws.id, "addon", a.key), kind: a.key, display_name: a.key === "extra_seat" ? "Extra seat" : "Extra project", purchasable: true, quantity: a.quantity, unit_price_usd: a.monthly_usd.toFixed(2), grant: grantOf(ws, a.key), active_from: new Date(ws.createdAt).toISOString(), active_until: null };
+  const allowed = planValue(ws.plan, a.key === "extra_project" ? "projects.addon_allowed" : "seats.addon_allowed") === true;
+  const held = a.quantity > 0;
+  return { id: held ? uuidFrom(ws.id, "addon", a.key) : null, kind: a.key, display_name: a.key === "extra_seat" ? "Additional seat" : "Additional project", purchasable: allowed, quantity: a.quantity, unit_price_usd: a.monthly_usd.toFixed(2), grant: grantOf(ws, a.key), active_from: held ? new Date(ws.createdAt).toISOString() : null, active_until: null };
 }
 
 /**
@@ -281,7 +293,12 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/audit-log$/,
     (ctx) => {
       const q = ctx.url.searchParams;
-      return json(auditOf(workspaceOf(ctx) as Ext).filter((e) => (!q.get("category") || e.category === q.get("category")) && (!q.get("actor") || e.actor === q.get("actor")) && (!q.get("action") || e.action.startsWith(q.get("action")!))));
+      const all = auditOf(workspaceOf(ctx) as Ext).filter((e) => (!q.get("category") || e.category === q.get("category")) && (!q.get("actor_id") || e.actor_id === q.get("actor_id")) && (!q.get("severity") || e.severity === q.get("severity")) && (!q.get("action") || e.action.startsWith(q.get("action")!)));
+      // The cursor is opaque to the client: here, the offset of the next row.
+      const limit = Math.min(200, Math.max(1, Number(q.get("limit")) || 50));
+      const from = Number(q.get("cursor") ? atob(q.get("cursor")!) : 0) || 0;
+      const next = from + limit < all.length ? btoa(String(from + limit)) : null;
+      return json(all.slice(from, from + limit), 200, {}, { cursor_next: next, has_more: next !== null, limit });
     },
   ],
   // billing
@@ -323,7 +340,7 @@ export const settingsRoutes: Route[] = [
       return json(all);
     },
   ],
-  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : null })))],
+  ["GET", /^\/v1\/billing\/credit-packs$/, () => json(CREDIT_PACKS.map((p) => ({ ...p, min_plan_key: p.key === "agency_vault" ? "growth" : null })), 200, {}, { cursor_next: null, has_more: false, limit: 50 })],
   [
     "POST",
     /^\/v1\/billing\/credit-packs\/([^/]+)\/purchase$/,
@@ -375,7 +392,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/addons$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      return json(addonsOf(ws).filter((a) => a.quantity > 0).map((a) => addonWire(ws, a)));
+      return json(addonsOf(ws).map((a) => addonWire(ws, a)), 200, {}, { cursor_next: null, has_more: false, limit: 50 });
     },
   ],
   // personal security (contract: /me/passkeys, /me/oauth)
@@ -428,11 +445,11 @@ export const settingsRoutes: Route[] = [
       const allowed = key === "extra_project" ? planValue(ws.plan, "projects.addon_allowed") : planValue(ws.plan, "seats.addon_allowed");
       if (allowed !== true) return problem(403, "feature_not_in_plan", "That add-on isn't available on your plan.", { key: key === "extra_seat" ? "seats.addon_allowed" : "projects.addon_allowed", min_plan: key === "extra_seat" ? "starter" : "growth" });
       const a = addonsOf(ws).find((x) => x.key === key)!;
-      // `quantity` is the desired total, never an increment; a lower total is a removal.
-      if (quantity < a.quantity) return problem(409, "conflict", "The requested total is below what this workspace holds: remove the add-on instead.");
-      a.quantity = quantity;
+      // `quantity` is the number of units to ADD (the API adds on POST); the response carries the resulting total.
+      if (a.quantity + quantity > ADDON_MAX_QUANTITY) return problem(422, "validation_failed", `A workspace can hold at most ${ADDON_MAX_QUANTITY} of one add-on.`);
+      a.quantity += quantity;
       audit(ws, ctx, "addon.added", key, "billing");
-      return json(addonChange(ws, key, quantity), 202);
+      return json(addonChange(ws, key, a.quantity), 202);
     },
   ],
   [

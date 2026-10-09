@@ -1,10 +1,8 @@
 "use server";
 
-import type { ApiResult, DisplacementDismissal, TrackedCompetitor } from "./contract";
-import type { Task } from "./pending";
+import type { ApiResult, DisplacementDismissal, RecoveryPlan, TrackedCompetitor } from "./contract";
 import type { CompetitorPanel } from "./contract";
-import { routeServed } from "./availability";
-import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function getCompetitorPanel(projectId: string, q: { timeframe: string; engines: string }): Promise<ApiResult<CompetitorPanel>> {
   return settle((await client()).GET("/v1/projects/{id}/competitors/panel", params({ id: projectId }, { timeframe: q.timeframe, engines: q.engines })));
@@ -20,8 +18,8 @@ export async function untrackCompetitor(projectId: string, entityId: string): Pr
 }
 
 /** Generates the tasks the diagnosis implies, pre-linked to the loss (FR-CO-04b). */
-export async function createRecoveryPlan(eventId: string): Promise<ApiResult<Task[]>> {
-  return routeServed.recoveryPlan ? pending<Task[]>("POST", `/displacements/${eventId}/recovery-plan`, {}, { "Idempotency-Key": idempotencyKey("recovery-plan") }) : notAvailableYet("The recovery plan");
+export async function createRecoveryPlan(eventId: string): Promise<ApiResult<RecoveryPlan>> {
+  return settle((await client()).POST("/v1/displacements/{id}/recovery-plan", { ...params({ id: eventId }), headers: { "Idempotency-Key": idempotencyKey("recovery-plan") } }));
 }
 
 export async function dismissDisplacement(eventId: string): Promise<ApiResult<DisplacementDismissal>> {

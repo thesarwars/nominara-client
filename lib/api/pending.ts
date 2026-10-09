@@ -426,17 +426,6 @@ export interface DailyLookups {
   resets_at: string;
 }
 
-export interface AuditEntry {
-  id: string;
-  at: string;
-  actor: string;
-  action: string;
-  target: string | null;
-  category: "security" | "billing" | "workspace" | "data";
-  severity: "info" | "notice" | "warning";
-  ip: string | null;
-}
-
 export interface GscConnection {
   connected: boolean;
   property: string | null;

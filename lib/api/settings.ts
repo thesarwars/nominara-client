@@ -1,8 +1,10 @@
 "use server";
 
-import type { Addon, AddonChange, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
-import type { AuditEntry, CustomDomain, GscConnection } from "./pending";
+import type { Addon, AddonChange, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { CustomDomain, GscConnection } from "./pending";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
+
+const MAX_CATALOG_PAGES = 20;
 
 export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetail>> {
   return settle((await client()).GET("/v1/workspaces/{id}", params({ id })));
@@ -68,9 +70,9 @@ export async function unlinkOauth(provider: "google" | "github" | "microsoft"): 
   return settle((await client()).DELETE("/v1/me/oauth/{provider}", params({ provider })));
 }
 
-export async function getAuditLog(q: { category?: string; actor?: string }): Promise<ApiResult<AuditEntry[]>> {
-  const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
-  return pending<AuditEntry[]>("GET", `/audit-log${p.size ? `?${p}` : ""}`);
+/** One page of the audit log, newest first; `pagination.cursor_next` is the next page (the caller offers "load more"). */
+export async function getAuditLog(q: Pick<AuditLogQuery, "category" | "actor_id" | "severity" | "cursor" | "limit">): Promise<ApiResult<AuditEvent[]>> {
+  return settle((await client()).GET("/v1/audit-log", params({}, q as Record<string, string | undefined>)));
 }
 
 /** Answers "what spent my credits?" for every debit (FR-SET-05). */
@@ -78,8 +80,18 @@ export async function getLedger(q: Pick<LedgerQuery, "action" | "project_id" | "
   return settle((await client()).GET("/v1/billing/wallet/ledger", params({}, q as Record<string, string | undefined>)));
 }
 
+/** The catalog is a cursor envelope: every page is read, so a pack is never silently dropped. */
 export async function listCreditPacks(): Promise<ApiResult<CreditPack[]>> {
-  return settle((await client()).GET("/v1/billing/credit-packs"));
+  const packs: CreditPack[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
+    const r = await settle<CreditPack[]>((await client()).GET("/v1/billing/credit-packs", params({}, { cursor })));
+    if (!r.ok) return r;
+    packs.push(...r.data);
+    if (!r.pagination?.has_more || !r.pagination.cursor_next) return { ...r, data: packs };
+    cursor = r.pagination.cursor_next;
+  }
+  return { ok: false, status: 503, error: { code: "degraded", message: "The credit pack catalog did not end.", request_id: "" }, wallet: null };
 }
 
 /** Starts hosted Checkout. Pending until Stripe's webhook is verified: the response carries NO credits. */
@@ -134,7 +146,7 @@ export async function removeDomain(id: string): Promise<ApiResult<null>> {
   return pending<null>("DELETE", `/agency/domains/${id}`);
 }
 
-/** `quantity` is the desired TOTAL held after the change, not an increment; the answer is 202 pending until billing reconciles. */
+/** `quantity` is the number of units to ADD to what is held (the API adds on POST; removal is DELETE); the answer is 202 pending until billing reconciles. */
 export async function addAddon(kind: AddonKind, quantity: number): Promise<ApiResult<AddonChange>> {
   return settle((await client()).POST("/v1/billing/addons", { body: { kind, quantity }, headers: { "Idempotency-Key": idempotencyKey("addon") } }));
 }
