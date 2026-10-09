@@ -12,8 +12,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@nominara/client':
-        specifier: file:../api-wt-int/client
-        version: file:../api-wt-int/client
+        specifier: file:../nominara-api/client
+        version: file:../nominara-api/client
       '@radix-ui/react-dialog':
         specifier: ^1.1.15
         version: 1.1.23(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -571,8 +571,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@nominara/client@file:../api-wt-int/client':
-    resolution: {directory: ../api-wt-int/client, type: directory}
+  '@nominara/client@file:../nominara-api/client':
+    resolution: {directory: ../nominara-api/client, type: directory}
     engines: {node: '>=24'}
 
   '@oxc-project/types@0.152.0':
@@ -2869,7 +2869,7 @@ snapshots:
   '@next/swc-win32-x64-msvc@16.3.3':
     optional: true
 
-  '@nominara/client@file:../api-wt-int/client':
+  '@nominara/client@file:../nominara-api/client':
     dependencies:
       openapi-fetch: 0.17.0
 

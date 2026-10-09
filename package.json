@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
-    "@nominara/client": "file:../api-wt-int/client",
+    "@nominara/client": "file:../nominara-api/client",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-dropdown-menu": "^2.1.24",
     "@radix-ui/react-popover": "^1.1.15",
