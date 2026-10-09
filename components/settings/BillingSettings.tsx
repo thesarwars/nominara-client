@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { CreditPacks } from "./CreditPacks";
 import { field, Section } from "./SettingsShell";
@@ -286,16 +287,27 @@ export function BillingSettings() {
           </ul>
         </Section>
         <Section title="Invoices">
-          <ul className="space-y-1 text-[13px]">
-            {(invoices.data ?? []).map((i) => (
-              <li key={i.id} className="flex items-center justify-between gap-3">
-                <span className="text-fg">{i.hosted_invoice_url ? <a href={i.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-primary-ink hover:underline">{i.number ?? "Draft invoice"}</a> : (i.number ?? "Draft invoice")}</span>
-                <span className="text-fg-2">{fmtDate(i.period_start, tz)} – {fmtDate(i.period_end, tz)}</span>
-                <span className="tnum text-fg-2">{i.total} {i.currency.toUpperCase()}</span>
-                <Badge tone={i.status === "paid" ? "ok" : "neutral"}>{i.status}</Badge>
-              </li>
-            ))}
-          </ul>
+          {invoices.isPending ? (
+            <div data-testid="invoices-skeleton" className="space-y-2">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-full" />
+            </div>
+          ) : invoices.isError ? (
+            <ErrorState message={invoices.error.message} onRetry={() => void invoices.refetch()} />
+          ) : invoices.data.length === 0 ? (
+            <EmptyState title="No invoices yet" body="Invoices appear here after your first billing period closes." />
+          ) : (
+            <ul className="space-y-1 text-[13px]">
+              {invoices.data.map((i) => (
+                <li key={i.id} className="flex items-center justify-between gap-3">
+                  <span className="text-fg">{i.hosted_invoice_url ? <a href={i.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-primary-ink hover:underline">{i.number ?? "Draft invoice"}</a> : (i.number ?? "Draft invoice")}</span>
+                  <span className="text-fg-2">{fmtDate(i.period_start, tz)} – {fmtDate(i.period_end, tz)}</span>
+                  <span className="tnum text-fg-2">{i.total} {i.currency.toUpperCase()}</span>
+                  <Badge tone={i.status === "paid" ? "ok" : "neutral"}>{i.status}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
         </Section>
       </div>
     </>
