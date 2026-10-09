@@ -20,6 +20,15 @@ export function json(data: unknown, status = 200, headers: HeadersInit = {}, pag
   return new Response(JSON.stringify({ data, ...(pagination ? { pagination } : {}), meta: meta() }), { status, headers: { "content-type": "application/json", ...headers } });
 }
 
+/** A cursor-envelope list reply. The cursor is opaque to the client: here, the offset of the next row. */
+export function jsonPage(items: unknown[], url: URL, defaultLimit = 50): Response {
+  const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || defaultLimit));
+  const raw = url.searchParams.get("cursor");
+  const from = Number(raw ? atob(raw) : 0) || 0;
+  const next = from + limit < items.length ? btoa(String(from + limit)) : null;
+  return json(items.slice(from, from + limit), 200, {}, { cursor_next: next, has_more: next !== null, limit });
+}
+
 export function problem(status: number, code: ErrorCode, message: string, details?: Record<string, unknown>, remediation?: Record<string, unknown>): Response {
   return new Response(
     JSON.stringify({ type: `https://docs.nominara.com/errors/${code}`, title: code, status, detail: message, error: { code, message, details, remediation, request_id: meta().request_id } }),

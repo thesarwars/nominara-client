@@ -1,7 +1,7 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
 import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, Invoice, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain, GscConnection } from "@/lib/api/pending";
-import { json, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { json, jsonPage, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
@@ -246,7 +246,7 @@ export const settingsRoutes: Route[] = [
   [
     "GET",
     /^\/v1\/api-keys$/,
-    (ctx) => json(keysOf(workspaceOf(ctx) as Ext)),
+    (ctx) => jsonPage(keysOf(workspaceOf(ctx) as Ext), ctx.url),
   ],
   [
     "POST",
@@ -384,7 +384,7 @@ export const settingsRoutes: Route[] = [
         const total = typeof price === "number" ? `${price}.00` : "0.00";
         return { id: uuidFrom(ws.id, "invoice", i), number: `APX-${start.getUTCFullYear()}${String(start.getUTCMonth() + 1).padStart(2, "0")}`, status: "paid", subtotal: total, addon_amount: "0.00", credit_pack_amount: "0.00", total, currency: "usd", period_start: start.toISOString(), period_end: end.toISOString(), hosted_invoice_url: null, pdf_url: null, paid_at: end.toISOString() };
       });
-      return json(rows);
+      return jsonPage(rows, ctx.url);
     },
   ],
   [

@@ -2,6 +2,7 @@
 
 import type { ApiResult, CreateGoalBody, CreateTaskBody, Goal, ServedTask, ServedTaskEvent, TaskCompletion, UpdateTaskBody } from "./contract";
 import type { Task, TaskEvent } from "./pending";
+import { readAllPages } from "./paging";
 import { eventFromServed, taskFromServed } from "./task-model";
 import { client, idempotencyKey, params, settle } from "./transport";
 
@@ -47,7 +48,7 @@ export async function completeTask(taskId: string): Promise<ApiResult<{ task: Ta
 }
 
 export async function listGoals(projectId: string): Promise<ApiResult<Goal[]>> {
-  return settle((await client()).GET("/v1/projects/{id}/goals", params({ id: projectId })));
+  return readAllPages<Goal>((cursor) => settle<Goal[]>(client().then((c) => c.GET("/v1/projects/{id}/goals", params({ id: projectId }, { cursor })))), "The goal list did not end.");
 }
 
 /**

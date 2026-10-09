@@ -1,7 +1,7 @@
 /** DEMO ONLY. Report exports, share tokens, scheduled reports, theme (api-specification §3 Agency, sharing & portal). */
 import type { DemoScheduledReport as ScheduledReport } from "../models";
 import type { PortalTab, ReportExport, ReportSection, ShareTokenView } from "@/lib/api/contract";
-import { APP_URL, json, problem, projectOf, workspaceOf, type Route } from "../http";
+import { APP_URL, json, jsonPage, problem, projectOf, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
 import { DAY } from "../random";
 import { csvOf, footerFor, mintToken, nextRun, pdfCap, pdfOf, publicToken, reportRows, schedulesOf, SECTION_LABEL, themesOf, tokensOf, type WsExt } from "../reports";
@@ -21,7 +21,7 @@ function shareLimit(plan: string): number | null | false {
 }
 
 export const reportRoutes: Route[] = [
-  ["GET", /^\/v1\/agency\/theme$/, (ctx) => json(themesOf(workspaceOf(ctx) as WsExt))],
+  ["GET", /^\/v1\/agency\/theme$/, (ctx) => jsonPage(themesOf(workspaceOf(ctx) as WsExt), ctx.url)],
   [
     "GET",
     /^\/v1\/projects\/([^/]+)\/reports\/methodology$/,
@@ -60,7 +60,7 @@ export const reportRoutes: Route[] = [
     },
   ],
   // share tokens
-  ["GET", /^\/v1\/share-tokens$/, (ctx) => json(tokensOf(workspaceOf(ctx) as WsExt).map(publicToken))],
+  ["GET", /^\/v1\/share-tokens$/, (ctx) => jsonPage(tokensOf(workspaceOf(ctx) as WsExt).map(publicToken), ctx.url)],
   [
     "POST",
     /^\/v1\/share-tokens$/,
@@ -110,11 +110,11 @@ export const reportRoutes: Route[] = [
       const t = tokensOf(workspaceOf(ctx) as WsExt).find((x) => x.id === m[1]);
       if (!t) return problem(404, "not_found", "Share link not found.");
       const views: ShareTokenView[] = Array.from({ length: t.view_count }, (_, i) => ({ at: new Date(Date.now() - i * 2 * DAY).toISOString(), ip: "203.0.113.x", geo: "US · NY", user_agent: "Chrome on macOS", pages: 3 + (i % 3), duration_s: 140 + i * 25, authenticated: false }));
-      return json(views);
+      return jsonPage(views, ctx.url);
     },
   ],
   // scheduled reports
-  ["GET", /^\/v1\/scheduled-reports$/, (ctx) => json(schedulesOf(workspaceOf(ctx) as WsExt, [...state().projects.values()].filter((p) => p.workspaceId === ctx.workspaceId)))],
+  ["GET", /^\/v1\/scheduled-reports$/, (ctx) => jsonPage(schedulesOf(workspaceOf(ctx) as WsExt, [...state().projects.values()].filter((p) => p.workspaceId === ctx.workspaceId)), ctx.url)],
   [
     "POST",
     /^\/v1\/scheduled-reports$/,

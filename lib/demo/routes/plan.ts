@@ -4,7 +4,7 @@ import type { Goal } from "@/lib/api/contract";
 import type { Task, TaskEvent } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { scorecards } from "../data";
-import { json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
+import { json, jsonPage, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
 import type { DemoWorkspace } from "../state";
 import { uuidFrom } from "../prompts";
 import { DAY } from "../random";
@@ -222,7 +222,7 @@ export const planRoutes: Route[] = [
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
       const tasks = tasksOf(p).filter((t) => t.status !== "dismissed");
-      return json(goalsOf(p).map((g) => ({ ...g, tasks_done: tasks.filter((t) => t.goal_id === g.id && t.status === "done").length, tasks_total: tasks.filter((t) => t.goal_id === g.id).length })));
+      return jsonPage(goalsOf(p).map((g) => ({ ...g, tasks_done: tasks.filter((t) => t.goal_id === g.id && t.status === "done").length, tasks_total: tasks.filter((t) => t.goal_id === g.id).length })), ctx.url);
     },
   ],
   [

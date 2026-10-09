@@ -18,7 +18,7 @@ import { WhitelabelSettings } from "@/components/settings/WhitelabelSettings";
 const r = vi.mocked(reports);
 const ok = <T,>(data: T, next: string | null = null): ApiResult<T> => ({ ok: true, status: 200, data, wallet: null, pagination: { cursor_next: next, has_more: next !== null, limit: 1 } }) as ApiResult<T>;
 const fail = (): ApiResult<never> => ({ ok: false, status: 500, error: { code: "internal_error", message: "boom", request_id: "r" }, wallet: null }) as unknown as ApiResult<never>;
-const token = { id: "k1", label: "Client A", token_prefix: "abcd1234", scope_project_ids: [], scope_tabs: [], view_count: 2, max_views: null, expires_at: null, revoked_at: null, created_at: "2026-10-01T00:00:00Z", last_viewed_at: null, password_required: true };
+const token = { id: "k1", label: "Client A", token_prefix: "abcd1234", scope_project_ids: [] as string[], scope_tabs: [] as ("overview")[], hide_competitors: false, hide_costs: true, timeframe_lock: null, theme_id: null, allowed_email_domains: [] as string[], view_count: 2, max_views: null, expires_at: null, revoked_at: null, created_at: "2026-10-01T00:00:00Z", last_viewed_at: null, password_required: true };
 const view = (geo: string) => ({ at: "2026-10-02T10:00:00Z", ip: "x", geo, user_agent: "Chrome", pages: 3, duration_s: 120, authenticated: false });
 
 beforeEach(() => {

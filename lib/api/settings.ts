@@ -2,23 +2,8 @@
 
 import type { Addon, AddonChange, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain, GscConnection } from "./pending";
+import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
-
-const MAX_CATALOG_PAGES = 20;
-
-/** Follows `pagination.cursor_next` until the last page; a list that never ends is a degraded answer, not an endless loop. */
-async function readAllPages<T>(page: (cursor: string | undefined) => Promise<ApiResult<T[]>>, endless: string): Promise<ApiResult<T[]>> {
-  const all: T[] = [];
-  let cursor: string | undefined;
-  for (let n = 0; n < MAX_CATALOG_PAGES; n++) {
-    const r = await page(cursor);
-    if (!r.ok) return r;
-    all.push(...r.data);
-    if (!r.pagination?.has_more || !r.pagination.cursor_next) return { ...r, data: all };
-    cursor = r.pagination.cursor_next;
-  }
-  return { ok: false, status: 503, error: { code: "degraded", message: endless, request_id: "" }, wallet: null };
-}
 
 export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetail>> {
   return settle((await client()).GET("/v1/workspaces/{id}", params({ id })));
@@ -54,14 +39,9 @@ export async function revokeInvitation(workspaceId: string, invitationId: string
   return settle((await client()).DELETE("/v1/workspaces/{id}/invitations/{invitationId}", params({ id: workspaceId, invitationId })));
 }
 
-/**
- * GET /v1/api-keys is a cursor envelope (NEW-D-1 AC3): read `data[]` and follow `pagination.cursor_next`.
- * The installed @nominara/client predates that and types no `cursor` query; the call is cast until the client
- * is regenerated. A reply with no `pagination` member (the pre-merge API) ends the loop after one page, so
- * both shapes read correctly until the merge. TODO(NEW-D-1 merge): drop the cast on regeneration.
- */
+/** GET /v1/api-keys is a cursor envelope (NEW-D-1 AC3): `data[]`, every page followed. */
 export async function listApiKeys(): Promise<ApiResult<ApiKey[]>> {
-  return readAllPages<ApiKey>((cursor) => settle<ApiKey[]>(client().then((c) => c.GET("/v1/api-keys", params({}, { cursor }) as never))), "The API key list did not end.");
+  return readAllPages<ApiKey>((cursor) => settle<ApiKey[]>(client().then((c) => c.GET("/v1/api-keys", params({}, { cursor })))), "The API key list did not end.");
 }
 
 /** Needs a fresh step-up (401 step_up_required). The secret is in this response and nowhere else, ever. */
@@ -102,16 +82,7 @@ export async function getLedger(q: Pick<LedgerQuery, "action" | "project_id" | "
 
 /** The catalog is a cursor envelope: every page is read, so a pack is never silently dropped. */
 export async function listCreditPacks(): Promise<ApiResult<CreditPack[]>> {
-  const packs: CreditPack[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_CATALOG_PAGES; page++) {
-    const r = await settle<CreditPack[]>((await client()).GET("/v1/billing/credit-packs", params({}, { cursor })));
-    if (!r.ok) return r;
-    packs.push(...r.data);
-    if (!r.pagination?.has_more || !r.pagination.cursor_next) return { ...r, data: packs };
-    cursor = r.pagination.cursor_next;
-  }
-  return { ok: false, status: 503, error: { code: "degraded", message: "The credit pack catalog did not end.", request_id: "" }, wallet: null };
+  return readAllPages<CreditPack>((cursor) => settle<CreditPack[]>(client().then((c) => c.GET("/v1/billing/credit-packs", params({}, { cursor })))), "The credit pack catalog did not end.");
 }
 
 /** Starts hosted Checkout. Pending until Stripe's webhook is verified: the response carries NO credits. */

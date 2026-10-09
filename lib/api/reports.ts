@@ -3,10 +3,11 @@
 import type { ApiResult, MethodologyFooter, ScheduleDelivery, ScheduledReport, ScheduledReportBody, MintShareTokenBody, ReportExport, ReportExportBody } from "./contract";
 import type { MintedShareToken, ShareToken, ShareTokenView } from "./contract";
 import type { AgencyTheme } from "./contract";
+import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function listThemes(): Promise<ApiResult<AgencyTheme[]>> {
-  return settle((await client()).GET("/v1/agency/theme"));
+  return readAllPages<AgencyTheme>((cursor) => settle<AgencyTheme[]>(client().then((c) => c.GET("/v1/agency/theme", params({}, { cursor })))), "The theme list did not end.");
 }
 
 /** The non-removable footer, generated server-side for this project and timeframe (NFR-AGY-05). */
@@ -20,7 +21,7 @@ export async function exportReport(projectId: string, body: ReportExportBody): P
 }
 
 export async function listShareTokens(): Promise<ApiResult<ShareToken[]>> {
-  return settle((await client()).GET("/v1/share-tokens"));
+  return readAllPages<ShareToken>((cursor) => settle<ShareToken[]>(client().then((c) => c.GET("/v1/share-tokens", params({}, { cursor })))), "The share link list did not end.");
 }
 
 export async function mintShareToken(body: MintShareTokenBody): Promise<ApiResult<MintedShareToken>> {
@@ -32,12 +33,13 @@ export async function revokeShareToken(id: string): Promise<ApiResult<ShareToken
   return settle((await client()).DELETE("/v1/share-tokens/{id}", params({ id })));
 }
 
-export async function getShareTokenViews(id: string): Promise<ApiResult<ShareTokenView[]>> {
-  return settle((await client()).GET("/v1/share-tokens/{id}/views", params({ id })));
+/** One page of a link's access log, newest first; `pagination.cursor_next` is the next page (the screen offers "Load more"). */
+export async function getShareTokenViews(id: string, cursor?: string): Promise<ApiResult<ShareTokenView[]>> {
+  return settle((await client()).GET("/v1/share-tokens/{id}/views", params({ id }, { cursor })));
 }
 
 export async function listSchedules(): Promise<ApiResult<ScheduledReport[]>> {
-  return settle((await client()).GET("/v1/scheduled-reports"));
+  return readAllPages<ScheduledReport>((cursor) => settle<ScheduledReport[]>(client().then((c) => c.GET("/v1/scheduled-reports", params({}, { cursor })))), "The schedule list did not end.");
 }
 
 export async function createSchedule(body: ScheduledReportBody): Promise<ApiResult<ScheduledReport>> {
