@@ -31,17 +31,19 @@ describe("NEW-A-1 fe-4a: demo goals follow the served contract", () => {
 });
 
 describe("NEW-A-1 fe-4a: demo billing follows the served contract", () => {
-  it("NEW-A-1 fe-4a: add-on quantity is a desired total (a lower total is a 409, removal is DELETE), answers 202 pending, and only held add-ons are listed", async () => {
+  it("STORY-076b FE: add-on quantity is the units to ADD (a second POST adds again), answers 202 pending with the resulting total, and the list is the catalog (one entry per kind, quantity 0 when not held)", async () => {
     const cookie = await login();
-    expect((await call("GET", "/v1/billing/addons", cookie)).json.data).toEqual([]);
+    const catalog = (await call("GET", "/v1/billing/addons", cookie)).json.data;
+    expect(catalog.map((c: { kind: string }) => c.kind).sort()).toEqual(["extra_project", "extra_seat"]);
+    expect(catalog[0]).toMatchObject({ quantity: 0, id: null, active_from: null, purchasable: expect.any(Boolean), display_name: expect.any(String), unit_price_usd: expect.stringMatching(/^\d+\.\d{2}$/) });
     const a = await call("POST", "/v1/billing/addons", cookie, { kind: "extra_project", quantity: 2 });
     expect(a.status).toBe(202);
     expect(a.json.data).toMatchObject({ kind: "extra_project", status: "pending", quantity_requested: 2 });
-    expect((await call("POST", "/v1/billing/addons", cookie, { kind: "extra_project", quantity: 1 })).status).toBe(409);
-    expect((await call("POST", "/v1/billing/addons", cookie, { kind: "extra_project", quantity: 2 })).status).toBe(202);
-    const held = (await call("GET", "/v1/billing/addons", cookie)).json.data;
-    expect(held).toHaveLength(1);
-    expect(held[0]).toMatchObject({ kind: "extra_project", quantity: 2, active_until: null });
+    const b = await call("POST", "/v1/billing/addons", cookie, { kind: "extra_project", quantity: 1 });
+    expect(b.status).toBe(202);
+    expect(b.json.data).toMatchObject({ quantity_requested: 3 });
+    const held = (await call("GET", "/v1/billing/addons", cookie)).json.data.find((c: { kind: string }) => c.kind === "extra_project");
+    expect(held).toMatchObject({ quantity: 3, active_until: null });
     const removed = await call("DELETE", "/v1/billing/addons/extra_project", cookie);
     expect(removed.status).toBe(202);
     expect(removed.json.data).toMatchObject({ quantity_requested: 0, effective: "period_end" });
