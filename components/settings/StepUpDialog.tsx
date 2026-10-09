@@ -50,7 +50,7 @@ export function StepUpDialog({ open, methods, ws, email, onVerified, onCancel }:
     });
   const usePasskey = () =>
     run(async () => {
-      const r = await passkeyCeremony("assertion");
+      const r = await passkeyCeremony();
       if (!r.ok) return setError(r.error.message);
       await finish();
     });

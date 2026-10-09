@@ -25,8 +25,9 @@ export async function routeAfterAuth(router: ReturnType<typeof useRouter>, next:
 }
 
 /**
- * Step 1 — Auth (page-inventory §2): passkey as the primary call to action, an OAuth row, email
- * OTP as the fallback, enterprise SSO by workspace slug. A new user reaches step 2 in two
+ * Step 1 — Auth (page-inventory §2). Sign in: passkey (assertion, no email) first, an OAuth row, email
+ * OTP as the fallback. Sign up: one email field, the emailed code as the primary action (passkeys are
+ * added after sign-in), an OAuth row; enterprise SSO by workspace slug on both. A new user reaches step 2 in two
  * interactions via OAuth (provider button → consent).
  */
 export function AuthStep() {
@@ -41,6 +42,7 @@ export function AuthStep() {
   const [otpSent, setOtpSent] = useState(false);
   const [sso, setSso] = useState("");
   const [showSso, setShowSso] = useState(false);
+  const signUp = mode === "sign_up";
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,14 +51,13 @@ export function AuthStep() {
     setError(null);
     const r = await fn();
     setBusy(null);
-    if (!r.ok) setError(r.error?.message ?? "Something went wrong.");
+    if (!r.ok) setError(r.error?.message ?? "Something went wrong, try again.");
     return r.ok;
   };
 
   const passkey = () =>
     run("passkey", async () => {
-      if (mode === "sign_up" && !email) return { ok: false, error: { message: "Enter your work email to create a passkey." } };
-      const r = await passkeyCeremony(mode === "sign_up" ? "registration" : "assertion", email);
+      const r = await passkeyCeremony();
       if (r.ok) await routeAfterAuth(router, next);
       return r;
     });
@@ -90,29 +91,22 @@ export function AuthStep() {
     });
 
   const passkeyBlock = (
-    <div className="space-y-3">
-      {mode === "sign_up" && (
-        <Field label="Work email" htmlFor="pk-email">
-          <input id="pk-email" type="email" autoComplete="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
-        </Field>
-      )}
-      <Button variant="primary" className="w-full" onClick={passkey} disabled={busy !== null}>
-        <Icon name="key" size={16} />
-        {mode === "sign_in" ? "Sign in with a passkey" : "Create an account with a passkey"}
-      </Button>
-    </div>
+    <Button variant="primary" className="w-full" onClick={passkey} disabled={busy !== null}>
+      <Icon name="key" size={16} /> Sign in with a passkey
+    </Button>
   );
 
   const otpBlock = (
     <div className="space-y-3">
       {!otpSent ? (
         <>
-          <Field label="Email" htmlFor="otp-email">
+          <Field label={signUp ? "Work email" : "Email"} htmlFor="otp-email">
             <input id="otp-email" type="email" autoComplete="email" className={inputCls} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
           </Field>
-          <Button className="w-full" onClick={requestOtp} disabled={!email || busy !== null}>
+          <Button variant={signUp ? "primary" : "secondary"} className="w-full" onClick={requestOtp} disabled={!email || busy !== null}>
             <Icon name="mail" size={15} /> Email me a sign-in code
           </Button>
+          {signUp && <p className="text-[12px] text-muted">You can add a passkey after you sign in.</p>}
         </>
       ) : (
         <>
@@ -153,7 +147,7 @@ export function AuthStep() {
           ))}
         </div>
 
-        {passkeyFirst ? passkeyBlock : otpBlock}
+        {signUp ? otpBlock : passkeyFirst ? passkeyBlock : otpBlock}
 
         <div className="my-5 flex items-center gap-3 text-[12px] text-subtle">
           <span className="h-px flex-1 bg-line" /> or continue with <span className="h-px flex-1 bg-line" />
@@ -166,8 +160,12 @@ export function AuthStep() {
           ))}
         </div>
 
-        <div className="my-5 h-px bg-line" />
-        {passkeyFirst ? otpBlock : passkeyBlock}
+        {!signUp && (
+          <>
+            <div className="my-5 h-px bg-line" />
+            {passkeyFirst ? otpBlock : passkeyBlock}
+          </>
+        )}
 
         <div className="mt-5">
           {!showSso ? (
