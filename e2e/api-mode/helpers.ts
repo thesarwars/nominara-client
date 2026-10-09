@@ -51,7 +51,8 @@ export async function apiGet(page: Page, path: string) {
 export async function pickWorkspace(page: Page, name: string) {
   await page.getByRole("button", { name: /^(Workspace|.*plan)$|Workspace/ }).first().click({ timeout: 15_000 });
   await page.getByRole("menuitem", { name: new RegExp(name) }).click({ timeout: 15_000 });
-  await expect(page.getByText(`${name}`, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => (await apiGet(page, "/v1/me")).body?.data?.active_workspace_id, { timeout: 20_000 }).toBeTruthy();
+  await expect(page.locator(`text=${name}`).locator("visible=true").first()).toBeVisible({ timeout: 20_000 });
 }
 
 const PG = `docker exec nominara-test-pg psql -U nominara -d nominara -v ON_ERROR_STOP=1 -tA`;

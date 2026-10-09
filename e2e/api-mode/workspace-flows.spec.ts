@@ -92,22 +92,24 @@ test.describe("api mode: share link, export, tasks on a fresh workspace", () => 
   });
 
   test("NEW-A-17 scenario 6: create a task, move it to in progress, complete it", async () => {
+    const pid = ((await apiGet(page, "/v1/projects")).body.data as { id: string }[])[0]?.id ?? "";
+    const statusOnApi = async () => {
+      const list = (await apiGet(page, `/v1/projects/${pid}/tasks`)).body.data as { title: string; status: string }[];
+      return list.find((t) => t.title === "E2E manual task")?.status ?? null;
+    };
     await page.goto(`/p/${slug}/plan`);
     await page.getByRole("button", { name: /Task/ }).click();
     await page.getByLabel("What needs doing?").fill("E2E manual task");
     await page.getByRole("button", { name: "Add task" }).click();
     const drawer = page.getByRole("dialog");
-    await expect(drawer.getByText("E2E manual task")).toBeVisible();
+    await expect(drawer.getByRole("heading", { name: "E2E manual task" })).toBeVisible();
+    await expect.poll(statusOnApi).toBe("todo");
     await drawer.getByRole("button", { name: "Start" }).click();
-    await expect(drawer.getByText("In progress").first()).toBeVisible();
+    await expect.poll(statusOnApi, { timeout: 20_000 }).toBe("in_progress");
     await drawer.getByRole("button", { name: "Mark done" }).click();
-    await expect(drawer.getByText("Done").first()).toBeVisible();
+    await expect.poll(statusOnApi, { timeout: 20_000 }).toBe("done");
     await page.keyboard.press("Escape");
-    const me = await apiGet(page, "/v1/me");
-    const projects = await apiGet(page, "/v1/projects");
-    const pid = projects.body.data[0].id;
-    const tasks = await apiGet(page, `/v1/projects/${pid}/tasks?status=done`);
-    expect(me.status).toBe(200);
-    expect(JSON.stringify(tasks.body)).toContain("E2E manual task");
+    await page.reload();
+    await expect(page.getByText(/0 open · 1 done/)).toBeVisible({ timeout: 20_000 });
   });
 });
