@@ -1,13 +1,16 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import type { AddonChange, AddonKind } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { addAddon, listAddons, openBillingPortal, removeAddon } from "@/lib/api/settings";
 import { startCheckout } from "@/lib/api/workspaces";
-import { packReturn, PACK_RETURN_COPY } from "@/lib/billing/pack-return";
+import { CHECKOUT_RETURN_COPY } from "@/lib/copy/metrics";
+import { parseCheckoutReturn, rememberCheckout } from "@/lib/billing/checkout-return";
+import { checkoutTarget, packReturn, PACK_RETURN_COPY } from "@/lib/billing/pack-return";
+import { useCheckoutReturn } from "@/lib/billing/use-checkout-return";
 import { usePackReturnRefresh } from "@/lib/billing/use-pack-return-refresh";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { fmtInt } from "@/lib/format";
@@ -65,8 +68,12 @@ export function PlanSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
   const { ws, ents, wallet } = useShell();
-  const returned = packReturn(useSearchParams());
+  const router = useRouter();
+  const search = useSearchParams();
+  const returned = packReturn(search);
+  const checkoutReturn = parseCheckoutReturn(search);
   usePackReturnRefresh({ state: returned, available: wallet.data?.available ?? null, refetch: wallet.refetch });
+  const checkout = useCheckoutReturn({ state: checkoutReturn, ws: ws ?? null, version: ents.data?.entitlement_version, refetch: ents.refetch });
   const addons = useQuery({ queryKey: ["ws", ws ?? "", "addons"], queryFn: async () => unwrap(await listAddons()), enabled: !!ws });
   const current = (ents.data?.plan_key ?? "free") as Tier;
   const refresh = () => {
@@ -74,37 +81,52 @@ export function PlanSettings() {
     qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "addons"] });
     qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
   };
+  // The plan changes when the verified webhook lands, never at the click: leave for hosted Checkout, and read the
+  // result on the return page (?checkout=success|cancel) by polling the entitlements.
+  useEffect(() => {
+    if (checkout !== "landed") return;
+    qc.invalidateQueries({ queryKey: qk.workspaces() });
+    qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "addons"] });
+    qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
+  }, [checkout, qc, ws]);
   const upgrade = useMutation({
     mutationFn: async (t: Tier) => unwrap(await startCheckout(t)),
     onSuccess: (r) => {
-      // Real hosted Checkout (absolute URL): the plan changes once the webhook lands, so leave the app for it.
-      if (/^https?:\/\//.test(r.checkout_url)) {
-        window.location.assign(r.checkout_url);
+      const target = checkoutTarget(r.checkout_url);
+      if (target.kind === "refused") {
+        push({ title: "Couldn't open the payment page", body: PACK_RETURN_COPY.refused, tone: "critical" });
         return;
       }
-      refresh();
-      qc.invalidateQueries({ queryKey: qk.workspaces() });
-      push({ title: "Plan changed", body: "New limits apply now; included credits are topped up pro rata." });
+      if (ws && ents.data) rememberCheckout(sessionStorage, { ws, version: ents.data.entitlement_version, at: Date.now() });
+      if (target.kind === "hosted") window.location.assign(target.url);
+      else router.push(target.path);
     },
     onError: (e: Error) => push({ title: "Couldn't change the plan", body: e.message, tone: "critical" }),
   });
   const portal = useMutation({ mutationFn: async () => unwrap(await openBillingPortal()), onSuccess: (r) => window.open(r.portal_url, "_blank", "noopener") });
   // 202 pending: billing changes the add-on and the webhook reconciles it, so the list below moves only then.
   const [requested, setRequested] = useState<Partial<Record<AddonKind, AddonChange>>>({});
-  const held = (k: AddonKind) => addons.data?.find((a) => a.kind === k);
+  // The list is the purchasable catalog (a kind not held is listed at quantity 0).
+  const entry = (k: AddonKind) => addons.data?.find((a) => a.kind === k);
   const noteRequest = (r: AddonChange) => {
     setRequested((prev) => ({ ...prev, [r.kind]: r }));
     refresh();
     push({ title: r.quantity_requested === 0 ? "Removal scheduled" : "Add-on change requested", body: r.effective === "period_end" ? "It takes effect at the end of this billing period." : "It applies as soon as billing confirms it." });
   };
-  // `quantity` is the desired total after the change, so adding one unit asks for held + 1.
-  const add = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await addAddon(k, (held(k)?.quantity ?? 0) + 1)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
+  // POST adds: `quantity` is the units to add, so one click on Add sends 1 whatever is held.
+  const add = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await addAddon(k, 1)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
   const remove = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await removeAddon(k)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't remove it", body: e.message, tone: "critical" }) });
   const live = (key: string) => (ents.data?.entitlements as Record<string, { live: boolean }> | undefined)?.[key]?.live !== false;
   const rows = ROWS.filter(([k]) => live(k));
 
   return (
     <>
+      {(checkout || checkoutReturn === "cancel") && (
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+          <Icon name={checkout === "landed" ? "check" : "info"} size={14} className="shrink-0" />
+          {checkout ? CHECKOUT_RETURN_COPY[checkout] : CHECKOUT_RETURN_COPY.cancel}
+        </p>
+      )}
       {returned && (
         <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
           <Icon name="info" size={14} className="shrink-0" />
@@ -169,17 +191,17 @@ export function PlanSettings() {
       <Section title="Add-ons" subtitle="Billed monthly and pro-rated on your next invoice">
         <div id="addons" className="grid gap-3 md:grid-cols-2">
           {ADDON_KINDS.map((kind) => {
-            const a = held(kind);
+            const a = entry(kind);
             const qty = a?.quantity ?? 0;
-            const allowed = kind === "extra_project" ? ent(ents.data, "projects.addon_allowed") === true : ent(ents.data, "seats.addon_allowed") === true;
+            const allowed = a?.purchasable === true;
             const req = requested[kind];
             const waiting = req && (req.quantity_requested === 0 ? qty > 0 : req.quantity_requested > qty);
             return (
               <div key={kind} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-[13px]">
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-fg">{kind === "extra_project" ? "Extra project" : "Extra seat"}</p>
-                  <p className="text-[12px] text-fg-2">{a ? `${a.grant.statement} · $${a.unit_price_usd}/month` : "The unit price isn’t shown until one is added."}</p>
-                  {!allowed && <p className="text-[12px] text-muted">Not available on {PLAN_NAME[current]}.</p>}
+                  <p className="font-medium text-fg">{a?.display_name ?? (kind === "extra_project" ? "Extra project" : "Extra seat")}</p>
+                  <p className="text-[12px] text-fg-2">{a ? `${a.grant.statement} · $${a.unit_price_usd}/month` : addons.isError ? "The price couldn’t be loaded." : "Loading the price…"}</p>
+                  {a && !allowed && <p className="text-[12px] text-muted">Not available on {PLAN_NAME[current]}.</p>}
                   {waiting && (
                     <p role="status" className="text-[12px] text-muted">
                       {req.quantity_requested === 0 ? "Removal scheduled for the end of this billing period." : "Change requested. It shows here once billing confirms it."}

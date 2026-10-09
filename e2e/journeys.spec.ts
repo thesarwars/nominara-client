@@ -57,9 +57,14 @@ test("Sign-up onboarding reaches first results", async ({ page }) => {
   await page.fill("#ws-name", "E2E Agency");
   await page.click("label:has-text('$129/mo')");
   await page.getByRole("button", { name: "Create workspace on Growth" }).click();
-  await page.waitForURL("**/onboarding/project");
+  // STORY-075a: Checkout returns to Plan & Add-ons, which waits for the plan to land (entitlement_version) before the next step.
+  await page.waitForURL("**/settings/plan?checkout=success");
+  await expect(page.getByText(/Your plan is updated/)).toBeVisible({ timeout: 30_000 });
+  await page.goto("/onboarding/project");
   await page.waitForLoadState("networkidle");
   await page.fill("#p-url", "https://example.org");
+  await page.locator("#p-url").blur();
+  await expect(page.getByText(/Suggested category/)).toBeVisible();
   await page.getByRole("button", { name: "Create project — free" }).click();
   await expect(page.getByText(/Step 5 of 5/)).toBeVisible({ timeout: 60_000 });
 });

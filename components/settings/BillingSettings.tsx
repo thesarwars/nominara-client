@@ -24,6 +24,9 @@ import { field, Section } from "./SettingsShell";
 const ACTION_LABEL: Record<string, string> = { lookup: "Tools", manual_scan: "Deep scan", nlp_command: "Command bar", aux_manual: "Manual AUX audit", prompt_activate: "Prompt activation", other: "Other" };
 
 /** Billing & Usage (FR-SET-05): one balance, the verbatim schedule, and a ledger that explains every debit. */
+/** The range of `max_per_cycle`: contracts/billing/auto-topup.schema.ts (AUTO_TOPUP_MAX_PER_CYCLE_MIN/MAX); the generated client does not export the bounds. */
+const AUTO_TOPUP_MAX_PER_CYCLE = { min: 1, max: 20 } as const;
+
 export function BillingSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
@@ -147,7 +150,7 @@ export function BillingSettings() {
             </label>
             <label className="block text-[13px]">
               <span className="mb-1 block text-fg-2">At most per cycle</span>
-              <input type="number" min={1} max={10} value={tu.max_per_cycle} onChange={(e) => setTu({ ...tu, max_per_cycle: e.target.value })} className={field} />
+              <input type="number" min={AUTO_TOPUP_MAX_PER_CYCLE.min} max={AUTO_TOPUP_MAX_PER_CYCLE.max} value={tu.max_per_cycle} onChange={(e) => setTu({ ...tu, max_per_cycle: e.target.value })} className={field} />
             </label>
             <div className="flex gap-2">
               <Button size="sm" type="submit" variant="primary" disabled={saveTopup.isPending}>

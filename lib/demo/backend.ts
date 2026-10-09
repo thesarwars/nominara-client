@@ -23,7 +23,7 @@ import { sectionRoutes } from "./routes";
 import { autoTopupOf } from "./routes/settings";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
 
-import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
+import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
 
 // ---------------------------------------------------------------- runs ---
 
@@ -455,11 +455,12 @@ const coreRoutes: Route[] = [
       const ws = workspaceOf(ctx);
       const plan = (ctx.body as { plan_key: Tier }).plan_key;
       if (!ws || !TIERS.includes(plan)) return problem(400, "validation_failed", "Unknown plan.");
-      ws.plan = plan;
-      const w = state().wallets.get(ws.id)!;
-      w.included = Number(planValue(plan, "credits.included_per_cycle") ?? 0) || 0;
-      // The demo backend completes "checkout" in place; a real hosted Checkout URL is absolute.
-      return json({ checkout_url: Number(planValue(plan, "projects.max")) === 0 ? "/tools" : "/onboarding/project", session_id: `cs_demo_${crypto.randomUUID()}` }, 201);
+      // The plan changes when the (simulated) webhook lands, not here (STORY-075a): the return page waits for entitlement_version.
+      startPlanChange(ws.id, plan);
+      // Like the API, the answer is the hosted page, and Checkout returns to Plan & Add-ons (?checkout=success), where the
+      // page waits for entitlement_version to change. The demo's page is that return URL itself.
+      const checkout_url = "/settings/plan?checkout=success";
+      return json({ checkout_url, session_id: `cs_demo_${crypto.randomUUID()}` }, 201);
     },
   ],
   // projects

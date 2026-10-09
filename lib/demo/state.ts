@@ -112,6 +112,8 @@ export interface DemoState {
   ledgers: Map<string, Record<string, unknown>[]>;
   listeners: Map<string, Set<(e: DemoEvent) => void>>;
   /** Credit-pack purchases awaiting their (simulated) webhook, by purchase id. */
+  /** Plan changes awaiting their (simulated) checkout webhook, by workspace id (STORY-075a). */
+  planChanges: Map<string, { plan: Tier; settleAt: number }>;
   purchases: Map<string, { wsId: string; settleAt: number; key: string; credits: number; price_usd: string }>;
   /** Support-access grants per workspace (the ops CLI's table; there is no HTTP route that writes it). */
   supportGrants: Map<string, { id: string; scope: "metadata" | "findings" | "full"; allow_write: boolean; ticket_ref: string; justification: string; expires_at: string; created_at: string; revoked_at: string | null }[]>;
@@ -134,6 +136,7 @@ export function state(): DemoState {
       ledgers: new Map(),
       listeners: new Map(),
       purchases: new Map(),
+      planChanges: new Map(),
       supportGrants: new Map(),
     };
     seed(g.__nominaraDemo);

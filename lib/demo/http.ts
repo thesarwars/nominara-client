@@ -5,6 +5,7 @@
 import type { ErrorCode } from "@/lib/api/contract";
 import { available, hybridProject, state, type DemoProject, type DemoWorkspace } from "./state";
 import { parseList } from "./data";
+import { planValue, type Tier } from "./plans";
 import { hash } from "./random";
 
 export const SESSION = "nominara_demo";
@@ -89,7 +90,27 @@ export function userByEmail(email: string, create: boolean): string | null {
 }
 
 export function workspaceOf(ctx: Ctx): DemoWorkspace | null {
-  return ctx.workspaceId ? (state().workspaces.get(ctx.workspaceId) ?? null) : null;
+  const ws = ctx.workspaceId ? (state().workspaces.get(ctx.workspaceId) ?? null) : null;
+  if (ws) settleDuePlanChange(ws);
+  return ws;
+}
+
+/**
+ * DEMO plan changes (STORY-075a). Checkout does NOT change the plan: the change is applied after a short delay, the
+ * way the verified Stripe webhook would, lazily on the next read of the workspace. Until then `plan_key` and
+ * `entitlement_version` are what they were, so the return page has something real to wait for.
+ */
+export function startPlanChange(wsId: string, plan: Tier): void {
+  state().planChanges.set(wsId, { plan, settleAt: Date.now() + DEMO_SETTLE_MS });
+}
+
+export function settleDuePlanChange(ws: DemoWorkspace): void {
+  const c = state().planChanges.get(ws.id);
+  if (!c || c.settleAt > Date.now()) return;
+  state().planChanges.delete(ws.id); // a change settles once
+  ws.plan = c.plan;
+  const w = state().wallets.get(ws.id);
+  if (w) w.included = Number(planValue(c.plan, "credits.included_per_cycle") ?? 0) || 0;
 }
 
 export function projectOf(ctx: Ctx, id: string): DemoProject | null {

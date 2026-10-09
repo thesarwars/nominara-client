@@ -101,6 +101,14 @@ export type MetricKey = Exclude<
   | "blend_includes_demo"
 >;
 
+/** A plan change, after the operator returns from Stripe's hosted Checkout. The plan changes only on the verified webhook. */
+export const CHECKOUT_RETURN_COPY = {
+  confirming: "Payment received. Confirming your plan change with billing; this page updates by itself, usually within a minute.",
+  landed: "Your plan is updated. The new limits apply now.",
+  slow: "Your plan change is still being confirmed by billing. It will appear here once confirmed; nothing more is needed from you.",
+  cancel: "Checkout cancelled. Your plan is unchanged and nothing was charged.",
+} as const;
+
 /** Credit-pack purchase, after the operator returns from Stripe's hosted Checkout. Credits land only on the verified webhook. */
 export const PACK_RETURN_COPY = {
   success: "Payment received. Your credits appear as soon as Stripe confirms the payment, usually within a minute.",
