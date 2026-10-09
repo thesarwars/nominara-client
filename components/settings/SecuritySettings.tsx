@@ -41,7 +41,7 @@ export function SecuritySettings() {
           ))}
           {(passkeys.data ?? []).length === 0 && <li className="px-3 py-2 text-muted">No passkeys yet — you sign in with an emailed code.</li>}
         </ul>
-        <p className="mt-2 text-[12px] text-muted">Add a passkey from the sign-in screen on any device you use.</p>
+        <p className="mt-2 text-[12px] text-muted">Adding a passkey from this page is not available yet.</p>
       </Section>
       <Section title="Linked accounts">
         <ul className="divide-y divide-line rounded-md border border-line text-[13px]">

@@ -7,6 +7,7 @@ import type { Goal } from "@/lib/api/contract";
 import type { MemberRow, Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { addComment, completeTask, getTaskEvents, updateTask } from "@/lib/api/tasks";
+import { actorLabel } from "@/lib/api/task-model";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -237,7 +238,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
                     <div className="min-w-0">
                       <p className={e.kind === "comment" ? "whitespace-pre-wrap text-fg" : "text-fg-2"}>{e.text}</p>
                       <p className="text-[11px] text-muted">
-                        {e.actor} · {fmtDateTime(e.at, tz)}
+                        {actorLabel(e, members)} · {fmtDateTime(e.at, tz)}
                       </p>
                     </div>
                   </li>

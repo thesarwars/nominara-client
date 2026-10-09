@@ -49,7 +49,16 @@ export async function forwardedHeaders(): Promise<Record<string, string>> {
 }
 
 /**
- * `upstream` plus one silent session refresh: a 401 `token_expired` from the API triggers a single
+ * A 401 the session can recover from by rotating: the access token expired, or a plan/entitlement change left its
+ * `ent_v` behind (the closed taxonomy carries that as `unauthenticated` + `details.reason: "entitlement_stale"`).
+ */
+export function isRefreshableProblem(problem: { error?: { code?: string; details?: { reason?: string } | null } } | null): boolean {
+  const e = problem?.error;
+  return e?.code === "token_expired" || (e?.code === "unauthenticated" && e.details?.reason === "entitlement_stale");
+}
+
+/**
+ * `upstream` plus one silent session refresh: a refreshable 401 (see `isRefreshableProblem`) triggers a single
  * (single-flight) /auth/refresh, the rotated cookies are written to the browser where the runtime
  * allows it, and the request is retried once with them. A second 401 is returned as-is.
  */
@@ -57,8 +66,8 @@ export async function upstreamWithRefresh(req: Request): Promise<Response> {
   const retry = req.clone();
   const res = await upstream(req);
   if (DATA_SOURCE !== "api" || res.status !== 401) return res;
-  const problem = (await res.clone().json().catch(() => null)) as { error?: { code?: string } } | null;
-  if (problem?.error?.code !== "token_expired") return res;
+  const problem = (await res.clone().json().catch(() => null)) as Parameters<typeof isRefreshableProblem>[0];
+  if (!isRefreshableProblem(problem)) return res;
   const jar = await cookies();
   const refresh = jar.get(REFRESH_COOKIE)?.value;
   if (!refresh) return res;

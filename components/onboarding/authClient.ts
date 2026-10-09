@@ -9,6 +9,26 @@ export interface AuthProblem {
   message: string;
 }
 
+const GENERIC = "Something went wrong, try again.";
+
+/**
+ * Plain-language message for an API problem response. The raw `message` (zod paths, "Unrecognized
+ * key") is never shown; unexpected problems collapse to the generic line and the detail goes to the
+ * dev console only.
+ */
+export function friendlyAuthError(problem: { code?: string; message?: string; details?: Record<string, unknown> } | null | undefined, status?: number): AuthProblem {
+  const code = problem?.code ?? "internal_error";
+  const reason = problem?.details?.reason;
+  let message = GENERIC;
+  if (code === "passkey_cancelled") message = problem?.message ?? GENERIC;
+  else if (reason === "otp_invalid") message = "That code is incorrect or has expired. Request a new one.";
+  else if (status === 429 || code === "rate_limited") message = "Too many attempts. Wait a few minutes and try again.";
+  else if (code === "unauthenticated") message = "We could not sign you in. Try again, or use another method.";
+  else if (reason === "oauth_failed") message = "Sign-in with that provider was not completed. Try again.";
+  if (process.env.NODE_ENV !== "production" && message === GENERIC) console.debug("[auth] unexpected problem response", status, problem);
+  return { code, message };
+}
+
 export async function authPost<T>(path: string, body?: unknown): Promise<{ ok: true; data: T } | { ok: false; error: AuthProblem }> {
   const res = await fetch(`/api/auth/${path}`, {
     method: "POST",
@@ -16,7 +36,7 @@ export async function authPost<T>(path: string, body?: unknown): Promise<{ ok: t
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = await res.json().catch(() => null);
-  if (!res.ok) return { ok: false, error: (json?.error as AuthProblem) ?? { code: "internal_error", message: "Something went wrong. Try again." } };
+  if (!res.ok) return { ok: false, error: friendlyAuthError(json?.error, res.status) };
   return { ok: true, data: json?.data as T };
 }
 
@@ -24,21 +44,15 @@ import { IS_DEMO } from "@/lib/env";
 
 export const DEMO = IS_DEMO;
 
-/** WebAuthn through the browser's JSON helpers; simulated in demo mode. */
-export async function passkeyCeremony(purpose: "assertion" | "registration", email?: string): Promise<{ ok: true } | { ok: false; error: AuthProblem }> {
-  const opts = await authPost<{ ceremony_id: string; options: Record<string, unknown> }>("passkey/options", purpose === "registration" ? { purpose, email } : { purpose });
+/** Passkey sign-in (assertion only — passkeys are added after sign-in). Simulated in demo mode. */
+export async function passkeyCeremony(): Promise<{ ok: true } | { ok: false; error: AuthProblem }> {
+  const opts = await authPost<{ ceremony_id: string; options: Record<string, unknown> }>("passkey/options", { purpose: "assertion" });
   if (!opts.ok) return opts;
   let response: unknown = { id: "demo", rawId: "demo", type: "public-key", clientExtensionResults: {}, response: {} };
   if (!DEMO) {
-    const PKC = window.PublicKeyCredential as unknown as {
-      parseRequestOptionsFromJSON?: (o: unknown) => CredentialRequestOptions["publicKey"];
-      parseCreationOptionsFromJSON?: (o: unknown) => CredentialCreationOptions["publicKey"];
-    };
+    const PKC = window.PublicKeyCredential as unknown as { parseRequestOptionsFromJSON?: (o: unknown) => CredentialRequestOptions["publicKey"] };
     try {
-      const cred =
-        purpose === "assertion"
-          ? await navigator.credentials.get({ publicKey: PKC.parseRequestOptionsFromJSON!(opts.data.options) })
-          : await navigator.credentials.create({ publicKey: PKC.parseCreationOptionsFromJSON!(opts.data.options) });
+      const cred = await navigator.credentials.get({ publicKey: PKC.parseRequestOptionsFromJSON!(opts.data.options) });
       response = (cred as unknown as { toJSON: () => unknown }).toJSON();
     } catch {
       return { ok: false, error: { code: "passkey_cancelled", message: "The passkey prompt was closed. Try again, or use another method." } };

@@ -283,6 +283,8 @@ export interface TaskEvent {
   event_id: string;
   kind: "created" | "status" | "assigned" | "goal" | "due" | "comment" | "completed" | "measured";
   actor: string;
+  /** The acting user's id when the event carries one, so the UI can resolve the member's name. */
+  actor_id?: string | null;
   at: string;
   text: string;
 }

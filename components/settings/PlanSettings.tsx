@@ -75,7 +75,8 @@ export function PlanSettings() {
   usePackReturnRefresh({ state: returned, available: wallet.data?.available ?? null, refetch: wallet.refetch });
   const checkout = useCheckoutReturn({ state: checkoutReturn, ws: ws ?? null, version: ents.data?.entitlement_version, refetch: ents.refetch });
   const addons = useQuery({ queryKey: ["ws", ws ?? "", "addons"], queryFn: async () => unwrap(await listAddons()), enabled: !!ws });
-  const current = (ents.data?.plan_key ?? "free") as Tier;
+  // Never default to "free": an entitlements read that is loading or failed says so instead of misreporting the plan.
+  const current = ents.data ? (ents.data.plan_key as Tier) : null;
   const refresh = () => {
     qc.invalidateQueries({ queryKey: qk.entitlements(ws ?? "") });
     qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "addons"] });
@@ -118,6 +119,25 @@ export function PlanSettings() {
   const remove = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await removeAddon(k)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't remove it", body: e.message, tone: "critical" }) });
   const live = (key: string) => (ents.data?.entitlements as Record<string, { live: boolean }> | undefined)?.[key]?.live !== false;
   const rows = ROWS.filter(([k]) => live(k));
+
+  if (current === null) {
+    return (
+      <Section title="Your plan">
+        {ents.isError ? (
+          <div className="flex items-center gap-3 text-[13px] text-fg-2">
+            <span>We couldn’t load your plan.</span>
+            <Button size="sm" onClick={() => ents.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="text-[13px] text-fg-2">
+            Loading your plan…
+          </p>
+        )}
+      </Section>
+    );
+  }
 
   return (
     <>
