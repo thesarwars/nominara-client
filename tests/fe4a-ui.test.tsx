@@ -121,6 +121,14 @@ describe("NEW-A-1 fe-4a: Billing reads auto top-up from the wallet and shows ser
     expect(screen.getByText("draft")).toBeTruthy();
   });
 
+  it("NEW-D-6 FE (checkpoint-4): the auto-top-up cap input allows 1 to 20, the contract's range, not 10", async () => {
+    wrap(<BillingSettings />);
+    await userEvent.click(await screen.findByRole("button", { name: "Set up" }));
+    const cap = (await screen.findByText("At most per cycle")).closest("label")!.querySelector("input")!;
+    expect(cap).toHaveAttribute("min", "1");
+    expect(cap).toHaveAttribute("max", "20");
+  });
+
   it("NEW-A-1 fe-4a: saving auto top-up folds the answer into the cached wallet (no wallet refetch)", async () => {
     s.setAutoTopup.mockResolvedValue(ok({ enabled: true, pack_key: "pack_500", threshold: 100, max_per_cycle: 2, used_this_cycle: 0, trigger_active: false }));
     qc.setQueryData(qk.wallet("w1"), { available: 100, auto_topup: { enabled: false } });
