@@ -131,6 +131,9 @@ export function autoTopupOf(ws: DemoWorkspace): AutoTopup {
 
 const isOwner = (ws: DemoWorkspace, ctx: Ctx) => ws.members.some((m) => m.userId === ctx.userId && m.role === "owner");
 
+/** Ceremonies minted by POST /v1/me/passkeys/options, keyed to the user they were minted for. */
+const addCeremonies = new Map<string, string>();
+
 export const settingsRoutes: Route[] = [
   // workspace
   [
@@ -404,6 +407,28 @@ export const settingsRoutes: Route[] = [
       return json((u ? (u.passkeys ??= [{ id: "pk-1", device_label: "MacBook Pro · Touch ID", authenticator_attachment: "platform", transports: ["internal"], last_used_at: new Date(Date.now() - 2 * 3_600_000).toISOString(), created_at: new Date(Date.now() - 40 * DAY).toISOString() }]) : []));
     },
   ],
+  // add a passkey (in-memory): options mints a ceremony for THIS user, verify adds the row
+  [
+    "POST",
+    /^\/v1\/me\/passkeys\/options$/,
+    (ctx) => {
+      const id = crypto.randomUUID();
+      addCeremonies.set(id, ctx.userId ?? "");
+      return json({ ceremony_id: id, options: { challenge: "ZGVtbw", rp: { id: "localhost" } } }, 201);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/me\/passkeys\/verify$/,
+    (ctx) => {
+      const cid = (ctx.body as { ceremony_id?: string }).ceremony_id ?? "";
+      if (!ctx.userId || addCeremonies.get(cid) !== ctx.userId) return problem(400, "validation_failed", "passkey registration could not be verified");
+      addCeremonies.delete(cid);
+      const u = state().users.get(ctx.userId) as { passkeys?: object[] };
+      (u.passkeys ??= []).push({ id: crypto.randomUUID(), device_label: "This device", authenticator_attachment: "platform", transports: ["internal"], last_used_at: null, created_at: new Date().toISOString() });
+      return json(null);
+    },
+  ],
   [
     "DELETE",
     /^\/v1\/me\/passkeys\/([^/]+)$/,
@@ -411,6 +436,7 @@ export const settingsRoutes: Route[] = [
       const u = state().users.get(ctx.userId ?? "") as { passkeys?: { id: string }[] } | undefined;
       const i = u?.passkeys?.findIndex((k) => k.id === m[1]) ?? -1;
       if (i < 0) return problem(404, "not_found", "Passkey not found.");
+      if (u!.passkeys!.length <= 1) return problem(409, "conflict", "Cannot remove the last remaining credential.");
       u!.passkeys!.splice(i, 1);
       return json(null);
     },

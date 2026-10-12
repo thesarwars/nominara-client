@@ -1,14 +1,20 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { unwrap } from "@/lib/api/errors";
+import { useState, useSyncExternalStore } from "react";
+import { ApiError, unwrap } from "@/lib/api/errors";
 import { listOauthLinks, listPasskeys, revokePasskey, unlinkOauth } from "@/lib/api/settings";
 import { fmtDate } from "@/lib/format";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { passkeyAddOptions, passkeyAddVerify, passkeyCreateCredential, passkeyCreateSupported } from "@/components/onboarding/authClient";
+import { Modal } from "@/components/ui/Overlay";
 import { Section } from "./SettingsShell";
+import { StepUpDialog } from "./StepUpDialog";
+
+const noopSubscribe = () => () => {};
 
 const PROVIDER: Record<string, string> = { google: "Google", github: "GitHub", microsoft: "Microsoft" };
 
@@ -16,32 +22,124 @@ const PROVIDER: Record<string, string> = { google: "Google", github: "GitHub", m
 export function SecuritySettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { me } = useShell();
+  const { me, ws } = useShell();
   const tz = me.data?.timezone ?? "UTC";
   const passkeys = useQuery({ queryKey: ["me", "passkeys"], queryFn: async () => unwrap(await listPasskeys()) });
   const oauth = useQuery({ queryKey: ["me", "oauth"], queryFn: async () => unwrap(await listOauthLinks()) });
   const err = (e: Error) => push({ title: "Couldn't remove it", body: e.message, tone: "critical" });
-  const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokePasskey(id)), onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "passkeys"] }), onError: err });
+  const supported = useSyncExternalStore(noopSubscribe, passkeyCreateSupported, () => null); // null on the server: no hydration mismatch
+  const [adding, setAdding] = useState(false);
+  const [note, setNote] = useState<{ text: string; quiet: boolean } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; label: string } | null>(null);
+  const [stepUp, setStepUp] = useState<{ methods: string[]; then: () => void } | null>(null);
+  const stepUpMethods = (e: { details?: Record<string, unknown> }) => {
+    const m = (e.details as { methods?: string[] } | undefined)?.methods;
+    return m?.length ? m : ["email_otp"];
+  };
+
+  /** Options (step-up, retried once) -> browser prompt -> verify -> refresh. Cancelling is quiet; failures are plain words. */
+  const addPasskey = async (retried = false) => {
+    setAdding(true);
+    setNote(null);
+    try {
+      const o = await passkeyAddOptions();
+      if (!o.ok) {
+        if (o.error.code === "step_up_required" && !retried) return setStepUp({ methods: stepUpMethods(o.error), then: () => void addPasskey(true) });
+        return setNote({ text: o.error.code === "step_up_required" ? "We couldn’t confirm it’s you. Try again." : o.error.message, quiet: false });
+      }
+      const c = await passkeyCreateCredential(o.data.options);
+      if (!c.ok) return setNote({ text: c.error.message, quiet: c.error.code === "passkey_cancelled" });
+      const v = await passkeyAddVerify(o.data.ceremony_id, c.response);
+      if (!v.ok) return setNote({ text: v.error.message, quiet: false });
+      await qc.invalidateQueries({ queryKey: ["me", "passkeys"] });
+      push({ title: "Passkey added" });
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const revoke = useMutation({
+    mutationFn: async (v: { id: string; retried?: boolean }) => unwrap(await revokePasskey(v.id)),
+    onSuccess: () => {
+      push({ title: "Passkey removed" });
+      return qc.invalidateQueries({ queryKey: ["me", "passkeys"] });
+    },
+    onError: (e: Error, v) => {
+      if (e instanceof ApiError && e.problem.code === "step_up_required" && !v.retried) return setStepUp({ methods: stepUpMethods(e.problem), then: () => revoke.mutate({ id: v.id, retried: true }) });
+      if (e instanceof ApiError && e.status === 409) return push({ title: "Couldn't remove it", body: "This is your only passkey, so it can’t be removed. Add another passkey first.", tone: "critical" });
+      err(e);
+    },
+  });
   const unlink = useMutation({ mutationFn: async (p: "google" | "github" | "microsoft") => unwrap(await unlinkOauth(p)), onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "oauth"] }), onError: err });
+  const list = passkeys.data ?? [];
   return (
     <>
       <Section title="Passkeys" subtitle={`Signed in as ${me.data?.user.email ?? ""}`}>
         <ul className="divide-y divide-line rounded-md border border-line text-[13px]">
-          {(passkeys.data ?? []).map((k) => (
+          {list.map((k) => (
             <li key={k.id} className="flex items-center gap-3 px-3 py-2">
               <Icon name="key" size={14} className="text-muted" />
               <span className="font-medium text-fg">{k.device_label ?? "Passkey"}</span>
               <span className="text-[12px] text-muted">
                 added {fmtDate(k.created_at, tz)} · last used {k.last_used_at ? fmtDate(k.last_used_at, tz) : "never"}
               </span>
-              <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px] text-critical" onClick={() => revoke.mutate(k.id)}>
+              <span className="ml-auto flex items-center gap-2">
+                {list.length <= 1 && <span className="text-[12px] text-muted">Add another passkey before removing this one</span>}
+                <Button size="sm" variant="ghost" className="h-7 text-[12px] text-critical" disabled={list.length <= 1} aria-label={`Remove ${k.device_label ?? "passkey"}`} onClick={() => setConfirm({ id: k.id, label: k.device_label ?? "this passkey" })}>
                 Remove
               </Button>
+              </span>
             </li>
           ))}
-          {(passkeys.data ?? []).length === 0 && <li className="px-3 py-2 text-muted">No passkeys yet — you sign in with an emailed code.</li>}
+          {list.length === 0 && <li className="px-3 py-2 text-muted">No passkeys yet — you sign in with an emailed code.</li>}
         </ul>
-        <p className="mt-2 text-[12px] text-muted">Adding a passkey from this page is not available yet.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button size="sm" variant="primary" onClick={() => void addPasskey()} disabled={adding || supported === false} aria-describedby={supported === false ? "passkey-unsupported" : undefined}>
+            <Icon name="plus" size={12} /> Add a passkey
+          </Button>
+          {supported === false && (
+            <span id="passkey-unsupported" className="text-[12px] text-muted">
+              This browser can’t create passkeys. Use an up-to-date browser on https or localhost.
+            </span>
+          )}
+          {note && (
+            <span role={note.quiet ? "status" : "alert"} className={`text-[12px] ${note.quiet ? "text-muted" : "text-critical"}`}>
+              {note.text}
+            </span>
+          )}
+        </div>
+        <Modal open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)} title="Remove this passkey?" description={confirm ? `${confirm.label} will no longer sign you in.` : undefined}>
+          <div className="space-y-3 text-[13px]">
+            <p className="text-fg-2">
+              You can still sign in with your other passkeys or an emailed code.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setConfirm(null)}>Cancel</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const id = confirm!.id;
+                  setConfirm(null);
+                  revoke.mutate({ id });
+                }}
+              >
+                Remove passkey
+              </Button>
+            </div>
+          </div>
+        </Modal>
+        <StepUpDialog
+          open={!!stepUp}
+          methods={stepUp?.methods ?? []}
+          ws={ws ?? ""}
+          email={me.data?.user.email}
+          onVerified={() => {
+            const next = stepUp?.then;
+            setStepUp(null);
+            next?.();
+          }}
+          onCancel={() => setStepUp(null)}
+        />
       </Section>
       <Section title="Linked accounts">
         <ul className="divide-y divide-line rounded-md border border-line text-[13px]">
