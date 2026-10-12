@@ -46,6 +46,8 @@ export const DEMO_SERVED_ROUTES: readonly DemoServedRoute[] = [
   { method: "GET", path: "/v1/tools/runs/{id}", screen: TOOLS_PAGE, why: `Tool run detail: ${NOT_SERVED}.` },
   { method: "PATCH", path: "/v1/tools/runs/{id}", screen: TOOLS_PAGE, why: `Pin a tool run: ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/runs/{id}/convert", screen: TOOLS_PAGE, why: `Convert a tool run: ${NOT_SERVED}.` },
+  { method: "POST", path: "/v1/tools/visibility-scan", screen: TOOLS_PAGE, why: `Visibility Scan (streamed): ${NOT_SERVED}.` },
+  { method: "POST", path: "/v1/tools/prompt-research/run", screen: TOOLS_PAGE, why: `Prompt Research run (streamed): ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/prompt-research/discover", screen: TOOLS_PAGE, why: `Prompt Research: ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/prompt-research/keep", screen: TOOLS_PAGE, why: `Prompt Research: ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/competitor-finder", screen: TOOLS_PAGE, why: `Competitor Finder: ${NOT_SERVED}.` },

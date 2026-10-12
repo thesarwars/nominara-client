@@ -11,6 +11,7 @@
  */
 import { cookies } from "next/headers";
 import { REFRESH_COOKIE, refreshSession } from "@/lib/session/refresh";
+import { FORWARDED_FOR_HEADER, relayForwardedFor, relayableChain } from "@/lib/api/forwarded-for";
 import { forwardedHeaders, upstream, upstreamUrl } from "@/lib/api/transport";
 
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
@@ -33,7 +34,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
   // Refresh is single-flight: a rotated-away token replayed by a second caller would revoke the session.
   const refreshToken = target === "/v1/auth/refresh" ? (await cookies()).get(REFRESH_COOKIE)?.value : undefined;
   if (refreshToken) {
-    const r = await refreshSession(refreshToken, upstream, url);
+    const r = await refreshSession(refreshToken, relayForwardedFor(upstream, relayableChain(headers.get(FORWARDED_FOR_HEADER))), url);
     const o = new Headers({ "content-type": "application/json" });
     if (!r.ok) return new Response("{}", { status: r.status, headers: o });
     for (const c of r.cookies) o.append("set-cookie", c.raw);

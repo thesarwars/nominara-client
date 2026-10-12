@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { DATA_SOURCE } from "@/lib/env";
+import { FORWARDED_FOR_HEADER, relayForwardedFor, relayableChain } from "@/lib/api/forwarded-for";
 import { ACCESS_COOKIE, REFRESH_COOKIE, expiredCookie, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 
 /**
@@ -20,7 +21,7 @@ async function withFreshSession(req: NextRequest): Promise<NextResponse | null> 
   const refresh = req.cookies.get(REFRESH_COOKIE)?.value;
   if (!refresh) return null;
   const base = process.env.NOMINARA_API_URL ?? "http://localhost:4000";
-  const result = await refreshSession(refresh, fetch, `${base}/v1/auth/refresh`);
+  const result = await refreshSession(refresh, relayForwardedFor(fetch, relayableChain(req.headers.get(FORWARDED_FOR_HEADER))), `${base}/v1/auth/refresh`);
   if (!result.ok) {
     if (result.status !== 401) return null; // API unreachable or degraded: let the page render its error state
     const url = req.nextUrl.clone();

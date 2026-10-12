@@ -6,7 +6,7 @@
  * the documented endpoints; =api points it at a real nominara-api (lib/env.ts). Nothing else in
  * the app changes between the two.
  */
-import { cookies } from "next/headers";
+import { cookies, headers as requestHeaders } from "next/headers";
 import { createNominaraClient, isErrorCode, type NominaraClient } from "@nominara/client";
 import { demoFetch } from "@/lib/demo/backend";
 import { parseWalletHeaders, type ApiResult, type Pagination, type Problem, type ResponseMeta } from "./contract";
@@ -14,6 +14,7 @@ import { parseWalletHeaders, type ApiResult, type Pagination, type Problem, type
 import { DATA_SOURCE } from "@/lib/env";
 import { NOT_AVAILABLE_REASON } from "./availability";
 import { DEMO_SOURCE_HEADER, isDemoServed } from "./demo-served";
+import { FORWARDED_FOR_HEADER, relayableChain, relayForwardedFor } from "./forwarded-for";
 import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 
 export { DATA_SOURCE };
@@ -35,9 +36,20 @@ export function upstreamUrl(path: string): string {
   return `${BASE_URL}${path}`;
 }
 
+/** The X-Forwarded-For chain that arrived with the current request (STORY-148), or null. Outside a request scope: nothing arrived. */
+export async function arrivedForwardedFor(): Promise<string | null> {
+  try {
+    return relayableChain((await requestHeaders()).get(FORWARDED_FOR_HEADER));
+  } catch {
+    return null;
+  }
+}
+
 export async function forwardedHeaders(): Promise<Record<string, string>> {
   const jar = await cookies();
   const headers: Record<string, string> = {};
+  const chain = await arrivedForwardedFor();
+  if (chain) headers[FORWARDED_FOR_HEADER] = chain;
   const cookie = jar
     .getAll()
     .map((c) => `${c.name}=${c.value}`)
@@ -71,7 +83,7 @@ export async function upstreamWithRefresh(req: Request): Promise<Response> {
   const jar = await cookies();
   const refresh = jar.get(REFRESH_COOKIE)?.value;
   if (!refresh) return res;
-  const result = await refreshSession(refresh, upstream, upstreamUrl("/v1/auth/refresh"));
+  const result = await refreshSession(refresh, relayForwardedFor(upstream, await arrivedForwardedFor()), upstreamUrl("/v1/auth/refresh"));
   if (!result.ok) return res;
   for (const c of result.cookies) {
     try {
