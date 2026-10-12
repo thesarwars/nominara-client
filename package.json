@@ -15,10 +15,11 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "check:forwarded-for": "node scripts/check-forwarded-for.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:api-mode": "playwright test -c playwright.api-mode.config.ts",
-    "gate": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "gate": "pnpm lint && pnpm typecheck && pnpm check:forwarded-for && pnpm test && pnpm build"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
