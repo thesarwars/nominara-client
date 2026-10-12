@@ -14,7 +14,7 @@ const norm = (p: string) => p.replace(/\$\{[^}]+\}/g, "{id}");
 /** Every (method, /v1 path) of a /v1/tools/* call the app issues, read from the two places that issue them. */
 function toolCalls(): { method: string; path: string }[] {
   const out: { method: string; path: string }[] = [];
-  for (const m of read("lib/api/tools.ts").matchAll(/pending<[^>]*>\(\s*"(GET|POST|PATCH|PUT|DELETE)",\s*[`"](\/tools\/[^`"?]*)/g)) out.push({ method: m[1]!, path: norm(`/v1${m[2]}`) });
+  for (const m of read("lib/api/tools.ts").matchAll(/pending<[^>]*>\(\s*"(GET|POST|PATCH|PUT|DELETE)",\s*[`"](\/tools\/(?:[^`"?$]|\$\{id\})*)/g)) out.push({ method: m[1]!, path: norm(`/v1${m[2]}`) });
   for (const m of read("app/api/stream/tools/[tool]/route.ts").matchAll(/"(\/v1\/tools\/[^"]+)"/g)) out.push({ method: "POST", path: m[1]! });
   return out;
 }

@@ -50,6 +50,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
+  vi.doUnmock("@/lib/api/demo-served");
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -109,6 +110,8 @@ describe("STORY-148 forwarded-for relay", () => {
   });
 
   it("STORY-148 AC2: the tool SSE relay relays the chain", async () => {
+    // Today both streamed tools are demo-served and never reach the API (STORY-146); relay as if the API serves them.
+    vi.doMock("@/lib/api/demo-served", async (orig) => ({ ...(await orig<object>()), isDemoServed: () => false }));
     const { POST } = await load<typeof import("@/app/api/stream/tools/[tool]/route")>("@/app/api/stream/tools/[tool]/route");
     await POST(new Request("http://app.test/api/stream/tools/visibility-scan", { method: "POST", body: "{}" }), { params: Promise.resolve({ tool: "visibility-scan" }) });
     expect(seen[0]!.xff).toBe(CHAIN);
