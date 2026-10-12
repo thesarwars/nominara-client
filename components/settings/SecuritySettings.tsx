@@ -83,9 +83,12 @@ export function SecuritySettings() {
               <span className="text-[12px] text-muted">
                 added {fmtDate(k.created_at, tz)} · last used {k.last_used_at ? fmtDate(k.last_used_at, tz) : "never"}
               </span>
-              <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px] text-critical" aria-label={`Remove ${k.device_label ?? "passkey"}`} onClick={() => setConfirm({ id: k.id, label: k.device_label ?? "this passkey" })}>
+              <span className="ml-auto flex items-center gap-2">
+                {list.length <= 1 && <span className="text-[12px] text-muted">Add another passkey before removing this one</span>}
+                <Button size="sm" variant="ghost" className="h-7 text-[12px] text-critical" disabled={list.length <= 1} aria-label={`Remove ${k.device_label ?? "passkey"}`} onClick={() => setConfirm({ id: k.id, label: k.device_label ?? "this passkey" })}>
                 Remove
               </Button>
+              </span>
             </li>
           ))}
           {list.length === 0 && <li className="px-3 py-2 text-muted">No passkeys yet — you sign in with an emailed code.</li>}
@@ -108,7 +111,7 @@ export function SecuritySettings() {
         <Modal open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)} title="Remove this passkey?" description={confirm ? `${confirm.label} will no longer sign you in.` : undefined}>
           <div className="space-y-3 text-[13px]">
             <p className="text-fg-2">
-              {list.length <= 1 ? "This is your only passkey. After removing it you can still sign in with an emailed code." : "You can still sign in with your other passkeys or an emailed code."}
+              You can still sign in with your other passkeys or an emailed code.
             </p>
             <div className="flex justify-end gap-2">
               <Button onClick={() => setConfirm(null)}>Cancel</Button>

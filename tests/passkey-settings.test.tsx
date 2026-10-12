@@ -210,6 +210,7 @@ describe("Settings > Your sign-in: remove a passkey", () => {
   });
 
   it("SET-PK-12: cancelling the confirm deletes nothing", async () => {
+    s.listPasskeys.mockResolvedValue(ok([pk(), pk({ id: "pk2", device_label: "YubiKey" })]));
     mount();
     const row = (await screen.findByText("MacBook Touch ID")).closest("li")!;
     await userEvent.click(within(row).getByRole("button", { name: /remove/i }));
@@ -217,15 +218,21 @@ describe("Settings > Your sign-in: remove a passkey", () => {
     expect(s.revokePasskey).not.toHaveBeenCalled();
   });
 
-  it("SET-PK-13: removing the only passkey says they can still sign in with an emailed code", async () => {
+  it("SET-PK-13: with exactly one passkey, Remove is disabled with the reason; no dialog, no request", async () => {
     mount();
     const row = (await screen.findByText("MacBook Touch ID")).closest("li")!;
-    await userEvent.click(within(row).getByRole("button", { name: /remove/i }));
-    expect(within(await screen.findByRole("dialog")).getByText(/still sign in with an emailed code/i)).toBeInTheDocument();
+    const btn = within(row).getByRole("button", { name: /remove/i });
+    expect(btn).toBeDisabled();
+    expect(within(row).getByText("Add another passkey before removing this one")).toBeInTheDocument();
+    await userEvent.click(btn);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(s.revokePasskey).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/still sign in with an emailed code/i);
   });
 
   it("SET-PK-14: step-up on delete opens the dialog, then the delete is retried once", async () => {
     s.revokePasskey.mockResolvedValueOnce(fail(401, "step_up_required", { methods: ["email_otp"] })).mockResolvedValueOnce(ok(null));
+    s.listPasskeys.mockResolvedValue(ok([pk(), pk({ id: "pk2", device_label: "YubiKey" })]));
     mount();
     const row = (await screen.findByText("MacBook Touch ID")).closest("li")!;
     await userEvent.click(within(row).getByRole("button", { name: /remove/i }));
@@ -241,6 +248,7 @@ describe("Settings > Your sign-in: remove a passkey", () => {
 
   it("SET-PK-15: the API's 409 (cannot remove the last credential) is explained, not shown raw", async () => {
     s.revokePasskey.mockResolvedValue(fail(409, "conflict"));
+    s.listPasskeys.mockResolvedValue(ok([pk(), pk({ id: "pk2", device_label: "YubiKey" })]));
     mount();
     const row = (await screen.findByText("MacBook Touch ID")).closest("li")!;
     await userEvent.click(within(row).getByRole("button", { name: /remove/i }));
