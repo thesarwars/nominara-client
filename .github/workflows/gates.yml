@@ -1,0 +1,99 @@
+# Runs the app's merge gates (the same four `pnpm gate` runs by hand) on every
+# push and pull request: lint, typecheck, test, build.
+#
+# @nominara/client is `file:../nominara-api/client` and is GENERATED from the
+# API's OpenAPI document (src/ and dist/ are gitignored there), so this job
+# also checks out Nominara/nominara-api (main) next to the app, generates the
+# client and builds it BEFORE installing the app. Both repos are checked out
+# into sibling directories so `../nominara-api/client` resolves unchanged.
+#
+# Owner setup (one time): a READ-ONLY deploy key on Nominara/nominara-api whose
+# private half is the repo secret NOMINARA_API_DEPLOY_KEY on nominara-client.
+#
+# Not run here: Playwright e2e (needs browsers and a stub server; not a
+# merge gate yet).
+
+name: gates
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gates-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: app gates (against nominara-api main)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # The build needs no running API; demo mode is the in-memory backend.
+      NEXT_PUBLIC_NOMINARA_DATA: demo
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: nominara-app
+          persist-credentials: false
+
+      - name: Check out nominara-api (main) for the generated client
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Nominara/nominara-api
+          ref: main
+          path: nominara-api
+          ssh-key: ${{ secrets.NOMINARA_API_DEPLOY_KEY }}
+          persist-credentials: false
+
+      # Version comes from `packageManager` in the app's package.json (pnpm +
+      # sha512), the same pin used locally. minimumReleaseAge is pnpm 11's
+      # default and the app's pnpm-workspace.yaml exclusions travel with the
+      # lockfile install; nothing here overrides either.
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: nominara-app/package.json
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: nominara-app/.nvmrc
+          package-manager-cache: false
+
+      - name: Build the API's generated client
+        working-directory: nominara-api
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm client:generate
+          pnpm --dir client build
+
+      - name: Install the app
+        id: install
+        working-directory: nominara-app
+        run: pnpm install --frozen-lockfile
+
+      # Each gate reports on its own: a failing lint must not hide whether
+      # typecheck, test and build pass. The job still fails if any gate fails.
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: nominara-app
+        run: pnpm lint
+
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: nominara-app
+        run: pnpm typecheck
+
+      - name: Test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: nominara-app
+        run: pnpm test
+
+      - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: nominara-app
+        run: pnpm build
