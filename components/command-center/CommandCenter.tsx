@@ -9,7 +9,7 @@ import { getWorkspaceSummary } from "@/lib/api/workspaces";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { personaDefaults } from "@/lib/persona";
 import { qk, STALE } from "@/lib/query/keys";
-import { useWalletSink } from "@/lib/session";
+import { useWalletSink, useWorkspaces } from "@/lib/session";
 import { useCommandBar } from "@/lib/stores/useCommandBar";
 import { useWorkspaceStore, type ProjectSort } from "@/lib/stores/useWorkspaceStore";
 import { useShell } from "@/components/shell/useShell";
@@ -20,6 +20,7 @@ import { ActionItems } from "./ActionItems";
 import { useActionItems } from "./useActionItems";
 import { HealthStrip } from "./HealthStrip";
 import { MatrixToolbar, NewProjectTile, ProjectGrid, ProjectTable, sortRows, type MatrixControls } from "./ProjectMatrix";
+import { canRunScans, scanRefetchInterval } from "./ScanStatus";
 import { ToolsStrip } from "./ToolsStrip";
 
 /**
@@ -70,7 +71,13 @@ export function CommandCenter() {
     enabled: !!ws && !zeroProjectTier,
     staleTime: STALE.summary,
     placeholderData: (prev) => prev,
+    // Bounded polling for the scan status line (STORY-175 AC5): only while a card is scanning or processing.
+    // Covers runs the stuck-run reaper finishes, which emit no realtime event.
+    refetchInterval: (q) => scanRefetchInterval(q.state.data),
   });
+  const workspaces = useWorkspaces();
+  const canRun = canRunScans(workspaces.data?.find((x) => x.workspace_id === ws)?.role);
+  const tz = me.data?.timezone ?? "UTC";
   const items = useActionItems(ws, !zeroProjectTier, sink);
 
   useEffect(() => {
@@ -139,9 +146,9 @@ export function CommandCenter() {
             />
           </div>
         ) : c.view === "grid" ? (
-          <ProjectGrid engines={c.engines} rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} tile={<NewProjectTile atLimit={atLimit} used={rows.length} max={projectsMax} unlockPlan={unlockPlan} />} />
+          <ProjectGrid tz={tz} canRun={canRun} engines={c.engines} rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} tile={<NewProjectTile atLimit={atLimit} used={rows.length} max={projectsMax} unlockPlan={unlockPlan} />} />
         ) : (
-          <ProjectTable engines={c.engines} rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} />
+          <ProjectTable tz={tz} canRun={canRun} engines={c.engines} rows={rows} hrefFor={(r) => `/p/${r.slug}/${landing}`} />
         )}
       </section>
 

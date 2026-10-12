@@ -83,6 +83,7 @@ export function useDeepScan(ws: string | null, projectId: string | null, project
       setOpen(false);
       const run = r.data;
       qc.setQueryData(qk.run(ws, run.run_id), run);
+      void qc.invalidateQueries({ queryKey: qk.summary(ws) }); // the Command Center card moves to "Scanning" without a reload
       const until = Date.now() + UNDO_MS;
       push(
         {
