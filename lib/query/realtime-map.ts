@@ -20,6 +20,7 @@ export function applyEvent(qc: QueryClient, ws: string, e: RealtimeEvent) {
       break;
     case "run.completed":
     case "run.failed":
+    case "run.canceled":
       if (typeof e.data.run_id === "string") invalidate(qk.run(ws, e.data.run_id));
       if (pid) {
         invalidate(qk.scorecards(ws, pid));

@@ -12,7 +12,7 @@ import { clamp, DAY, hash, isoDay, rng, round1 } from "./random";
 import { auxScoreOf } from "./aux";
 import { sourceIndex } from "./sources";
 import { tasksOf } from "./tasks";
-import type { DemoProject } from "./state";
+import { state, type DemoProject } from "./state";
 
 const TF_DAYS: Record<string, number> = { "7d": 7, "30d": 30, "90d": 90 };
 const TF_N: Record<string, number> = { "7d": 0.26, "30d": 1, "90d": 2.85 };
@@ -344,6 +344,43 @@ export function openBySeverity(p: DemoProject): Record<Severity, number> {
 
 type ProjectSummaryRow = WorkspaceSummaryWire["projects"][number];
 
+/**
+ * The latest scan as the list serves it (STORY-175): the project's newest demo run if one exists (so a
+ * scan started in the demo is seen moving queued -> running -> done), else a finished, rolled-up scan
+ * for a project that has measurements, else null (never scanned).
+ */
+export function lastScanOf(p: DemoProject): NonNullable<ProjectSummaryRow["last_scan"]> | null {
+  const newest = [...state().runs.values()].filter((r) => r.run.project_id === p.id).sort((a, b) => b.queuedAt - a.queuedAt)[0];
+  if (newest) {
+    const r = newest.run;
+    const terminal = r.status !== "queued" && r.status !== "running";
+    return {
+      run_id: r.run_id,
+      status: r.status,
+      trigger: r.trigger,
+      planned_cells: r.planned,
+      settled_cells: r.captured + r.skipped + r.failed,
+      captured_cells: r.captured,
+      started_at: r.started_at,
+      completed_at: r.finished_at,
+      rolled_up: terminal && (r.status === "completed" || r.status === "partial") ? !!p.profile : false,
+    };
+  }
+  if (!p.profile || p.lastRunAt === null) return null;
+  const n = p.promptsActive * 6;
+  return {
+    run_id: p.id,
+    status: "completed",
+    trigger: "scheduled",
+    planned_cells: n,
+    settled_cells: n,
+    captured_cells: n,
+    started_at: new Date(p.lastRunAt - 9 * 60_000).toISOString(),
+    completed_at: new Date(p.lastRunAt).toISOString(),
+    rolled_up: true,
+  };
+}
+
 export function summaryRow(p: DemoProject, plan: Tier, timezone: string): ProjectSummaryRow {
   const sc = scorecards(p, plan, { timeframe: "30d", engines: [], topics: [] }, timezone);
   const gm = growthMap(p, plan, { timeframe: "30d", engines: [], topics: [] }, timezone);
@@ -382,6 +419,7 @@ export function summaryRow(p: DemoProject, plan: Tier, timezone: string): Projec
     engine_scores: engineScores.length ? engineScores : null,
     sparkline_30d: gm.series[0]?.points.map((x) => x.visibility_score) ?? [],
     demo_seeded: true,
+    last_scan: lastScanOf(p),
   };
 }
 

@@ -14,6 +14,7 @@ import { Sparkline } from "@/components/metrics/Sparkline";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { cx } from "@/components/ui/cx";
+import { scanRecency, ScanStatusLine } from "./ScanStatus";
 
 export interface MatrixControls {
   sort: ProjectSort;
@@ -42,7 +43,7 @@ export function sortRows(rows: ProjectSummaryRow[], sort: ProjectSort): ProjectS
     sort === "name"
       ? a.name.localeCompare(b.name)
       : sort === "recency"
-        ? b.created_at.localeCompare(a.created_at)
+        ? (scanRecency(b) ?? -Infinity) - (scanRecency(a) ?? -Infinity) || b.created_at.localeCompare(a.created_at)
         : sort === "tasks"
           ? tasks(b) - tasks(a)
           : (b.visibility_blended ?? -1) - (a.visibility_blended ?? -1),
@@ -135,7 +136,7 @@ function ProjectDemoBadge({ r }: { r: ProjectSummaryRow }) {
   );
 }
 
-function ProjectCard({ r, href, engines }: { r: ProjectSummaryRow; href: string; engines: string[] }) {
+function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; href: string; engines: string[]; tz: string; canRun: boolean }) {
   const tf = "30d";
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong">
@@ -143,6 +144,7 @@ function ProjectCard({ r, href, engines }: { r: ProjectSummaryRow; href: string;
         {r.name}
       </Link>
       <ProjectDemoBadge r={r} />
+      <ScanStatusLine r={r} href={href} tz={tz} canRun={canRun} />
       <div className="flex items-baseline gap-2">
         <span className="text-[13px] text-fg-2">
           <MetricLabel k="visibility_score" className="text-[13px]" />
@@ -207,18 +209,18 @@ export function NewProjectTile({ atLimit, used, max, unlockPlan }: { atLimit: bo
   );
 }
 
-export function ProjectGrid({ rows, hrefFor, tile, engines }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; tile: React.ReactNode; engines: string[] }) {
+export function ProjectGrid({ rows, hrefFor, tile, engines, tz = "UTC", canRun = false }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; tile: React.ReactNode; engines: string[]; tz?: string; canRun?: boolean }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {rows.map((r) => (
-        <ProjectCard key={r.id} r={r} href={hrefFor(r)} engines={engines} />
+        <ProjectCard key={r.id} r={r} href={hrefFor(r)} engines={engines} tz={tz} canRun={canRun} />
       ))}
       {tile}
     </div>
   );
 }
 
-export function ProjectTable({ rows, hrefFor, engines }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; engines: string[] }) {
+export function ProjectTable({ rows, hrefFor, engines, tz = "UTC", canRun = false }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; engines: string[]; tz?: string; canRun?: boolean }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full min-w-[900px] text-[13px]">
@@ -235,6 +237,7 @@ export function ProjectTable({ rows, hrefFor, engines }: { rows: ProjectSummaryR
             <th className="px-3 py-2 font-medium">Rendering</th>
             <th className="px-3 py-2 font-medium">Best / worst</th>
             <th className="px-3 py-2 font-medium">Tasks</th>
+            <th className="px-3 py-2 font-medium">Last scan</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
@@ -267,6 +270,9 @@ export function ProjectTable({ rows, hrefFor, engines }: { rows: ProjectSummaryR
                 {bestWorst(r, engines).worst ? <EngineScore e={bestWorst(r, engines).worst!} /> : "—"}
               </td>
               <td className="px-3 py-2.5 text-fg-2">{taskLine(r.open_tasks_by_severity)}</td>
+              <td className="px-3 py-2.5">
+                <ScanStatusLine r={r} href={hrefFor(r)} tz={tz} canRun={canRun} />
+              </td>
             </tr>
           ))}
         </tbody>
