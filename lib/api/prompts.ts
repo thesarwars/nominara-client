@@ -4,10 +4,26 @@ import type { ActivatePromptsResult, ApiResult, Displacement, CreatePromptResult
 import type { ReparseDiff } from "./pending";
 
 import { routeServed } from "./availability";
+import { MAX_PAGES } from "./paging";
 import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
 
+/**
+ * Every prompt of the project (STORY-134): follows `pagination.cursor_next`, bounded by MAX_PAGES, so a project over
+ * one page is read whole instead of cut at 200. An API that returns no cursor is a single request. A failed page is
+ * the error (a silently shorter list is a false answer); the counts in `summary` are the first page's, they are not per page.
+ */
 export async function listPrompts(projectId: string): Promise<ApiResult<PromptList>> {
-  return settle((await client()).GET("/v1/projects/{id}/prompts", params({ id: projectId }, { limit: "200" })));
+  const c = await client();
+  const prompts: PromptList["prompts"] = [];
+  let cursor: string | undefined;
+  for (let n = 0; n < MAX_PAGES; n++) {
+    const r = await settle<PromptList>(c.GET("/v1/projects/{id}/prompts", params({ id: projectId }, { limit: "200", cursor })));
+    if (!r.ok) return r;
+    prompts.push(...r.data.prompts);
+    if (!r.pagination?.has_more || !r.pagination.cursor_next) return { ...r, data: { ...r.data, prompts } };
+    cursor = r.pagination.cursor_next;
+  }
+  return { ok: false, status: 503, error: { code: "degraded", message: "The prompt list did not end.", request_id: "" }, wallet: null };
 }
 
 /** Manual prompt — always 0 credits (FR-PA-03a). */
