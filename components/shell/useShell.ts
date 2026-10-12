@@ -17,7 +17,11 @@ export function useShell() {
   const sink = useWalletSink(ws);
   const projects = useQuery({ queryKey: qk.projects(ws ?? ""), queryFn: async () => unwrap(await listProjects(), sink), enabled: !!ws, staleTime: 60_000 });
   const projectsMax = entNumber(ents.data, "projects.max");
-  return { me, ws, ents, wallet, projects, zeroProjectTier: projectsMax === 0, projectsMax };
+  // Zero-project tier = the plan allows none AND the workspace holds none (STORY-145). A downgrade pauses excess projects
+  // and keeps them (STORY-077), so `projects.max === 0` alone would hide a matrix that still exists. Null is not zero:
+  // a failed entitlements read, and a projects list that has not loaded (or failed), are not proof of an empty workspace.
+  const zeroProjectTier = projectsMax === 0 && projects.data !== undefined && projects.data.length === 0;
+  return { me, ws, ents, wallet, projects, zeroProjectTier, projectsMax };
 }
 
 /** Workspace switch: new token, FULL cache reset, socket re-subscribes (ui-ux §2). */
