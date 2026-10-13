@@ -15,7 +15,7 @@ vi.mock("@/lib/env", () => ({
     return env.demo ? "demo" : "api";
   },
 }));
-vi.mock("@/lib/api/settings", () => ({ listPasskeys: vi.fn(), revokePasskey: vi.fn(), listOauthLinks: vi.fn(), unlinkOauth: vi.fn() }));
+vi.mock("@/lib/api/settings", () => ({ listPasskeys: vi.fn(), renamePasskey: vi.fn(), revokePasskey: vi.fn(), listOauthLinks: vi.fn(), unlinkOauth: vi.fn() }));
 vi.mock("@/components/shell/useShell", () => ({
   useShell: () => ({ me: { data: { timezone: "UTC", active_workspace_id: "w1", user: { email: "owner@example.com" } } }, ws: "w1" }),
 }));
@@ -256,6 +256,89 @@ describe("Settings > Your sign-in: remove a passkey", () => {
     await waitFor(() => expect(toasts()).toHaveLength(1));
     expect(toasts()[0]!.body).toMatch(/only passkey|add another/i);
     expect(toasts()[0]!.body).not.toMatch(/server says/);
+  });
+});
+
+describe("Settings > Your sign-in: rename a passkey", () => {
+  const openRename = async (rowText: string) => {
+    const row = (await screen.findByText(rowText)).closest("li")!;
+    await userEvent.click(within(row).getByRole("button", { name: /^rename/i }));
+    return within(await screen.findByRole("dialog", { name: /rename this passkey/i }));
+  };
+
+  it("SET-PK-18: Rename opens a dialog prefilled with the current name; saving sends the trimmed label for that id, refreshes the list and confirms", async () => {
+    s.renamePasskey.mockResolvedValue(ok(null));
+    mount();
+    const dlg = await openRename("MacBook Touch ID");
+    const input = dlg.getByLabelText(/passkey name/i);
+    expect(input).toHaveValue("MacBook Touch ID");
+    await userEvent.clear(input);
+    await userEvent.type(input, "  Work laptop ");
+    s.listPasskeys.mockResolvedValue(ok([pk({ device_label: "Work laptop" })]));
+    await userEvent.click(dlg.getByRole("button", { name: /save name/i }));
+    await waitFor(() => expect(s.renamePasskey).toHaveBeenCalledWith("pk1", "Work laptop"));
+    expect(await screen.findByText("Work laptop")).toBeInTheDocument();
+    expect(toasts().some((t) => t.title === "Passkey renamed")).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("SET-PK-19: an unnamed passkey starts empty, and an empty or blank name cannot be saved", async () => {
+    s.listPasskeys.mockResolvedValue(ok([pk({ device_label: null })]));
+    mount();
+    const dlg = await openRename("Passkey");
+    const input = dlg.getByLabelText(/passkey name/i);
+    expect(input).toHaveValue("");
+    expect(dlg.getByRole("button", { name: /save name/i })).toBeDisabled();
+    await userEvent.type(input, "   ");
+    expect(dlg.getByRole("button", { name: /save name/i })).toBeDisabled();
+    expect(s.renamePasskey).not.toHaveBeenCalled();
+  });
+
+  it("SET-PK-20: cancelling renames nothing", async () => {
+    mount();
+    const dlg = await openRename("MacBook Touch ID");
+    await userEvent.type(dlg.getByLabelText(/passkey name/i), " v2");
+    await userEvent.click(dlg.getByRole("button", { name: /cancel/i }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(s.renamePasskey).not.toHaveBeenCalled();
+  });
+
+  it("SET-PK-21: a 403 (not your passkey) is explained in the dialog, which stays open; the raw server message is not shown", async () => {
+    s.renamePasskey.mockResolvedValue(fail(403, "forbidden"));
+    mount();
+    const dlg = await openRename("MacBook Touch ID");
+    await userEvent.type(dlg.getByLabelText(/passkey name/i), "x");
+    await userEvent.click(dlg.getByRole("button", { name: /save name/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/isn.t on your account/i);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/server says/);
+    expect(toasts().some((t) => t.title === "Passkey renamed")).toBe(false);
+  });
+
+  it("SET-PK-22: Enter submits, and the label field enforces the contract's 100-character limit", async () => {
+    s.renamePasskey.mockResolvedValue(ok(null));
+    mount();
+    const dlg = await openRename("MacBook Touch ID");
+    const input = dlg.getByLabelText(/passkey name/i);
+    expect(input).toHaveAttribute("maxlength", "100");
+    await userEvent.type(input, "!{Enter}");
+    await waitFor(() => expect(s.renamePasskey).toHaveBeenCalledWith("pk1", "MacBook Touch ID!"));
+  });
+
+  it("SET-PK-23: the demo backend renames the caller's own passkey in memory, rejects a bad label, and refuses an unknown id", async () => {
+    const { demoFetch } = await import("@/lib/demo/backend");
+    const { DEMO_EMAIL } = await import("@/lib/demo/seed");
+    const base = "http://demo.nominara.internal";
+    const login = await demoFetch(new Request(`${base}/v1/auth/otp/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: DEMO_EMAIL, code: "12345678" }) }));
+    const cookie = (login.headers.getSetCookie()[0] ?? "").split(";")[0]!;
+    const call = (path: string, method = "GET", body?: unknown) => demoFetch(new Request(`${base}${path}`, { method, headers: { cookie, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }));
+    const list = async () => ((await (await call("/v1/me/passkeys")).json()) as { data: { id: string; device_label: string | null }[] }).data;
+    const first = (await list())[0]!;
+    expect((await call(`/v1/me/passkeys/${first.id}`, "PATCH", { device_label: "" })).status).toBe(400);
+    expect((await call(`/v1/me/passkeys/${first.id}`, "PATCH", { device_label: "x".repeat(101) })).status).toBe(400);
+    expect((await call("/v1/me/passkeys/nope", "PATCH", { device_label: "Work laptop" })).status).toBe(403);
+    expect((await call(`/v1/me/passkeys/${first.id}`, "PATCH", { device_label: "Work laptop" })).status).toBe(200);
+    expect((await list()).find((k) => k.id === first.id)!.device_label).toBe("Work laptop");
   });
 });
 

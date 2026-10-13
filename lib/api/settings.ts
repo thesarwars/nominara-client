@@ -58,6 +58,11 @@ export async function listPasskeys(): Promise<ApiResult<Passkeys>> {
   return settle((await client()).GET("/v1/me/passkeys"));
 }
 
+/** The label is yours to name (1-100 characters); needs no step-up. 403 when the passkey is not the caller's. */
+export async function renamePasskey(id: string, deviceLabel: string): Promise<ApiResult<null>> {
+  return settle((await client()).PATCH("/v1/me/passkeys/{id}", { ...params({ id }), body: { device_label: deviceLabel } }));
+}
+
 export async function revokePasskey(id: string): Promise<ApiResult<null>> {
   return settle((await client()).DELETE("/v1/me/passkeys/{id}", params({ id })));
 }

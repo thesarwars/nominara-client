@@ -430,6 +430,19 @@ export const settingsRoutes: Route[] = [
     },
   ],
   [
+    "PATCH",
+    /^\/v1\/me\/passkeys\/([^/]+)$/,
+    (ctx, m) => {
+      const label = (ctx.body as { device_label?: unknown }).device_label;
+      if (typeof label !== "string" || label.length < 1 || label.length > 100) return problem(400, "validation_failed", "device_label must be 1 to 100 characters.");
+      const u = state().users.get(ctx.userId ?? "") as { passkeys?: { id: string; device_label: string | null }[] } | undefined;
+      const k = u?.passkeys?.find((x) => x.id === m[1]);
+      if (!k) return problem(403, "forbidden", "Not your passkey.");
+      k.device_label = label;
+      return json(null);
+    },
+  ],
+  [
     "DELETE",
     /^\/v1\/me\/passkeys\/([^/]+)$/,
     (ctx, m) => {
