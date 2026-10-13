@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { listOauthLinks, listPasskeys, revokePasskey, unlinkOauth } from "@/lib/api/settings";
+import { listOauthLinks, listPasskeys, renamePasskey, revokePasskey, unlinkOauth } from "@/lib/api/settings";
 import { fmtDate } from "@/lib/format";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { passkeyAddOptions, passkeyAddVerify, passkeyCreateCredential, passkeyCreateSupported } from "@/components/onboarding/authClient";
 import { Modal } from "@/components/ui/Overlay";
-import { Section } from "./SettingsShell";
+import { field, Section } from "./SettingsShell";
 import { StepUpDialog } from "./StepUpDialog";
 
 const noopSubscribe = () => () => {};
@@ -31,6 +31,7 @@ export function SecuritySettings() {
   const [adding, setAdding] = useState(false);
   const [note, setNote] = useState<{ text: string; quiet: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; label: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; label: string; error: string | null } | null>(null);
   const [stepUp, setStepUp] = useState<{ methods: string[]; then: () => void } | null>(null);
   const stepUpMethods = (e: { details?: Record<string, unknown> }) => {
     const m = (e.details as { methods?: string[] } | undefined)?.methods;
@@ -70,6 +71,15 @@ export function SecuritySettings() {
       err(e);
     },
   });
+  const rename = useMutation({
+    mutationFn: async (v: { id: string; label: string }) => unwrap(await renamePasskey(v.id, v.label)),
+    onSuccess: () => {
+      setRenaming(null);
+      push({ title: "Passkey renamed" });
+      return qc.invalidateQueries({ queryKey: ["me", "passkeys"] });
+    },
+    onError: (e: Error) => setRenaming((r) => (r ? { ...r, error: e instanceof ApiError && e.status === 403 ? "That passkey isn’t on your account any more. Refresh and try again." : "We couldn’t rename it. Try again." } : r)),
+  });
   const unlink = useMutation({ mutationFn: async (p: "google" | "github" | "microsoft") => unwrap(await unlinkOauth(p)), onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "oauth"] }), onError: err });
   const list = passkeys.data ?? [];
   return (
@@ -85,6 +95,9 @@ export function SecuritySettings() {
               </span>
               <span className="ml-auto flex items-center gap-2">
                 {list.length <= 1 && <span className="text-[12px] text-muted">Add another passkey before removing this one</span>}
+                <Button size="sm" variant="ghost" className="h-7 text-[12px]" aria-label={`Rename ${k.device_label ?? "passkey"}`} onClick={() => setRenaming({ id: k.id, label: k.device_label ?? "", error: null })}>
+                  Rename
+                </Button>
                 <Button size="sm" variant="ghost" className="h-7 text-[12px] text-critical" disabled={list.length <= 1} aria-label={`Remove ${k.device_label ?? "passkey"}`} onClick={() => setConfirm({ id: k.id, label: k.device_label ?? "this passkey" })}>
                 Remove
               </Button>
@@ -127,6 +140,34 @@ export function SecuritySettings() {
               </Button>
             </div>
           </div>
+        </Modal>
+        <Modal open={!!renaming} onOpenChange={(o) => !o && setRenaming(null)} title="Rename this passkey" description="Pick a name you will recognise, like “Work laptop” or “YubiKey”.">
+          <form
+            className="space-y-3 text-[13px]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const label = renaming?.label.trim() ?? "";
+              if (renaming && label) rename.mutate({ id: renaming.id, label });
+            }}
+          >
+            <label className="block space-y-1">
+              <span className="text-fg-2">Passkey name</span>
+              <input value={renaming?.label ?? ""} onChange={(e) => setRenaming((r) => (r ? { ...r, label: e.target.value, error: null } : r))} maxLength={100} autoFocus autoComplete="off" className={field} />
+            </label>
+            {renaming?.error && (
+              <p role="alert" className="text-[12px] text-critical">
+                {renaming.error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button type="button" onClick={() => setRenaming(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" disabled={rename.isPending || !renaming?.label.trim()}>
+                Save name
+              </Button>
+            </div>
+          </form>
         </Modal>
         <StepUpDialog
           open={!!stepUp}
