@@ -10,7 +10,6 @@ import { minPlanFor } from "@/lib/plans/snapshot";
 import { personaDefaults } from "@/lib/persona";
 import { qk, STALE } from "@/lib/query/keys";
 import { useWalletSink, useWorkspaces } from "@/lib/session";
-import { useCommandBar } from "@/lib/stores/useCommandBar";
 import { useWorkspaceStore, type ProjectSort } from "@/lib/stores/useWorkspaceStore";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -33,7 +32,6 @@ export function CommandCenter() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const openCommand = useCommandBar((s) => s.setOpen);
   const { me, ws, ents, wallet, zeroProjectTier, projectsMax } = useShell();
   const sink = useWalletSink(ws);
   const store = useWorkspaceStore();
@@ -93,16 +91,6 @@ export function CommandCenter() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
-      <button
-        type="button"
-        onClick={() => openCommand(true)}
-        className="flex h-12 w-full items-center gap-3 rounded-lg border border-line bg-surface px-4 text-left text-sm text-muted shadow-sm hover:border-line-strong"
-      >
-        <Icon name="search" size={16} />
-        <span className="flex-1 truncate">Ask or command… “which brands are losing share of voice in Perplexity this week”</span>
-        <kbd className="rounded border border-line bg-surface-2 px-1.5 text-[11px]">⌘K</kbd>
-      </button>
-
       {ents.data && wallet.data ? (
         <HealthStrip ws={ws!} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
       ) : (
