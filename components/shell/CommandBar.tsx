@@ -167,7 +167,7 @@ function CommandBody({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
                   onChange={(e) => (setQ(e.target.value), setSel(0), setResolution("local · free"))}
                   placeholder="Ask or command…  “which brands are losing share of voice in Perplexity this week”"
                   aria-label="Ask or command"
-                  className="h-12 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-subtle focus-visible:outline-none"
+                  className="h-12 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-subtle focus-visible:outline-none!"
                 />
                 <span className="text-[11px] text-muted" aria-live="polite">
                   {resolution}
