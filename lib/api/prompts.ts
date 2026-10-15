@@ -1,6 +1,6 @@
 "use server";
 
-import type { ActivatePromptsResult, ApiResult, Displacement, CreatePromptResult, GeneratePromptsResult, Matrix, PromptList, PromptListItem, ResultDocument, Topic, UpdatePromptBody } from "./contract";
+import type { ActivatePromptsResult, ApiResult, Displacement, CreatePromptResult, GeneratePromptsResult, Matrix, PromptActivationPreview, PromptList, PromptListItem, ResultDocument, Topic, UpdatePromptBody } from "./contract";
 import type { ReparseDiff } from "./pending";
 
 import { routeServed } from "./availability";
@@ -32,9 +32,18 @@ export async function createPrompt(projectId: string, text: string): Promise<Api
   return settle(c.POST("/v1/projects/{id}/prompts", { ...params({ id: projectId }), body: { text }, headers: { "Idempotency-Key": idempotencyKey("prompt-create") } }));
 }
 
-export async function updatePrompt(promptId: string, body: UpdatePromptBody): Promise<ApiResult<PromptListItem>> {
+/**
+ * Moving a prompt out of `archived` is priced like any activation (STORY-046): pass the figure the operator was
+ * shown as `confirmedCredits` and it is sent as X-Nominara-Confirmed-Credits. Omitted for 0 and for every other edit.
+ */
+export async function updatePrompt(promptId: string, body: UpdatePromptBody, confirmedCredits?: number): Promise<ApiResult<PromptListItem>> {
   const c = await client();
-  return settle(c.PATCH("/v1/prompts/{id}", { ...params({ id: promptId }), body }) as never);
+  return settle(c.PATCH("/v1/prompts/{id}", { ...params({ id: promptId }), body, headers: confirmedHeaders(confirmedCredits) }) as never);
+}
+
+/** The guard header only when the action is charged: a free activation sends none (and a 0 would be a mismatch of nothing). */
+function confirmedHeaders(confirmedCredits?: number): Record<string, string> {
+  return confirmedCredits !== undefined && confirmedCredits > 0 ? { "X-Nominara-Confirmed-Credits": String(confirmedCredits) } : {};
 }
 
 /** One batch of 15 candidates. Generating is free; activation is what is priced. */
@@ -49,9 +58,22 @@ export async function generateBatch(projectId: string, topicHint?: string): Prom
   );
 }
 
-export async function activatePrompts(projectId: string, promptIds: string[]): Promise<ApiResult<ActivatePromptsResult>> {
+/** Read-only, 0 credits: the exact price of activating these prompts, and how many are free vs charged. */
+export async function previewPromptActivation(projectId: string, promptIds: string[]): Promise<ApiResult<PromptActivationPreview>> {
   const c = await client();
-  return settle(c.POST("/v1/projects/{id}/prompts/activate", { ...params({ id: projectId }), body: { prompt_ids: promptIds }, headers: { "Idempotency-Key": idempotencyKey("prompts-activate") } }));
+  return settle(c.POST("/v1/projects/{id}/prompts/activate/preview", { ...params({ id: projectId }), body: { prompt_ids: promptIds } }));
+}
+
+/** Echoes the previewed figure as X-Nominara-Confirmed-Credits when it is above 0 (a mismatch is 409 price_changed). */
+export async function activatePrompts(projectId: string, promptIds: string[], confirmedCredits?: number): Promise<ApiResult<ActivatePromptsResult>> {
+  const c = await client();
+  return settle(
+    c.POST("/v1/projects/{id}/prompts/activate", {
+      ...params({ id: projectId }),
+      body: { prompt_ids: promptIds },
+      headers: { "Idempotency-Key": idempotencyKey("prompts-activate"), ...confirmedHeaders(confirmedCredits) },
+    }),
+  );
 }
 
 export async function getMatrix(projectId: string, q: { timeframe: string; engines: string }): Promise<ApiResult<Matrix>> {

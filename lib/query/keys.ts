@@ -28,6 +28,7 @@ export const qk = {
   discovery: (ws: string, id: string) => ["ws", ws, "project", id, "discovery"] as const,
   run: (ws: string, runId: string) => ["ws", ws, "run", runId] as const,
   prompts: (ws: string, id: string) => ["ws", ws, "project", id, "prompts"] as const,
+  activationQuote: (ws: string, id: string, ids: readonly string[]) => ["ws", ws, "project", id, "activation-quote", [...ids].sort().join(",")] as const,
   matrix: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "matrix", f] as const) : (["ws", ws, "project", id, "matrix"] as const)),
   result: (ws: string, resultId: string) => ["ws", ws, "result", resultId] as const,
   displacements: (ws: string, id: string) => ["ws", ws, "project", id, "displacements"] as const,

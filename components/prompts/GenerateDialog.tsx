@@ -1,10 +1,11 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { GeneratePromptsResult } from "@/lib/api/contract";
-import { activatePrompts, generateBatch } from "@/lib/api/prompts";
+import { unwrap } from "@/lib/api/errors";
+import { activatePrompts, generateBatch, previewPromptActivation } from "@/lib/api/prompts";
 import { requiresConfirmation } from "@/lib/credits/escalation";
 import { priceLabel } from "@/lib/credits/schedule";
 import { fmtInt } from "@/lib/format";
@@ -12,10 +13,12 @@ import { qk } from "@/lib/query/keys";
 import { useWalletSink } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { inputCls } from "@/components/onboarding/Frame";
+import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
+import { activationFailure } from "./activation";
 
 type Variant = GeneratePromptsResult["variants"][number];
 
@@ -34,8 +37,10 @@ export function preselect(variants: Variant[], slots: number): string[] {
 }
 
 /**
- * Generate → review → activate (FR-PA-03a, plans §10). Generating and rejecting are free; each
- * activated prompt is priced from the entitlements, and the total is restated on the control.
+ * Generate → review → activate (FR-PA-03a, plans §10; STORY-046). Generating and rejecting are free.
+ * Activation is priced by the server: the quote (POST /prompts/activate/preview) is shown on the control
+ * before the click, echoed back as X-Nominara-Confirmed-Credits when above 0, and a 409 price_changed
+ * re-quotes and waits for a new click — it is never retried with the new number on its own.
  */
 export function GenerateDialog({
   open,
@@ -44,7 +49,6 @@ export function GenerateDialog({
   projectId,
   slots,
   cap,
-  pricePerPrompt,
   available,
 }: {
   open: boolean;
@@ -53,7 +57,6 @@ export function GenerateDialog({
   projectId: string;
   slots: number;
   cap: number;
-  pricePerPrompt: number;
   available: number;
 }) {
   const qc = useQueryClient();
@@ -66,14 +69,34 @@ export function GenerateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const price = picked.length * pricePerPrompt;
+  const [priceChanged, setPriceChanged] = useState<{ shown: number; recomputed: number | null } | null>(null);
+  const [shortfall, setShortfall] = useState<Shortfall | null>(null);
+
   const over = picked.length > slots;
+  const quote = useQuery({
+    queryKey: qk.activationQuote(ws, projectId, picked),
+    queryFn: async () => unwrap(await previewPromptActivation(projectId, picked), sink),
+    enabled: !!batch && picked.length > 0 && !over,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const q = quote.data;
+  const price = q?.credits ?? 0;
   const needsConfirm = useMemo(() => requiresConfirmation({ debit: price, available, zeroProjectTier: false }), [price, available]);
 
   const reset = () => {
     setBatch(null);
     setPicked([]);
     setConfirming(false);
+    setError(null);
+    setPriceChanged(null);
+    setShortfall(null);
+  };
+  const pick = (next: (x: string[]) => string[]) => {
+    setPicked(next);
+    setConfirming(false);
+    setPriceChanged(null);
+    setShortfall(null);
     setError(null);
   };
 
@@ -90,21 +113,32 @@ export function GenerateDialog({
   };
 
   const activate = async () => {
-    if (needsConfirm && !confirming) return setConfirming(true);
+    if (!q) return;
+    if ((needsConfirm || priceChanged) && !confirming) return setConfirming(true);
+    const shown = q.credits;
     setBusy(true);
     setError(null);
-    const r = await activatePrompts(projectId, picked);
+    const r = await activatePrompts(projectId, picked, shown);
     setBusy(false);
     if (r.wallet) sink(r.wallet);
     if (!r.ok) {
       setConfirming(false);
-      return setError(r.error.code === "entitlement_exceeded" ? `${r.error.message} Free up slots, add a project, or upgrade.` : r.error.message);
+      const f = activationFailure(r.error, shown);
+      if (f.kind === "price_changed") {
+        setPriceChanged({ shown, recomputed: f.recomputed });
+        setConfirming(true); // the new figure is shown first, and a fresh click is what spends it
+        void quote.refetch();
+        return;
+      }
+      if (f.kind === "shortfall") return setShortfall(f.shortfall);
+      if (f.kind === "superseded") qc.invalidateQueries({ queryKey: qk.prompts(ws, projectId) });
+      return setError(f.message);
     }
     qc.invalidateQueries({ queryKey: qk.prompts(ws, projectId) });
     qc.invalidateQueries({ queryKey: qk.matrix(ws, projectId) });
     qc.invalidateQueries({ queryKey: qk.projects(ws) });
     qc.invalidateQueries({ queryKey: qk.wallet(ws) });
-    push({ title: `${r.data.summary.activated} prompts activated`, body: `${priceLabel(price)}. They join the next scheduled scan.` });
+    push({ title: `${r.data.summary.activated} prompts activated`, body: `${priceLabel(r.data.credits_charged)}. They join the next scheduled scan.` });
     reset();
     onOpenChange(false);
   };
@@ -154,7 +188,7 @@ export function GenerateDialog({
                     type="checkbox"
                     className="mt-0.5"
                     checked={picked.includes(v.prompt_id)}
-                    onChange={(e) => setPicked((x) => (e.target.checked ? [...x, v.prompt_id] : x.filter((y) => y !== v.prompt_id)))}
+                    onChange={(e) => pick((x) => (e.target.checked ? [...x, v.prompt_id] : x.filter((y) => y !== v.prompt_id)))}
                   />
                   <span className="flex-1 text-fg">{v.text}</span>
                   <span className="text-[11px] text-muted">
@@ -164,30 +198,58 @@ export function GenerateDialog({
               </li>
             ))}
           </ul>
-          {confirming && (
+          {priceChanged && (
             <p role="alert" className="rounded-md bg-warn-bg px-3 py-2 text-[13px] text-warn">
-              Activate {picked.length} prompts for {priceLabel(price)}? Wallet {fmtInt(available)} → {fmtInt(available - price)}. Scheduled tracking of them is then included at 0 credits.
+              The price changed{priceChanged.recomputed !== null ? ` from ${priceLabel(priceChanged.shown)} to ${priceLabel(priceChanged.recomputed)}` : ""}. Review it before confirming.
+            </p>
+          )}
+          {q && (
+            <p className="tnum text-[12px] text-fg-2" data-testid="activation-split">
+              {fmtInt(q.prompts.free)} free · {fmtInt(q.prompts.charged)} charged{q.prompts.already_active > 0 ? ` · ${fmtInt(q.prompts.already_active)} already active` : ""} — total {priceLabel(q.credits)}
+            </p>
+          )}
+          {confirming && q && !shortfall && (
+            <p role="alert" className="rounded-md bg-warn-bg px-3 py-2 text-[13px] text-warn">
+              Activate {picked.length} prompts for {priceLabel(price)}? Wallet {fmtInt(available)} → {fmtInt(Math.max(0, available - price))}. Scheduled tracking of them is then included at 0 credits.
             </p>
           )}
           {over && <p className="text-[13px] text-critical">You picked {picked.length}, but only {slots} slots are left.</p>}
-          {error && <p className="text-[13px] text-critical">{error}</p>}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex flex-wrap gap-3 text-[12px]">
-              <button type="button" onClick={() => onOpenChange(false)} className="font-medium text-primary-ink hover:underline">
-                Free up slots
+          {quote.isError && !over && (
+            <p role="alert" className="text-[13px] text-critical">
+              We couldn’t get the exact price, so nothing can be activated yet.{" "}
+              <button type="button" className="font-medium underline" onClick={() => void quote.refetch()}>
+                Retry
               </button>
-              <Link href="/settings/billing?addon=extra_project" className="font-medium text-primary-ink hover:underline">
-                Add a project
-              </Link>
-              <Link href="/settings/plan" className="font-medium text-primary-ink hover:underline">
-                Upgrade
-              </Link>
+            </p>
+          )}
+          {error && <p role="alert" className="text-[13px] text-critical">{error}</p>}
+          {shortfall ? (
+            <ShortfallPanel shortfall={shortfall} onClose={() => setShortfall(null)} />
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap gap-3 text-[12px]">
+                <button type="button" onClick={() => onOpenChange(false)} className="font-medium text-primary-ink hover:underline">
+                  Free up slots
+                </button>
+                <Link href="/settings/billing?addon=extra_project" className="font-medium text-primary-ink hover:underline">
+                  Add a project
+                </Link>
+                <Link href="/settings/plan" className="font-medium text-primary-ink hover:underline">
+                  Upgrade
+                </Link>
+              </div>
+              <Button variant="primary" onClick={activate} disabled={busy || picked.length === 0 || over || !q || quote.isFetching}>
+                {!q && picked.length > 0 && !over ? (
+                  "Getting the exact price…"
+                ) : (
+                  <>
+                    {confirming ? "Confirm — " : "Activate "}
+                    {picked.length} — {priceLabel(price)}
+                  </>
+                )}
+              </Button>
             </div>
-            <Button variant="primary" onClick={activate} disabled={busy || picked.length === 0 || over || price > available}>
-              {confirming ? "Confirm — " : "Activate "}
-              {picked.length} — {priceLabel(price)}
-            </Button>
-          </div>
+          )}
         </div>
       )}
     </Modal>

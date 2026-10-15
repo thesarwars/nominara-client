@@ -1,15 +1,34 @@
 /** DEMO ONLY. Prompts, matrix, results (api-specification §3 Prompts, Tracking; §6). */
-import type { ActivatePromptsResult, GeneratePromptsResult, PromptList } from "@/lib/api/contract";
+import type { ActivatePromptsResult, GeneratePromptsResult, PromptActivationPreview, PromptList } from "@/lib/api/contract";
 import type { ReparseDiff } from "@/lib/api/pending";
 import type { Topic } from "@/lib/api/contract";
 import { displacementsOf } from "../competitive";
 import { toWireDisplacement } from "../wire";
 import { topicWire } from "../data";
-import { available, debit, json, problem, projectOf, workspaceOf, type Route } from "../http";
+import { available, debit, json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
 import { planValue } from "../plans";
 import { locateResult, matrixFor, promptsOf, resultDocument, uuidFrom, type DemoPrompt } from "../prompts";
 import { hash } from "../random";
 import { state } from "../state";
+
+/** What activating `ids` costs (STORY-046): only archived prompts are charged; an already-active one is a no-op. */
+function activationQuote(p: NonNullable<ReturnType<typeof projectOf>>, plan: string, ids: string[]) {
+  const all = promptsOf(p);
+  const chosen = all.filter((x) => ids.includes(x.id) && x.status === "archived");
+  const unit = Number(planValue(plan as never, "prompts.credits_per_generated") ?? 1);
+  const credits = unit * chosen.length;
+  return { chosen, credits, prompts: { requested: ids.length, already_active: ids.length - chosen.length, free: unit === 0 ? chosen.length : 0, charged: unit === 0 ? 0 : chosen.length } };
+}
+
+/** The guard for a charged activation: the shown figure must be sent (400) and must equal the server's (409). A free one needs none. */
+function confirmedFigure(ctx: Ctx, credits: number): Response | null {
+  if (credits <= 0) return null;
+  const raw = ctx.req.headers.get("x-nominara-confirmed-credits");
+  if (raw === null) return problem(400, "validation_failed", "X-Nominara-Confirmed-Credits is required for a charged activation.");
+  const shown = Number(raw);
+  if (shown !== credits) return problem(409, "price_changed", "The price changed. Review the new figure.", { shown, recomputed: credits, reason: "plan_changed" });
+  return null;
+}
 
 const strip = ({ topic: _t, ...rest }: DemoPrompt) => rest;
 
@@ -82,6 +101,16 @@ export const promptRoutes: Route[] = [
         const b = ctx.body as { status?: DemoPrompt["status"]; is_priority?: boolean; text?: string };
         if (b.status === "active" && prompt.status === "archived" && promptsOf(p).filter((x) => x.status !== "archived").length >= p.promptsCap)
           return problem(403, "entitlement_exceeded", "No prompt slots left on this project.", { key: "prompts.max_per_project", limit: p.promptsCap });
+        const reactivating = b.status === "active" && prompt.status === "archived";
+        const ws = state().workspaces.get(p.workspaceId)!;
+        const quote = reactivating ? activationQuote(p, ws.plan, [prompt.id]) : null;
+        if (quote) {
+          const refused = confirmedFigure(ctx, quote.credits);
+          if (refused) return refused;
+          const w = state().wallets.get(ws.id)!;
+          if (available(w) < quote.credits) return problem(402, "insufficient_credits", `This needs ${quote.credits} credits.`, { required: quote.credits, available: available(w), packs: [] });
+          debit(ws.id, quote.credits, "prompt_activate", p.id, "prompt_batch");
+        }
         if (b.status) prompt.status = b.status;
         if (b.is_priority !== undefined) prompt.is_priority = b.is_priority;
         if (b.text) prompt.text = b.text;
@@ -159,12 +188,13 @@ export const promptRoutes: Route[] = [
       if (!p) return problem(404, "not_found", "Project not found.");
       const ids = (ctx.body as { prompt_ids?: string[] }).prompt_ids ?? [];
       const all = promptsOf(p);
-      const chosen = all.filter((x) => ids.includes(x.id) && x.status === "archived");
+      const { chosen, credits: price } = activationQuote(p, ws.plan, ids);
       const activeNow = all.filter((x) => x.status !== "archived").length;
       const slots = p.promptsCap - activeNow;
       if (chosen.length > slots)
         return problem(403, "entitlement_exceeded", `Only ${slots} prompt slot${slots === 1 ? "" : "s"} left.`, { key: "prompts.max_per_project", limit: p.promptsCap, current: activeNow, remaining: slots });
-      const price = Number(planValue(ws.plan, "prompts.credits_per_generated") ?? 1) * chosen.length;
+      const refused = confirmedFigure(ctx, price);
+      if (refused) return refused;
       const w = state().wallets.get(ws.id)!;
       if (available(w) < price) return problem(402, "insufficient_credits", `This needs ${price} credits.`, { required: price, available: available(w), packs: [] });
       for (const x of chosen) x.status = "active";
@@ -176,9 +206,20 @@ export const promptRoutes: Route[] = [
         coverage: { activated: all.filter((x) => x.status === "active" && x.generation_batch_id).length, generated: all.filter((x) => x.generation_batch_id).length },
         prompts_active: p.promptsActive,
         prompts_cap: p.promptsCap,
-        credits_charged: 0,
+        credits_charged: price,
       };
       return json(body);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/prompts\/activate\/preview$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const ws = workspaceOf(ctx)!;
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const q = activationQuote(p, ws.plan, (ctx.body as { prompt_ids?: string[] }).prompt_ids ?? []);
+      return json({ credits: q.credits, prompts: q.prompts, credits_charged: 0 } satisfies PromptActivationPreview);
     },
   ],
   [
