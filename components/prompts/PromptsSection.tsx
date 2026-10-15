@@ -12,12 +12,14 @@ import { engineLabel } from "@/lib/engines";
 import { fmtInt, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
+import { useCan } from "@/lib/permissions/useCan";
 import { ent, useWalletSink } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { inputCls } from "@/components/onboarding/Frame";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
@@ -50,6 +52,9 @@ export function PromptsSection() {
   const sink = useWalletSink(ws);
   const pid = project?.id ?? "";
   const enabled = !!ws && !!project;
+  // Every write on this screen is prompt:write (generate, activate, create, PATCH); manager is scoped to its projects.
+  const write = useCan("prompt:write", { projectId: pid || null });
+  const writeReason = reasonId(write, "prompt-write-reason");
   const tz = me.data?.timezone ?? "UTC";
   const mq = { timeframe: ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d", engines: filters.engines.join(",") };
 
@@ -182,12 +187,13 @@ export function PromptsSection() {
             </span>
           ) : (
             <>
-              <Button size="sm" variant="primary" onClick={() => setGenerating(true)}>
+              <Button size="sm" variant="primary" onClick={() => setGenerating(true)} disabled={!write.allowed} aria-describedby={writeReason}>
                 <Icon name="plus" size={14} /> Generate prompts
               </Button>
-              <Button size="sm" onClick={() => setAdding((a) => !a)}>
+              <Button size="sm" onClick={() => setAdding((a) => !a)} disabled={!write.allowed} aria-describedby={writeReason}>
                 <Icon name="plus" size={14} /> Add manually — free
               </Button>
+              <PermissionReason id="prompt-write-reason" can={write} />
             </>
           )}
         </div>
@@ -203,7 +209,7 @@ export function PromptsSection() {
               New prompt
             </label>
             <input id="new-prompt" className={cx(inputCls, "min-w-[280px] flex-1")} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write it the way a buyer would ask an AI assistant" maxLength={500} />
-            <Button type="submit" variant="primary" disabled={!draft.trim() || add.isPending}>
+            <Button type="submit" variant="primary" disabled={!write.allowed || !draft.trim() || add.isPending}>
               Add — free
             </Button>
             {addError && <p className="w-full text-[13px] text-critical">{addError}</p>}
@@ -322,6 +328,7 @@ export function PromptsSection() {
                   const unstable = (meta?.stability_score ?? 1) < UNSTABLE;
                   const displaced = matrix.data!.engine_keys.map((e) => dispByCell.get(`${r.prompt_id}|${e}`)).filter(Boolean);
                   const presence = rowPresence(r);
+                  const gate = write.allowed ? {} : { disabled: true, reason: write.reason };
                   return (
                     <tr key={r.prompt_id} className={cx(meta?.status === "paused" && "opacity-60")}>
                       <td className="max-w-[460px] px-4 py-2.5 align-top">
@@ -357,11 +364,11 @@ export function PromptsSection() {
                         <RowMenu
                           label={`Actions for ${r.text}`}
                           actions={[
-                            { label: r.is_priority ? "Remove priority" : "Mark as priority", onSelect: () => patch.mutate({ id: r.prompt_id, body: { is_priority: !r.is_priority } }) },
+                            { label: r.is_priority ? "Remove priority" : "Mark as priority", ...gate, onSelect: () => patch.mutate({ id: r.prompt_id, body: { is_priority: !r.is_priority } }) },
                             meta?.status === "paused"
-                              ? { label: "Resume tracking", onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "active" } }) }
-                              : { label: "Pause tracking", onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "paused" } }) },
-                            { label: "Archive (frees a slot)", tone: "critical", onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "archived" } }) },
+                              ? { label: "Resume tracking", ...gate, onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "active" } }) }
+                              : { label: "Pause tracking", ...gate, onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "paused" } }) },
+                            { label: "Archive (frees a slot)", tone: "critical", ...gate, onSelect: () => patch.mutate({ id: r.prompt_id, body: { status: "archived" } }) },
                           ]}
                         />
                       </td>
@@ -391,9 +398,10 @@ export function PromptsSection() {
               <li key={x.id} className="flex items-center gap-3 px-4 py-2 text-[13px]">
                 <span className="flex-1 text-fg-2">“{x.text}”</span>
                 <span className="text-[11px] text-muted">{x.generation_source}</span>
-                <Button size="sm" disabled={slots === 0 || patch.isPending} onClick={() => setReactivating({ id: x.id, text: x.text })} title={slots === 0 ? "No free slots" : undefined}>
+                <Button size="sm" disabled={!write.allowed || slots === 0 || patch.isPending} onClick={() => setReactivating({ id: x.id, text: x.text })} title={slots === 0 ? "No free slots" : undefined} aria-describedby={write.reason ? `reactivate-reason-${x.id}` : undefined}>
                   Reactivate
                 </Button>
+                <PermissionReason id={`reactivate-reason-${x.id}`} can={write} />
               </li>
             ))}
           </ul>

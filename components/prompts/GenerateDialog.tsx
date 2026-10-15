@@ -16,6 +16,8 @@ import { inputCls } from "@/components/onboarding/Frame";
 import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
+import { useCan } from "@/lib/permissions/useCan";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
 import { activationFailure } from "./activation";
@@ -60,6 +62,7 @@ export function GenerateDialog({
   available: number;
 }) {
   const qc = useQueryClient();
+  const write = useCan("prompt:write", { projectId });
   const sink = useWalletSink(ws);
   const push = useToasts((s) => s.push);
   const [hint, setHint] = useState("");
@@ -163,9 +166,10 @@ export function GenerateDialog({
           {error && <p className="text-[13px] text-critical">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button variant="primary" onClick={generate} disabled={busy}>
+            <Button variant="primary" onClick={generate} disabled={busy || !write.allowed} aria-describedby={reasonId(write, "gen-perm-reason")}>
               <Icon name="spark" size={14} /> Generate 15 prompts — free
             </Button>
+            <PermissionReason id="gen-perm-reason" can={write} className="self-center" />
           </div>
         </div>
       ) : (
@@ -238,7 +242,8 @@ export function GenerateDialog({
                   Upgrade
                 </Link>
               </div>
-              <Button variant="primary" onClick={activate} disabled={busy || picked.length === 0 || over || !q || quote.isFetching}>
+              <PermissionReason id="act-perm-reason" can={write} className="self-center" />
+              <Button variant="primary" onClick={activate} disabled={!write.allowed || busy || picked.length === 0 || over || !q || quote.isFetching} aria-describedby={reasonId(write, "act-perm-reason")}>
                 {!q && picked.length > 0 && !over ? (
                   "Getting the exact price…"
                 ) : (

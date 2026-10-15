@@ -11,9 +11,6 @@ export const API_KEY_PRESETS = [
 
 export type ApiKeyPresetKey = (typeof API_KEY_PRESETS)[number]["key"];
 
-/** Roles that hold `apikey:create` (permission-matrix.ts). The API is the authority; this only disables early. */
-export const API_KEY_ROLES: readonly string[] = ["owner", "admin"];
-
 /** The preset a key's permission set equals, if any; otherwise null (render a count). */
 export function presetOf(permissions: readonly string[]): (typeof API_KEY_PRESETS)[number] | null {
   const set = new Set(permissions);

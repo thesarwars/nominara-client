@@ -6,6 +6,8 @@ export interface RowAction {
   label: string;
   onSelect: () => void;
   disabled?: boolean;
+  /** Why it is disabled (shown under the label and read out with it). */
+  reason?: string;
   tone?: "default" | "critical";
 }
 
@@ -29,7 +31,10 @@ export function RowMenu({ label, actions }: { label: string; actions: RowAction[
               onSelect={a.onSelect}
               className={`flex cursor-pointer items-center rounded-md px-2 py-1.5 text-[13px] outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-subtle data-[highlighted]:bg-surface-2 ${a.tone === "critical" ? "text-critical" : "text-fg"}`}
             >
-              {a.label}
+              <span className="flex flex-col">
+                {a.label}
+                {a.disabled && a.reason && <span className="text-[11px] font-normal text-muted">{a.reason}</span>}
+              </span>
             </Menu.Item>
           ))}
         </Menu.Content>

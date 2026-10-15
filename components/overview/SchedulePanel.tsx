@@ -5,6 +5,8 @@ import type { Scorecards } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtCredits, fmtDateTime, fmtInt, fmtUtc } from "@/lib/format";
+import { useCan } from "@/lib/permissions/useCan";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { CostModal } from "@/components/cost/CostModal";
 import { useDeepScan } from "@/components/cost/useDeepScan";
 import { Button } from "@/components/ui/Button";
@@ -33,6 +35,8 @@ export function SchedulePanel({
   timeZone: string;
 }) {
   const scan = useDeepScan(ws, project.id, project.name);
+  // POST /v1/runs/estimate and POST /v1/runs both require tracking:trigger; a manager only for projects in scope.
+  const trigger = useCan("tracking:trigger", { projectId: project.id });
   const groups = new Map<string, string[]>();
   for (const e of sc.engines) if (e.next_run_at) groups.set(e.next_run_at, [...(groups.get(e.next_run_at) ?? []), e.engine_key]);
   const ordered = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
@@ -72,9 +76,10 @@ export function SchedulePanel({
             <span className="font-medium text-fg">Need it now?</span> {METRIC_COPY.deep_scan_scope}
           </p>
           <div className="flex flex-col items-start gap-1">
-            <Button variant="primary" onClick={scan.start} disabled={short > 0 || scan.busy || scan.blocked?.kind === "not_capturable"}>
+            <Button variant="primary" onClick={scan.start} disabled={!trigger.allowed || short > 0 || scan.busy || scan.blocked?.kind === "not_capturable"} aria-describedby={reasonId(trigger, "scan-perm-reason")}>
               <Icon name="play" size={13} /> Run deep scan now — {fmtCredits(price)}
             </Button>
+            <PermissionReason id="scan-perm-reason" can={trigger} />
             {short > 0 ? (
               <span className="text-[12px] text-critical">
                 Short by {fmtCredits(short)} ·{" "}

@@ -9,7 +9,8 @@ import { getWorkspaceSummary } from "@/lib/api/workspaces";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { personaDefaults } from "@/lib/persona";
 import { qk, STALE } from "@/lib/query/keys";
-import { useWalletSink, useWorkspaces } from "@/lib/session";
+import { useCan } from "@/lib/permissions/useCan";
+import { useWalletSink } from "@/lib/session";
 import { useWorkspaceStore, type ProjectSort } from "@/lib/stores/useWorkspaceStore";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -19,7 +20,7 @@ import { ActionItems } from "./ActionItems";
 import { useActionItems } from "./useActionItems";
 import { HealthStrip } from "./HealthStrip";
 import { MatrixToolbar, NewProjectTile, ProjectGrid, ProjectTable, sortRows, type MatrixControls } from "./ProjectMatrix";
-import { canRunScans, scanRefetchInterval } from "./ScanStatus";
+import { scanRefetchInterval } from "./ScanStatus";
 import { ToolsStrip } from "./ToolsStrip";
 
 /**
@@ -73,8 +74,8 @@ export function CommandCenter() {
     // Covers runs the stuck-run reaper finishes, which emit no realtime event.
     refetchInterval: (q) => scanRefetchInterval(q.state.data),
   });
-  const workspaces = useWorkspaces();
-  const canRun = canRunScans(workspaces.data?.find((x) => x.workspace_id === ws)?.role);
+  // tracking:trigger from the matrix; a manager is scoped, and the project list only returns projects in their scope.
+  const canRun = useCan("tracking:trigger").allowed;
   const tz = me.data?.timezone ?? "UTC";
   const items = useActionItems(ws, !zeroProjectTier, sink);
 

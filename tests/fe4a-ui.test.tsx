@@ -30,6 +30,8 @@ import { BillingSettings } from "@/components/settings/BillingSettings";
 import { PlanSettings } from "@/components/settings/PlanSettings";
 import { FilterBar } from "@/components/project/ProjectChrome";
 import { qk } from "@/lib/query/keys";
+// Not a permissions test: the viewer is the owner, so the matrix enables every control here.
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 
 const s = vi.mocked(settings);
 const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, data, wallet: null }) as ApiResult<T>;

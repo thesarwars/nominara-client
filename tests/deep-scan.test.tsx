@@ -12,6 +12,8 @@ import { DEMO_EMAIL } from "@/lib/demo/seed";
 
 vi.mock("@/lib/api/tracking", () => ({ estimateRun: vi.fn(), triggerDeepScan: vi.fn(), undoRun: vi.fn(), cancelRun: vi.fn(), getRun: vi.fn() }));
 import * as tracking from "@/lib/api/tracking";
+// Not a permissions test: the viewer is the owner, so the matrix enables every control here.
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 
 const t = vi.mocked(tracking);
 afterEach(cleanup);

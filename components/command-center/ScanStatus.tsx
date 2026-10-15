@@ -7,10 +7,6 @@ import { fmtDateTime, fmtUtc } from "@/lib/format";
 /** While any card is scanning or processing the summary is refetched at this interval; with none, polling stops (STORY-175 AC5). */
 export const SCAN_POLL_MS = 15_000;
 
-/** Roles whose permission matrix grants `tracking:trigger` (a manager only for in-scope projects, which is all the list returns). */
-const SCAN_ROLES: readonly string[] = ["owner", "admin", "manager"];
-export const canRunScans = (role: string | undefined): boolean => role !== undefined && SCAN_ROLES.includes(role);
-
 export type ScanKind = "none" | "scanning" | "processing" | "done" | "failed";
 
 /** `last_scan` is optional on the contract; absent is the same as null. rolled_up is only read for completed/partial runs. */
