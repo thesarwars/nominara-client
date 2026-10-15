@@ -24,6 +24,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
+import { DeliveryStatusLine, scheduleRefetchInterval } from "./DeliveryStatus";
 import { ReportPreview, SECTION_LABEL } from "./ReportPreview";
 
 const SECTIONS: ReportSection[] = ["overview", "growth_map", "matrix", "competitors", "sources", "tasks", "aux"];
@@ -76,7 +77,7 @@ export function ReportsSection() {
   const cq = { timeframe: tf, engines: "" };
   const panel = useQuery({ queryKey: qk.competitors(ws ?? "", pid, cq), queryFn: async () => unwrap(await getCompetitorPanel(pid, cq)), enabled: enabled && sections.includes("competitors") });
   const tokens = useQuery({ queryKey: qk.shareTokens(ws ?? ""), queryFn: async () => unwrap(await listShareTokens()), enabled });
-  const schedules = useQuery({ queryKey: qk.schedules(ws ?? ""), queryFn: async () => unwrap(await listSchedules()), enabled });
+  const schedules = useQuery({ queryKey: qk.schedules(ws ?? ""), queryFn: async () => unwrap(await listSchedules()), enabled, refetchInterval: (q) => scheduleRefetchInterval(q.state.data) });
 
   const exp = useMutation({
     mutationFn: async (format: "pdf" | "csv") => unwrap(await exportReport(pid, { format, sections, timeframe: tf, hide_competitors: hideCompetitors, hide_costs: hideCosts })),
@@ -288,19 +289,7 @@ export function ReportsSection() {
                     {s.deliveries.slice(0, 5).map((d) => (
                       <li key={d.delivery_id} className="flex flex-wrap items-center gap-x-3 px-3 py-1.5">
                         <span className="tnum w-36 text-fg-2">{fmtDateTime(d.at, tz)}</span>
-                        {d.status === "delivered" ? (
-                          <span className="inline-flex items-center gap-1 text-ok">
-                            <Icon name="check" size={12} /> delivered to {d.recipients}
-                          </span>
-                        ) : d.status === "logged" ? (
-                          <span className="inline-flex items-center gap-1 text-fg-2">
-                            <Icon name="info" size={12} /> logged for {d.recipients} — not emailed yet
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-critical">
-                            <Icon name="alert" size={12} /> {d.status === "skipped_cap" ? "skipped — export cap" : "failed"}
-                          </span>
-                        )}
+                        <DeliveryStatusLine status={d.status} recipients={d.recipients} />
                         {d.reason && <span className="text-fg-2">{d.reason}</span>}
                       </li>
                     ))}

@@ -69,6 +69,6 @@ export interface DemoScheduledReport {
   paused: boolean;
   next_run_at: string | null;
   /** Every run is listed, including failures and cap skips — never silently dropped. */
-  deliveries: { delivery_id: string; at: string; status: "delivered" | "failed" | "skipped_cap" | "logged"; reason: string | null; recipients: number }[];
+  deliveries: { delivery_id: string; at: string; status: "sending" | "delivered" | "failed" | "skipped_cap" | "logged"; reason: string | null; recipients: number }[];
 }
 

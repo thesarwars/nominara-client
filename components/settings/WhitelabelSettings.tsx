@@ -224,7 +224,7 @@ export function WhitelabelSettings() {
               <span className="text-fg-2">
                 {s.cadence} · {s.format.toUpperCase()} · {s.paused ? "paused" : `next ${fmtDate(s.next_run_at, tz)}`}
               </span>
-              {s.deliveries[0] && s.deliveries[0].status !== "delivered" && <Badge tone="critical">last run {s.deliveries[0].status.replace("_", " ")}</Badge>}
+              {s.deliveries[0] && (s.deliveries[0].status === "failed" || s.deliveries[0].status === "skipped_cap") && <Badge tone="critical">last run {s.deliveries[0].status.replace("_", " ")}</Badge>}
               {projects.data?.find((p) => p.id === s.project_ids[0]) && (
                 <Link href={`/p/${projects.data.find((p) => p.id === s.project_ids[0])!.slug}/reports`} className="text-[12px] text-primary-ink hover:underline">
                   Manage
