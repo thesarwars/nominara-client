@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain, GscConnection } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -19,8 +19,12 @@ export async function deleteWorkspace(id: string, confirmSlug: string): Promise<
   return pending<WorkspaceDetail>("DELETE", `/workspaces/${id}`, { confirm_slug: confirmSlug });
 }
 
-export async function transferOwnership(id: string, toUserId: string): Promise<ApiResult<{ status: string; to_user_id: string; requested_at: string }>> {
-  return pending("POST", `/workspaces/${id}/transfer-ownership`, { to_user_id: toUserId }, { "Idempotency-Key": idempotencyKey("transfer") });
+/**
+ * Offers the workspace to an active admin (`recipient_id` is their user id). Nothing changes until they accept; the offer
+ * lapses after 7 days (`expires_at`). Owner only, fresh step-up (401 step_up_required); refusals carry `details.reason`.
+ */
+export async function transferOwnership(id: string, recipientId: string): Promise<ApiResult<OwnershipTransfer>> {
+  return settle((await client()).POST("/v1/workspaces/{id}/transfer-ownership", { ...params({ id }), body: { recipient_id: recipientId }, headers: { "Idempotency-Key": idempotencyKey("transfer") } }));
 }
 
 export async function changeRole(memberId: string, role: "admin" | "manager" | "analyst" | "viewer"): Promise<ApiResult<MemberUpdated>> {
@@ -65,6 +69,11 @@ export async function renamePasskey(id: string, deviceLabel: string): Promise<Ap
 
 export async function revokePasskey(id: string): Promise<ApiResult<null>> {
   return settle((await client()).DELETE("/v1/me/passkeys/{id}", params({ id })));
+}
+
+/** Signs out every session except this one. Idempotent; needs a fresh step-up (401 step_up_required, details.methods). */
+export async function revokeOtherSessions(): Promise<ApiResult<RevokeOtherSessionsResult>> {
+  return settle((await client()).POST("/v1/me/sessions/revoke-others"));
 }
 
 export async function listOauthLinks(): Promise<ApiResult<OauthLinks>> {

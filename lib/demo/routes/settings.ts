@@ -1,5 +1,5 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, Invoice, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
+import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, Invoice, LedgerEntry, OwnershipTransfer, RevokeOtherSessionsResult, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain, GscConnection } from "@/lib/api/pending";
 import { json, jsonPage, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
@@ -16,7 +16,7 @@ type Ext = WsExt & {
   gsc?: GscConnection;
   domains?: CustomDomain[];
   deletionAt?: string | null;
-  transfer?: { to_user_id: string; requested_at: string } | null;
+  transfer?: OwnershipTransfer | null;
 };
 
 const ADDON_MAX_QUANTITY = 100;
@@ -188,12 +188,26 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx) as Ext;
       if (!ws || ws.id !== m[1]) return problem(404, "not_found", "Workspace not found.");
       if (!isOwner(ws, ctx)) return problem(403, "forbidden", "Only the owner can transfer ownership.");
-      const to = (ctx.body as { to_user_id?: string }).to_user_id;
+      const strongAt = ctx.sid ? state().sessions.get(ctx.sid)?.strongAt : undefined;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to transfer ownership.", { methods: ["webauthn", "email_otp"] });
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      const to = body.recipient_id;
+      if (typeof to !== "string" || Object.keys(body).length !== 1) return problem(400, "validation_failed", "recipient_id is required.", { issues: [{ path: ["recipient_id"], message: "Required" }] });
+      const now = Date.now();
+      if (ws.transfer?.state === "awaiting_acceptance" && Date.parse(ws.transfer.expires_at) > now) return problem(409, "conflict", "an ownership transfer is already awaiting acceptance", { reason: "transfer_already_pending" });
       const target = ws.members.find((x) => x.userId === to && x.role === "admin");
-      if (!target) return problem(400, "validation_failed", "Ownership can only go to an admin of this workspace.");
-      ws.transfer = { to_user_id: to!, requested_at: new Date().toISOString() };
-      audit(ws, ctx, "ownership.transfer_requested", state().users.get(to!)?.name ?? to!, "security", "warning");
-      return json({ status: "awaiting_acceptance", to_user_id: to, requested_at: ws.transfer.requested_at }, 202);
+      if (!target) return problem(409, "conflict", "the recipient must be an active admin of this workspace", { reason: "recipient_not_admin" });
+      ws.transfer = {
+        workspace_id: ws.id,
+        state: "awaiting_acceptance",
+        initiated_by: ctx.userId ?? "",
+        recipient_id: to,
+        initiated_at: new Date(now).toISOString(),
+        expires_at: new Date(now + 7 * DAY).toISOString(),
+        resolved_at: null,
+      };
+      audit(ws, ctx, "ownership.transfer_requested", state().users.get(to)?.name ?? to, "security", "warning");
+      return json(ws.transfer);
     },
   ],
   // members
@@ -399,6 +413,24 @@ export const settingsRoutes: Route[] = [
     },
   ],
   // personal security (contract: /me/passkeys, /me/oauth)
+  // sign out every other session of this user; a fresh step-up, idempotent, this session stays (STORY-018)
+  [
+    "POST",
+    /^\/v1\/me\/sessions\/revoke-others$/,
+    (ctx) => {
+      if (!ctx.userId || !ctx.sid) return problem(401, "unauthenticated", "Sign in to continue.");
+      const strongAt = state().sessions.get(ctx.sid)?.strongAt;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to sign out your other sessions.", { methods: ["webauthn", "email_otp"] });
+      let revoked = 0;
+      for (const [sid, sess] of state().sessions) {
+        if (sid !== ctx.sid && sess.userId === ctx.userId) {
+          state().sessions.delete(sid);
+          revoked += 1;
+        }
+      }
+      return json({ revoked_count: revoked } satisfies RevokeOtherSessionsResult);
+    },
+  ],
   [
     "GET",
     /^\/v1\/me\/passkeys$/,

@@ -1,18 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import type { RunEstimate } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { fmtCredits, fmtInt } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
+import { ShortfallPanel, type Shortfall } from "./ShortfallPanel";
 
-export interface Shortfall {
-  required: number;
-  available: number;
-  packs: { key: string; credits: number; price_usd: string }[];
-}
+export type { Shortfall };
 
 /**
  * The cost confirmation modal (page-inventory §3, FR-CST-01..04). Scope, the EXACT flat price,
@@ -45,27 +41,7 @@ export function CostModal({
       {!estimate ? (
         <p className="text-[13px] text-muted">Getting the exact price…</p>
       ) : shortfall ? (
-        <div className="space-y-3 text-[13px]">
-          <p className="font-medium text-fg">Short by {fmtCredits(shortfall.required - shortfall.available)}</p>
-          <p className="text-muted">
-            This needs {fmtCredits(shortfall.required)}; your wallet has {fmtInt(shortfall.available)} available. {METRIC_COPY.scheduled_tracking_continues}
-          </p>
-          <ul className="divide-y divide-line rounded-md border border-line">
-            {shortfall.packs.map((p) => (
-              <li key={p.key} className="flex items-center justify-between px-3 py-2">
-                <span>
-                  {fmtCredits(p.credits)} <span className="text-muted">· ${p.price_usd}</span>
-                </span>
-                <Link href={`/settings/billing?pack=${p.key}`} className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary-ink hover:underline">
-                  Buy <Icon name="arrowRight" size={12} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <div className="flex justify-end">
-            <Button onClick={() => onOpenChange(false)}>Close</Button>
-          </div>
-        </div>
+        <ShortfallPanel shortfall={shortfall} onClose={() => onOpenChange(false)} />
       ) : (
         <div className="space-y-3 text-[13px]">
           {priceChanged && (

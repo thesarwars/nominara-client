@@ -31,8 +31,8 @@ describe("prompt activation (plans-and-entitlements §10)", () => {
     expect(picked).toEqual(["1", "3", "4"]);
   });
 
-  async function call(method: string, path: string, cookie?: string, body?: unknown) {
-    const res = await demoFetch(new Request(`http://demo.nominara.internal${path}`, { method, headers: { ...(cookie ? { cookie } : {}), ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined }));
+  async function call(method: string, path: string, cookie?: string, body?: unknown, extra: Record<string, string> = {}) {
+    const res = await demoFetch(new Request(`http://demo.nominara.internal${path}`, { method, headers: { ...(cookie ? { cookie } : {}), ...(body ? { "content-type": "application/json" } : {}), ...extra }, body: body ? JSON.stringify(body) : undefined }));
     return { res, json: await res.json() };
   }
 
@@ -52,8 +52,22 @@ describe("prompt activation (plans-and-entitlements §10)", () => {
     const tooMany = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, { prompt_ids: gen.json.data.variants.map((x: { prompt_id: string }) => x.prompt_id) });
     expect(tooMany.json.error.code).toBe("entitlement_exceeded");
 
-    const ok = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, { prompt_ids: [gen.json.data.variants[0].prompt_id] });
+    const one = { prompt_ids: [gen.json.data.variants[0].prompt_id] };
+    const preview = await call("POST", `/v1/projects/${hub.id}/prompts/activate/preview`, cookie, one);
+    expect(preview.json.data).toEqual({ credits: 1, prompts: { requested: 1, already_active: 0, free: 0, charged: 1 }, credits_charged: 0 });
+    expect(Number((await call("GET", "/v1/billing/wallet", cookie)).json.data.available)).toBe(before); // a preview is read-only
+
+    const missing = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, one);
+    expect(missing.res.status).toBe(400);
+    const stale = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, one, { "x-nominara-confirmed-credits": "9" });
+    expect(stale.res.status).toBe(409);
+    expect(stale.json.error.code).toBe("price_changed");
+    expect(stale.json.error.details).toMatchObject({ shown: 9, recomputed: 1 });
+    expect(Number((await call("GET", "/v1/billing/wallet", cookie)).json.data.available)).toBe(before);
+
+    const ok = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, one, { "x-nominara-confirmed-credits": "1" });
     expect(ok.json.data.summary.activated).toBe(1);
+    expect(ok.json.data.credits_charged).toBe(1);
     expect(Number((await call("GET", "/v1/billing/wallet", cookie)).json.data.available)).toBe(before - 1);
   });
 });

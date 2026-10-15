@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { unwrap } from "@/lib/api/errors";
+import { ApiError, unwrap } from "@/lib/api/errors";
 import { changeRole, listInvitations, removeMember, revokeInvitation, transferOwnership } from "@/lib/api/settings";
 import { inviteMember, listMembers } from "@/lib/api/workspaces";
 import { fmtDate } from "@/lib/format";
@@ -15,6 +15,7 @@ import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { StepUpDialog } from "./StepUpDialog";
 import { Modal } from "@/components/ui/Overlay";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
@@ -25,6 +26,16 @@ type Role = "admin" | "manager" | "analyst" | "viewer";
 /** The permissions a new key gets. The create form has no picker yet, so a key is read-only and the form says so. */
 
 const ROLE_HELP: Record<Role, string> = { admin: "everything except billing ownership", manager: "projects they're scoped to", analyst: "read and comment", viewer: "read-only, client-facing" };
+
+/** Why the API refused to start a transfer (409 `details.reason`), in words. Unknown reasons fall back to the server's message. */
+const TRANSFER_REFUSALS: Record<string, string> = {
+  transfer_already_pending: "A transfer is already waiting for a reply. It has to be accepted, declined or expire first.",
+  recipient_not_admin: "The new owner has to be an active admin of this workspace.",
+  recipient_email_unverified: "That admin hasn’t verified their email address yet.",
+  recipient_no_strong_authenticator: "That admin needs a passkey first. An email code alone isn’t enough.",
+  workspace_pending_deletion: "This workspace is scheduled for deletion, so it can’t change owner.",
+  past_due_invoice: "An invoice is past due. Settle it before transferring ownership.",
+};
 
 /** Team & Access (FR-SET-02/03): roles apply within 30 s; ownership transfer needs both sides to accept. */
 export function TeamSettings() {
@@ -60,13 +71,25 @@ export function TeamSettings() {
     onError: err("Couldn't invite"),
   });
   const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokeInvitation(ws!, id)), onSuccess: refresh });
+  const [stepUp, setStepUp] = useState<{ methods: string[]; then: () => void } | null>(null);
+  const [transferError, setTransferError] = useState<string | null>(null);
   const transfer = useMutation({
-    mutationFn: async () => unwrap(await transferOwnership(ws!, transferTo)),
-    onSuccess: () => {
+    mutationFn: async (_v: { retried?: boolean }) => unwrap(await transferOwnership(ws!, transferTo)),
+    onSuccess: (t) => {
       setTransferOpen(false);
-      push({ title: "Transfer requested", body: "It completes when the new owner accepts." });
+      setTransferError(null);
+      push({ title: "Transfer requested", body: `Nothing changes until they accept. The request expires ${fmtDate(t.expires_at, tz)}.` });
     },
-    onError: err("Couldn't start the transfer"),
+    onError: (e: Error, v) => {
+      const problem = e instanceof ApiError ? e.problem : null;
+      if (problem?.code === "step_up_required" && !v.retried) {
+        const methods = (problem.details as { methods?: string[] } | undefined)?.methods;
+        return setStepUp({ methods: methods?.length ? methods : ["email_otp"], then: () => transfer.mutate({ retried: true }) });
+      }
+      if (problem?.code === "step_up_required") return setTransferError("We couldn’t confirm it’s you. Try again.");
+      const reason = problem?.details?.reason;
+      setTransferError(typeof reason === "string" && TRANSFER_REFUSALS[reason] ? TRANSFER_REFUSALS[reason]! : e.message);
+    },
   });
 
   const seats = entNumber(ents.data, "seats.max");
@@ -197,12 +220,13 @@ export function TeamSettings() {
         </Button>
       </Section>
 
-      <Modal open={transferOpen} onOpenChange={setTransferOpen} title="Transfer ownership" description="Both of you must accept before anything changes.">
+      <Modal open={transferOpen} onOpenChange={setTransferOpen} title="Transfer ownership" description="Nothing changes until they accept. The request expires after 7 days.">
         <form
           className="space-y-3 text-[13px]"
           onSubmit={(e) => {
             e.preventDefault();
-            transfer.mutate();
+            setTransferError(null);
+            transfer.mutate({});
           }}
         >
           <label className="block">
@@ -222,6 +246,11 @@ export function TeamSettings() {
             <li>• The new owner must not already own a workspace — each person owns at most one.</li>
             <li>• Share links and scheduled reports keep working.</li>
           </ul>
+          {transferError && (
+            <p role="alert" className="text-critical">
+              {transferError}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button onClick={() => setTransferOpen(false)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={!transferTo || transfer.isPending}>
@@ -230,6 +259,18 @@ export function TeamSettings() {
           </div>
         </form>
       </Modal>
+      <StepUpDialog
+        open={!!stepUp}
+        methods={stepUp?.methods ?? []}
+        ws={ws ?? ""}
+        email={me.data?.user.email}
+        onVerified={() => {
+          const next = stepUp?.then;
+          setStepUp(null);
+          next?.();
+        }}
+        onCancel={() => setStepUp(null)}
+      />
     </>
   );
 }

@@ -12,7 +12,7 @@ import { engineLabel } from "@/lib/engines";
 import { fmtInt, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
-import { ent, entNumber, useWalletSink } from "@/lib/session";
+import { ent, useWalletSink } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { inputCls } from "@/components/onboarding/Frame";
 import { Badge } from "@/components/ui/Badge";
@@ -24,6 +24,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { GenerateDialog } from "./GenerateDialog";
 import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
+import { ReactivateDialog } from "./ReactivateDialog";
 import { DataSourceTag } from "@/components/metrics";
 import { MatrixCell, MatrixLegend } from "./MatrixCell";
 
@@ -58,6 +59,7 @@ export function PromptsSection() {
   const disp = useQuery({ queryKey: qk.displacements(ws ?? "", pid), queryFn: async () => unwrap(await getDisplacements(pid)), enabled });
 
   const [generating, setGenerating] = useState(false);
+  const [reactivating, setReactivating] = useState<{ id: string; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
@@ -389,8 +391,8 @@ export function PromptsSection() {
               <li key={x.id} className="flex items-center gap-3 px-4 py-2 text-[13px]">
                 <span className="flex-1 text-fg-2">“{x.text}”</span>
                 <span className="text-[11px] text-muted">{x.generation_source}</span>
-                <Button size="sm" disabled={slots === 0 || patch.isPending} onClick={() => patch.mutate({ id: x.id, body: { status: "active" } })} title={slots === 0 ? "No free slots" : undefined}>
-                  Reactivate — free
+                <Button size="sm" disabled={slots === 0 || patch.isPending} onClick={() => setReactivating({ id: x.id, text: x.text })} title={slots === 0 ? "No free slots" : undefined}>
+                  Reactivate
                 </Button>
               </li>
             ))}
@@ -417,9 +419,9 @@ export function PromptsSection() {
         projectId={pid}
         slots={slots}
         cap={cap}
-        pricePerPrompt={entNumber(ents.data, "prompts.credits_per_generated") ?? 1}
         available={wallet.data?.available ?? 0}
       />
+      <ReactivateDialog ws={ws ?? ""} projectId={pid} prompt={reactivating} onClose={() => setReactivating(null)} />
       <LiveAnswerDrawer
         ws={ws}
         projectId={pid}
