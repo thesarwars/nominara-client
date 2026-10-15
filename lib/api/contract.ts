@@ -81,7 +81,9 @@ export type RecoveryPlan = DataOf<paths["/v1/displacements/{id}/recovery-plan"][
 export type DisplacementDismissal = DataOf<paths["/v1/displacements/{id}/dismiss"]["post"]>;
 export type ScheduledReport = DataOf<paths["/v1/scheduled-reports"]["get"]>[number];
 export type ScheduledReportBody = BodyOf<paths["/v1/scheduled-reports"]["post"]>;
-export type ScheduleDelivery = ScheduledReport["deliveries"][number];
+/** Widened locally: the API adds "sending"; the union absorbs it once the generated client carries it too. */
+export type DeliveryStatus = ScheduledReport["deliveries"][number]["status"] | "sending";
+export type ScheduleDelivery = Omit<ScheduledReport["deliveries"][number], "status"> & { status: DeliveryStatus };
 export type PortalOverview = DataOf<paths["/v1/portal/overview"]["get"]>;
 export type AuditEvent = RowOf<DataOf<paths["/v1/audit-log"]["get"]>>;
 export type AuditLogQuery = NonNullable<paths["/v1/audit-log"]["get"]["parameters"]["query"]>;

@@ -186,12 +186,15 @@ export const reportRoutes: Route[] = [
       const delivery: ScheduledReport["deliveries"][number] = {
         delivery_id: crypto.randomUUID(),
         at: new Date().toISOString(),
-        status: capped ? "skipped_cap" : "delivered",
+        status: capped ? "skipped_cap" : "sending",
         reason: capped ? `PDF export cap of ${cap} reached; resets ${state().wallets.get(ws.id)?.cycleEnd}.` : null,
         recipients: capped ? 0 : s.recipients.length,
       };
       s.deliveries.unshift(delivery);
-      return json(delivery);
+      const answer = json(delivery);
+      // Like the real API: the row settles later. Demo has no mailer, so it settles to "logged".
+      if (!capped) setTimeout(() => void (delivery.status = "logged"), 4000);
+      return answer;
     },
   ],
 ];

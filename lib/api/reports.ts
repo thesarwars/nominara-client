@@ -54,7 +54,7 @@ export async function deleteSchedule(id: string): Promise<ApiResult<null>> {
   return settle((await client()).DELETE("/v1/scheduled-reports/{id}", params({ id })));
 }
 
-/** Queues one delivery now; the answer is that delivery (status delivered | failed | skipped_cap | logged). */
+/** Queues one delivery now; the answer is that delivery (status sending | delivered | failed | skipped_cap | logged; a "sending" row settles later). */
 export async function sendScheduleNow(id: string): Promise<ApiResult<ScheduleDelivery>> {
   return settle((await client()).POST("/v1/scheduled-reports/{id}/send-now", params({ id })));
 }
