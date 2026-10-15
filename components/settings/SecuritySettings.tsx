@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { listOauthLinks, listPasskeys, renamePasskey, revokePasskey, unlinkOauth } from "@/lib/api/settings";
+import { listOauthLinks, listPasskeys, renamePasskey, revokeOtherSessions, revokePasskey, unlinkOauth } from "@/lib/api/settings";
 import { fmtDate } from "@/lib/format";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
@@ -81,6 +81,24 @@ export function SecuritySettings() {
     onError: (e: Error) => setRenaming((r) => (r ? { ...r, error: e instanceof ApiError && e.status === 403 ? "That passkey isn’t on your account any more. Refresh and try again." : "We couldn’t rename it. Try again." } : r)),
   });
   const unlink = useMutation({ mutationFn: async (p: "google" | "github" | "microsoft") => unwrap(await unlinkOauth(p)), onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "oauth"] }), onError: err });
+  const [confirmOthers, setConfirmOthers] = useState(false);
+  const [sessionsNote, setSessionsNote] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
+  /** Signs out every other session (STORY-018). Needs a fresh step-up: the dialog, then the same call once. A dead session goes to sign-in, not to step-up. */
+  const signOutOthers = useMutation({
+    mutationFn: async (_v: { retried?: boolean }) => unwrap(await revokeOtherSessions()),
+    onSuccess: (r) => {
+      const n = r.revoked_count;
+      setSessionsNote({ text: n > 0 ? `Signed out ${n} other ${n === 1 ? "session" : "sessions"}. This browser stays signed in.` : "No other sessions were signed in.", tone: "ok" });
+    },
+    onError: (e: Error, v) => {
+      if (e instanceof ApiError && e.problem.code === "step_up_required") {
+        if (!v.retried) return setStepUp({ methods: stepUpMethods(e.problem), then: () => signOutOthers.mutate({ retried: true }) });
+        return setSessionsNote({ text: "We couldn’t confirm it’s you. Try again.", tone: "error" });
+      }
+      if (e instanceof ApiError && e.problem.code === "unauthenticated") return window.location.assign("/sign-in");
+      setSessionsNote({ text: "We couldn’t sign out your other sessions. Nothing was changed; try again.", tone: "error" });
+    },
+  });
   const list = passkeys.data ?? [];
   return (
     <>
@@ -195,6 +213,43 @@ export function SecuritySettings() {
           ))}
           {(oauth.data ?? []).length === 0 && <li className="px-3 py-2 text-muted">No linked accounts.</li>}
         </ul>
+      </Section>
+      <Section title="Sessions" subtitle="Where you are signed in">
+        <p className="text-[13px] text-fg-2">Sign out every other browser and device signed in as you. This session stays signed in.</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            onClick={() => {
+              setSessionsNote(null);
+              setConfirmOthers(true);
+            }}
+            disabled={signOutOthers.isPending}
+          >
+            Sign out other sessions
+          </Button>
+          {sessionsNote && (
+            <span role={sessionsNote.tone === "error" ? "alert" : "status"} className={`text-[12px] ${sessionsNote.tone === "error" ? "text-critical" : "text-fg-2"}`}>
+              {sessionsNote.text}
+            </span>
+          )}
+        </div>
+        <Modal open={confirmOthers} onOpenChange={setConfirmOthers} title="Sign out other sessions?" description="Every other browser and device signed in as you will be signed out.">
+          <div className="space-y-3 text-[13px]">
+            <p className="text-fg-2">This browser stays signed in. We may ask you to confirm it’s you first.</p>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setConfirmOthers(false)}>Cancel</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setConfirmOthers(false);
+                  signOutOthers.mutate({});
+                }}
+              >
+                Sign out other sessions
+              </Button>
+            </div>
+          </div>
+        </Modal>
       </Section>
     </>
   );

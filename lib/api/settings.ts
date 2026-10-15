@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain, GscConnection } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -65,6 +65,11 @@ export async function renamePasskey(id: string, deviceLabel: string): Promise<Ap
 
 export async function revokePasskey(id: string): Promise<ApiResult<null>> {
   return settle((await client()).DELETE("/v1/me/passkeys/{id}", params({ id })));
+}
+
+/** Signs out every session except this one. Idempotent; needs a fresh step-up (401 step_up_required, details.methods). */
+export async function revokeOtherSessions(): Promise<ApiResult<RevokeOtherSessionsResult>> {
+  return settle((await client()).POST("/v1/me/sessions/revoke-others"));
 }
 
 export async function listOauthLinks(): Promise<ApiResult<OauthLinks>> {

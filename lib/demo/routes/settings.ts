@@ -1,5 +1,5 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, Invoice, LedgerEntry, WorkspaceDetail } from "@/lib/api/contract";
+import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, Invoice, LedgerEntry, RevokeOtherSessionsResult, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain, GscConnection } from "@/lib/api/pending";
 import { json, jsonPage, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
@@ -399,6 +399,24 @@ export const settingsRoutes: Route[] = [
     },
   ],
   // personal security (contract: /me/passkeys, /me/oauth)
+  // sign out every other session of this user; a fresh step-up, idempotent, this session stays (STORY-018)
+  [
+    "POST",
+    /^\/v1\/me\/sessions\/revoke-others$/,
+    (ctx) => {
+      if (!ctx.userId || !ctx.sid) return problem(401, "unauthenticated", "Sign in to continue.");
+      const strongAt = state().sessions.get(ctx.sid)?.strongAt;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to sign out your other sessions.", { methods: ["webauthn", "email_otp"] });
+      let revoked = 0;
+      for (const [sid, sess] of state().sessions) {
+        if (sid !== ctx.sid && sess.userId === ctx.userId) {
+          state().sessions.delete(sid);
+          revoked += 1;
+        }
+      }
+      return json({ revoked_count: revoked } satisfies RevokeOtherSessionsResult);
+    },
+  ],
   [
     "GET",
     /^\/v1\/me\/passkeys$/,
