@@ -15,6 +15,8 @@ import type { ApiResult, Run, RunEstimate, Scorecards } from "@/lib/api/contract
  */
 vi.mock("@/lib/api/tracking", () => ({ estimateRun: vi.fn(), triggerDeepScan: vi.fn(), undoRun: vi.fn(), cancelRun: vi.fn(), getRun: vi.fn() }));
 import * as tracking from "@/lib/api/tracking";
+// Not a permissions test: the viewer is the owner, so the matrix enables every control here.
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 const t = vi.mocked(tracking);
 
 const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, data, wallet: null }) as ApiResult<T>;

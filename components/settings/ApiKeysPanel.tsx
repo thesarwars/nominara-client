@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { createApiKey, listApiKeys, revokeApiKey } from "@/lib/api/settings";
-import { API_KEY_PRESETS, API_KEY_ROLES, presetOf, type ApiKeyPresetKey } from "@/lib/api-keys/presets";
+import { API_KEY_PRESETS, presetOf, type ApiKeyPresetKey } from "@/lib/api-keys/presets";
 import { fmtDate } from "@/lib/format";
+import { useCan } from "@/lib/permissions/useCan";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { useToasts } from "@/components/feedback/toast";
@@ -13,6 +14,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { Select } from "@/components/ui/Select";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { field, Section } from "./SettingsShell";
@@ -23,7 +25,7 @@ import { StepUpDialog } from "./StepUpDialog";
  * re-authentication dialog and retries the create once it succeeds. The secret is shown exactly once.
  * Roles that cannot create or revoke see the controls DISABLED with the reason, never hidden (NFR-UI-10).
  */
-export function ApiKeysPanel({ ws, tz, keysMax, role, email }: { ws: string | null; tz: string; keysMax: number | boolean | string | null | undefined; role: string | undefined; email: string | undefined }) {
+export function ApiKeysPanel({ ws, tz, keysMax, email }: { ws: string | null; tz: string; keysMax: number | boolean | string | null | undefined; email: string | undefined }) {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
   const [name, setName] = useState("");
@@ -32,7 +34,9 @@ export function ApiKeysPanel({ ws, tz, keysMax, role, email }: { ws: string | nu
   const [stepUp, setStepUp] = useState<string[] | null>(null);
   const keysKey = ["ws", ws ?? "", "api-keys"] as const;
   const keys = useQuery({ queryKey: keysKey, queryFn: async () => unwrap(await listApiKeys()), enabled: !!ws && keysMax !== 0 });
-  const canArm = role !== undefined && API_KEY_ROLES.includes(role);
+  // POST and DELETE /v1/api-keys both require apikey:create (step-up for Owner and Admin).
+  const apikey = useCan("apikey:create");
+  const canArm = apikey.allowed;
 
   const mint = useMutation({
     mutationFn: async () => unwrap(await createApiKey({ name: name.trim(), permissions: [...API_KEY_PRESETS.find((p) => p.key === preset)!.permissions] })),
@@ -100,7 +104,7 @@ export function ApiKeysPanel({ ws, tz, keysMax, role, email }: { ws: string | nu
                     <Icon name="x" size={11} /> Revoked {fmtDate(k.revoked_at, tz)}
                   </Badge>
                 ) : (
-                  <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px] text-critical" onClick={() => revoke.mutate(k.id)} disabled={!canArm || revoke.isPending} aria-label={`Revoke ${k.name}`}>
+                  <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px] text-critical" onClick={() => revoke.mutate(k.id)} disabled={!canArm || revoke.isPending} aria-label={`Revoke ${k.name}`} aria-describedby={reasonId(apikey, "apikey-perm-reason")}>
                     Revoke
                   </Button>
                 )}
@@ -124,11 +128,11 @@ export function ApiKeysPanel({ ws, tz, keysMax, role, email }: { ws: string | nu
             </option>
           ))}
         </Select>
-        <Button size="sm" type="submit" disabled={!canArm || !name.trim() || mint.isPending || atLimit}>
+        <Button size="sm" type="submit" disabled={!canArm || !name.trim() || mint.isPending || atLimit} aria-describedby={reasonId(apikey, "apikey-perm-reason")}>
           Create key
         </Button>
       </form>
-      {!canArm && <p className="mt-1 text-[12px] text-muted">Only an owner or admin can create or revoke API keys. Ask one of them, or have your role changed under Members.</p>}
+      <PermissionReason id="apikey-perm-reason" can={apikey} className="mt-1 block !text-[12px]" />
       {typeof keysMax === "number" && (
         <p className="mt-1 text-[11px] text-muted">
           {active} of {keysMax} keys{atLimit ? " — revoke one or add capacity in Plan & Add-ons to create another" : ""}

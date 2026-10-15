@@ -7,6 +7,7 @@ import { changeRole, listInvitations, removeMember, revokeInvitation, transferOw
 import { inviteMember, listMembers } from "@/lib/api/workspaces";
 import { fmtDate } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
+import { useCan } from "@/lib/permissions/useCan";
 import { qk } from "@/lib/query/keys";
 import { ent, entNumber } from "@/lib/session";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
@@ -15,6 +16,7 @@ import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { StepUpDialog } from "./StepUpDialog";
 import { Modal } from "@/components/ui/Overlay";
 import { RowMenu } from "@/components/ui/RowMenu";
@@ -45,6 +47,12 @@ export function TeamSettings() {
   const tz = me.data?.timezone ?? "UTC";
   const members = useQuery({ queryKey: qk.members(ws ?? ""), queryFn: async () => unwrap(await listMembers(ws!)), enabled: !!ws });
   const invites = useQuery({ queryKey: ["ws", ws ?? "", "invitations"], queryFn: async () => unwrap(await listInvitations(ws!)), enabled: !!ws });
+  // Routes: PATCH /v1/members/{id} member:update_role, DELETE member:remove, POST/DELETE invitations member:invite,
+  // POST transfer-ownership workspace:transfer_ownership (step-up). "Owner can't be granted or removed" is server-side.
+  const canRole = useCan("member:update_role");
+  const canRemove = useCan("member:remove");
+  const canInvite = useCan("member:invite");
+  const canTransfer = useCan("workspace:transfer_ownership");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("analyst");
   const [scope, setScope] = useState<string[]>([]);
@@ -97,8 +105,6 @@ export function TeamSettings() {
   const keysMax = ent(ents.data, "api.keys_max");
   const sso = ent(ents.data, "sso.oidc") === true;
   const meId = me.data?.user.user_id;
-  const owner = members.data?.find((m) => m.role === "owner");
-  const iAmOwner = owner?.user_id === meId;
   const admins = (members.data ?? []).filter((m) => m.role === "admin");
 
   return (
@@ -128,7 +134,7 @@ export function TeamSettings() {
                   {m.role === "owner" ? (
                     <Badge tone="primary">owner</Badge>
                   ) : (
-                    <Select value={m.role} onChange={(e) => setMemberRole.mutate({ id: m.id, role: e.target.value as Role })} aria-label={`Role for ${m.name}`} size="xs">
+                    <Select value={m.role} onChange={(e) => setMemberRole.mutate({ id: m.id, role: e.target.value as Role })} aria-label={`Role for ${m.name}`} size="xs" disabled={!canRole.allowed} aria-describedby={reasonId(canRole, "role-perm-reason")}>
                       {(Object.keys(ROLE_HELP) as Role[]).map((r) => (
                         <option key={r} value={r}>
                           {r}
@@ -139,11 +145,12 @@ export function TeamSettings() {
                 </td>
                 <td className="py-2 text-fg-2">{fmtDate(m.joined_at, tz)}</td>
                 <td className="py-2 text-fg-2">{fmtDate(m.last_active_at, tz)}</td>
-                <td className="py-1.5 text-right">{m.role !== "owner" && m.user_id !== meId && <RowMenu label={`Actions for ${m.name}`} actions={[{ label: "Remove from workspace", tone: "critical", onSelect: () => remove.mutate(m.id) }]} />}</td>
+                <td className="py-1.5 text-right">{m.role !== "owner" && m.user_id !== meId && <RowMenu label={`Actions for ${m.name}`} actions={[{ label: "Remove from workspace", tone: "critical", disabled: !canRemove.allowed, reason: canRemove.reason, onSelect: () => remove.mutate(m.id) }]} />}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        <PermissionReason id="role-perm-reason" can={canRole} className="mt-2 block" />
       </Section>
 
       <Section title="Invite" subtitle="Invitations never use the invitee's own plan">
@@ -168,9 +175,12 @@ export function TeamSettings() {
               ))}
             </Select>
           </label>
-          <Button type="submit" variant="primary" size="sm" disabled={invite.isPending || !email.trim() || (seats !== null && used >= seats)}>
-            Send invitation
-          </Button>
+          <span className="flex flex-col items-start gap-0.5">
+            <Button type="submit" variant="primary" size="sm" disabled={!canInvite.allowed || invite.isPending || !email.trim() || (seats !== null && used >= seats)} aria-describedby={reasonId(canInvite, "invite-perm-reason")}>
+              Send invitation
+            </Button>
+            <PermissionReason id="invite-perm-reason" can={canInvite} />
+          </span>
           {role === "manager" && (
             <fieldset className="sm:col-span-3">
               <legend className="mb-1 text-[12px] text-fg-2">Projects this manager can see (none = all)</legend>
@@ -193,7 +203,7 @@ export function TeamSettings() {
                 <span className="text-fg">{i.email}</span>
                 <span className="text-muted">{i.role}</span>
                 <span className="text-[12px] text-muted">expires {fmtDate(i.expires_at, tz)}</span>
-                <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px]" onClick={() => revoke.mutate(i.id)}>
+                <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px]" onClick={() => revoke.mutate(i.id)} disabled={!canInvite.allowed} aria-describedby={reasonId(canInvite, "invite-perm-reason")}>
                   Revoke
                 </Button>
               </li>
@@ -202,7 +212,7 @@ export function TeamSettings() {
         )}
       </Section>
 
-      <ApiKeysPanel ws={ws} tz={tz} keysMax={keysMax} role={members.data?.find((m) => m.user_id === meId)?.role} email={me.data?.user.email} />
+      <ApiKeysPanel ws={ws} tz={tz} keysMax={keysMax} email={me.data?.user.email} />
 
       <Section title="Single sign-on and provisioning" subtitle="OIDC SSO and SCIM">
         {sso ? (
@@ -215,9 +225,10 @@ export function TeamSettings() {
       </Section>
 
       <Section title="Transfer ownership" subtitle="The owner holds billing and can delete the workspace">
-        <Button size="sm" onClick={() => setTransferOpen(true)} disabled={!iAmOwner || admins.length === 0} title={!iAmOwner ? "Only the owner can transfer" : admins.length === 0 ? "Make someone an admin first" : undefined}>
+        <Button size="sm" onClick={() => setTransferOpen(true)} disabled={!canTransfer.allowed || admins.length === 0} aria-describedby={reasonId(canTransfer, "transfer-perm-reason")} title={canTransfer.allowed && admins.length === 0 ? "Make someone an admin first" : undefined}>
           Transfer ownership…
         </Button>
+        <PermissionReason id="transfer-perm-reason" can={canTransfer} className="ml-2" />
       </Section>
 
       <Modal open={transferOpen} onOpenChange={setTransferOpen} title="Transfer ownership" description="Nothing changes until they accept. The request expires after 7 days.">

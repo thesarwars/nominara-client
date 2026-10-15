@@ -15,6 +15,8 @@ vi.mock("@/components/shell/useShell", () => ({
 }));
 import * as settings from "@/lib/api/settings";
 import * as workspaces from "@/lib/api/workspaces";
+// Not a permissions test: the viewer is the owner, so the matrix enables every control here.
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 
 const s = vi.mocked(settings);
 const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, data, wallet: null }) as ApiResult<T>;

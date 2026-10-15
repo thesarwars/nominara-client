@@ -11,6 +11,8 @@ import { useWalletSink } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
 import { Button } from "@/components/ui/Button";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
+import { useCan } from "@/lib/permissions/useCan";
 import { Modal } from "@/components/ui/Overlay";
 import { activationFailure } from "./activation";
 
@@ -21,6 +23,7 @@ import { activationFailure } from "./activation";
  */
 export function ReactivateDialog({ ws, projectId, prompt, onClose }: { ws: string; projectId: string; prompt: { id: string; text: string } | null; onClose: () => void }) {
   const qc = useQueryClient();
+  const write = useCan("prompt:write", { projectId });
   const sink = useWalletSink(ws);
   const push = useToasts((s) => s.push);
   const [busy, setBusy] = useState(false);
@@ -103,7 +106,8 @@ export function ReactivateDialog({ ws, projectId, prompt, onClose }: { ws: strin
           )}
           <div className="flex justify-end gap-2">
             <Button onClick={close}>Cancel</Button>
-            <Button variant="primary" disabled={busy || !q || quote.isFetching} onClick={confirm}>
+            <PermissionReason id="react-perm-reason" can={write} className="self-center" />
+            <Button variant="primary" disabled={!write.allowed || busy || !q || quote.isFetching} onClick={confirm} aria-describedby={reasonId(write, "react-perm-reason")}>
               Confirm — {q ? priceLabel(q.credits) : "…"}
             </Button>
           </div>

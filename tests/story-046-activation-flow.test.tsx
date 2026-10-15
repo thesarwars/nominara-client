@@ -10,6 +10,8 @@ import type { ActivatePromptsResult, ApiResult, GeneratePromptsResult, PromptAct
 
 vi.mock("@/lib/api/prompts", () => ({ generateBatch: vi.fn(), previewPromptActivation: vi.fn(), activatePrompts: vi.fn(), updatePrompt: vi.fn() }));
 import * as prompts from "@/lib/api/prompts";
+// Not a permissions test: the viewer is the owner, so the matrix enables every control here.
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 
 const p = vi.mocked(prompts);
 afterEach(cleanup);

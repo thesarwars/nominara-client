@@ -9,6 +9,9 @@ import { demoFetch } from "@/lib/demo/backend";
 import { DEMO_EMAIL } from "@/lib/demo/seed";
 import { state } from "@/lib/demo/state";
 
+// The role is read from the REAL permission matrix; `mount({ role })` picks who is looking.
+const who = vi.hoisted(() => ({ role: "owner" as string | undefined }));
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs(undefined, null, () => who.role));
 vi.mock("@/lib/api/settings", () => ({ listApiKeys: vi.fn(), createApiKey: vi.fn(), revokeApiKey: vi.fn() }));
 vi.mock("@/components/onboarding/authClient", () => ({ authPost: vi.fn(), passkeyCeremony: vi.fn(), DEMO: false }));
 import * as auth from "@/components/onboarding/authClient";
@@ -32,11 +35,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function mount(props: Partial<Parameters<typeof ApiKeysPanel>[0]> = {}) {
+function mount(props: Partial<Parameters<typeof ApiKeysPanel>[0]> & { role?: string } = {}) {
+  const { role = "owner", ...rest } = props;
+  who.role = role;
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <ApiKeysPanel ws="w1" tz="UTC" keysMax={3} role="owner" email="owner@example.com" {...props} />
+      <ApiKeysPanel ws="w1" tz="UTC" keysMax={3} email="owner@example.com" {...rest} />
     </QueryClientProvider>,
   );
 }
@@ -128,13 +133,14 @@ describe("NEW-D-4 FE: 401 step_up_required runs a step-up and retries", () => {
 });
 
 describe("NEW-D-4 FE: roles that cannot arm the controls see them disabled, with the reason", () => {
-  it.each(["manager", "analyst", "viewer"])("NEW-D-4 FE AC7: %s sees Create and Revoke disabled, naming owner or admin", async (role) => {
+  it.each(["manager", "analyst", "viewer"])("NEW-D-4 FE AC7: %s sees Create and Revoke disabled, naming Owner or Admin", async (role) => {
     s.listApiKeys.mockResolvedValue(ok([key()]));
     mount({ role });
     await screen.findByText("Reporting pipeline");
     expect(createBtn()).toBeDisabled();
     expect(screen.getByRole("button", { name: /revoke/i })).toBeDisabled();
-    expect(screen.getByText(/only an owner or admin/i)).toBeInTheDocument();
+    expect(screen.getByText("Requires Owner or Admin access")).toBeInTheDocument(); // granted_to["apikey:create"]
+    expect(createBtn()).toHaveAccessibleDescription("Requires Owner or Admin access");
   });
 
   it("NEW-D-4 FE AC8: an admin has both armed", async () => {

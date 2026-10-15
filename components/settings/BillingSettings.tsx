@@ -15,6 +15,8 @@ import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
+import { useCan } from "@/lib/permissions/useCan";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
@@ -57,6 +59,8 @@ export function BillingSettings() {
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }, [allLedger.data]);
 
+  // PUT /v1/wallet/auto-topup requires billing:write.
+  const canTopup = useCan("billing:write");
   const w = wallet.data;
   const topup = w?.auto_topup;
   const daily = (w as { daily_lookups?: DailyLookups | null } | undefined)?.daily_lookups ?? null;
@@ -117,14 +121,15 @@ export function BillingSettings() {
             ) : (
               <span className="text-fg-2">{topup.disabled_reason === "payment_failed" ? "Off — the last top-up payment failed, so it was turned off. Check your card, then set it up again." : "Off"}</span>
             )}
-            <Button size="sm" onClick={() => setTu({ pack_key: topup.pack_key ?? packs.data?.[0]?.key ?? "", threshold: String(topup.threshold ?? 100), max_per_cycle: String(topup.max_per_cycle ?? 2) })}>
+            <Button size="sm" disabled={!canTopup.allowed} aria-describedby={reasonId(canTopup, "topup-perm-reason")} onClick={() => setTu({ pack_key: topup.pack_key ?? packs.data?.[0]?.key ?? "", threshold: String(topup.threshold ?? 100), max_per_cycle: String(topup.max_per_cycle ?? 2) })}>
               {topup.enabled ? "Change" : "Set up"}
             </Button>
             {topup.enabled && (
-              <Button size="sm" variant="ghost" onClick={() => saveTopup.mutate(false)}>
+              <Button size="sm" variant="ghost" disabled={!canTopup.allowed} aria-describedby={reasonId(canTopup, "topup-perm-reason")} onClick={() => saveTopup.mutate(false)}>
                 Turn off
               </Button>
             )}
+            <PermissionReason id="topup-perm-reason" can={canTopup} />
           </div>
         )}
         {tu && (
@@ -154,7 +159,7 @@ export function BillingSettings() {
               <input type="number" min={AUTO_TOPUP_MAX_PER_CYCLE.min} max={AUTO_TOPUP_MAX_PER_CYCLE.max} value={tu.max_per_cycle} onChange={(e) => setTu({ ...tu, max_per_cycle: e.target.value })} className={field} />
             </label>
             <div className="flex gap-2">
-              <Button size="sm" type="submit" variant="primary" disabled={saveTopup.isPending}>
+              <Button size="sm" type="submit" variant="primary" disabled={!canTopup.allowed || saveTopup.isPending} aria-describedby={reasonId(canTopup, "topup-perm-reason")}>
                 Turn on
               </Button>
               <Button size="sm" onClick={() => setTu(null)}>

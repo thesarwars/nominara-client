@@ -11,6 +11,8 @@ import { fmtCredits, fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { useToasts } from "@/components/feedback/toast";
 import { Button } from "@/components/ui/Button";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
+import { useCan } from "@/lib/permissions/useCan";
 import { cx } from "@/components/ui/cx";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { Section } from "./SettingsShell";
@@ -51,6 +53,8 @@ export function CreditPacks({ ws, navigate = (url) => window.location.assign(url
   });
   const state = pending ? settlement(pending, wallet.data?.available, wallet.dataUpdatedAt ? wallet.dataUpdatedAt - pending.at : 0) : null;
 
+  // POST /v1/credit-packs/{key}/purchase requires billing:write.
+  const canBuy = useCan("billing:write");
   const buy = useMutation({
     mutationFn: async (key: string) => unwrap(await purchasePack(key)),
     onSuccess: (r, key) => {
@@ -88,18 +92,21 @@ export function CreditPacks({ ws, navigate = (url) => window.location.assign(url
       ) : packs.data.length === 0 ? (
         <EmptyState title="No credit packs are available on your plan" body="Your plan includes its own monthly credits, and scheduled tracking costs 0 credits. Upgrade to unlock one-time packs." />
       ) : (
+        <>
         <ul className="flex flex-wrap gap-3">
           {packs.data.map((p) => (
             <li key={p.key} className={cx("flex items-center gap-3 rounded-md border px-3 py-2 text-[13px]", highlight === p.key ? "border-primary ring-2 ring-primary-soft" : "border-line")}>
               <span className="font-medium text-fg">{p.display_name}</span>
               <span className="tnum font-semibold text-fg">{fmtCredits(p.credits)}</span>
               <span className="tnum text-fg-2">${p.price_usd}</span>
-              <Button size="sm" variant={highlight === p.key ? "primary" : "secondary"} onClick={() => buy.mutate(p.key)} disabled={buy.isPending} aria-label={`Buy ${p.display_name}, ${fmtInt(p.credits)} credits for $${p.price_usd}`}>
+              <Button size="sm" variant={highlight === p.key ? "primary" : "secondary"} onClick={() => buy.mutate(p.key)} disabled={!canBuy.allowed || buy.isPending} aria-describedby={reasonId(canBuy, "buy-perm-reason")} aria-label={`Buy ${p.display_name}, ${fmtInt(p.credits)} credits for $${p.price_usd}`}>
                 Buy
               </Button>
             </li>
           ))}
         </ul>
+        <PermissionReason id="buy-perm-reason" can={canBuy} className="mt-2 block !text-[12px]" />
+        </>
       )}
     </Section>
   );

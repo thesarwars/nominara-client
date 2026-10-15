@@ -16,6 +16,8 @@ let search = "";
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(search) }));
 import * as session from "@/lib/api/session";
 import * as settings from "@/lib/api/settings";
+// Not a permissions test: the viewer is the owner, so the matrix enables every control here.
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 
 const s = vi.mocked(settings);
 const sess = vi.mocked(session);
