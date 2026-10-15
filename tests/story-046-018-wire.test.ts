@@ -59,3 +59,12 @@ describe("STORY-018: revokeOtherSessions", () => {
     expect(init).toBeUndefined();
   });
 });
+
+describe("STORY-021: transferOwnership", () => {
+  it("STORY-021 AC-wire: POST /transfer-ownership with {recipient_id} only (never to_user_id), on the typed client", async () => {
+    await settings.transferOwnership("w1", "u2");
+    const [path, init] = post.mock.calls[0]!;
+    expect(path).toBe("/v1/workspaces/{id}/transfer-ownership");
+    expect(init!.body).toEqual({ recipient_id: "u2" });
+  });
+});

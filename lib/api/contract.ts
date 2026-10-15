@@ -50,6 +50,7 @@ export type CreatePromptResult = DataOf<paths["/v1/projects/{id}/prompts"]["post
 export type UpdatePromptBody = BodyOf<paths["/v1/prompts/{id}"]["patch"]>;
 export type ActivatePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/activate"]["post"]>;
 export type PromptActivationPreview = DataOf<paths["/v1/projects/{id}/prompts/activate/preview"]["post"]>;
+export type OwnershipTransfer = DataOf<paths["/v1/workspaces/{id}/transfer-ownership"]["post"]>;
 export type RevokeOtherSessionsResult = DataOf<paths["/v1/me/sessions/revoke-others"]["post"]>;
 export type Matrix = DataOf<paths["/v1/projects/{id}/matrix"]["get"]>;
 export type MatrixRow = Matrix["prompts"][number];
