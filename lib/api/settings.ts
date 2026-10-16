@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain, GscConnection } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -160,6 +160,30 @@ export async function addAddon(kind: AddonKind, quantity: number): Promise<ApiRe
 /** Removes the whole add-on, scheduled for the period end; 202 pending. */
 export async function removeAddon(kind: AddonKind): Promise<ApiResult<AddonChange>> {
   return settle((await client()).DELETE("/v1/billing/addons/{kind}", params({ kind })));
+}
+
+/** The subscription behind the workspace: `provider` says whether Stripe bills it, `pending_plan_change` a change not yet applied. */
+export async function getSubscription(): Promise<ApiResult<Subscription>> {
+  return settle((await client()).GET("/v1/billing/subscription"));
+}
+
+/** Charges nothing and changes nothing. A preview is a POST (audited, its own rate class); 409/422 carry `details.reason`. */
+export async function previewPlanChange(planKey: string): Promise<ApiResult<PlanChangePreview>> {
+  return settle((await client()).POST("/v1/billing/subscription/change/preview", { body: { plan_key: planKey } }));
+}
+
+/**
+ * 202 pending: the plan changes only when billing confirms it. An upgrade echoes the preview's `quote` verbatim; a
+ * downgrade has none (and the request has no interval). The caller MINTS `idempotencyKey` once per opened confirmation
+ * and passes the same one on a retry; this wrapper never makes one of its own.
+ */
+export async function changePlan(planKey: string, quote: PlanQuote | null, idempotencyKey: string): Promise<ApiResult<PlanChangeResult>> {
+  return settle((await client()).POST("/v1/billing/subscription/change", { body: quote ? { plan_key: planKey, quote } : { plan_key: planKey }, headers: { "Idempotency-Key": idempotencyKey } }));
+}
+
+/** Releases a scheduled downgrade. 409 `downgrade_already_effective` when it has already taken effect. */
+export async function cancelPlanChange(): Promise<ApiResult<PlanChangeCancelled>> {
+  return settle((await client()).DELETE("/v1/billing/subscription/change"));
 }
 
 export async function getUsage(): Promise<ApiResult<BillingUsage>> {

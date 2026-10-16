@@ -2,18 +2,22 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import type { AddonChange, AddonKind } from "@/lib/api/contract";
-import { unwrap } from "@/lib/api/errors";
-import { addAddon, listAddons, openBillingPortal, removeAddon } from "@/lib/api/settings";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { AddonChange, AddonKind, PlanChangeResult } from "@/lib/api/contract";
+import { ApiError, unwrap } from "@/lib/api/errors";
+import { addAddon, cancelPlanChange, getSubscription, listAddons, openBillingPortal, removeAddon } from "@/lib/api/settings";
 import { startCheckout } from "@/lib/api/workspaces";
-import { CHECKOUT_RETURN_COPY } from "@/lib/copy/metrics";
+import { CHECKOUT_RETURN_COPY, PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
 import { parseCheckoutReturn, rememberCheckout } from "@/lib/billing/checkout-return";
 import { checkoutTarget, packReturn, PACK_RETURN_COPY } from "@/lib/billing/pack-return";
+import { blockedBy, confirmSignal, fmtChangeDate, planChangeMode, refusalOf, tierControls } from "@/lib/billing/plan-change";
+import { PLAN_ROWS } from "@/lib/billing/plan-rows";
 import { useCheckoutReturn } from "@/lib/billing/use-checkout-return";
+import { usePlanChangeConfirm } from "@/lib/billing/use-plan-change-confirm";
 import { usePackReturnRefresh } from "@/lib/billing/use-pack-return-refresh";
 import { METRIC_COPY } from "@/lib/copy/metrics";
-import { fmtInt } from "@/lib/format";
+import { fmtInt, fmtUtc } from "@/lib/format";
+import { useCan } from "@/lib/permissions/useCan";
 import { PLAN_NAME, planValue, TIERS, type EntitlementValue, type Tier } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { ent } from "@/lib/session";
@@ -22,36 +26,11 @@ import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
+import { PlanChangeDialog } from "./PlanChangeDialog";
 import { Section } from "./SettingsShell";
 
 const ADDON_KINDS: AddonKind[] = ["extra_project", "extra_seat"];
-
-/** The rows a buyer compares. Deferred keys and the unpublished fair-use ceiling never render (FR-CRD-19/20). */
-const ROWS: [string, string][] = [
-  ["price.monthly_usd", "Price per month (USD)"],
-  ["projects.max", "Tracked projects"],
-  ["prompts.max_per_project", "Prompts per project"],
-  ["prompts.max_total", "Prompts in total"],
-  ["engines.enabled", "Engines tracked"],
-  ["scan.runs_per_cycle", "Scheduled scans per cycle"],
-  ["scan.cadence", "Scan cadence"],
-  ["credits.included_per_cycle", "Credits included per cycle"],
-  ["tools.engine_set", "Engines in Tools"],
-  ["seats.max", "Seats"],
-  ["competitors.max_per_project", "Competitors per project"],
-  ["exports.pdf_per_cycle", "PDF exports per cycle"],
-  ["exports.csv", "CSV export"],
-  ["share_links.enabled", "Client share links"],
-  ["whitelabel.remove_branding", "Remove Nominara branding"],
-  ["integrations.gsc", "Google Search Console"],
-  ["api.keys_max", "API keys"],
-  ["audit_log.export", "Audit log export"],
-  ["sso.oidc", "SSO (OIDC) and SCIM"],
-  ["retention.raw_captures_days", "Raw answers kept (days)"],
-  ["residency.region_choice", "Data region"],
-  ["sla.uptime", "Uptime SLA (%)"],
-  ["support.response_target_hours", "Support response"],
-];
 
 const WORDS: Record<string, string> = { none_tools_only: "Tools only", "3_core": "3 core", all_6_plus_private: "All 6 + private", twice_weekly: "Twice weekly", daily_priority: "Daily (priority set)", hourly_priority: "Hourly (priority set)", "4_full_plus_26_priority": "4 full + 26 priority", "10_active": "10 active", "50_active": "50 active", us_or_eu: "US or EU", any_supported: "Any supported", "us-east-1": "US", "8_business_hours": "8 business hours", "1_24_7": "1 hour, 24/7", community: "Community" };
 
@@ -67,7 +46,10 @@ function show(v: EntitlementValue | undefined): string {
 export function PlanSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { ws, ents, wallet } = useShell();
+  const { ws, ents, wallet, me } = useShell();
+  const canWrite = useCan("billing:write");
+  const canRead = useCan("billing:read");
+  const timeZone = me?.data?.timezone ?? "UTC";
   const router = useRouter();
   const search = useSearchParams();
   const returned = packReturn(search);
@@ -77,7 +59,25 @@ export function PlanSettings() {
   const addons = useQuery({ queryKey: ["ws", ws ?? "", "addons"], queryFn: async () => unwrap(await listAddons()), enabled: !!ws });
   // Never default to "free": an entitlements read that is loading or failed says so instead of misreporting the plan.
   const current = ents.data ? (ents.data.plan_key as Tier) : null;
+  // A paid workspace's subscription decides whether the plan moves in-app (Stripe) or through hosted Checkout (anything else).
+  // It needs billing:read, which manager, analyst and viewer lack: for them it is never asked (and a 403 is "denied", not "failed").
+  const paid = current !== null && current !== "free" && current !== "enterprise";
+  const sub = useQuery({ queryKey: qk.subscription(ws ?? ""), queryFn: async () => unwrap(await getSubscription()), enabled: !!ws && paid && canRead.allowed });
+  const readDenied = (!canRead.allowed && !canRead.pending) || (sub.error instanceof ApiError && sub.error.status === 403);
+  const mode = current ? planChangeMode(current, sub.data, readDenied) : "checkout";
+  // The control a caller may not use is disabled with the reason of whichever permission is missing.
+  const gate = !canWrite.allowed ? canWrite : canRead;
+  const noAccess = mode === "denied" && gate.allowed;
+  const locked = !gate.allowed || mode === "denied";
+  const reasonRef = !gate.allowed ? reasonId(gate, "plan-change-reason") : noAccess ? "plan-change-reason" : undefined;
+  const pending = sub.data?.pending_plan_change ?? null;
+  const blocked = mode === "change" ? blockedBy(sub.data) : null;
+  const downgradePending = pending?.direction === "downgrade";
+  const [dialog, setDialog] = useState<{ target: Tier | null; open: boolean }>({ target: null, open: false });
+  const [started, setStarted] = useState<{ direction: "upgrade" | "downgrade"; target: Tier; baseline: number } | null>(null);
+  const [cancelNote, setCancelNote] = useState<string | null>(null);
   const refresh = () => {
+    qc.invalidateQueries({ queryKey: qk.subscription(ws ?? "") });
     qc.invalidateQueries({ queryKey: qk.entitlements(ws ?? "") });
     qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "addons"] });
     qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
@@ -90,6 +90,51 @@ export function PlanSettings() {
     qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "addons"] });
     qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
   }, [checkout, qc, ws]);
+  // The plan changes when billing confirms it. Poll (same interval and bound as the checkout return) until the server shows it.
+  // TanStack's refetch is referentially stable, so the poll's interval is not restarted by every render.
+  const refetchEnts = ents.refetch;
+  const refetchSub = sub.refetch;
+  const pollRefetch = useCallback(() => Promise.all([refetchEnts(), refetchSub()]), [refetchEnts, refetchSub]);
+  // After a reload the 202's state is gone, but an upgrade the server still reports as pending is polled the same way, bounded the same.
+  const pendingDirection = pending?.direction;
+  const pendingTarget = pending?.target_plan_key;
+  const reload = useMemo(() => (pendingDirection === "upgrade" && pendingTarget ? { direction: "upgrade" as const, target: pendingTarget as Tier, baseline: 0 } : null), [pendingDirection, pendingTarget]);
+  const active = started ?? reload;
+  const confirm = usePlanChangeConfirm({ started: active, signal: active ? confirmSignal(active.direction, active.target, ents.data?.plan_key, sub.data) : undefined, refetch: pollRefetch });
+  useEffect(() => {
+    if (confirm !== "landed") return;
+    qc.invalidateQueries({ queryKey: qk.subscription(ws ?? "") });
+    qc.invalidateQueries({ queryKey: qk.workspaces() });
+    qc.invalidateQueries({ queryKey: ["ws", ws ?? "", "addons"] });
+    qc.invalidateQueries({ queryKey: qk.wallet(ws ?? "") });
+  }, [confirm, qc, ws]);
+  const openChange = (t: Tier) => {
+    setStarted(null);
+    setCancelNote(null);
+    setDialog({ target: t, open: true });
+  };
+  const onChangeRequested = (r: PlanChangeResult) => {
+    setStarted({ direction: r.direction, target: r.target_plan_key as Tier, baseline: 0 });
+    refresh();
+  };
+  const cancelChange = useMutation({
+    mutationFn: async () => unwrap(await cancelPlanChange()),
+    onSuccess: () => {
+      setCancelNote(null);
+      setStarted(null);
+      refresh();
+      push({ title: PLAN_CHANGE_COPY.cancelledToast });
+    },
+    onError: (e: Error) => {
+      const r = refusalOf(e);
+      if (r.kind === "already_effective" || r.kind === "not_pending") {
+        // The server's answer is the truth: say what it said and re-read the plan.
+        setCancelNote(PLAN_CHANGE_COPY.refusals[r.kind]);
+        refresh();
+        void ents.refetch();
+      } else push({ title: "Couldn't cancel the change", body: r.kind === "other" ? r.message : r.kind === "exceeds" ? PLAN_CHANGE_COPY.overUnknown : r.kind === "plan_change_pending" ? PLAN_CHANGE_COPY.refusals.plan_change_unresolved : PLAN_CHANGE_COPY.refusals[r.kind], tone: "critical" });
+    },
+  });
   const upgrade = useMutation({
     mutationFn: async (t: Tier) => unwrap(await startCheckout(t)),
     onSuccess: (r) => {
@@ -118,7 +163,7 @@ export function PlanSettings() {
   const add = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await addAddon(k, 1)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
   const remove = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await removeAddon(k)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't remove it", body: e.message, tone: "critical" }) });
   const live = (key: string) => (ents.data?.entitlements as Record<string, { live: boolean }> | undefined)?.[key]?.live !== false;
-  const rows = ROWS.filter(([k]) => live(k));
+  const rows = PLAN_ROWS.filter(([k]) => live(k));
 
   if (current === null) {
     return (
@@ -139,8 +184,75 @@ export function PlanSettings() {
     );
   }
 
+  const controls = tierControls(current, mode, blocked);
+  // A plain function, not a component: a component declared here would remount (and drop focus) on every render.
+  const tierControl = (t: Tier) => {
+    const c = controls[t];
+    const why = reasonRef ?? (c.kind === "change" && c.blocked ? "plan-change-blocked" : undefined);
+    if (c.kind === "checkout")
+      return (
+        <Button size="sm" variant="primary" onClick={() => upgrade.mutate(t)} disabled={upgrade.isPending}>
+          Upgrade
+        </Button>
+      );
+    if (c.kind === "talk") return <a href="mailto:sales@nominara.com" className="text-[12px] font-medium text-primary-ink hover:underline">Talk to us</a>;
+    if (c.kind === "portal_cancel")
+      return (
+        <Button size="sm" onClick={() => portal.mutate()} disabled={locked || portal.isPending} aria-describedby={reasonRef}>
+          {PLAN_CHANGE_COPY.cancelInPortal}
+        </Button>
+      );
+    if (c.kind === "change") {
+      const label = c.direction === "upgrade" ? "Upgrade" : "Downgrade";
+      return (
+        <Button size="sm" variant={c.direction === "upgrade" ? "primary" : "secondary"} onClick={() => openChange(t)} disabled={locked || c.blocked !== null} aria-label={`${label} to ${PLAN_NAME[t]}`} aria-describedby={why}>
+          {label}
+        </Button>
+      );
+    }
+    return null;
+  };
+
   return (
     <>
+      {pending && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-3 py-2 text-[13px]">
+          <Icon name="info" size={14} className="shrink-0" />
+          {pending.direction === "downgrade" ? (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="font-medium text-fg" title={pending.effective_at ? fmtUtc(pending.effective_at) : undefined}>
+                  {PLAN_CHANGE_COPY.bannerDowngrade(PLAN_NAME[pending.target_plan_key as Tier] ?? pending.target_plan_key, fmtChangeDate(pending.effective_at, timeZone))}
+                </span>{" "}
+                <span className="text-fg-2">{PLAN_CHANGE_COPY.bannerDowngradeNote}</span>
+              </span>
+              <Button size="sm" onClick={() => cancelChange.mutate()} disabled={locked || cancelChange.isPending} aria-describedby={reasonRef}>
+                {PLAN_CHANGE_COPY.cancelScheduled}
+              </Button>
+            </>
+          ) : (
+            <span className="min-w-0 flex-1 text-fg-2">{PLAN_CHANGE_COPY.bannerUpgrade(PLAN_NAME[pending.target_plan_key as Tier] ?? pending.target_plan_key)}</span>
+          )}
+        </div>
+      )}
+      {cancelNote && (
+        <p role="alert" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg">
+          <Icon name="info" size={14} className="shrink-0" />
+          {cancelNote}
+        </p>
+      )}
+      {started && confirm && (
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+          <Icon name={confirm === "landed" ? "check" : "info"} size={14} className="shrink-0" />
+          {confirm === "confirming"
+            ? PLAN_CHANGE_COPY.confirming
+            : confirm === "slow"
+              ? CHECKOUT_RETURN_COPY.slow
+              : started.direction === "upgrade"
+                ? CHECKOUT_RETURN_COPY.landed
+                : PLAN_CHANGE_COPY.landedDowngrade(PLAN_NAME[started.target], fmtChangeDate(pending?.effective_at, timeZone) ?? "")}
+        </p>
+      )}
       {(checkout || checkoutReturn === "cancel") && (
         <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
           <Icon name={checkout === "landed" ? "check" : "info"} size={14} className="shrink-0" />
@@ -193,19 +305,35 @@ export function PlanSettings() {
                 <td className="bg-primary-soft/30" />
                 {TIERS.map((t) => (
                   <td key={t} className="px-3 py-2">
-                    {TIERS.indexOf(t) > TIERS.indexOf(current) && t !== "enterprise" && (
-                      <Button size="sm" variant="primary" onClick={() => upgrade.mutate(t)} disabled={upgrade.isPending}>
-                        Upgrade
-                      </Button>
-                    )}
-                    {t === "enterprise" && current !== "enterprise" && <a href="mailto:sales@nominara.com" className="text-[12px] font-medium text-primary-ink hover:underline">Talk to us</a>}
+                    {tierControl(t)}
                   </td>
                 ))}
               </tr>
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[12px] text-muted">Downgrades take effect at the end of your cycle; nothing is deleted — anything over the new limits is paused, and you choose what. USD only.</p>
+        <PermissionReason id="plan-change-reason" can={gate} className="mt-2 block" />
+        {noAccess && (
+          <span id="plan-change-reason" className="mt-2 block text-[11px] text-muted">
+            {PLAN_CHANGE_COPY.noBillingAccess}
+          </span>
+        )}
+        {blocked && (
+          <p id="plan-change-blocked" className="mt-2 text-[12px] text-muted">
+            {blocked === "plan_change_pending" ? PLAN_CHANGE_COPY.blockedPending : PLAN_CHANGE_COPY.blockedCancelling}
+          </p>
+        )}
+        {mode === "unknown" && !canRead.pending && (
+          <p role="status" className="mt-2 flex items-center gap-3 text-[12px] text-muted">
+            {sub.isError ? PLAN_CHANGE_COPY.checkFailed : PLAN_CHANGE_COPY.checking}
+            {sub.isError && (
+              <Button size="sm" onClick={() => sub.refetch()}>
+                {PLAN_CHANGE_COPY.retry}
+              </Button>
+            )}
+          </p>
+        )}
+        <p className="mt-2 text-[12px] text-muted">{PLAN_CHANGE_COPY.footnote}</p>
       </Section>
 
       <Section title="Add-ons" subtitle="Billed monthly and pro-rated on your next invoice">
@@ -222,6 +350,7 @@ export function PlanSettings() {
                   <p className="font-medium text-fg">{a?.display_name ?? (kind === "extra_project" ? "Extra project" : "Extra seat")}</p>
                   <p className="text-[12px] text-fg-2">{a ? `${a.grant.statement} · $${a.unit_price_usd}/month` : addons.isError ? "The price couldn’t be loaded." : "Loading the price…"}</p>
                   {a && !allowed && <p className="text-[12px] text-muted">Not available on {PLAN_NAME[current]}.</p>}
+                  {downgradePending && <p className="text-[12px] text-muted">{PLAN_CHANGE_COPY.blockedPending}</p>}
                   {waiting && (
                     <p role="status" className="text-[12px] text-muted">
                       {req.quantity_requested === 0 ? "Removal scheduled for the end of this billing period." : "Change requested. It shows here once billing confirms it."}
@@ -229,10 +358,10 @@ export function PlanSettings() {
                   )}
                 </div>
                 <span className="tnum text-fg">× {qty}</span>
-                <Button size="sm" variant="ghost" onClick={() => remove.mutate(kind)} disabled={qty === 0 || remove.isPending || waiting === true} aria-label={`Remove all ${kind === "extra_project" ? "extra projects" : "extra seats"} at the end of the billing period`}>
+                <Button size="sm" variant="ghost" onClick={() => remove.mutate(kind)} disabled={qty === 0 || remove.isPending || waiting === true || downgradePending} aria-label={`Remove all ${kind === "extra_project" ? "extra projects" : "extra seats"} at the end of the billing period`}>
                   Remove
                 </Button>
-                <Button size="sm" onClick={() => add.mutate(kind)} disabled={!allowed || add.isPending || waiting === true} aria-label={`Add one ${kind === "extra_project" ? "extra project" : "extra seat"}`}>
+                <Button size="sm" onClick={() => add.mutate(kind)} disabled={!allowed || add.isPending || waiting === true || downgradePending} aria-label={`Add one ${kind === "extra_project" ? "extra project" : "extra seat"}`}>
                   Add
                 </Button>
               </div>
@@ -240,6 +369,8 @@ export function PlanSettings() {
           })}
         </div>
       </Section>
+
+      {ws && <PlanChangeDialog ws={ws} open={dialog.open} target={dialog.target} current={current} timeZone={timeZone} onOpenChange={(open) => setDialog((d) => ({ ...d, open }))} onRequested={onChangeRequested} cancellable={downgradePending} onOpenPortal={() => portal.mutate()} />}
     </>
   );
 }
