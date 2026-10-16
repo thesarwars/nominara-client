@@ -1,0 +1,221 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Tier } from "@/lib/plans/snapshot";
+import { DOWNGRADE, fail, ok, PROJECT_EXCESS, QUOTE, UPGRADE } from "./helpers/plan-change";
+
+vi.mock("@/lib/api/settings", () => ({ previewPlanChange: vi.fn(), changePlan: vi.fn() }));
+import * as settings from "@/lib/api/settings";
+import { PlanChangeDialog } from "@/components/settings/PlanChangeDialog";
+
+const s = vi.mocked(settings);
+const onOpenChange = vi.fn();
+const onRequested = vi.fn();
+const onOpenPortal = vi.fn();
+const PENDING = { status: "pending", direction: "upgrade", target_plan_key: "business", effective: "immediate", effective_at: null };
+
+function Harness({ target = "business" as Tier }: { target?: Tier }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open it</button>
+      <PlanChangeDialog ws="w1" open={open} target={target} current="growth" timeZone="UTC" onOpenChange={(o) => { onOpenChange(o); setOpen(o); }} onRequested={onRequested} onOpenPortal={onOpenPortal} />
+    </>
+  );
+}
+const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{ui}</QueryClientProvider>);
+async function openDialog(target: Tier = "business") {
+  wrap(<Harness target={target} />);
+  await userEvent.click(screen.getByRole("button", { name: "Open it" }));
+  return screen.findByRole("dialog");
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  onOpenChange.mockClear();
+});
+afterEach(cleanup);
+
+describe("STORY-184 dialog: states", () => {
+  it("STORY-184 AC1: opening POSTs the preview once and shows a loading status with no confirm while it is out", async () => {
+    let release: (v: unknown) => void = () => undefined;
+    s.previewPlanChange.mockReturnValue(new Promise((r) => (release = r)) as never);
+    const dialog = await openDialog();
+    expect(within(dialog).getByRole("status").textContent).toMatch(/price from billing/i);
+    expect(within(dialog).queryByRole("button", { name: /pay|schedule/i })).toBeNull();
+    expect(s.previewPlanChange).toHaveBeenCalledTimes(1);
+    expect(s.previewPlanChange).toHaveBeenCalledWith("business");
+    release(ok(UPGRADE));
+    await within(dialog).findByRole("button", { name: /pay/i });
+    expect(s.previewPlanChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("STORY-184 AC1: an upgrade shows Stripe's amount string as 'charged now to your card on file', a labelled credit estimate, and a confirm that echoes the quote", async () => {
+    s.previewPlanChange.mockResolvedValue(ok(UPGRADE) as never);
+    s.changePlan.mockResolvedValue(ok(PENDING) as never);
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(/charged now to your card on file/i)).toBeTruthy();
+    expect(dialog.textContent).toContain("$81.25");
+    expect(dialog.textContent).toMatch(/about 1,234 credits/i);
+    expect(dialog.textContent).toMatch(/estimate/i);
+    await userEvent.click(within(dialog).getByRole("button", { name: /pay \$81\.25 now/i }));
+    await waitFor(() => expect(s.changePlan).toHaveBeenCalledTimes(1));
+    expect(s.changePlan).toHaveBeenCalledWith("business", QUOTE, expect.stringMatching(/^plan-change-/));
+    expect(await within(dialog).findByText("Change requested. It applies once billing confirms it.")).toBeTruthy();
+    expect(onRequested).toHaveBeenCalledWith(expect.objectContaining({ direction: "upgrade", target_plan_key: "business" }));
+  });
+
+  it("STORY-184 AC35: the idempotency key is minted once per opened confirmation and reused on retry; a re-preview mints a new one", async () => {
+    s.previewPlanChange.mockResolvedValue(ok(UPGRADE) as never);
+    s.changePlan.mockResolvedValueOnce(fail(503, "degraded", undefined, "down") as never).mockResolvedValueOnce(fail(503, "degraded", undefined, "down") as never).mockResolvedValueOnce(ok(PENDING) as never);
+    const dialog = await openDialog();
+    await userEvent.click(await within(dialog).findByRole("button", { name: /pay/i }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: /try again/i }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: /try again/i }));
+    await waitFor(() => expect(s.changePlan).toHaveBeenCalledTimes(3));
+    const keys = s.changePlan.mock.calls.map((c) => c[2]);
+    expect(new Set(keys).size).toBe(1);
+    // A fresh opening is a fresh confirmation.
+    await userEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open it" }));
+    s.changePlan.mockResolvedValue(ok(PENDING) as never);
+    const again = await screen.findByRole("dialog");
+    await userEvent.click(await within(again).findByRole("button", { name: /pay/i }));
+    await waitFor(() => expect(s.changePlan).toHaveBeenCalledTimes(4));
+    expect(s.changePlan.mock.calls[3]![2]).not.toBe(keys[0]);
+  });
+
+  it("STORY-184 AC5: quote_changed offers a re-preview, and the next confirmation carries the new quote under a new key", async () => {
+    const fresh = { ...UPGRADE, amount_due_now: "82.00", quote: { ...QUOTE, proration_date: QUOTE.proration_date + 60, amount_due_now: "82.00" } };
+    s.previewPlanChange.mockResolvedValueOnce(ok(UPGRADE) as never).mockResolvedValueOnce(ok(fresh) as never);
+    s.changePlan.mockResolvedValueOnce(fail(409, "conflict", { reason: "quote_changed" }) as never).mockResolvedValueOnce(ok(PENDING) as never);
+    const dialog = await openDialog();
+    await userEvent.click(await within(dialog).findByRole("button", { name: /pay \$81\.25/i }));
+    expect(await within(dialog).findByText(/price changed/i)).toBeTruthy();
+    expect(dialog.textContent).toMatch(/nothing was charged/i);
+    await userEvent.click(within(dialog).getByRole("button", { name: /new price/i }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: /pay \$82\.00/i }));
+    await waitFor(() => expect(s.changePlan).toHaveBeenCalledTimes(2));
+    expect(s.changePlan.mock.calls[1]![1]).toEqual(fresh.quote);
+    expect(s.changePlan.mock.calls[1]![2]).not.toBe(s.changePlan.mock.calls[0]![2]);
+  });
+
+  it("STORY-184 AC2: a downgrade within limits shows the effective date, what is lost, and that purchased credits are never clawed back; it sends no quote", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, exceeds: [{ kind: "feature_lost", key: "exports.csv" }, { kind: "addon_dropped", addon: "extra_seat", quantity: 2 }, { kind: "retention_shortened", key: "retention.raw_captures_days", from_days: 180, to_days: 90 }] }) as never);
+    s.changePlan.mockResolvedValue(ok({ ...PENDING, direction: "downgrade", target_plan_key: "starter", effective: "period_end" }) as never);
+    const dialog = await openDialog("starter");
+    expect(await within(dialog).findByText(/Nov 1, 2026/)).toBeTruthy();
+    expect(dialog.textContent).toMatch(/purchased credits are never clawed back/i);
+    expect(dialog.textContent).toMatch(/2 × extra seat/i);
+    expect(dialog.textContent).toMatch(/180 days.*90 days/);
+    expect(dialog.textContent).not.toMatch(/charged now/i);
+    await userEvent.click(within(dialog).getByRole("button", { name: /schedule downgrade to starter/i }));
+    await waitFor(() => expect(s.changePlan).toHaveBeenCalledWith("starter", null, expect.any(String)));
+  });
+
+  it("STORY-184 AC9: a downgrade over the target's limits lists the exact excess and REPLACES confirm with 'reduce usage first'", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: "exceeds_limits", exceeds: [PROJECT_EXCESS, { kind: "structural", key: "seats.max", limit: 3, current: 5, excess: 2 }] }) as never);
+    const dialog = await openDialog("starter");
+    await within(dialog).findByText(/reduce your usage/i);
+    expect(dialog.textContent).toMatch(/projects.*3 in use.*limit is 1.*2 over/i);
+    expect(dialog.textContent).toMatch(/Newest project.*Middle project/);
+    expect(dialog.textContent).toMatch(/seats.*5 in use.*limit is 3/i);
+    expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
+    expect(s.changePlan).not.toHaveBeenCalled();
+  });
+
+  it("STORY-184 AC9: structural excess present but blocked_by null is still blocked (the list wins)", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROJECT_EXCESS] }) as never);
+    const dialog = await openDialog("starter");
+    await within(dialog).findByText(/reduce your usage/i);
+    expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
+  });
+
+  it("STORY-184 AC2 partial: when the excess counts are unavailable, confirm is disabled and no 0 is shown", async () => {
+    for (const bad of [{ ...DOWNGRADE, blocked_by: "exceeds_limits", exceeds: [] }, { ...DOWNGRADE, exceeds: undefined }]) {
+      cleanup();
+      s.previewPlanChange.mockResolvedValue(ok(bad) as never);
+      const dialog = await openDialog("starter");
+      await within(dialog).findByText(/couldn.t load the usage figures/i);
+      const confirm = within(dialog).queryByRole("button", { name: /schedule downgrade/i });
+      expect(confirm === null || (confirm as HTMLButtonElement).disabled).toBe(true);
+      expect(dialog.textContent).not.toMatch(/\b0 (projects|seats|prompts|over)/i);
+      expect(s.changePlan).not.toHaveBeenCalled();
+    }
+  });
+
+  it("STORY-184 AC4 partial: an upgrade preview without a quote cannot be confirmed", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...UPGRADE, quote: null }) as never);
+    const dialog = await openDialog();
+    await within(dialog).findByText(/couldn.t get a price/i);
+    expect(within(dialog).queryByRole("button", { name: /pay/i })).toBeNull();
+  });
+});
+
+describe("STORY-184 dialog: refusals map to plain copy", () => {
+  const cases: [string, number, string, Record<string, unknown>, RegExp, boolean][] = [
+    ["subscription_past_due", 409, "conflict", { reason: "subscription_past_due" }, /update your payment method first/i, true],
+    ["cancellation_pending", 409, "conflict", { reason: "cancellation_pending" }, /set to cancel/i, true],
+    ["plan_change_pending", 409, "conflict", { reason: "plan_change_pending" }, /already pending/i, false],
+    ["change_scheduled", 409, "conflict", { reason: "change_scheduled" }, /add-ons is scheduled/i, false],
+    ["payment_failed", 422, "precondition_unmet", { reason: "payment_failed" }, /declined or needs verification/i, true],
+    ["cancel_in_portal", 422, "precondition_unmet", { reason: "cancel_in_portal" }, /cancel at period end in the billing portal/i, true],
+  ];
+  it.each(cases)("STORY-184 AC12: %s on the preview", async (_r, status, code, details, text, portal) => {
+    s.previewPlanChange.mockResolvedValue(fail(status, code, details) as never);
+    const dialog = await openDialog();
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(text);
+    expect(within(dialog).queryByRole("button", { name: /open billing portal/i }) !== null).toBe(portal);
+  });
+
+  it("STORY-184 AC12: past-due's portal button opens the portal", async () => {
+    s.previewPlanChange.mockResolvedValue(fail(409, "conflict", { reason: "subscription_past_due" }) as never);
+    const dialog = await openDialog();
+    await userEvent.click(await within(dialog).findByRole("button", { name: /open billing portal/i }));
+    expect(onOpenPortal).toHaveBeenCalledTimes(1);
+  });
+
+  it("STORY-184 AC16: 429 says too many changes, try again later (on the change as well as the preview)", async () => {
+    s.previewPlanChange.mockResolvedValue(ok(UPGRADE) as never);
+    s.changePlan.mockResolvedValue(fail(429, "rate_limited") as never);
+    const dialog = await openDialog();
+    await userEvent.click(await within(dialog).findByRole("button", { name: /pay/i }));
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/too many plan changes.*try again later/i);
+  });
+
+  it("STORY-184 AC9: downgrade_exceeds_limits from the change call (usage rose since the preview) shows the exact excess list", async () => {
+    s.previewPlanChange.mockResolvedValue(ok(DOWNGRADE) as never);
+    s.changePlan.mockResolvedValue(fail(409, "conflict", { reason: "downgrade_exceeds_limits", excess: [PROJECT_EXCESS] }) as never);
+    const dialog = await openDialog("starter");
+    await userEvent.click(await within(dialog).findByRole("button", { name: /schedule downgrade/i }));
+    await within(dialog).findByText(/reduce your usage/i);
+    expect(dialog.textContent).toMatch(/projects.*3 in use.*limit is 1/i);
+    expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
+  });
+
+  it("an unmapped failure shows the server's message with a retry, never a bare 'something went wrong'", async () => {
+    s.previewPlanChange.mockResolvedValue(fail(500, "internal_error", undefined, "billing is down") as never);
+    const dialog = await openDialog();
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/billing is down/);
+    expect(within(dialog).getByRole("button", { name: /try again/i })).toBeTruthy();
+  });
+});
+
+describe("STORY-184 dialog: keyboard", () => {
+  it("STORY-184 NFR-UI-10: initial focus is on Cancel, Esc closes, Tab stays inside, focus returns to the trigger", async () => {
+    s.previewPlanChange.mockResolvedValue(ok(UPGRADE) as never);
+    const dialog = await openDialog();
+    await within(dialog).findByRole("button", { name: /pay/i });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+    for (let i = 0; i < 6; i++) {
+      await userEvent.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open it" }));
+  });
+});
