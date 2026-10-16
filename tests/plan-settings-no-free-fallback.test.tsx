@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/settings/plan" }));
 const shell = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock("@/components/shell/useShell", () => ({ useShell: () => shell.value }));
-vi.mock("@/lib/api/settings", () => ({ listAddons: vi.fn(async () => ({ ok: true, data: [], wallet: null })), addAddon: vi.fn(), removeAddon: vi.fn(), openBillingPortal: vi.fn() }));
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
+vi.mock("@/lib/api/settings", () => ({ getSubscription: vi.fn(async () => ({ ok: true, data: { provider: "stripe", status: "active", pending_plan_change: null }, wallet: null })), cancelPlanChange: vi.fn(), listAddons: vi.fn(async () => ({ ok: true, data: [], wallet: null })), addAddon: vi.fn(), removeAddon: vi.fn(), openBillingPortal: vi.fn() }));
 vi.mock("@/lib/api/workspaces", () => ({ startCheckout: vi.fn() }));
 import { PlanSettings } from "@/components/settings/PlanSettings";
 

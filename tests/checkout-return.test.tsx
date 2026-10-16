@@ -9,7 +9,9 @@ const nav = vi.hoisted(() => ({ search: "checkout=success", push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(nav.search), useRouter: () => ({ replace: vi.fn(), push: nav.push }), usePathname: () => "/settings/plan" }));
 const shell = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock("@/components/shell/useShell", () => ({ useShell: () => shell.value }));
-vi.mock("@/lib/api/settings", () => ({ listAddons: vi.fn(async () => ({ ok: true, data: [], wallet: null })), addAddon: vi.fn(), removeAddon: vi.fn(), openBillingPortal: vi.fn() }));
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
+// A paid workspace not billed by Stripe (an operator comp) keeps hosted Checkout; STORY-184 moves only Stripe-billed ones in-app.
+vi.mock("@/lib/api/settings", () => ({ getSubscription: vi.fn(async () => ({ ok: true, data: { provider: "operator", status: "active", pending_plan_change: null }, wallet: null })), cancelPlanChange: vi.fn(), listAddons: vi.fn(async () => ({ ok: true, data: [], wallet: null })), addAddon: vi.fn(), removeAddon: vi.fn(), openBillingPortal: vi.fn() }));
 vi.mock("@/lib/api/workspaces", () => ({ startCheckout: vi.fn() }));
 import * as workspaces from "@/lib/api/workspaces";
 import { PlanSettings } from "@/components/settings/PlanSettings";

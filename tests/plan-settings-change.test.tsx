@@ -38,7 +38,7 @@ afterEach(() => {
 const buttons = (name: RegExp) => screen.queryAllByRole("button", { name });
 
 describe("STORY-184 plan page: which control each tier shows", () => {
-  it("STORY-184 AC16: a paid Stripe workspace gets Upgrade above, Downgrade below, Cancel in billing portal on Free, Talk to us on Enterprise", async () => {
+  it("STORY-184 client: a paid Stripe workspace gets Upgrade above, Downgrade below, Cancel in billing portal on Free, Talk to us on Enterprise", async () => {
     wrap();
     await screen.findByRole("button", { name: /^upgrade/i });
     expect(buttons(/^upgrade/i)).toHaveLength(1); // Business
@@ -47,7 +47,7 @@ describe("STORY-184 plan page: which control each tier shows", () => {
     expect(screen.getAllByRole("link", { name: /talk to us/i })).toHaveLength(1);
   });
 
-  it("STORY-184 AC16: Upgrade opens the dialog and posts a preview; it never starts checkout (which would 409)", async () => {
+  it("STORY-184 client: Upgrade opens the dialog and posts a preview; it never starts checkout (which would 409)", async () => {
     s.previewPlanChange.mockResolvedValue(ok(UPGRADE) as never);
     wrap();
     await userEvent.click(await screen.findByRole("button", { name: /^upgrade/i }));
@@ -56,7 +56,7 @@ describe("STORY-184 plan page: which control each tier shows", () => {
     expect(workspaces.startCheckout).not.toHaveBeenCalled();
   });
 
-  it("STORY-184 AC16: Downgrade opens the dialog for the lower tier", async () => {
+  it("STORY-184 client: Downgrade opens the dialog for the lower tier", async () => {
     s.previewPlanChange.mockResolvedValue(ok(DOWNGRADE) as never);
     wrap();
     await userEvent.click(await screen.findByRole("button", { name: /^downgrade/i }));
@@ -74,7 +74,7 @@ describe("STORY-184 plan page: which control each tier shows", () => {
     open.mockRestore();
   });
 
-  it("STORY-184 AC16: a Free workspace keeps the checkout path and never reads the subscription", async () => {
+  it("STORY-184 client: a Free workspace keeps the checkout path and never reads the subscription", async () => {
     setShell("free");
     s.listAddons.mockResolvedValue(ok(addons) as never);
     vi.mocked(workspaces.startCheckout).mockResolvedValue(ok({ checkout_url: "/settings/plan?checkout=success", session_id: "s" }) as never);
@@ -85,7 +85,7 @@ describe("STORY-184 plan page: which control each tier shows", () => {
     expect(buttons(/^downgrade/i)).toHaveLength(0);
   });
 
-  it("STORY-184 AC16: an operator-comped workspace keeps the checkout path and gets no in-app Downgrade", async () => {
+  it("STORY-184 client: an operator-comped workspace keeps the checkout path and gets no in-app Downgrade", async () => {
     s.getSubscription.mockResolvedValue(ok({ ...SUBSCRIPTION, provider: "operator" }) as never);
     vi.mocked(workspaces.startCheckout).mockResolvedValue(ok({ checkout_url: "/settings/plan?checkout=success", session_id: "s" }) as never);
     wrap();
@@ -96,7 +96,7 @@ describe("STORY-184 plan page: which control each tier shows", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("STORY-184 AC16: while the subscription is unknown, no control can start checkout for a paid workspace", async () => {
+  it("STORY-184 client: while the subscription is unknown, no control can start checkout for a paid workspace", async () => {
     s.getSubscription.mockReturnValue(new Promise(() => undefined) as never);
     wrap();
     await screen.findByText(/you're on growth/i);
@@ -105,7 +105,7 @@ describe("STORY-184 plan page: which control each tier shows", () => {
     expect(screen.getByText(/checking your billing/i)).toBeTruthy();
   });
 
-  it("STORY-184 AC16: a failed subscription read says so with a retry, and still offers no checkout", async () => {
+  it("STORY-184 client: a failed subscription read says so with a retry, and still offers no checkout", async () => {
     s.getSubscription.mockResolvedValue(fail(500, "internal_error") as never);
     wrap();
     await screen.findByText(/couldn.t check your billing/i);
@@ -140,7 +140,7 @@ describe("STORY-184 pending downgrade", () => {
   const pending = { direction: "downgrade", target_plan_key: "starter", effective_at: "2026-11-01T00:00:00.000Z" };
   beforeEach(() => s.getSubscription.mockResolvedValue(ok({ ...SUBSCRIPTION, pending_plan_change: pending }) as never));
 
-  it("STORY-184 AC17: shows 'Changes to Starter on Nov 1, 2026' with Cancel scheduled change, and disables plan and add-on controls with that reason", async () => {
+  it("STORY-184 AC17+AC19: shows 'Changes to Starter on Nov 1, 2026' with Cancel scheduled change, and disables plan and add-on controls with that reason", async () => {
     wrap();
     const banner = await screen.findByText(/changes to starter on nov 1, 2026/i);
     expect(banner).toBeTruthy();

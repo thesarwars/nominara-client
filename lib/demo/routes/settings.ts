@@ -1,8 +1,8 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, Invoice, LedgerEntry, OwnershipTransfer, RevokeOtherSessionsResult, WorkspaceDetail } from "@/lib/api/contract";
+import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain, GscConnection } from "@/lib/api/pending";
-import { json, jsonPage, problem, settleDuePurchases, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
-import { CREDIT_PACKS, planValue } from "../plans";
+import { json, jsonPage, problem, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
 import { uuidFrom } from "../prompts";
@@ -17,6 +17,8 @@ type Ext = WsExt & {
   domains?: CustomDomain[];
   deletionAt?: string | null;
   transfer?: OwnershipTransfer | null;
+  /** A plan change the demo has accepted and not yet applied (STORY-184): a scheduled downgrade, or an upgrade awaiting its (simulated) webhook. */
+  planChange?: { direction: "upgrade" | "downgrade"; target: Tier; effectiveAt: string | null } | null;
 };
 
 const ADDON_MAX_QUANTITY = 100;
@@ -127,6 +129,83 @@ function addonChange(ws: Ext, key: AddonKind, requested: number): AddonChange {
 /** The wallet's `auto_topup` member (GET /billing/wallet), off until configured. */
 export function autoTopupOf(ws: DemoWorkspace): AutoTopup {
   return ((ws as Ext).autoTopup ??= { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0, trigger_active: false });
+}
+
+// ---- STORY-184: the in-app plan change. The demo stands in for Stripe: it prices the upgrade itself (the API never does) ----
+
+const canChangePlan = (ws: DemoWorkspace, ctx: Ctx) => ws.members.some((m) => m.userId === ctx.userId && (m.role === "owner" || m.role === "admin"));
+const periodEndOf = (wsId: string) => {
+  const end = state().wallets.get(wsId)?.cycleEnd;
+  return end ? new Date(`${end}T00:00:00.000Z`) : new Date(Date.now() + 30 * DAY);
+};
+const priceOf = (plan: Tier) => Number(planValue(plan, "price.monthly_usd") ?? 0);
+
+/** The pending change as GET /billing/subscription reports it; an upgrade is pending only until the simulated webhook settles it. */
+function pendingChange(ws: Ext): Subscription["pending_plan_change"] {
+  const c = ws.planChange;
+  if (!c) return null;
+  if (c.direction === "upgrade" && !state().planChanges.has(ws.id)) {
+    ws.planChange = null;
+    return null;
+  }
+  return { direction: c.direction, target_plan_key: c.target, effective_at: c.effectiveAt };
+}
+
+/** What a downgrade names: structural usage over the target (blocking), then what is lost (informational). */
+function excessFor(ws: Ext, target: Tier): DowngradeExcessItem[] {
+  const out: DowngradeExcessItem[] = [];
+  const projects = [...state().projects.values()].filter((p) => p.workspaceId === ws.id);
+  const maxProjects = planValue(target, "projects.max");
+  if (typeof maxProjects === "number" && projects.length > maxProjects) {
+    const newest = [...projects].reverse().slice(0, projects.length - maxProjects);
+    out.push({ kind: "structural", key: "projects.max", limit: maxProjects, current: projects.length, excess: projects.length - maxProjects, items: newest.map((p) => ({ id: uuidFrom(ws.id, "project", p.id), name: String((p as { name?: string }).name ?? p.id) })) });
+  }
+  const maxSeats = planValue(target, "seats.max");
+  if (typeof maxSeats === "number" && ws.members.length > maxSeats) out.push({ kind: "structural", key: "seats.max", limit: maxSeats, current: ws.members.length, excess: ws.members.length - maxSeats });
+  for (const key of ["exports.csv", "share_links.enabled", "integrations.gsc", "whitelabel.remove_branding"]) {
+    const had = planValue(ws.plan, key);
+    const has = planValue(target, key);
+    if (had && !has) out.push({ kind: "feature_lost", key });
+  }
+  const rawNow = planValue(ws.plan, "retention.raw_captures_days");
+  const rawThen = planValue(target, "retention.raw_captures_days");
+  if (typeof rawNow === "number" && typeof rawThen === "number" && rawThen < rawNow) out.push({ kind: "retention_shortened", key: "retention.raw_captures_days", from_days: rawNow, to_days: rawThen });
+  return out;
+}
+
+function previewOf(ws: Ext, target: Tier): PlanChangePreview {
+  const upgrade = TIERS.indexOf(target) > TIERS.indexOf(ws.plan);
+  const end = periodEndOf(ws.id);
+  const left = Math.max(0, Math.min(1, (end.getTime() - Date.now()) / (30 * DAY)));
+  const due = upgrade ? ((priceOf(target) - priceOf(ws.plan)) * left).toFixed(2) : "0.00";
+  const grant = Number(planValue(target, "credits.included_per_cycle") ?? 0) || 0;
+  const had = Number(planValue(ws.plan, "credits.included_per_cycle") ?? 0) || 0;
+  const exceeds = upgrade ? [] : excessFor(ws, target);
+  const quote = upgrade ? { proration_date: Math.floor(Date.now() / 1000), amount_due_now: due, currency: "usd" } : null;
+  return {
+    direction: upgrade ? "upgrade" : "downgrade",
+    current_plan_key: ws.plan,
+    target_plan_key: target,
+    billing_interval: "monthly",
+    effective: upgrade ? "immediate" : "period_end",
+    effective_at: upgrade ? null : end.toISOString(),
+    amount_due_now: due,
+    currency: "usd",
+    quote,
+    credit_estimate: { basis: "estimate", top_up_now: upgrade ? Math.round(Math.max(0, grant - had) * left) : 0, grant_at_next_cycle: grant },
+    purchased_credits_kept: true,
+    exceeds,
+    blocked_by: target === "free" ? "cancel_in_portal" : exceeds.some((x) => x.kind === "structural") ? "exceeds_limits" : null,
+  };
+}
+
+/** The refusals every route shares, in the API's order; null when the change may go ahead. */
+function refuse(ws: Ext, ctx: Ctx, target: unknown): Response | null {
+  if (!canChangePlan(ws, ctx)) return problem(403, "forbidden", "Changing the plan needs billing:write (owner or admin).");
+  if (typeof target !== "string" || !TIERS.includes(target as Tier) || target === "enterprise" || target === ws.plan) return problem(400, "validation_failed", "Choose a different, self-serve plan.");
+  if (ws.plan === "free") return problem(422, "precondition_unmet", "This workspace has no paid subscription to change.");
+  if (pendingChange(ws)) return problem(409, "conflict", "A plan change is already pending.", { reason: "plan_change_pending" });
+  return null;
 }
 
 const isOwner = (ws: DemoWorkspace, ctx: Ctx) => ws.members.some((m) => m.userId === ctx.userId && m.role === "owner");
@@ -544,6 +623,82 @@ export const settingsRoutes: Route[] = [
       const now = new Date();
       const body: BillingUsage = { period_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(), pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length };
       return json(body);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/billing\/subscription$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const start = new Date(periodEndOf(ws.id).getTime() - 30 * DAY);
+      const body: Subscription = {
+        plan_key: ws.plan,
+        billing_interval: "monthly",
+        status: "active",
+        provider: ws.plan === "free" ? "none" : "stripe",
+        current_period_start: start.toISOString(),
+        current_period_end: periodEndOf(ws.id).toISOString(),
+        trial_ends_at: null,
+        cancel_at_period_end: false,
+        seats_purchased: 1,
+        projects_purchased: 0,
+        pending_plan_change: pendingChange(ws),
+      };
+      return json(body);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/billing\/subscription\/change\/preview$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const target = (ctx.body as { plan_key?: unknown } | undefined)?.plan_key;
+      const refused = refuse(ws, ctx, target);
+      if (refused) return refused;
+      audit(ws, ctx, "billing.plan_change.previewed", String(target), "billing");
+      return json(previewOf(ws, target as Tier));
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/billing\/subscription\/change$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const body = (ctx.body ?? {}) as { plan_key?: unknown; quote?: { proration_date?: number; amount_due_now?: string } };
+      const refused = refuse(ws, ctx, body.plan_key);
+      if (refused) return refused;
+      const target = body.plan_key as Tier;
+      if (target === "free") return problem(422, "precondition_unmet", "Moving to Free is a cancellation: cancel at period end in the billing portal.", { reason: "cancel_in_portal" });
+      const upgrade = TIERS.indexOf(target) > TIERS.indexOf(ws.plan);
+      if (upgrade) {
+        if (!body.quote) return problem(400, "validation_failed", "An upgrade needs the quote from the preview.");
+        const fresh = previewOf(ws, target).quote!;
+        // Like the API, the quote is Stripe's figure at the quoted instant: a different amount is refused and nothing is charged.
+        if (!(Math.abs(Number(body.quote.amount_due_now) - Number(fresh.amount_due_now)) <= 0.05)) return problem(409, "conflict", "The price changed since the preview.", { reason: "quote_changed" });
+        startPlanChange(ws.id, target);
+        ws.planChange = { direction: "upgrade", target, effectiveAt: null };
+        audit(ws, ctx, "billing.plan_change.requested", target, "billing", "notice");
+        return json({ status: "pending", direction: "upgrade", target_plan_key: target, effective: "immediate", effective_at: null }, 202);
+      }
+      const excess = excessFor(ws, target).filter((x) => x.kind === "structural");
+      if (excess.length > 0) return problem(409, "conflict", "Usage is above the target plan's limits.", { reason: "downgrade_exceeds_limits", excess });
+      const effectiveAt = periodEndOf(ws.id).toISOString();
+      ws.planChange = { direction: "downgrade", target, effectiveAt };
+      audit(ws, ctx, "billing.plan_change.requested", target, "billing", "notice");
+      return json({ status: "pending", direction: "downgrade", target_plan_key: target, effective: "period_end", effective_at: effectiveAt }, 202);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/v1\/billing\/subscription\/change$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!canChangePlan(ws, ctx)) return problem(403, "forbidden", "Changing the plan needs billing:write (owner or admin).");
+      const c = pendingChange(ws);
+      if (!c || c.direction !== "downgrade") return problem(409, "conflict", "No plan change is pending.", { reason: "plan_change_not_pending" });
+      ws.planChange = null;
+      audit(ws, ctx, "billing.plan_change.cancelled", c.target_plan_key, "billing");
+      return json({ status: "cancelled", target_plan_key: c.target_plan_key });
     },
   ],
   ["POST", /^\/v1\/billing\/portal-session$/, () => json({ portal_url: "https://billing.stripe.com/p/session/demo" })],

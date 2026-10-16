@@ -1,0 +1,156 @@
+/**
+ * The in-app paid plan change (STORY-184): pure decisions, no I/O.
+ *
+ * Nothing here computes money. `amount_due_now` is Stripe's decimal string and is only formatted; a limit or a price
+ * is read from the server's answer, never from this file. Absence is not zero: a figure the server did not send makes
+ * the confirmation unavailable ("partial"), it is never rendered as 0.
+ */
+import { ApiError } from "@/lib/api/errors";
+import type { DowngradeExcessItem, PlanChangePreview, PlanQuote, Subscription } from "@/lib/api/contract";
+import { TIERS, type Tier } from "@/lib/plans/snapshot";
+
+export type StructuralExcess = Extract<DowngradeExcessItem, { kind: "structural" }>;
+export type InformationalExcess = Exclude<DowngradeExcessItem, { kind: "structural" }>;
+
+/** A key for ONE opened confirmation. The wire wrapper never makes one: a retry must carry the same key (STORY-184 AC16). */
+export function newPlanChangeKey(): string {
+  return `plan-change-${crypto.randomUUID()}`;
+}
+
+// ---------------------------------------------------------------------------------------------- which control
+
+/** `change`: a paid Stripe subscription moves in-app. `checkout`: hosted Checkout, as before. `unknown`: not decided yet. */
+export type PlanMode = "change" | "checkout" | "unknown";
+export type Blocked = "plan_change_pending" | "cancellation_pending";
+export type Control =
+  | { kind: "none" }
+  | { kind: "checkout" }
+  | { kind: "talk" }
+  | { kind: "portal_cancel" }
+  | { kind: "change"; direction: "upgrade" | "downgrade"; blocked: Blocked | null };
+
+const IN_APP_STATUSES: readonly string[] = ["active", "trialing", "past_due"];
+
+/**
+ * A Free or Enterprise workspace, and any workspace Stripe does not bill (operator, none), keeps hosted Checkout.
+ * A paid workspace whose subscription has not been read yet is `unknown`: it must NOT fall back to Checkout, which a
+ * paid Stripe workspace answers with a 409. `past_due` is in-app on purpose: the server refuses it with a reason the
+ * dialog explains (update the payment method), which would be unreachable otherwise.
+ */
+export function planChangeMode(current: Tier, sub: Pick<Subscription, "provider" | "status"> | undefined): PlanMode {
+  if (current === "free" || current === "enterprise") return "checkout";
+  if (!sub) return "unknown";
+  return sub.provider === "stripe" && IN_APP_STATUSES.includes(sub.status) ? "change" : "checkout";
+}
+
+export function blockedBy(sub: Pick<Subscription, "cancel_at_period_end" | "pending_plan_change"> | undefined): Blocked | null {
+  if (!sub) return null;
+  if (sub.pending_plan_change) return "plan_change_pending";
+  return sub.cancel_at_period_end ? "cancellation_pending" : null;
+}
+
+/** What each tier column shows. Enterprise is always "Talk to us"; Free, for a paid Stripe workspace, is a cancellation. */
+export function tierControls(current: Tier, mode: PlanMode, blocked: Blocked | null): Record<Tier, Control> {
+  const out = {} as Record<Tier, Control>;
+  const here = TIERS.indexOf(current);
+  for (const t of TIERS) {
+    const i = TIERS.indexOf(t);
+    if (t === current) out[t] = { kind: "none" };
+    else if (t === "enterprise") out[t] = { kind: "talk" };
+    else if (mode === "unknown") out[t] = { kind: "none" };
+    else if (mode === "checkout") out[t] = i > here ? { kind: "checkout" } : { kind: "none" };
+    else if (t === "free") out[t] = { kind: "portal_cancel" };
+    else out[t] = { kind: "change", direction: i > here ? "upgrade" : "downgrade", blocked };
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------- the preview
+
+export type PreviewView =
+  | { kind: "upgrade"; quote: PlanQuote; amount: string; currency: string; estimate: { topUp: number; nextCycle: number } | null; creditsKept: boolean }
+  | { kind: "downgrade"; effectiveAt: string | null; lost: InformationalExcess[]; creditsKept: boolean }
+  | { kind: "blocked"; effectiveAt: string | null; blocking: StructuralExcess[]; lost: InformationalExcess[]; creditsKept: boolean }
+  | { kind: "portal" }
+  | { kind: "partial"; missing: "quote" | "excess" };
+
+/**
+ * One decision about what the dialog may offer. A downgrade is confirmable only when the server sent the excess list AND it
+ * names no structural entry; a list that is absent, or a `blocked_by` the list does not explain, is "partial" (confirm
+ * unavailable), never a clean 0. Structural entries win over a `blocked_by` of null.
+ */
+export function previewView(p: PlanChangePreview): PreviewView {
+  const creditsKept = p.purchased_credits_kept === true;
+  if (p.blocked_by === "cancel_in_portal") return { kind: "portal" };
+  if (p.direction === "upgrade") {
+    if (!p.quote || typeof p.amount_due_now !== "string" || p.amount_due_now === "") return { kind: "partial", missing: "quote" };
+    const e = p.credit_estimate;
+    const estimate = e && Number.isFinite(e.top_up_now) && Number.isFinite(e.grant_at_next_cycle) ? { topUp: e.top_up_now, nextCycle: e.grant_at_next_cycle } : null;
+    return { kind: "upgrade", quote: p.quote, amount: p.amount_due_now, currency: p.currency, estimate, creditsKept };
+  }
+  if (p.direction !== "downgrade" || !Array.isArray(p.exceeds)) return { kind: "partial", missing: "excess" };
+  const blocking = p.exceeds.filter((x): x is StructuralExcess => x.kind === "structural");
+  const lost = p.exceeds.filter((x): x is InformationalExcess => x.kind !== "structural");
+  if (blocking.length > 0) return { kind: "blocked", effectiveAt: p.effective_at, blocking, lost, creditsKept };
+  if (p.blocked_by === "exceeds_limits") return { kind: "partial", missing: "excess" };
+  return { kind: "downgrade", effectiveAt: p.effective_at, lost, creditsKept };
+}
+
+/** Stripe's decimal string, formatted for display. It is not parsed into a computation. */
+export function fmtMoney(amount: string, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: currency.toUpperCase() }).format(amount as `${number}`);
+  } catch {
+    return `${amount} ${currency.toUpperCase()}`;
+  }
+}
+
+/** A date with its year, in the workspace timezone (NFR-UI-06; callers put the UTC value in a tooltip). */
+export function fmtChangeDate(iso: string | null | undefined, timeZone = "UTC"): string | null {
+  if (!iso) return null;
+  return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone }).format(new Date(iso));
+}
+
+// ---------------------------------------------------------------------------------------------- refusals
+
+export type RefusalKind = (typeof REFUSAL_REASONS)[keyof typeof REFUSAL_REASONS] | "rate_limited" | "forbidden";
+export type Refusal = { kind: RefusalKind } | { kind: "exceeds"; excess: StructuralExcess[] } | { kind: "other"; message: string };
+
+const REFUSAL_REASONS = {
+  subscription_past_due: "past_due",
+  cancellation_pending: "cancellation_pending",
+  plan_change_pending: "plan_change_pending",
+  change_scheduled: "change_scheduled",
+  quote_changed: "quote_changed",
+  payment_failed: "payment_failed",
+  cancel_in_portal: "cancel_in_portal",
+  downgrade_already_effective: "already_effective",
+  plan_change_not_pending: "not_pending",
+} as const;
+
+/** Maps a failed call (an `ApiError` from `unwrap`) to the refusal the dialog explains. The server's `details.reason` decides. */
+export function refusalOf(err: unknown): Refusal {
+  if (!(err instanceof ApiError)) return { kind: "other", message: err instanceof Error ? err.message : "Something went wrong." };
+  const { status, problem } = err;
+  if (status === 429 || problem.code === "rate_limited") return { kind: "rate_limited" };
+  const reason = typeof problem.details?.reason === "string" ? problem.details.reason : null;
+  if (reason === "downgrade_exceeds_limits") {
+    const list = Array.isArray(problem.details?.excess) ? (problem.details.excess as DowngradeExcessItem[]) : [];
+    return { kind: "exceeds", excess: list.filter((x): x is StructuralExcess => x?.kind === "structural") };
+  }
+  if (reason && reason in REFUSAL_REASONS) return { kind: REFUSAL_REASONS[reason as keyof typeof REFUSAL_REASONS] };
+  if (status === 403 || problem.code === "forbidden") return { kind: "forbidden" };
+  return { kind: "other", message: problem.message };
+}
+
+// ---------------------------------------------------------------------------------------------- confirming
+
+/**
+ * What changes when billing has really applied the change, as one number the poll compares with the one it started from:
+ * an upgrade moves `entitlement_version`; a downgrade shows up as the subscription's pending change naming the target.
+ */
+export function confirmSignal(direction: "upgrade" | "downgrade", target: Tier, entitlementVersion: number | undefined, sub: Pick<Subscription, "pending_plan_change"> | undefined): number | undefined {
+  if (direction === "upgrade") return entitlementVersion;
+  if (!sub) return undefined;
+  return sub.pending_plan_change?.target_plan_key === target ? 1 : 0;
+}

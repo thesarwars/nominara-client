@@ -67,7 +67,7 @@ describe("STORY-184 dialog: states", () => {
     expect(onRequested).toHaveBeenCalledWith(expect.objectContaining({ direction: "upgrade", target_plan_key: "business" }));
   });
 
-  it("STORY-184 AC35: the idempotency key is minted once per opened confirmation and reused on retry; a re-preview mints a new one", async () => {
+  it("STORY-184 AC16: the idempotency key is minted once per opened confirmation and reused on retry; a re-preview mints a new one", async () => {
     s.previewPlanChange.mockResolvedValue(ok(UPGRADE) as never);
     s.changePlan.mockResolvedValueOnce(fail(503, "degraded", undefined, "down") as never).mockResolvedValueOnce(fail(503, "degraded", undefined, "down") as never).mockResolvedValueOnce(ok(PENDING) as never);
     const dialog = await openDialog();
@@ -110,7 +110,7 @@ describe("STORY-184 dialog: states", () => {
     expect(dialog.textContent).toMatch(/purchased credits are never clawed back/i);
     expect(dialog.textContent).toMatch(/2 × extra seat/i);
     expect(dialog.textContent).toMatch(/180 days.*90 days/);
-    expect(dialog.textContent).not.toMatch(/charged now/i);
+    expect(dialog.textContent).not.toMatch(/to your card on file/i);
     await userEvent.click(within(dialog).getByRole("button", { name: /schedule downgrade to starter/i }));
     await waitFor(() => expect(s.changePlan).toHaveBeenCalledWith("starter", null, expect.any(String)));
   });
@@ -216,6 +216,6 @@ describe("STORY-184 dialog: keyboard", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open it" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open it" })));
   });
 });
