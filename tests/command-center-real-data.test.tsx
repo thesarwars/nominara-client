@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ProjectGrid, ProjectTable } from "@/components/command-center/ProjectMatrix";
+import { ProjectGrid, ProjectTable, MISSING } from "@/components/command-center/ProjectMatrix";
 import { CommandCenter } from "@/components/command-center/CommandCenter";
 import { composeSummary } from "@/lib/api/summary";
 import type { ProjectListItem } from "@/lib/api/contract";
@@ -81,12 +81,13 @@ describe("NEW-A-11: demo_seeded marker, best/worst derived, absence is a dash", 
     expect(screen.getByText("Worst").nextElementSibling!.textContent).toContain("Gemini");
   });
 
-  it("null metrics render a dash, never 0", () => {
+  it("null metrics render a dash or the reason they are missing, never 0", () => {
     const { container } = render(<ProjectGrid rows={[project({ visibility_blended: null, rendering_quality: null })]} hrefFor={() => "/"} tile={tile} engines={[]} />);
     const text = container.textContent ?? "";
     expect(text).toContain("Visibility Score—");
-    expect(text).toContain("Rendering—");
-    expect(text).toContain("AUX · Sources— · —");
+    expect(text).toContain(`Rendering${MISSING.rendering.label}`);
+    expect(text).toContain(`AUX · Sources${MISSING.aux.label} · ${MISSING.sources.label}`);
+    expect(text).not.toMatch(/Rendering0|Sources0/);
   });
 });
 
