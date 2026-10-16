@@ -19,8 +19,8 @@ export function newPlanChangeKey(): string {
 
 // ---------------------------------------------------------------------------------------------- which control
 
-/** `change`: a paid Stripe subscription moves in-app. `checkout`: hosted Checkout, as before. `unknown`: not decided yet. */
-export type PlanMode = "change" | "checkout" | "unknown";
+/** `change`: a paid Stripe subscription moves in-app. `checkout`: hosted Checkout, as before. `unknown`: not decided yet. `denied`: the caller cannot read billing (billing:read), so the provider is unknowable: controls show by tier position, disabled with the reason. */
+export type PlanMode = "change" | "checkout" | "unknown" | "denied";
 export type Blocked = "plan_change_pending" | "cancellation_pending";
 export type Control =
   | { kind: "none" }
@@ -37,8 +37,9 @@ const IN_APP_STATUSES: readonly string[] = ["active", "trialing", "past_due"];
  * paid Stripe workspace answers with a 409. `past_due` is in-app on purpose: the server refuses it with a reason the
  * dialog explains (update the payment method), which would be unreachable otherwise.
  */
-export function planChangeMode(current: Tier, sub: Pick<Subscription, "provider" | "status"> | undefined): PlanMode {
+export function planChangeMode(current: Tier, sub: Pick<Subscription, "provider" | "status"> | undefined, readDenied = false): PlanMode {
   if (current === "free" || current === "enterprise") return "checkout";
+  if (readDenied) return "denied";
   if (!sub) return "unknown";
   return sub.provider === "stripe" && IN_APP_STATUSES.includes(sub.status) ? "change" : "checkout";
 }
@@ -146,11 +147,12 @@ export function refusalOf(err: unknown): Refusal {
 // ---------------------------------------------------------------------------------------------- confirming
 
 /**
- * What changes when billing has really applied the change, as one number the poll compares with the one it started from:
- * an upgrade moves `entitlement_version`; a downgrade shows up as the subscription's pending change naming the target.
+ * Whether billing has really applied the change, as 0 or 1 against a baseline of 0 (undefined: not read yet). It is the OUTCOME,
+ * never "the entitlement version moved": that moves for unrelated reasons (an add-on webhook, an operator override). An upgrade
+ * has landed when the entitlements name the target plan; a downgrade when the subscription's pending change names the target.
  */
-export function confirmSignal(direction: "upgrade" | "downgrade", target: Tier, entitlementVersion: number | undefined, sub: Pick<Subscription, "pending_plan_change"> | undefined): number | undefined {
-  if (direction === "upgrade") return entitlementVersion;
+export function confirmSignal(direction: "upgrade" | "downgrade", target: Tier, planKey: string | undefined, sub: Pick<Subscription, "pending_plan_change"> | undefined): number | undefined {
+  if (direction === "upgrade") return planKey === undefined ? undefined : planKey === target ? 1 : 0;
   if (!sub) return undefined;
   return sub.pending_plan_change?.target_plan_key === target ? 1 : 0;
 }

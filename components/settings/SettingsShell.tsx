@@ -38,7 +38,7 @@ export function Section({ title, subtitle, actions, children }: { title: string;
     <section className="rounded-lg border border-line bg-surface">
       <header className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4">
         <div>
-          <h3 className="text-[13px] font-semibold text-fg">{title}</h3>
+          <h3 tabIndex={-1} data-section-heading className="text-[13px] font-semibold text-fg">{title}</h3>
           {subtitle && <p className="text-[12px] text-muted">{subtitle}</p>}
         </div>
         {actions && <div className="flex items-center gap-2">{actions}</div>}

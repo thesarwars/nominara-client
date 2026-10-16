@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PlanChangePreview, PlanChangeResult, PlanQuote } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { changePlan, previewPlanChange } from "@/lib/api/settings";
@@ -32,6 +32,7 @@ export function PlanChangeDialog({
   onOpenChange,
   onRequested,
   onOpenPortal,
+  cancellable,
 }: {
   ws: string;
   open: boolean;
@@ -41,19 +42,23 @@ export function PlanChangeDialog({
   onOpenChange: (open: boolean) => void;
   onRequested: (result: PlanChangeResult) => void;
   onOpenPortal: () => void;
+  /** A scheduled downgrade is known to be pending, so "cancel it first" is true advice; otherwise a pending change is just being confirmed. */
+  cancellable: boolean;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  // While a change is in flight the dialog cannot be closed: a card charge's outcome (declined, price changed) must be seen.
+  const [busy, setBusy] = useState(false);
   if (!target) return null;
   const upgrading = TIERS.indexOf(target) > TIERS.indexOf(current);
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title={upgrading ? COPY.upgradeTitle(PLAN_NAME[target]) : COPY.downgradeTitle(PLAN_NAME[target])} initialFocus={cancelRef}>
+    <Modal open={open} onOpenChange={(o) => (busy && !o ? undefined : onOpenChange(o))} fallbackFocus={() => document.querySelector<HTMLElement>("[data-section-heading]")} title={upgrading ? COPY.upgradeTitle(PLAN_NAME[target]) : COPY.downgradeTitle(PLAN_NAME[target])} initialFocus={cancelRef}>
       {/* Mounted per opening, so a reopened dialog is a new confirmation: a new preview and a new idempotency key. */}
-      <Body ws={ws} target={target} current={current} timeZone={timeZone} cancelRef={cancelRef} close={() => onOpenChange(false)} onRequested={onRequested} onOpenPortal={onOpenPortal} />
+      <Body ws={ws} target={target} current={current} timeZone={timeZone} cancelRef={cancelRef} close={() => onOpenChange(false)} cancellable={cancellable} onBusy={setBusy} onRequested={onRequested} onOpenPortal={onOpenPortal} />
     </Modal>
   );
 }
 
-function Body({ ws, target, current, timeZone, cancelRef, close, onRequested, onOpenPortal }: { ws: string; target: Tier; current: Tier; timeZone: string; cancelRef: RefObject<HTMLButtonElement | null>; close: () => void; onRequested: (r: PlanChangeResult) => void; onOpenPortal: () => void }) {
+function Body({ ws, target, current, timeZone, cancelRef, close, onRequested, onOpenPortal, cancellable, onBusy }: { cancellable: boolean; onBusy: (b: boolean) => void; ws: string; target: Tier; current: Tier; timeZone: string; cancelRef: RefObject<HTMLButtonElement | null>; close: () => void; onRequested: (r: PlanChangeResult) => void; onOpenPortal: () => void }) {
   const [attempt, setAttempt] = useState(0);
   // The preview is a POST (audited, rate limited): never refetched behind the operator's back.
   const preview = useQuery({
@@ -72,6 +77,12 @@ function Body({ ws, target, current, timeZone, cancelRef, close, onRequested, on
     mutationFn: async (v: { quote: PlanQuote | null; key: string }) => unwrap(await changePlan(target, v.quote, v.key)),
     onSuccess: (r) => onRequested(r),
   });
+
+  const busy = change.isPending;
+  useEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
 
   const planName = PLAN_NAME[target];
   const view = preview.data ? previewView(preview.data) : null;
@@ -108,9 +119,9 @@ function Body({ ws, target, current, timeZone, cancelRef, close, onRequested, on
         </p>
       )}
       {view && !hideSummary && <Summary view={view} current={current} planName={planName} timeZone={timeZone} />}
-      {refusal && <RefusalNote refusal={refusal} planName={planName} />}
+      {refusal && <RefusalNote refusal={refusal} planName={planName} cancellable={cancellable} />}
       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-        <Button ref={cancelRef} key="cancel" onClick={close}>
+        <Button ref={cancelRef} key="cancel" onClick={close} disabled={busy}>
           {COPY.cancel}
         </Button>
         {portal && (
@@ -215,7 +226,7 @@ function lostText(x: InformationalExcess): string {
   return COPY.retention(entitlementLabel(x.key), days(x.from_days), days(x.to_days));
 }
 
-function RefusalNote({ refusal, planName }: { refusal: Refusal; planName: string }) {
+function RefusalNote({ refusal, planName, cancellable }: { refusal: Refusal; planName: string; cancellable: boolean }) {
   if (refusal.kind === "exceeds") {
     return (
       <div role="alert" className="space-y-2">
@@ -226,7 +237,7 @@ function RefusalNote({ refusal, planName }: { refusal: Refusal; planName: string
   }
   return (
     <p role="alert" className="rounded-md border border-line bg-surface-2 px-3 py-2 text-fg">
-      {refusal.kind === "other" ? refusal.message : COPY.refusals[refusal.kind]}
+      {refusal.kind === "other" ? refusal.message : refusal.kind === "plan_change_pending" && !cancellable ? COPY.refusals.plan_change_unresolved : COPY.refusals[refusal.kind]}
     </p>
   );
 }

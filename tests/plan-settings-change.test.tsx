@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHECKOUT_POLL_MS } from "@/lib/billing/checkout-return";
+import { useToasts } from "@/components/feedback/toast";
 import { DOWNGRADE, fail, ok, SUBSCRIPTION, UPGRADE } from "./helpers/plan-change";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(""), useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/settings/plan" }));
@@ -18,14 +19,19 @@ import { PlanSettings } from "@/components/settings/PlanSettings";
 
 const s = vi.mocked(settings);
 const wallet = { data: { available: 1, reserved: 0, expiring_soon: null, cycle_end: "2026-11-01T00:00:00Z" }, refetch: vi.fn() };
-const setShell = (plan: string, version = 3, refetch = vi.fn(async () => undefined)) =>
+const setShell = (plan: string, version = 3, refetch: () => Promise<unknown> = vi.fn(async () => undefined)) =>
   (shell.value = { ws: "w1", me: { data: { timezone: "UTC" } }, wallet, ents: { data: { plan_key: plan, entitlement_version: version, entitlements: {} }, isError: false, isPending: false, refetch } });
-const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PlanSettings /></QueryClientProvider>);
+let lastClient = new QueryClient();
+const wrap = () => {
+  lastClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={lastClient}><PlanSettings /></QueryClientProvider>);
+};
 const addons = [{ kind: "extra_project", display_name: "Additional project", purchasable: true, quantity: 0, unit_price_usd: "49.00", grant: { statement: "+1 project" } }, { kind: "extra_seat", display_name: "Additional seat", purchasable: true, quantity: 0, unit_price_usd: "15.00", grant: { statement: "+1 seat" } }];
 
 beforeEach(() => {
   vi.resetAllMocks();
   role.value = "owner";
+  useToasts.setState({ toasts: [] });
   s.listAddons.mockResolvedValue(ok(addons) as never);
   s.getSubscription.mockResolvedValue(ok(SUBSCRIPTION) as never);
   setShell("growth");
@@ -35,6 +41,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const useToastsBody = () => useToasts.getState().toasts.map((t) => t.body ?? "").join(" ");
 const buttons = (name: RegExp) => screen.queryAllByRole("button", { name });
 
 describe("STORY-184 plan page: which control each tier shows", () => {
@@ -116,8 +123,10 @@ describe("STORY-184 plan page: which control each tier shows", () => {
 });
 
 describe("STORY-184 permission: billing:write", () => {
-  it("STORY-184 AC16: a member without billing:write sees the controls DISABLED with the reason, never hidden", async () => {
+  it("STORY-184 AC16: a member without billing:read/write sees the controls DISABLED with the reason, never hidden, and no false 'couldn't check'", async () => {
     role.value = "viewer";
+    // What the API really does for this role: GET /billing/subscription is 403 (billing:read).
+    s.getSubscription.mockResolvedValue(fail(403, "forbidden") as never);
     wrap();
     const up = await screen.findByRole("button", { name: /^upgrade/i });
     const down = screen.getByRole("button", { name: /^downgrade/i });
@@ -127,6 +136,20 @@ describe("STORY-184 permission: billing:write", () => {
       const reason = b.getAttribute("aria-describedby");
       expect(reason && document.getElementById(reason)?.textContent).toMatch(/requires owner or admin access/i);
     }
+    expect(screen.queryByText(/couldn.t check your billing/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
+    expect(s.getSubscription).not.toHaveBeenCalled();
+  });
+
+  it("STORY-184 AC16: a 403 from the subscription read (role says allowed) is 'denied': disabled controls with a reason, never 'couldn't check' or a retry", async () => {
+    s.getSubscription.mockResolvedValue(fail(403, "forbidden") as never);
+    wrap();
+    const up = await screen.findByRole("button", { name: /^upgrade/i });
+    expect((up as HTMLButtonElement).disabled).toBe(true);
+    const reason = up.getAttribute("aria-describedby");
+    expect(reason && document.getElementById(reason)?.textContent).toMatch(/don.t have access to this workspace.s billing/i);
+    expect(screen.queryByText(/couldn.t check your billing/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
   });
 
   it("STORY-184 AC16: an admin can act", async () => {
@@ -179,29 +202,86 @@ describe("STORY-184 pending downgrade", () => {
 });
 
 describe("STORY-184 after the request: honest confirming", () => {
-  it("STORY-184 AC3: after a 202 the page says 'confirming', polls the subscription and entitlements, and claims the plan only when the version moves", async () => {
+  const UPGRADED = { status: "pending", direction: "upgrade", target_plan_key: "business", effective: "immediate", effective_at: null };
+  const rerenderWith = (view: ReturnType<typeof wrap>, plan: string, version: number, refetch: () => Promise<unknown>) => {
+    setShell(plan, version, refetch);
+    view.rerender(<QueryClientProvider client={lastClient}><PlanSettings /></QueryClientProvider>);
+  };
+
+  it("STORY-184 AC3: after a 202 the page says 'confirming', polls, stays confirming when only entitlement_version moves, and claims the plan only when plan_key is the target", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const refetch = vi.fn(async () => undefined);
     setShell("growth", 3, refetch);
     s.previewPlanChange.mockResolvedValue(ok(UPGRADE) as never);
-    s.changePlan.mockResolvedValue(ok({ status: "pending", direction: "upgrade", target_plan_key: "business", effective: "immediate", effective_at: null }) as never);
+    s.changePlan.mockResolvedValue(ok(UPGRADED) as never);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const view = wrap();
     await user.click(await screen.findByRole("button", { name: /^upgrade/i }));
     const dialog = await screen.findByRole("dialog");
     await user.click(await within(dialog).findByRole("button", { name: /pay/i }));
     await user.click(await within(dialog).findByRole("button", { name: "Done" }));
-    const status = await screen.findByText(/confirming/i);
-    expect(status.textContent).not.toMatch(/your plan is updated/i);
-    expect(screen.getByText(/you're on growth/i)).toBeTruthy();
+    expect((await screen.findByText(/confirming/i)).textContent).not.toMatch(/your plan is updated/i);
     const subReads = s.getSubscription.mock.calls.length;
     await act(async () => void (await vi.advanceTimersByTimeAsync(CHECKOUT_POLL_MS + 100)));
     expect(refetch).toHaveBeenCalled();
     expect(s.getSubscription.mock.calls.length).toBeGreaterThan(subReads);
-    // The server's version moves: now, and only now, the page says the plan is updated.
-    setShell("business", 4, refetch);
-    view.rerender(<QueryClientProvider client={new QueryClient()}><PlanSettings /></QueryClientProvider>);
+    // An unrelated webhook (an add-on, an operator override) moves the version: the plan is still Growth, so still confirming.
+    rerenderWith(view, "growth", 4, refetch);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(CHECKOUT_POLL_MS + 100)));
+    expect(screen.queryByText(/your plan is updated/i)).toBeNull();
+    expect(screen.getByText(/confirming/i)).toBeTruthy();
+    // The server's plan is now the target: now, and only now, the page says it is updated.
+    rerenderWith(view, "business", 5, refetch);
     await act(async () => void (await vi.advanceTimersByTimeAsync(CHECKOUT_POLL_MS + 100)));
     expect(await screen.findByText(/your plan is updated/i)).toBeTruthy();
+  });
+
+  it("STORY-184 AC17: a downgrade is 'confirming' until the subscription names it as pending, then says scheduled (never 'updated')", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const refetch = vi.fn(async () => undefined);
+    setShell("growth", 3, refetch);
+    let scheduled = false;
+    s.getSubscription.mockImplementation((async () => ok({ ...SUBSCRIPTION, pending_plan_change: scheduled ? { direction: "downgrade", target_plan_key: "starter", effective_at: "2026-11-01T00:00:00.000Z" } : null })) as never);
+    s.previewPlanChange.mockResolvedValue(ok(DOWNGRADE) as never);
+    s.changePlan.mockResolvedValue(ok({ status: "pending", direction: "downgrade", target_plan_key: "starter", effective: "period_end", effective_at: "2026-11-01T00:00:00.000Z" }) as never);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    wrap();
+    await user.click(await screen.findByRole("button", { name: /^downgrade/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: /schedule downgrade/i }));
+    await user.click(await within(dialog).findByRole("button", { name: "Done" }));
+    expect(await screen.findByText(/confirming with billing/i)).toBeTruthy();
+    expect(screen.queryByText(/your downgrade to starter is scheduled/i)).toBeNull();
+    scheduled = true;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(CHECKOUT_POLL_MS + 100)));
+    expect(await screen.findByText(/your downgrade to starter is scheduled for nov 1, 2026/i)).toBeTruthy();
+    expect(screen.queryByText(/your plan is updated/i)).toBeNull();
+  });
+
+  it("STORY-184 AC17: after a reload an upgrade the server reports as pending is polled (bounded), and the banner clears once the plan is the target", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const refetch = vi.fn(async () => undefined);
+    setShell("growth", 3, refetch);
+    s.getSubscription.mockResolvedValue(ok({ ...SUBSCRIPTION, pending_plan_change: { direction: "upgrade", target_plan_key: "business", effective_at: null } }) as never);
+    const view = wrap();
+    await screen.findByText(/upgrade to business is being confirmed/i);
+    const before = s.getSubscription.mock.calls.length;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(CHECKOUT_POLL_MS * 2 + 100)));
+    expect(refetch).toHaveBeenCalled();
+    expect(s.getSubscription.mock.calls.length).toBeGreaterThan(before);
+    // It lands: the plan is the target and the server's subscription no longer carries the intent (the landed effect re-reads it).
+    s.getSubscription.mockResolvedValue(ok({ ...SUBSCRIPTION, plan_key: "business", pending_plan_change: null }) as never);
+    rerenderWith(view, "business", 4, refetch);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(CHECKOUT_POLL_MS + 100)));
+    await waitFor(() => expect(screen.queryByText(/upgrade to business is being confirmed/i)).toBeNull());
+  });
+
+  it("STORY-184 AC12: cancel refused with plan_change_pending while an upgrade is charged does not say 'cancel it first'", async () => {
+    s.getSubscription.mockResolvedValue(ok({ ...SUBSCRIPTION, pending_plan_change: { direction: "downgrade", target_plan_key: "starter", effective_at: null } }) as never);
+    s.cancelPlanChange.mockResolvedValue(fail(409, "conflict", { reason: "plan_change_pending" }) as never);
+    wrap();
+    await userEvent.click(await screen.findByRole("button", { name: /cancel scheduled change/i }));
+    await waitFor(() => expect(useToastsBody()).toMatch(/being confirmed by billing.*contact support/i));
+    expect(useToastsBody()).not.toMatch(/cancel it first/i);
   });
 });

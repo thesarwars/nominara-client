@@ -173,15 +173,15 @@ function excessFor(ws: Ext, target: Tier): DowngradeExcessItem[] {
   return out;
 }
 
-function previewOf(ws: Ext, target: Tier): PlanChangePreview {
+function previewOf(ws: Ext, target: Tier, atSeconds = Math.floor(Date.now() / 1000)): PlanChangePreview {
   const upgrade = TIERS.indexOf(target) > TIERS.indexOf(ws.plan);
   const end = periodEndOf(ws.id);
-  const left = Math.max(0, Math.min(1, (end.getTime() - Date.now()) / (30 * DAY)));
+  const left = Math.max(0, Math.min(1, (end.getTime() - atSeconds * 1000) / (30 * DAY)));
   const due = upgrade ? ((priceOf(target) - priceOf(ws.plan)) * left).toFixed(2) : "0.00";
   const grant = Number(planValue(target, "credits.included_per_cycle") ?? 0) || 0;
   const had = Number(planValue(ws.plan, "credits.included_per_cycle") ?? 0) || 0;
   const exceeds = upgrade ? [] : excessFor(ws, target);
-  const quote = upgrade ? { proration_date: Math.floor(Date.now() / 1000), amount_due_now: due, currency: "usd" } : null;
+  const quote = upgrade ? { proration_date: atSeconds, amount_due_now: due, currency: "usd" } : null;
   return {
     direction: upgrade ? "upgrade" : "downgrade",
     current_plan_key: ws.plan,
@@ -664,17 +664,17 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/subscription\/change$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      const body = (ctx.body ?? {}) as { plan_key?: unknown; quote?: { proration_date?: number; amount_due_now?: string } };
+      const body = (ctx.body ?? {}) as { plan_key?: unknown; quote?: { proration_date?: number; amount_due_now?: string; currency?: string } };
       const refused = refuse(ws, ctx, body.plan_key);
       if (refused) return refused;
       const target = body.plan_key as Tier;
       if (target === "free") return problem(422, "precondition_unmet", "Moving to Free is a cancellation: cancel at period end in the billing portal.", { reason: "cancel_in_portal" });
       const upgrade = TIERS.indexOf(target) > TIERS.indexOf(ws.plan);
       if (upgrade) {
-        if (!body.quote) return problem(400, "validation_failed", "An upgrade needs the quote from the preview.");
-        const fresh = previewOf(ws, target).quote!;
-        // Like the API, the quote is Stripe's figure at the quoted instant: a different amount is refused and nothing is charged.
-        if (!(Math.abs(Number(body.quote.amount_due_now) - Number(fresh.amount_due_now)) <= 0.05)) return problem(409, "conflict", "The price changed since the preview.", { reason: "quote_changed" });
+        if (!body.quote || !Number.isInteger(body.quote.proration_date)) return problem(400, "validation_failed", "An upgrade needs the quote from the preview.");
+        // Like the API, it re-prices at the quoted instant and compares exactly: a different amount is refused and nothing is charged.
+        const fresh = previewOf(ws, target, body.quote.proration_date).quote!;
+        if (body.quote.amount_due_now !== fresh.amount_due_now) return problem(409, "conflict", "The price changed since the preview.", { reason: "quote_changed" });
         startPlanChange(ws.id, target);
         ws.planChange = { direction: "upgrade", target, effectiveAt: null };
         audit(ws, ctx, "billing.plan_change.requested", target, "billing", "notice");
@@ -695,7 +695,9 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx) as Ext;
       if (!canChangePlan(ws, ctx)) return problem(403, "forbidden", "Changing the plan needs billing:write (owner or admin).");
       const c = pendingChange(ws);
-      if (!c || c.direction !== "downgrade") return problem(409, "conflict", "No plan change is pending.", { reason: "plan_change_not_pending" });
+      if (!c) return problem(409, "conflict", "No plan change is pending.", { reason: "plan_change_not_pending" });
+      // Only a scheduled downgrade can be cancelled; an upgrade that is being charged is not.
+      if (c.direction === "upgrade") return problem(409, "conflict", "A plan change is already pending.", { reason: "plan_change_pending" });
       ws.planChange = null;
       audit(ws, ctx, "billing.plan_change.cancelled", c.target_plan_key, "billing");
       return json({ status: "cancelled", target_plan_key: c.target_plan_key });

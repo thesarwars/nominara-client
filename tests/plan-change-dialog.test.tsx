@@ -16,18 +16,18 @@ const onRequested = vi.fn();
 const onOpenPortal = vi.fn();
 const PENDING = { status: "pending", direction: "upgrade", target_plan_key: "business", effective: "immediate", effective_at: null };
 
-function Harness({ target = "business" as Tier }: { target?: Tier }) {
+function Harness({ target = "business" as Tier, cancellable = false }: { target?: Tier; cancellable?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button onClick={() => setOpen(true)}>Open it</button>
-      <PlanChangeDialog ws="w1" open={open} target={target} current="growth" timeZone="UTC" onOpenChange={(o) => { onOpenChange(o); setOpen(o); }} onRequested={onRequested} onOpenPortal={onOpenPortal} />
+      <PlanChangeDialog ws="w1" open={open} target={target} current="growth" timeZone="UTC" onOpenChange={(o) => { onOpenChange(o); setOpen(o); }} onRequested={onRequested} onOpenPortal={onOpenPortal} cancellable={cancellable} />
     </>
   );
 }
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{ui}</QueryClientProvider>);
-async function openDialog(target: Tier = "business") {
-  wrap(<Harness target={target} />);
+async function openDialog(target: Tier = "business", cancellable = false) {
+  wrap(<Harness target={target} cancellable={cancellable} />);
   await userEvent.click(screen.getByRole("button", { name: "Open it" }));
   return screen.findByRole("dialog");
 }
@@ -110,7 +110,11 @@ describe("STORY-184 dialog: states", () => {
     expect(dialog.textContent).toMatch(/purchased credits are never clawed back/i);
     expect(dialog.textContent).toMatch(/2 × extra seat/i);
     expect(dialog.textContent).toMatch(/180 days.*90 days/);
-    expect(dialog.textContent).not.toMatch(/to your card on file/i);
+    // The hazard: a downgrade charges nothing, so no amount and no card are shown. (The RED pattern /charged now/ also matched the
+    // true sentence "Nothing is charged now"; it is tightened to the hazard, not loosened.)
+    expect(dialog.textContent).not.toMatch(/\$\s?\d/);
+    expect(dialog.textContent).not.toMatch(/card on file/i);
+    expect(dialog.textContent).not.toMatch(/\bpay\b/i);
     await userEvent.click(within(dialog).getByRole("button", { name: /schedule downgrade to starter/i }));
     await waitFor(() => expect(s.changePlan).toHaveBeenCalledWith("starter", null, expect.any(String)));
   });
@@ -158,8 +162,8 @@ describe("STORY-184 dialog: refusals map to plain copy", () => {
   const cases: [string, number, string, Record<string, unknown>, RegExp, boolean][] = [
     ["subscription_past_due", 409, "conflict", { reason: "subscription_past_due" }, /update your payment method first/i, true],
     ["cancellation_pending", 409, "conflict", { reason: "cancellation_pending" }, /set to cancel/i, true],
-    ["plan_change_pending", 409, "conflict", { reason: "plan_change_pending" }, /already pending/i, false],
-    ["change_scheduled", 409, "conflict", { reason: "change_scheduled" }, /add-ons is scheduled/i, false],
+    ["plan_change_pending", 409, "conflict", { reason: "plan_change_pending" }, /being confirmed by billing.*contact support/i, false],
+    ["change_scheduled", 409, "conflict", { reason: "change_scheduled" }, /billing change is already scheduled/i, false],
     ["payment_failed", 422, "precondition_unmet", { reason: "payment_failed" }, /declined or needs verification/i, true],
     ["cancel_in_portal", 422, "precondition_unmet", { reason: "cancel_in_portal" }, /cancel at period end in the billing portal/i, true],
   ];
@@ -168,6 +172,14 @@ describe("STORY-184 dialog: refusals map to plain copy", () => {
     const dialog = await openDialog();
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(text);
     expect(within(dialog).queryByRole("button", { name: /open billing portal/i }) !== null).toBe(portal);
+  });
+
+  it("STORY-184 AC12: plan_change_pending says 'cancel it first' only when a scheduled downgrade is known to be pending", async () => {
+    s.previewPlanChange.mockResolvedValue(fail(409, "conflict", { reason: "plan_change_pending" }) as never);
+    const dialog = await openDialog("business", true);
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toMatch(/cancel it first/i);
+    expect(alert.textContent).not.toMatch(/contact support/i);
   });
 
   it("STORY-184 AC12: past-due's portal button opens the portal", async () => {
@@ -200,6 +212,22 @@ describe("STORY-184 dialog: refusals map to plain copy", () => {
     const dialog = await openDialog();
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(/billing is down/);
     expect(within(dialog).getByRole("button", { name: /try again/i })).toBeTruthy();
+  });
+});
+
+describe("STORY-184 dialog: while a change is in flight", () => {
+  it("STORY-184 AC4: Cancel is disabled and Esc does not close, so a charge's outcome is never lost; the refusal then shows", async () => {
+    s.previewPlanChange.mockResolvedValue(ok(UPGRADE) as never);
+    let settle: (v: unknown) => void = () => undefined;
+    s.changePlan.mockReturnValue(new Promise((r) => (settle = r)) as never);
+    const dialog = await openDialog();
+    await userEvent.click(await within(dialog).findByRole("button", { name: /pay/i }));
+    await waitFor(() => expect((within(dialog).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    settle(fail(422, "precondition_unmet", { reason: "payment_failed" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/declined or needs verification/i);
+    expect((within(dialog).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
