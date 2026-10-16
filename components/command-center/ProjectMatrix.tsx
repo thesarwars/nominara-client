@@ -37,6 +37,26 @@ function bestWorst(r: ProjectSummaryRow, engines: string[]) {
   return xs.length > 1 ? { best: xs[0]!, worst: xs.at(-1)! } : { best: null, worst: null };
 }
 
+/**
+ * Why a matrix figure is empty, in place of a bare dash. Each reason names the producer that has not run:
+ * AUX needs an audit, source coverage publishes only once every cited domain is verified, rendering is
+ * measured on the attribute-capable Google engines only, and best/worst needs two engines to compare.
+ */
+export const MISSING = {
+  aux: { label: "no audit yet", title: "No AUX audit has run for this project yet." },
+  sources: { label: "not verified", title: "Source coverage appears once presence on every cited domain is verified." },
+  rendering: { label: "no Google AI data", title: "Rendering is measured on Google AI Mode and AI Overviews only; no answers from them mention the brand yet." },
+  engines: { label: "needs 2+ engines", title: "Best and worst compare engines; this project has scores from fewer than two in the selected engines." },
+} as const;
+
+function Missing({ k }: { k: keyof typeof MISSING }) {
+  return (
+    <span className="text-[12px] text-muted" title={MISSING[k].title}>
+      {MISSING[k].label}
+    </span>
+  );
+}
+
 export function sortRows(rows: ProjectSummaryRow[], sort: ProjectSort): ProjectSummaryRow[] {
   const tasks = (r: ProjectSummaryRow) => Object.values(r.open_tasks_by_severity).reduce((a, b) => a + b, 0);
   return [...rows].sort((a, b) =>
@@ -160,7 +180,7 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
         <dt className="text-muted">AUX · Sources</dt>
         <dd className="tnum text-fg-2">
-          {r.aux_score_current === null ? "—" : fmtInt(r.aux_score_current)} · {r.source_coverage === null ? "—" : `${fmtInt(r.source_coverage)}%`}
+          {r.aux_score_current === null ? <Missing k="aux" /> : fmtInt(r.aux_score_current)} · {r.source_coverage === null ? <Missing k="sources" /> : `${fmtInt(r.source_coverage)}%`}
         </dd>
         <dt className="text-muted">Sentiment</dt>
         <dd className="flex items-center gap-2">
@@ -168,14 +188,14 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
         </dd>
         <dt className="text-muted">Rendering</dt>
         <dd className="flex items-center gap-2">
-          <span className="tnum text-fg-2">{r.rendering_quality === null ? "—" : fmtInt(r.rendering_quality)}</span>
+          {r.rendering_quality === null ? <Missing k="rendering" /> : <span className="tnum text-fg-2">{fmtInt(r.rendering_quality)}</span>}
           <Delta value={r.rendering_delta_30d} confidence={confidenceOf(r)} digits={0} />
         </dd>
         <dt className="text-muted">Best</dt>
-        <dd className="tnum text-fg-2">{bestWorst(r, engines).best ? <EngineScore e={bestWorst(r, engines).best!} /> : "—"}</dd>
+        <dd className="tnum text-fg-2">{bestWorst(r, engines).best ? <EngineScore e={bestWorst(r, engines).best!} /> : <Missing k="engines" />}</dd>
         <dt className="text-muted">Worst</dt>
         <dd className="tnum flex items-center gap-1.5 text-fg-2">
-          {bestWorst(r, engines).worst ? <EngineScore e={bestWorst(r, engines).worst!} /> : "—"}
+          {bestWorst(r, engines).worst ? <EngineScore e={bestWorst(r, engines).worst!} /> : <Missing k="engines" />}
           {bestWorst(r, engines).worst && <Delta value={bestWorst(r, engines).worst!.delta_30d} confidence={confidenceOf(r)} />}
         </dd>
       </dl>
@@ -257,17 +277,22 @@ export function ProjectTable({ rows, hrefFor, engines, tz = "UTC", canRun = fals
                 <Sparkline values={sparklineOf(r.sparkline_30d)} label={`${r.name} visibility, 30d`} />
               </td>
               <td className="tnum px-3 py-2.5 text-fg-2">
-                {r.aux_score_current ?? "—"} · {r.source_coverage === null ? "—" : `${r.source_coverage}%`}
+                {r.aux_score_current === null ? <Missing k="aux" /> : fmtInt(r.aux_score_current)} · {r.source_coverage === null ? <Missing k="sources" /> : `${fmtInt(r.source_coverage)}%`}
               </td>
               <td className="px-3 py-2.5">
                 <SentimentPill score={r.sentiment_score} />
               </td>
               <td className="tnum px-3 py-2.5 text-fg-2">
-                {r.rendering_quality ?? "—"} <Delta value={r.rendering_delta_30d} confidence={confidenceOf(r)} digits={0} />
+                {r.rendering_quality === null ? <Missing k="rendering" /> : fmtInt(r.rendering_quality)} <Delta value={r.rendering_delta_30d} confidence={confidenceOf(r)} digits={0} />
               </td>
               <td className="tnum px-3 py-2.5 text-fg-2">
-                {bestWorst(r, engines).best ? <EngineScore e={bestWorst(r, engines).best!} /> : "—"} /{" "}
-                {bestWorst(r, engines).worst ? <EngineScore e={bestWorst(r, engines).worst!} /> : "—"}
+                {bestWorst(r, engines).best ? (
+                  <>
+                    <EngineScore e={bestWorst(r, engines).best!} /> / <EngineScore e={bestWorst(r, engines).worst!} />
+                  </>
+                ) : (
+                  <Missing k="engines" />
+                )}
               </td>
               <td className="px-3 py-2.5 text-fg-2">{taskLine(r.open_tasks_by_severity)}</td>
               <td className="px-3 py-2.5">

@@ -122,7 +122,7 @@ export function ActionItems({
         ) : error ? (
           <ErrorState message={error} onRetry={onRetry} />
         ) : shown.length === 0 ? (
-          <EmptyState title="Nothing to act on" body="Open tasks from every project you can see appear here. Tasks you create by hand are included." />
+          <EmptyState title="Nothing to act on" body="No open tasks in the projects you can see. Tasks you create by hand, and tasks raised from findings, appear here." />
         ) : (
           <>
           {limit && filtered.length > shown.length && (
