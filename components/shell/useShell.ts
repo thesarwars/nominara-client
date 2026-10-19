@@ -32,6 +32,12 @@ export function useSwitchWorkspace() {
     async (id: string) => {
       // An unreachable server is a refusal too: never claim a switch the server did not confirm.
       const res = await fetch(`/api/auth/switch/${id}`, { method: "POST" }).catch(() => null);
+      if (res?.status === 401) {
+        // The proxy refreshes once before answering: a 401 here is a session that no longer exists, not a failed switch.
+        qc.clear();
+        router.push("/onboarding/auth?mode=sign_in");
+        return false;
+      }
       if (!res?.ok) return false;
       qc.clear();
       router.push("/");

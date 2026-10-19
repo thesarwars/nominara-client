@@ -50,6 +50,16 @@ describe("NEW-A-6: a workspace switch leaves no row from the previous workspace 
     expect(ok).toBe(false);
     expect(rowsOf(qc)).toHaveLength(4);
   });
+  it("STORY-125 #3: a 401 on switch (the proxy already tried a refresh) means the session is gone: cache cleared, sign-in, not a 'couldn't switch'", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useSwitchWorkspace(), { wrapper });
+    let ok = true;
+    await act(async () => void (ok = await result.current("w2")));
+    expect(ok).toBe(false);
+    expect(rowsOf(qc)).toHaveLength(0);
+    expect(push).toHaveBeenCalledWith("/onboarding/auth?mode=sign_in");
+  });
   it("NEW-A-6: logout clears the cache too", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
     const { qc, wrapper } = setup();

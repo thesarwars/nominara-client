@@ -137,6 +137,16 @@ describe("STORY-125 #5: the switch's ordering and the old socket's frames", () =
     old.deliverQueued("credits.depleted", {});
     old.deliverQueued("credits.debited", { available_after: 1 });
     old.deliverQueued("run.progress", { run_id: "r-old", project_id: "p-old", pct: 50, eta_ms: null });
+    // A resync is the one frame that invalidates broadly. Both scopes, on the closed socket: the drop must be the transport's
+    // (the `terminated` guard), so seed the OLD workspace's keys too: a guard-less handler would invalidate those.
+    qc.setQueryData(qk.summary("w2"), { seeded: true });
+    qc.setQueryData(qk.projects("w2"), []);
+    qc.setQueryData(qk.wallet("w1"), { seeded: true });
+    qc.setQueryData(qk.summary("w1"), { seeded: true });
+    old.deliverQueued("resync", { reason: "rate_limited", scope: "socket", project_id: null });
+    old.deliverQueued("resync", { reason: "rate_limited", scope: "project", project_id: "p-old" });
+    const stale = [qk.wallet("w2"), qk.summary("w2"), qk.projects("w2"), qk.wallet("w1"), qk.summary("w1")].filter((k) => qc.getQueryState(k)?.isInvalidated);
+    expect(stale).toEqual([]);
     const s = useLiveStore.getState();
     expect(s.notices).toEqual([]);
     expect(s.runs).toEqual({});
