@@ -41,10 +41,16 @@ describe("STORY-123: resync refetches exactly the scope the gateway named", () =
     applyEvent(qc, WS, resync("project", P1), ctx(P1));
     expect(stale()).toEqual(["p1Score", "p1Tasks"]);
   });
-  it("STORY-123 #2: scope=socket invalidates the workspace and the joined project, never another workspace", () => {
+  it("STORY-123 #2: scope=socket invalidates the workspace-level keys and the JOINED project, never an unjoined project or another workspace", () => {
     const { qc, stale } = seeded();
     applyEvent(qc, WS, resync("socket", null), ctx(P1));
-    expect(stale()).toEqual(["p1Score", "p1Tasks", "p2Score", "projects", "summary", "wallet"]);
+    // p2Score is a project this socket never joined: the gateway cannot have dropped a frame for it.
+    expect(stale()).toEqual(["p1Score", "p1Tasks", "projects", "summary", "wallet"]);
+  });
+  it("STORY-123 #2: scope=socket with no project joined invalidates no project key at all", () => {
+    const { qc, stale } = seeded();
+    applyEvent(qc, WS, resync("socket", null), ctx());
+    expect(stale()).toEqual(["projects", "summary", "wallet"]);
   });
   it("STORY-123 #3: a resync naming a project the client is not in invalidates nothing", () => {
     const { qc, stale } = seeded();
@@ -319,6 +325,14 @@ describe("STORY-123: error (4403) ends the socket instead of looping it", () => 
     s.fire("resync", { reason: "rate_limited", scope: "project", project_id: P1 });
     expect(useLiveStore.getState().runs[P1]).toBeUndefined();
     expect(useLiveStore.getState().runs[P2]).toBeDefined();
+  });
+  it("STORY-123 #2: a socket resync drops every live run entry, so a dropped run.completed cannot leave a run 'running'", () => {
+    mount();
+    const s = joinedSocket();
+    useLiveStore.getState().setRun({ run_id: "r1", project_id: P1, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
+    useLiveStore.getState().setRun({ run_id: "r2", project_id: P2, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
+    s.fire("resync", { reason: "rate_limited", scope: "socket", project_id: null });
+    expect(useLiveStore.getState().runs).toEqual({});
   });
   it("STORY-123 AC1: run.progress keeps an unknown ETA unknown (eta_ms null) and converts a known one", () => {
     const qc = withProjects();

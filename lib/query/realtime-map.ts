@@ -133,7 +133,7 @@ export const REALTIME_EVENT_HANDLERS = {
   "server.draining": none,
   /**
    * resync: the gateway dropped frames for a socket that blew its per-socket cap (scope "socket": anything
-   * in the workspace may be stale) or for one project that blew its rate (scope "project": only that
+   * workspace-level, and every joined project, may be stale) or for one project that blew its rate (scope "project": only that
    * project). Not a static entry — the payload decides. Prefix keys stay two/four segments, so this is
    * still a precise invalidation, not a blanket refetch of unrelated workspaces.
    * A project resync for a project whose room the gateway has not accepted cannot be attributed to a view
@@ -141,8 +141,12 @@ export const REALTIME_EVENT_HANDLERS = {
    * that a switch has since left touches nothing of the new one.
    */
   resync: (qc, ws, d, ctx) => {
-    if (d.scope === "socket") inv(qc, qk.ws(ws));
-    else if (d.scope === "project") {
+    if (d.scope === "socket") {
+      // Workspace-level keys, plus the rooms this socket holds. The gateway sends a project-bearing frame only to a
+      // socket in that project's room, so an unjoined project cannot have missed anything.
+      void qc.invalidateQueries({ queryKey: qk.ws(ws), predicate: (q) => q.queryKey[2] !== "project" });
+      for (const pid of ctx.joinedProjects) inv(qc, qk.project(ws, pid));
+    } else if (d.scope === "project") {
       const pid = projectOf(d);
       if (pid && ctx.joinedProjects.has(pid)) inv(qc, qk.project(ws, pid));
     }
