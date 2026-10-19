@@ -43,6 +43,8 @@ export function RealtimeBridge({ ws }: { ws: string }) {
         // A resync means frames were dropped, possibly this project's run.completed: stop trusting the live entry
         // so the run view falls back to polling the run itself.
         if (e.event === "resync" && d.scope === "project" && typeof d.project_id === "string" && h.joinedProjects().has(d.project_id)) live.clearRun(d.project_id);
+        // A socket-scope drop is larger: any run.completed may be gone, so no live entry is trusted.
+        if (e.event === "resync" && d.scope === "socket") for (const pid of Object.keys(useLiveStore.getState().runs)) live.clearRun(pid);
         if ((e.event === "run.progress" || e.event === "run.completed" || e.event === "run.failed") && typeof d.project_id === "string") {
           const prev = useLiveStore.getState().runs[d.project_id];
           live.setRun({
