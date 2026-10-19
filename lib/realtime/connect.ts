@@ -30,6 +30,9 @@ type JoinAck = { joined?: boolean } | undefined;
  * is a refusal, handled exactly like a 4403 frame: terminal.
  */
 export function connectRealtime(ws: string, onEvent: (e: RealtimeEvent) => void, onState: (s: ConnectionState) => void): RealtimeHandle {
+  // Every project room asked for since this connection object was made (one per workspace). It only grows: a project
+  // visited earlier in the session is re-joined after each reconnect. The set is bounded by the workspace's project
+  // count, and the gateway has no leave event, so a held room stays held until the workspace changes.
   const wanted = new Set<string>();
   const joined = new Set<string>();
   if (DATA_SOURCE === "api") {

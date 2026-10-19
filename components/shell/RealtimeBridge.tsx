@@ -1,6 +1,8 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ProjectList } from "@/lib/api/contract";
+import { qk } from "@/lib/query/keys";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import type { RealtimeHandle } from "@/lib/realtime/connect";
@@ -19,7 +21,12 @@ export function RealtimeBridge({ ws }: { ws: string }) {
   // The route's project, read through a ref so navigating between projects never reconnects the socket.
   const routeProject = useRef<string | null>(null);
   const handle = useRef<RealtimeHandle | null>(null);
-  const projectId = /^\/p\/([^/]+)/.exec(usePathname() ?? "")?.[1] ?? null;
+  // The route segment is a SLUG (app/(dashboard)/p/[project]); the gateway's rooms and resync frames speak UUIDs.
+  // Resolve through the workspace project list the shell already loads (observed, never fetched from here), and
+  // join only once it resolves: an unresolved slug sent as an id is a refusal, and a refusal is terminal.
+  const segment = /^\/p\/([^/]+)/.exec(usePathname() ?? "")?.[1] ?? null;
+  const list = useQuery<ProjectList>({ queryKey: qk.projects(ws), queryFn: skipToken });
+  const projectId = segment ? (list.data?.find((p) => p.slug === segment || p.id === segment)?.id ?? null) : null;
   useEffect(() => {
     routeProject.current = projectId;
     if (projectId) handle.current?.joinProject(projectId);

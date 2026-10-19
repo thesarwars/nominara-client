@@ -1,6 +1,8 @@
 import { REALTIME_EVENTS } from "@nominara/client";
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { REALTIME_EVENT_HANDLERS } from "@/lib/query/realtime-map";
+import { qk } from "@/lib/query/keys";
+import { applyEvent, REALTIME_EVENT_HANDLERS } from "@/lib/query/realtime-map";
 import { REALTIME_SUBSCRIPTIONS } from "@/lib/realtime/connect";
 
 /**
@@ -25,5 +27,12 @@ describe("STORY-123 scenario 7: the realtime map is exhaustive over the publishe
   it("STORY-123 AC5: the two non-cache events have an entry that is explicitly empty", () => {
     expect(REALTIME_EVENT_HANDLERS.resync).toBeTypeOf("function");
     expect(REALTIME_EVENT_HANDLERS.error).toBeTypeOf("function");
+  });
+  it("STORY-123 AC5: the error frame invalidates nothing, even with every room joined", () => {
+    const qc = new QueryClient();
+    const keys = [qk.wallet("w1"), qk.summary("w1"), qk.projects("w1"), qk.scorecards("w1", "p1"), qk.tasks("w1", "p1")];
+    for (const k of keys) qc.setQueryData(k, { seeded: true });
+    applyEvent(qc, "w1", { event: "error", data: { close_code: 4403, reason: "forbidden" } }, { joinedProjects: new Set(["p1"]) });
+    expect(keys.filter((k) => qc.getQueryState(k)?.isInvalidated)).toEqual([]);
   });
 });
