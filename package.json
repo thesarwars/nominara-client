@@ -16,10 +16,11 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:forwarded-for": "node scripts/check-forwarded-for.mjs",
+    "check:client-pin": "node scripts/check-client-pin.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:api-mode": "playwright test -c playwright.api-mode.config.ts",
-    "gate": "pnpm lint && pnpm typecheck && pnpm check:forwarded-for && pnpm test && pnpm build"
+    "gate": "pnpm lint && pnpm typecheck && pnpm check:forwarded-for && pnpm check:client-pin && pnpm test && pnpm build"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
@@ -58,6 +59,7 @@
     "vitest": "^4.1.11"
   },
   "nominara": {
-    "clientPin": "0.0.0"
+    "clientPin": "0.0.0",
+    "clientDistSha256": "536411633e0e24563bf62b97895859ad8f4fcc7f298bf473b1d133e790be631b"
   }
 }
