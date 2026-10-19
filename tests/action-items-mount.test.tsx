@@ -25,7 +25,7 @@ const row = (id: string, title: string): ActionItem => ({
 });
 const served = (items: ActionItem[]) => ({ ok: true as const, status: 200, data: { items, next: null }, wallet: null });
 const wrap = (ui: ReactNode) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>;
-const state = (zeroProjectTier: boolean) => ({ me: { data: { persona: null, timezone: "UTC" } }, ws: "ws-1", ents: { data: undefined }, wallet: { data: undefined }, zeroProjectTier, projectsMax: zeroProjectTier ? 0 : 3 });
+const state = (zeroProjectTier: boolean) => ({ me: { data: { persona: null, timezone: "UTC" } }, ws: "ws-1", ents: { data: undefined }, wallet: { data: undefined }, zeroProjectTier, tier: zeroProjectTier ? "zero" : "normal", projectsMax: zeroProjectTier ? 0 : 3 });
 
 beforeEach(() => {
   getActionItems.mockReset();

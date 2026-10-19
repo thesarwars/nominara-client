@@ -7,20 +7,15 @@ import { useShell } from "@/components/shell/useShell";
 import { EmptyState } from "@/components/ui/States";
 
 export default function ActionItemsPage() {
-  const { ws, zeroProjectTier } = useShell();
-  const items = useActionItems(ws, !zeroProjectTier);
+  const { ws, tier } = useShell();
+  const items = useActionItems(ws, tier === "normal");
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
       <header>
-        <h1 className="text-xl font-semibold tracking-tight text-fg">
-          Action items
-        </h1>
-        <p className="text-[13px] text-muted">
-          Every open task across the projects you can see, in one queue — ranked
-          by impact, then severity, then age.
-        </p>
+        <h1 className="text-xl font-semibold tracking-tight text-fg">Action items</h1>
+        <p className="text-[13px] text-muted">Every open task across the projects you can see, in one queue — ranked by impact, then severity, then age.</p>
       </header>
-      {zeroProjectTier ? (
+      {tier === "zero" ? (
         // Nothing was asked, so nothing may be reported as found: no "Nothing to act on", no count.
         <section
           aria-label="Cross-project action items"
@@ -42,7 +37,7 @@ export default function ActionItemsPage() {
       ) : (
         <ActionItems
           items={items.items}
-          loading={items.loading}
+          loading={items.loading || tier === "unknown"}
           error={items.error}
           onRetry={items.retry}
           hasMore={items.hasMore}

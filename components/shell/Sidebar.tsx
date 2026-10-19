@@ -21,10 +21,10 @@ import { useShell, useSignOut, useSwitchWorkspace } from "./useShell";
  */
 export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { me, ws, projects, zeroProjectTier, projectsMax } = useShell();
+  const { me, ws, projects, zeroProjectTier, projectsMax, tier } = useShell();
   const sort = useWorkspaceStore((s) => s.projectSort);
   const setSort = useWorkspaceStore((s) => s.setProjectSort);
-  const items = useActionItems(ws, !zeroProjectTier);
+  const items = useActionItems(ws, tier === "normal");
   const label = rail ? "sr-only" : "";
   const defaults = personaDefaults(me.data?.persona);
 
