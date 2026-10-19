@@ -1,28 +1,12 @@
 "use client";
 
+import { REALTIME_EVENTS, type RealtimeEventName } from "@nominara/client";
 import { io } from "socket.io-client";
 import { DATA_SOURCE } from "@/lib/env";
 import type { RealtimeEvent } from "@/lib/query/realtime-map";
 
-const EVENTS = [
-  "run.progress",
-  "run.completed",
-  "run.failed",
-  "aux.audit_completed",
-  "aux.finding_created",
-  "task.created",
-  "task.moved",
-  "displacement.detected",
-  "quota.threshold",
-  "credits.debited",
-  "credits.threshold",
-  "credits.depleted",
-  "credits.topped_up",
-  "report.ready",
-  "engine.degraded",
-  "member.changed",
-  "server.draining",
-] as const;
+/** Every published event, taken from the generated client so a new one cannot be silently ignored. */
+export const REALTIME_SUBSCRIPTIONS: readonly RealtimeEventName[] = REALTIME_EVENTS;
 
 export type ConnectionState = "live" | "polling" | "offline";
 
@@ -38,15 +22,34 @@ export function connectRealtime(onEvent: (e: RealtimeEvent) => void, onState: (s
       return () => {};
     }
     const socket = io(`${url}/rt`, { withCredentials: true, transports: ["websocket"] });
-    socket.on("connect", () => onState("live"));
-    socket.on("disconnect", () => onState("polling"));
-    socket.on("connect_error", () => onState("polling"));
-    for (const name of EVENTS) socket.on(name, (data: Record<string, unknown>) => onEvent({ event: name, data }));
-    return () => socket.disconnect();
+    // A 4403 `error` frame is an authorization refusal, not a transport failure: it ends the socket for good.
+    // `terminated` keeps the disconnect it causes (and any late connect_error) from degrading the pip to polling.
+    let terminated = false;
+    const degrade = () => {
+      if (!terminated) onState("polling");
+    };
+    socket.on("connect", () => !terminated && onState("live"));
+    socket.on("disconnect", degrade);
+    socket.on("connect_error", degrade);
+    for (const name of REALTIME_SUBSCRIPTIONS) {
+      if (name === "error") continue;
+      socket.on(name, (data: Record<string, unknown>) => onEvent({ event: name, data }));
+    }
+    socket.on("error", () => {
+      terminated = true;
+      socket.io.opts.reconnection = false;
+      socket.disconnect();
+      onState("offline");
+    });
+    return () => {
+      terminated = true;
+      socket.disconnect();
+    };
   }
   const es = new EventSource("/api/demo/events");
   es.onopen = () => onState("live");
   es.onerror = () => onState("polling");
-  for (const name of EVENTS) es.addEventListener(name, (m) => onEvent({ event: name, data: JSON.parse((m as MessageEvent).data) }));
+  // "error" is EventSource's own transport event on this stand-in; the demo stream never sends the 4403 frame.
+  for (const name of REALTIME_SUBSCRIPTIONS.filter((n) => n !== "error")) es.addEventListener(name, (m) => onEvent({ event: name, data: JSON.parse((m as MessageEvent).data) }));
   return () => es.close();
 }

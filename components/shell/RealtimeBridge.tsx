@@ -1,7 +1,8 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { applyEvent } from "@/lib/query/realtime-map";
 import { connectRealtime } from "@/lib/realtime/connect";
@@ -14,12 +15,18 @@ import { useLiveStore } from "@/lib/stores/useLiveStore";
  */
 export function RealtimeBridge({ ws }: { ws: string }) {
   const qc = useQueryClient();
+  // The project whose route is open, read through a ref so navigating between projects never reconnects the socket.
+  const joined = useRef<string | null>(null);
+  const projectId = /^\/p\/([^/]+)/.exec(usePathname() ?? "")?.[1] ?? null;
+  useEffect(() => {
+    joined.current = projectId;
+  }, [projectId]);
   useEffect(() => {
     const live = useLiveStore.getState();
     live.reset();
     return connectRealtime(
       (e) => {
-        applyEvent(qc, ws, e);
+        applyEvent(qc, ws, e, { projectId: joined.current });
         const d = e.data;
         if ((e.event === "run.progress" || e.event === "run.completed" || e.event === "run.failed") && typeof d.project_id === "string") {
           const prev = useLiveStore.getState().runs[d.project_id];

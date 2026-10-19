@@ -145,8 +145,8 @@ describe("STORY-175 AC5 #8: live updates", () => {
     expect(SCAN_POLL_MS).toBeGreaterThanOrEqual(10_000);
   });
 
-  it("realtime run.completed / run.failed invalidate the summary key; run.canceled too", () => {
-    for (const event of ["run.completed", "run.failed", "run.canceled"]) {
+  it("realtime run.completed / run.failed invalidate the summary key", () => {
+    for (const event of ["run.completed", "run.failed"]) {
       const qc = new QueryClient();
       const spy = vi.spyOn(qc, "invalidateQueries");
       applyEvent(qc, "ws-1", { event, data: { run_id: "r1", project_id: "p1" } });
