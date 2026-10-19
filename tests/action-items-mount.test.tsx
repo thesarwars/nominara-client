@@ -64,6 +64,16 @@ describe("STORY-147 AC5: /action-items mount site", () => {
   });
 });
 
+describe("STORY-147 AC5: /action-items on the zero-project tier", () => {
+  it("STORY-147 AC5: reached by URL on the zero-project tier (nav entry hidden, no projects), the page never asks, and shows no count rather than (0)", async () => {
+    shell.mockReturnValue(state(true));
+    render(wrap(<ActionItemsPage />));
+    await act(async () => {});
+    expect(getActionItems).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: /Cross-project action items/ })).toHaveTextContent("(—)");
+  });
+});
+
 describe("STORY-147 AC5: Command Center mount site", () => {
   it("STORY-147 AC5: the zero-project tier never asks for action items (and renders nothing)", async () => {
     shell.mockReturnValue(state(true));
