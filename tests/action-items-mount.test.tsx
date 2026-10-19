@@ -65,12 +65,16 @@ describe("STORY-147 AC5: /action-items mount site", () => {
 });
 
 describe("STORY-147 AC5: /action-items on the zero-project tier", () => {
-  it("STORY-147 AC5: reached by URL on the zero-project tier (nav entry hidden, no projects), the page never asks, and shows no count rather than (0)", async () => {
+  it("STORY-147 AC5: reached by URL on the zero-project tier (nav entry hidden, no projects), the page never asks, and says no projects rather than all-clear or (0)", async () => {
     shell.mockReturnValue(state(true));
     render(wrap(<ActionItemsPage />));
     await act(async () => {});
     expect(getActionItems).not.toHaveBeenCalled();
-    expect(screen.getByRole("heading", { name: /Cross-project action items/ })).toHaveTextContent("(—)");
+    // Nothing looked, so the body must not claim a clean bill of health, and no count appears at all.
+    expect(screen.queryByText("Nothing to act on")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /\(0\)|\(—\)/ })).toBeNull();
+    expect(screen.getByText("No projects yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Tools" })).toHaveAttribute("href", "/tools");
   });
 });
 
