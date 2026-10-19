@@ -70,6 +70,8 @@ export function PlanSettings() {
   const noAccess = mode === "denied" && gate.allowed;
   const locked = !gate.allowed || mode === "denied";
   const reasonRef = !gate.allowed ? reasonId(gate, "plan-change-reason") : noAccess ? "plan-change-reason" : undefined;
+  // Checkout and the billing portal need billing:write alone (STORY-019 AC1); its reason is the one rendered under the table.
+  const writeRef = reasonId(canWrite, "plan-change-reason");
   const pending = sub.data?.pending_plan_change ?? null;
   const blocked = mode === "change" ? blockedBy(sub.data) : null;
   const downgradePending = pending?.direction === "downgrade";
@@ -191,7 +193,7 @@ export function PlanSettings() {
     const why = reasonRef ?? (c.kind === "change" && c.blocked ? "plan-change-blocked" : undefined);
     if (c.kind === "checkout")
       return (
-        <Button size="sm" variant="primary" onClick={() => upgrade.mutate(t)} disabled={upgrade.isPending}>
+        <Button size="sm" variant="primary" onClick={() => upgrade.mutate(t)} disabled={!canWrite.allowed || upgrade.isPending} aria-describedby={writeRef}>
           Upgrade
         </Button>
       );
@@ -269,7 +271,7 @@ export function PlanSettings() {
         title={`You're on ${PLAN_NAME[current]}`}
         subtitle={`Scheduled tracking is always included at 0 credits. ${METRIC_COPY.scheduled_tracking_continues}`}
         actions={
-          <Button size="sm" onClick={() => portal.mutate()}>
+          <Button size="sm" onClick={() => portal.mutate()} disabled={!canWrite.allowed || portal.isPending} aria-describedby={writeRef}>
             Manage subscription <Icon name="external" size={12} />
           </Button>
         }
@@ -358,16 +360,17 @@ export function PlanSettings() {
                   )}
                 </div>
                 <span className="tnum text-fg">× {qty}</span>
-                <Button size="sm" variant="ghost" onClick={() => remove.mutate(kind)} disabled={qty === 0 || remove.isPending || waiting === true || downgradePending} aria-label={`Remove all ${kind === "extra_project" ? "extra projects" : "extra seats"} at the end of the billing period`}>
+                <Button size="sm" variant="ghost" onClick={() => remove.mutate(kind)} disabled={!canWrite.allowed || qty === 0 || remove.isPending || waiting === true || downgradePending} aria-describedby={reasonId(canWrite, "addon-perm-reason")} aria-label={`Remove all ${kind === "extra_project" ? "extra projects" : "extra seats"} at the end of the billing period`}>
                   Remove
                 </Button>
-                <Button size="sm" onClick={() => add.mutate(kind)} disabled={!allowed || add.isPending || waiting === true || downgradePending} aria-label={`Add one ${kind === "extra_project" ? "extra project" : "extra seat"}`}>
+                <Button size="sm" onClick={() => add.mutate(kind)} disabled={!canWrite.allowed || !allowed || add.isPending || waiting === true || downgradePending} aria-describedby={reasonId(canWrite, "addon-perm-reason")} aria-label={`Add one ${kind === "extra_project" ? "extra project" : "extra seat"}`}>
                   Add
                 </Button>
               </div>
             );
           })}
         </div>
+        <PermissionReason id="addon-perm-reason" can={canWrite} className="mt-2 block" />
       </Section>
 
       {ws && <PlanChangeDialog ws={ws} open={dialog.open} target={dialog.target} current={current} timeZone={timeZone} onOpenChange={(open) => setDialog((d) => ({ ...d, open }))} onRequested={onChangeRequested} cancellable={downgradePending} onOpenPortal={() => portal.mutate()} />}
