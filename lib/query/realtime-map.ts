@@ -128,7 +128,8 @@ export const REALTIME_EVENT_HANDLERS = {
   "report.ready": none,
   // engine.degraded: lives in useLiveStore (the engine pip), which RealtimeBridge writes; no query holds it.
   "engine.degraded": none,
-  // server.draining: an instruction to reconnect after a delay, handled by the transport; nothing is stale.
+  // server.draining: the gateway is about to close the socket. connect.ts has no handler for it: the server's close
+  // triggers socket.io's own reconnect with backoff, and the rooms are re-joined on the next `connect`. Nothing is stale.
   "server.draining": none,
   /**
    * resync: the gateway dropped frames for a socket that blew its per-socket cap (scope "socket": anything
