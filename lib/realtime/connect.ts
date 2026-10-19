@@ -46,6 +46,7 @@ export function connectRealtime(ws: string, onEvent: (e: RealtimeEvent) => void,
     // `terminated` keeps the disconnect it causes (and any late connect_error) from degrading the pip to polling.
     let terminated = false;
     let inWorkspace = false;
+    let reauthorising = false;
     const terminate = () => {
       if (terminated) return;
       terminated = true;
@@ -73,6 +74,7 @@ export function connectRealtime(ws: string, onEvent: (e: RealtimeEvent) => void,
       socket.emit("join:workspace", { workspace_id: ws }, (ack: JoinAck) => {
         if (terminated) return;
         if (!ack?.joined) return terminate();
+        reauthorising = false;
         inWorkspace = true;
         for (const id of wanted) joinProject(id);
       });
@@ -81,9 +83,22 @@ export function connectRealtime(ws: string, onEvent: (e: RealtimeEvent) => void,
     socket.on("connect_error", degrade);
     for (const name of REALTIME_SUBSCRIPTIONS) {
       if (name === "error") continue;
-      socket.on(name, (data: Record<string, unknown>) => onEvent({ event: name, data }));
+      // A frame already queued when the socket was closed (a workspace switch, a refusal) must not land in what replaced it.
+      socket.on(name, (data: Record<string, unknown>) => {
+        if (!terminated) onEvent({ event: name, data });
+      });
     }
-    socket.on("error", terminate);
+    // `membership_changed` is the gateway asking this user's sockets to re-authorise (api-specification §11, security-and-tenancy
+    // §7.4): it fires on ANY membership change, a role edit included. One fresh handshake re-runs the join chain; if that is
+    // refused too (a second 4403 before the re-join was accepted, or {joined:false}) the refusal is real and terminal. Every
+    // other 4403 is terminal at once.
+    socket.on("error", (frame?: { close_code?: number; reason?: string | null }) => {
+      if (frame?.reason !== "membership_changed" || reauthorising || terminated) return terminate();
+      reauthorising = true;
+      degrade();
+      socket.disconnect();
+      socket.connect();
+    });
     return {
       close: () => {
         terminated = true;
