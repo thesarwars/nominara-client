@@ -100,7 +100,7 @@ function Bell() {
   );
 }
 
-function ConnectionPip() {
+export function ConnectionPip() {
   const c = useLiveStore((s) => s.connection);
   const map = { live: ["bg-positive", "Live"], polling: ["bg-warn", "Polling"], offline: ["bg-subtle", "Offline"] } as const;
   return (

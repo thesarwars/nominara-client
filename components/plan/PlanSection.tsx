@@ -12,7 +12,7 @@ import { listMembers } from "@/lib/api/workspaces";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate } from "@/lib/format";
-import { qk } from "@/lib/query/keys";
+import { qk, STALE } from "@/lib/query/keys";
 import { useToasts } from "@/components/feedback/toast";
 import { useProject } from "@/components/project/useProject";
 import { Button } from "@/components/ui/Button";
@@ -44,7 +44,7 @@ export function PlanSection() {
   const enabled = !!ws && !!project;
   const tz = useWorkspaceTimezone();
   const base = `/p/${slug}`;
-  const tasks = useQuery({ queryKey: qk.tasks(ws ?? "", pid), queryFn: async () => unwrap(await listTasks(pid)), enabled });
+  const tasks = useQuery({ queryKey: qk.tasks(ws ?? "", pid), queryFn: async () => unwrap(await listTasks(pid)), enabled, staleTime: STALE.tasks });
   const goals = useQuery({ queryKey: qk.goals(ws ?? "", pid), queryFn: async () => unwrap(await listGoals(pid)), enabled });
   const members = useQuery({ queryKey: qk.members(ws ?? ""), queryFn: async () => unwrap(await listMembers(ws!)), enabled });
   const topics = useQuery({ queryKey: qk.topics(ws ?? "", pid), queryFn: async () => unwrap(await getTopics(pid)), enabled });

@@ -29,6 +29,7 @@ export const qk = {
   topics: (ws: string, id: string) => ["ws", ws, "project", id, "topics"] as const,
   rendering: (ws: string, id: string) => ["ws", ws, "project", id, "rendering"] as const,
   discovery: (ws: string, id: string) => ["ws", ws, "project", id, "discovery"] as const,
+  liveRuns: (ws: string) => ["ws", ws, "live-runs"] as const,
   run: (ws: string, runId: string) => ["ws", ws, "run", runId] as const,
   prompts: (ws: string, id: string) => ["ws", ws, "project", id, "prompts"] as const,
   activationQuote: (ws: string, id: string, ids: readonly string[]) => ["ws", ws, "project", id, "activation-quote", [...ids].sort().join(",")] as const,
@@ -58,5 +59,9 @@ export const STALE = {
   growthMap: 120_000,
   summary: 60_000,
   session: 300_000,
+  tasks: 0, // the task list is kept current by realtime event invalidation, never by age
   wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
 } as const;
+
+/** While the socket is down (connection === "polling") active stale queries are refetched at this cadence (STORY-086 Query AC5). */
+export const POLL_MS = 30_000;
