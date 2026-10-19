@@ -1,7 +1,11 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ProjectList } from "@/lib/api/contract";
+import { qk } from "@/lib/query/keys";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import type { RealtimeHandle } from "@/lib/realtime/connect";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { applyEvent } from "@/lib/query/realtime-map";
 import { connectRealtime } from "@/lib/realtime/connect";
@@ -14,13 +18,33 @@ import { useLiveStore } from "@/lib/stores/useLiveStore";
  */
 export function RealtimeBridge({ ws }: { ws: string }) {
   const qc = useQueryClient();
+  // The route's project, read through a ref so navigating between projects never reconnects the socket.
+  const routeProject = useRef<string | null>(null);
+  const handle = useRef<RealtimeHandle | null>(null);
+  // The route segment is a SLUG (app/(dashboard)/p/[project]); the gateway's rooms and resync frames speak UUIDs.
+  // Resolve through the workspace project list the shell already loads (observed, never fetched from here), and
+  // join only once it resolves: an unresolved slug sent as an id is a refusal, and a refusal is terminal.
+  const segment = /^\/p\/([^/]+)/.exec(usePathname() ?? "")?.[1] ?? null;
+  const list = useQuery<ProjectList>({ queryKey: qk.projects(ws), queryFn: skipToken });
+  const projectId = segment ? (list.data?.find((p) => p.slug === segment || p.id === segment)?.id ?? null) : null;
+  useEffect(() => {
+    routeProject.current = projectId;
+    if (projectId) handle.current?.joinProject(projectId);
+  }, [projectId]);
   useEffect(() => {
     const live = useLiveStore.getState();
     live.reset();
-    return connectRealtime(
+    const h = connectRealtime(
+      ws,
       (e) => {
-        applyEvent(qc, ws, e);
+        // "Joined" is what the gateway accepted, not what the URL says.
+        applyEvent(qc, ws, e, { joinedProjects: h.joinedProjects() });
         const d = e.data;
+        // A resync means frames were dropped, possibly this project's run.completed: stop trusting the live entry
+        // so the run view falls back to polling the run itself.
+        if (e.event === "resync" && d.scope === "project" && typeof d.project_id === "string" && h.joinedProjects().has(d.project_id)) live.clearRun(d.project_id);
+        // A socket-scope drop is larger: any run.completed may be gone, so no live entry is trusted.
+        if (e.event === "resync" && d.scope === "socket") for (const pid of Object.keys(useLiveStore.getState().runs)) live.clearRun(pid);
         if ((e.event === "run.progress" || e.event === "run.completed" || e.event === "run.failed") && typeof d.project_id === "string") {
           const prev = useLiveStore.getState().runs[d.project_id];
           live.setRun({
@@ -29,7 +53,7 @@ export function RealtimeBridge({ ws }: { ws: string }) {
             planned: Number(d.planned ?? prev?.planned ?? 0),
             captured: Number(d.captured ?? prev?.captured ?? 0),
             pct: e.event === "run.completed" ? 100 : Number(d.pct ?? prev?.pct ?? 0),
-            eta_seconds: Number(d.eta_seconds ?? 0),
+            eta_seconds: typeof d.eta_ms === "number" ? Math.round(d.eta_ms / 1000) : null,
             state: e.event === "run.progress" ? "running" : e.event === "run.completed" ? "completed" : "failed",
             failed_engines: Array.isArray(d.failed_engines) ? (d.failed_engines as string[]) : undefined,
           });
@@ -41,6 +65,12 @@ export function RealtimeBridge({ ws }: { ws: string }) {
       },
       (s) => useLiveStore.getState().setConnection(s),
     );
+    handle.current = h;
+    if (routeProject.current) h.joinProject(routeProject.current);
+    return () => {
+      handle.current = null;
+      h.close();
+    };
   }, [qc, ws]);
   return null;
 }

@@ -37,6 +37,15 @@ pnpm start:portal  # serves that build on :3001 — point it at a real API (demo
 pnpm test:e2e      # Playwright journeys (starts pnpm dev); run `pnpm exec playwright install chromium` once
 ```
 
+### What the `@nominara/client` pin does and does not prove
+
+`@nominara/client` is `file:../nominara-api/client` and `nominara.clientPin` is `0.0.0` on both sides, because the
+step that derives a semver from the spec diff (STORY-023 AC6) has not landed. So a green install means "the file
+resolved", **not** "the contract matches". What actually holds the line today is `pnpm typecheck` (response types and
+`REALTIME_EVENT_HANDLERS satisfies Record<RealtimeEventName, …>` are derived from the client) and
+`tests/realtime-map-exhaustive.test.ts` (the map and the socket subscriptions hold exactly the published events).
+A drifted API with an un-rebuilt `nominara-api/client/dist` passes both; rebuild the client when the API changes.
+
 ## How it is put together
 
 | Path | What |
