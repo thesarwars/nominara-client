@@ -62,7 +62,7 @@ function tick() {
       skipped: 0,
       failed: 0,
       pct,
-      eta_seconds: Math.round(run.eta_ms / 1000),
+      eta_ms: run.eta_ms,
     });
     if (pct >= 100) complete(r);
   }
