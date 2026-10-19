@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/feedback/Toaster";
 import { useToasts } from "@/components/feedback/toast";
-import { WorkspaceSwitcher } from "@/components/shell/Sidebar";
+import { UserMenu, WorkspaceSwitcher } from "@/components/shell/Sidebar";
 
 /**
  * STORY-125 scenarios 1, 2 and 4: the switcher lists the served GET /v1/workspaces, copes with exactly
@@ -82,5 +82,25 @@ describe("STORY-125: the workspace switcher", () => {
     await user.click(await screen.findByRole("menuitem", { name: /Globex Agency/ }));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("STORY-125 #4: an unreachable server is not blamed on the workspace: neutral copy, no 'refused'", async () => {
+    vi.mocked(session.listWorkspaces).mockResolvedValue(ok([ws("w1", "Acme"), ws("w2", "Globex Agency")]) as never);
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("network"))));
+    render(wrap(<WorkspaceSwitcher rail={false} />));
+    const user = await open();
+    await user.click(await screen.findByRole("menuitem", { name: /Globex Agency/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/couldn.t switch to Globex Agency/i);
+    expect(alert).not.toHaveTextContent(/refused/i);
+  });
+  it("STORY-125 #6: a sign-out the server did not confirm says so in a role=alert region and does not claim to have signed out", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    render(wrap(<UserMenu rail={false} name="Ada Lovelace" email="ada@x.test" />));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Ada Lovelace/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /sign out/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/couldn.t sign out/i);
+    expect(alert).toHaveTextContent(/still signed in/i);
   });
 });

@@ -78,7 +78,10 @@ export function connectRealtime(ws: string, onEvent: (e: RealtimeEvent) => void,
     socket.on("connect_error", degrade);
     for (const name of REALTIME_SUBSCRIPTIONS) {
       if (name === "error") continue;
-      socket.on(name, (data: Record<string, unknown>) => onEvent({ event: name, data }));
+      // A frame already queued when the socket was closed (a workspace switch, a refusal) must not land in what replaced it.
+      socket.on(name, (data: Record<string, unknown>) => {
+        if (!terminated) onEvent({ event: name, data });
+      });
     }
     socket.on("error", terminate);
     return {

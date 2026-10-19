@@ -32,6 +32,10 @@ class FakeSocket {
   deliver(name: string, d?: unknown) {
     if (!this.closed) this.listeners.get(name)?.(d);
   }
+  /** A frame already handed to the page before the socket closed: the listener fires even though disconnect() ran. */
+  deliverQueued(name: string, d?: unknown) {
+    this.listeners.get(name)?.(d);
+  }
   disconnect() {
     if (this.closed) return this;
     this.closed = true;
@@ -122,15 +126,21 @@ describe("STORY-125 #5: the switch's ordering and the old socket's frames", () =
     expect(s.degradedEngines).toEqual({});
   });
 
-  it("STORY-125 #5: a frame from the old socket after the switch cannot put a row into the cleared cache", async () => {
+  it("STORY-125 #5: a frame already queued on the old socket when it closed cannot reach the new workspace's cache or live state", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { active = "w2"; return new Response("{}", { status: 200 }); }));
     await mount();
-    qc.setQueryData(qk.wallet("w1"), { available: 5 });
     await act(async () => void (await h.go("w2")));
     await waitFor(() => expect(FakeSocket.all).toHaveLength(2));
-    frame(1, "credits.debited", { available_after: 1 });
-    frame(1, "run.progress", { run_id: "r-old", pct: 50 });
-    expect(qc.getQueryData(qk.wallet("w1"))).toBeUndefined();
-    expect(qc.getQueryData(qk.run("w1", "r-old"))).toBeUndefined();
+    qc.setQueryData(qk.wallet("w2"), { available: 5 });
+    const old = FakeSocket.all[0]!;
+    old.deliverQueued("run.completed", { run_id: "r-old", project_id: "p-old", captured: 9 });
+    old.deliverQueued("credits.depleted", {});
+    old.deliverQueued("credits.debited", { available_after: 1 });
+    old.deliverQueued("run.progress", { run_id: "r-old", project_id: "p-old", pct: 50, eta_ms: null });
+    const s = useLiveStore.getState();
+    expect(s.notices).toEqual([]);
+    expect(s.runs).toEqual({});
+    expect(qc.getQueryData(qk.wallet("w2"))).toEqual({ available: 5 });
+    expect(qc.getQueryState(qk.wallet("w2"))?.isInvalidated).toBe(false);
   });
 });

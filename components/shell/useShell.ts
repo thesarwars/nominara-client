@@ -42,12 +42,19 @@ export function useSwitchWorkspace() {
   );
 }
 
+/**
+ * Sign out. True only when the server confirmed it: the session cookies are cleared by the logout response the
+ * proxy relays, so a failed call leaves them (and a valid refresh token) in place. In that case nothing is
+ * cleared and nobody is navigated away; the caller says so, rather than claiming a sign-out that did not happen.
+ */
 export function useSignOut() {
   const qc = useQueryClient();
   const router = useRouter();
   return useCallback(async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    if (!res?.ok) return false;
     qc.clear();
     router.push("/onboarding/auth?mode=sign_in");
+    return true;
   }, [qc, router]);
 }

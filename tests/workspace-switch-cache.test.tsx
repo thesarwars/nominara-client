@@ -80,10 +80,32 @@ describe("NEW-A-6: a workspace switch leaves no row from the previous workspace 
     vi.stubGlobal("fetch", f);
     const { qc, wrapper } = setup();
     const { result } = renderHook(() => useSignOut(), { wrapper });
-    await act(async () => void (await result.current()));
+    let done = false;
+    await act(async () => void (done = await result.current()));
+    expect(done).toBe(true);
     expect(f).toHaveBeenCalledTimes(1);
     expect(f).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
     expect(rowsOf(qc)).toHaveLength(0);
     expect(push).toHaveBeenCalledWith("/onboarding/auth?mode=sign_in");
+  });
+  it("STORY-125 #6: a logout the server did not confirm (500) is reported, and neither clears the cache nor leaves for sign-in", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useSignOut(), { wrapper });
+    let done = true;
+    await act(async () => void (done = await result.current()));
+    expect(done).toBe(false);
+    expect(rowsOf(qc)).toHaveLength(4);
+    expect(push).not.toHaveBeenCalled();
+  });
+  it("STORY-125 #6: an unreachable server on logout is the same: false, no unhandled rejection, no navigation", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("network"))));
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useSignOut(), { wrapper });
+    let done = true;
+    await act(async () => void (done = await result.current()));
+    expect(done).toBe(false);
+    expect(rowsOf(qc)).toHaveLength(4);
+    expect(push).not.toHaveBeenCalled();
   });
 });
