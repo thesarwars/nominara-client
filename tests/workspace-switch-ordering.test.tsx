@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RealtimeBridge } from "@/components/shell/RealtimeBridge";
 import { useShell, useSwitchWorkspace } from "@/components/shell/useShell";
 import { qk } from "@/lib/query/keys";
+import { getLiveRuns } from "@/lib/realtime/live-runs";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
 
 /**
@@ -122,7 +123,9 @@ describe("STORY-125 #5: the switch's ordering and the old socket's frames", () =
     await waitFor(() => expect(FakeSocket.all).toHaveLength(2));
     const s = useLiveStore.getState();
     expect(s.notices).toEqual([]);
-    expect(s.runs).toEqual({});
+    expect(getLiveRuns(qc, "w2")).toEqual({});
+    // ...and no row of the old tenant (its live run) was written into the cache the switch had just emptied.
+    expect(qc.getQueryData(qk.liveRuns("w1"))).toBeUndefined();
     expect(s.degradedEngines).toEqual({});
   });
 
@@ -149,7 +152,9 @@ describe("STORY-125 #5: the switch's ordering and the old socket's frames", () =
     expect(stale).toEqual([]);
     const s = useLiveStore.getState();
     expect(s.notices).toEqual([]);
-    expect(s.runs).toEqual({});
+    expect(getLiveRuns(qc, "w2")).toEqual({});
+    // ...and no row of the old tenant (its live run) was written into the cache the switch had just emptied.
+    expect(qc.getQueryData(qk.liveRuns("w1"))).toBeUndefined();
     expect(qc.getQueryData(qk.wallet("w2"))).toEqual({ available: 5 });
     expect(qc.getQueryState(qk.wallet("w2"))?.isInvalidated).toBe(false);
   });

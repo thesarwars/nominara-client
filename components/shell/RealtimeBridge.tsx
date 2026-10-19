@@ -1,7 +1,7 @@
 "use client";
 
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProjectList } from "@/lib/api/contract";
+import type { Me, ProjectList } from "@/lib/api/contract";
 import { qk } from "@/lib/query/keys";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -9,6 +9,7 @@ import type { RealtimeHandle } from "@/lib/realtime/connect";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { applyEvent } from "@/lib/query/realtime-map";
 import { connectRealtime } from "@/lib/realtime/connect";
+import { clearLiveRun, getLiveRuns, resetLiveRuns, setLiveRun } from "@/lib/realtime/live-runs";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
 
 /**
@@ -34,6 +35,7 @@ export function RealtimeBridge({ ws }: { ws: string }) {
   useEffect(() => {
     const live = useLiveStore.getState();
     live.reset();
+    resetLiveRuns(qc, ws);
     const h = connectRealtime(
       ws,
       (e) => {
@@ -42,12 +44,15 @@ export function RealtimeBridge({ ws }: { ws: string }) {
         const d = e.data;
         // A resync means frames were dropped, possibly this project's run.completed: stop trusting the live entry
         // so the run view falls back to polling the run itself.
-        if (e.event === "resync" && d.scope === "project" && typeof d.project_id === "string" && h.joinedProjects().has(d.project_id)) live.clearRun(d.project_id);
+        if (e.event === "resync" && d.scope === "project" && typeof d.project_id === "string" && h.joinedProjects().has(d.project_id)) clearLiveRun(qc, ws, d.project_id);
         // A socket-scope drop is larger: any run.completed may be gone, so no live entry is trusted.
-        if (e.event === "resync" && d.scope === "socket") for (const pid of Object.keys(useLiveStore.getState().runs)) live.clearRun(pid);
-        if ((e.event === "run.progress" || e.event === "run.completed" || e.event === "run.failed") && typeof d.project_id === "string") {
-          const prev = useLiveStore.getState().runs[d.project_id];
-          live.setRun({
+        if (e.event === "resync" && d.scope === "socket") for (const pid of Object.keys(getLiveRuns(qc, ws))) clearLiveRun(qc, ws, pid);
+        // Only while this workspace is still the session's: a frame from the OLD workspace's socket that lands between the
+        // switch's cache clear and this socket's teardown must not write a row (a run of the old tenant) into the emptied cache.
+        const stillActive = qc.getQueryData<Me>(qk.me())?.active_workspace_id === ws;
+        if (stillActive && (e.event === "run.progress" || e.event === "run.completed" || e.event === "run.failed") && typeof d.project_id === "string") {
+          const prev = getLiveRuns(qc, ws)[d.project_id];
+          setLiveRun(qc, ws, {
             run_id: String(d.run_id),
             project_id: d.project_id,
             planned: Number(d.planned ?? prev?.planned ?? 0),

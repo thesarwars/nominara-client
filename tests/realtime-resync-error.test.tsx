@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RealtimeBridge } from "@/components/shell/RealtimeBridge";
 import { qk } from "@/lib/query/keys";
 import { applyEvent } from "@/lib/query/realtime-map";
+import { getLiveRuns, setLiveRun } from "@/lib/realtime/live-runs";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
 
 /** STORY-123 scenarios 1-6. Seeds a cache, fires a frame, reads which entries were marked stale. */
@@ -139,7 +140,7 @@ describe("STORY-123: error (4403) ends the socket instead of looping it", () => 
     path = "/p/hubspot-crm/overview";
     vi.stubEnv("NEXT_PUBLIC_NOMINARA_GATEWAY_URL", "https://gw.test");
     vi.useFakeTimers();
-    useLiveStore.setState({ connection: "offline", runs: {} });
+    useLiveStore.setState({ connection: "offline" });
   });
   afterEach(() => {
     cleanup();
@@ -154,6 +155,7 @@ describe("STORY-123: error (4403) ends the socket instead of looping it", () => 
   const withProjects = () => {
     const qc = new QueryClient();
     qc.setQueryData(qk.projects(WS), PROJECTS);
+    qc.setQueryData(qk.me(), { active_workspace_id: WS });
     return qc;
   };
   const mount = (qc = withProjects()) => render(tree(qc));
@@ -262,13 +264,14 @@ describe("STORY-123: error (4403) ends the socket instead of looping it", () => 
       expect(useLiveStore.getState().connection).toBe("offline");
     }
   });
-  it("STORY-123 #4: a frame delivered to the listener after the socket was closed reaches nothing (live store untouched)", () => {
-    const { unmount } = mount();
+  it("STORY-123 #4: a frame delivered to the listener after the socket was closed reaches nothing (live run entries untouched)", () => {
+    const qc = withProjects();
+    const { unmount } = mount(qc);
     const s = joinedSocket();
     unmount();
-    useLiveStore.getState().setRun({ run_id: "r9", project_id: P1, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
+    setLiveRun(qc, WS, { run_id: "r9", project_id: P1, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
     s.fire("resync", { reason: "rate_limited", scope: "socket", project_id: null });
-    expect(useLiveStore.getState().runs[P1]).toBeDefined();
+    expect(getLiveRuns(qc, WS)[P1]).toBeDefined();
   });
 
   it("STORY-123 AC2: the app joins its workspace room on connect, and again on every reconnect", () => {
@@ -393,21 +396,23 @@ describe("STORY-123: error (4403) ends the socket instead of looping it", () => 
     expect(qc.getQueryState(qk.scorecards(WS, P1))?.isInvalidated).toBe(true);
   });
   it("STORY-123 #1: a project resync drops that project's live run entry, so run polling resumes", () => {
-    mount();
+    const qc = withProjects();
+    mount(qc);
     const s = joinedSocket();
-    useLiveStore.getState().setRun({ run_id: "r1", project_id: P1, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
-    useLiveStore.getState().setRun({ run_id: "r2", project_id: P2, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
+    setLiveRun(qc, WS, { run_id: "r1", project_id: P1, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
+    setLiveRun(qc, WS, { run_id: "r2", project_id: P2, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
     s.fire("resync", { reason: "rate_limited", scope: "project", project_id: P1 });
-    expect(useLiveStore.getState().runs[P1]).toBeUndefined();
-    expect(useLiveStore.getState().runs[P2]).toBeDefined();
+    expect(getLiveRuns(qc, WS)[P1]).toBeUndefined();
+    expect(getLiveRuns(qc, WS)[P2]).toBeDefined();
   });
   it("STORY-123 #2: a socket resync drops every live run entry, so a dropped run.completed cannot leave a run 'running'", () => {
-    mount();
+    const qc = withProjects();
+    mount(qc);
     const s = joinedSocket();
-    useLiveStore.getState().setRun({ run_id: "r1", project_id: P1, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
-    useLiveStore.getState().setRun({ run_id: "r2", project_id: P2, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
+    setLiveRun(qc, WS, { run_id: "r1", project_id: P1, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
+    setLiveRun(qc, WS, { run_id: "r2", project_id: P2, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
     s.fire("resync", { reason: "rate_limited", scope: "socket", project_id: null });
-    expect(useLiveStore.getState().runs).toEqual({});
+    expect(getLiveRuns(qc, WS)).toEqual({});
   });
   it("STORY-123 AC1: run.progress keeps an unknown ETA unknown (eta_ms null) and converts a known one", () => {
     const qc = withProjects();
@@ -417,9 +422,9 @@ describe("STORY-123: error (4403) ends the socket instead of looping it", () => 
     const frame = { run_id: "r1", project_id: P1, planned: 4, captured: 1, skipped: 0, failed: 0, pct: 25 };
     s.fire("run.progress", { ...frame, eta_ms: null });
     expect((qc.getQueryData(qk.run(WS, "r1")) as { eta_ms: number | null }).eta_ms).toBeNull();
-    expect(useLiveStore.getState().runs[P1]?.eta_seconds).toBeNull();
+    expect(getLiveRuns(qc, WS)[P1]?.eta_seconds).toBeNull();
     s.fire("run.progress", { ...frame, eta_ms: 42_000 });
     expect((qc.getQueryData(qk.run(WS, "r1")) as { eta_ms: number | null }).eta_ms).toBe(42_000);
-    expect(useLiveStore.getState().runs[P1]?.eta_seconds).toBe(42);
+    expect(getLiveRuns(qc, WS)[P1]?.eta_seconds).toBe(42);
   });
 });
