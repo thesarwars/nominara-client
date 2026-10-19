@@ -19,7 +19,7 @@ export function Toaster() {
       {toasts.map((t) => {
         const actionOpen = t.action && (!t.action.until || now < t.action.until);
         return (
-          <div key={t.id} className={cx("pointer-events-auto rounded-lg border bg-surface p-3 shadow-pop", t.tone === "critical" ? "border-critical-bg" : "border-line")}>
+          <div key={t.id} role={t.tone === "critical" ? "alert" : undefined} className={cx("pointer-events-auto rounded-lg border bg-surface p-3 shadow-pop", t.tone === "critical" ? "border-critical-bg" : "border-line")}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[13px] font-semibold text-fg">{t.title}</p>

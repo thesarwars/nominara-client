@@ -30,8 +30,9 @@ export function useSwitchWorkspace() {
   const router = useRouter();
   return useCallback(
     async (id: string) => {
-      const res = await fetch(`/api/auth/switch/${id}`, { method: "POST" });
-      if (!res.ok) return false;
+      // An unreachable server is a refusal too: never claim a switch the server did not confirm.
+      const res = await fetch(`/api/auth/switch/${id}`, { method: "POST" }).catch(() => null);
+      if (!res?.ok) return false;
       qc.clear();
       router.push("/");
       router.refresh();

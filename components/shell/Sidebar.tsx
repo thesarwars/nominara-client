@@ -3,6 +3,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useToasts } from "@/components/feedback/toast";
 import { useActionItems } from "@/components/command-center/useActionItems";
 import { fmtScore } from "@/lib/format";
 import { personaDefaults } from "@/lib/persona";
@@ -144,10 +145,11 @@ function MicroSpark({ values }: { values: (number | null)[] }) {
   );
 }
 
-function WorkspaceSwitcher({ rail }: { rail: boolean }) {
+export function WorkspaceSwitcher({ rail }: { rail: boolean }) {
   const { ws } = useShell();
   const list = useWorkspaces();
   const switchTo = useSwitchWorkspace();
+  const push = useToasts((t) => t.push);
   const current = list.data?.find((w) => w.workspace_id === ws);
   return (
     <Menu.Root>
@@ -165,7 +167,12 @@ function WorkspaceSwitcher({ rail }: { rail: boolean }) {
           {list.data?.map((w) => (
             <Menu.Item
               key={w.workspace_id}
-              onSelect={() => w.workspace_id !== ws && switchTo(w.workspace_id)}
+              onSelect={async () => {
+                if (w.workspace_id === ws) return;
+                // The menu closes on select, so a refusal is told through a toast (role=alert), never an inline error in a closed menu.
+                if (!(await switchTo(w.workspace_id)))
+                  push({ title: "Couldn't switch workspace", body: `${w.name} refused the switch. You are still in ${current?.name ?? "your current workspace"}.`, tone: "critical" });
+              }}
               className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-[13px] text-fg outline-none data-[highlighted]:bg-surface-2"
             >
               <span>
@@ -180,7 +187,7 @@ function WorkspaceSwitcher({ rail }: { rail: boolean }) {
   );
 }
 
-function UserMenu({ rail, name, email }: { rail: boolean; name: string; email: string }) {
+export function UserMenu({ rail, name, email }: { rail: boolean; name: string; email: string }) {
   const signOut = useSignOut();
   const initials = name
     .split(/\s+/)
