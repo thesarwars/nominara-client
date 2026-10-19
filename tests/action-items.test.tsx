@@ -122,44 +122,45 @@ describe("STORY-147-R: keyboard path (ui-ux §12)", () => {
 });
 
 describe("STORY-147 AC4: the three filters narrow, and the list is never re-ordered", () => {
-  // Deliberately NOT sorted by impact, severity, project or title: the server's order is the contract.
+  // The server's order is the contract, so it must be monotonic on NO field (id, title, impact, severity,
+  // project): each filter case below then proves order preservation on its own, whatever a re-sort keyed on.
   const served = [
-    item({ id: "1", title: "t1", severity: "low", kind: "content", impact: 10, project_slug: "beta", project_name: "Beta" }),
-    item({ id: "2", title: "t2", severity: "critical", kind: "technical", impact: 90, project_slug: "alpha", project_name: "Alpha" }),
     item({ id: "3", title: "t3", severity: "high", kind: "technical", impact: 50, project_slug: "beta", project_name: "Beta" }),
-    item({ id: "4", title: "t4", severity: "high", kind: "authority", impact: 70, project_slug: "alpha", project_name: "Alpha" }),
-    item({ id: "5", title: "t5", severity: "low", kind: "technical", impact: 5, project_slug: "beta", project_name: "Beta" }),
+    item({ id: "1", title: "t1", severity: "low", kind: "content", impact: 60, project_slug: "beta", project_name: "Beta" }),
+    item({ id: "5", title: "t5", severity: "high", kind: "technical", impact: 90, project_slug: "alpha", project_name: "Alpha" }),
+    item({ id: "2", title: "t2", severity: "critical", kind: "technical", impact: 5, project_slug: "beta", project_name: "Beta" }),
+    item({ id: "4", title: "t4", severity: "high", kind: "authority", impact: 20, project_slug: "alpha", project_name: "Alpha" }),
   ];
   const titles = () => screen.queryAllByRole("listitem").map((li) => /t\d/.exec(li.textContent ?? "")![0]);
 
   it("STORY-147 AC4: unfiltered, the rows are in exactly the server's order", () => {
     render(<ActionItems {...base} items={served} />);
-    expect(titles()).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+    expect(titles()).toEqual(["t3", "t1", "t5", "t2", "t4"]);
   });
   it("STORY-147 AC4: severity narrows to that severity, keeping the server order", async () => {
     render(<ActionItems {...base} items={served} />);
     await userEvent.setup().selectOptions(screen.getByLabelText("Severity"), "high");
-    expect(titles()).toEqual(["t3", "t4"]);
+    expect(titles()).toEqual(["t3", "t5", "t4"]);
   });
   it("STORY-147 AC4: type narrows to that type, keeping the server order", async () => {
     render(<ActionItems {...base} items={served} />);
     await userEvent.setup().selectOptions(screen.getByLabelText("Type"), "technical");
-    expect(titles()).toEqual(["t2", "t3", "t5"]);
+    expect(titles()).toEqual(["t3", "t5", "t2"]);
   });
   it("STORY-147 AC4: project narrows to that project, keeping the server order", async () => {
     render(<ActionItems {...base} items={served} />);
     await userEvent.setup().selectOptions(screen.getByLabelText("Project"), "beta");
-    expect(titles()).toEqual(["t1", "t3", "t5"]);
+    expect(titles()).toEqual(["t3", "t1", "t2"]);
   });
   it("STORY-147 AC4: the filters compose (AND), and clearing them restores the whole list in order", async () => {
     const user = userEvent.setup();
     render(<ActionItems {...base} items={served} />);
     await user.selectOptions(screen.getByLabelText("Severity"), "high");
     await user.selectOptions(screen.getByLabelText("Project"), "alpha");
-    expect(titles()).toEqual(["t4"]);
+    expect(titles()).toEqual(["t5", "t4"]);
     await user.selectOptions(screen.getByLabelText("Severity"), "");
     await user.selectOptions(screen.getByLabelText("Project"), "");
-    expect(titles()).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+    expect(titles()).toEqual(["t3", "t1", "t5", "t2", "t4"]);
   });
   it("STORY-147 AC2: the heading count is the em dash while there are no items, and the real length once there are", () => {
     const { rerender } = render(<ActionItems {...base} items={undefined} loading />);
