@@ -5,7 +5,7 @@
  * ADDED to @nominara/client without an entry here is a compile error, not a silent no-op.
  */
 import type { RealtimeEventName, components } from "@nominara/client";
-import { isRealtimeEvent } from "@nominara/client";
+import { isRealtimeEvent, type REALTIME_EVENT_SCHEMAS } from "@nominara/client";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Wallet } from "@/lib/api/contract";
 import { qk } from "./keys";
@@ -45,6 +45,18 @@ type RealtimeEventPayloads = {
   error: Schemas["ErrorEvent"];
 };
 type RealtimeEventPayload<K extends RealtimeEventName> = RealtimeEventPayloads[K];
+
+/**
+ * Pairing guard. The restated map above is a hand-written contract surface, so each event's payload TYPE must carry exactly
+ * the property names of that event's generated JSON Schema (REALTIME_EVENT_SCHEMAS): two schema references swapped here, or an
+ * upstream re-pairing, stops compiling. TODO(api): re-export `RealtimeEventPayloads` from api/client/src/index.ts and delete
+ * the restatement and this guard.
+ */
+type SchemaKeys<K extends RealtimeEventName> = (typeof REALTIME_EVENT_SCHEMAS)[K] extends { readonly properties: infer P } ? keyof P : never;
+type PairingHolds = { [K in RealtimeEventName]: [SchemaKeys<K>] extends [keyof RealtimeEventPayloads[K]] ? ([keyof RealtimeEventPayloads[K]] extends [SchemaKeys<K>] ? true : false) : false };
+export type RealtimePairingIsExact = PairingHolds extends Record<RealtimeEventName, true> ? true : never;
+const pairingIsExact: RealtimePairingIsExact = true;
+void pairingIsExact;
 
 /** Each handler receives its own event's published payload, so a renamed or missing field is a compile error. */
 type Handler<K extends RealtimeEventName> = (qc: QueryClient, ws: string, data: RealtimeEventPayload<K>, ctx: RealtimeContext) => void;

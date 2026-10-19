@@ -82,6 +82,8 @@ class FakeSocket {
   private skipReconnect = false;
   disconnected = false;
   reconnects = 0;
+  /** Manual connect() calls: how the app opens a fresh handshake after the gateway closed the socket. */
+  connects = 0;
   io = {
     reconnection: (v?: boolean) => {
       if (v === undefined) return this._reconnection;
@@ -104,6 +106,12 @@ class FakeSocket {
     this.disconnected = true;
     this.skipReconnect = true;
     this.fire("disconnect", "io client disconnect");
+    return this;
+  }
+  connect() {
+    this.connects++;
+    this.disconnected = false;
+    this.skipReconnect = false;
     return this;
   }
   /** The network drops: what the Manager does next is the part under test. */
@@ -194,6 +202,73 @@ describe("STORY-123: error (4403) ends the socket instead of looping it", () => 
     s.transportDrop();
     vi.advanceTimersByTime(2000);
     expect(s.reconnects).toBe(1);
+  });
+
+  it("STORY-123 AC4: a membership_changed 4403 re-authorises once: one fresh connect, then the rooms are re-joined", () => {
+    mount();
+    const s = joinedSocket();
+    s.fire("error", { close_code: 4403, reason: "membership_changed" });
+    expect(s.connects).toBe(1);
+    expect(s.io.reconnection()).toBe(true);
+    expect(useLiveStore.getState().connection).not.toBe("offline");
+    s.fire("connect"); // the new handshake
+    expect(s.sent("join:workspace")).toHaveLength(2);
+    s.ack("join:workspace", { joined: true }, 1);
+    expect(s.sent("join:project").map((e) => e.data)).toEqual([{ project_id: P1 }, { project_id: P1 }]);
+    expect(useLiveStore.getState().connection).toBe("live");
+  });
+  it("STORY-123 AC4: a second refusal on that re-join is terminal: offline, no further reconnect", () => {
+    mount();
+    const s = joinedSocket();
+    s.fire("error", { close_code: 4403, reason: "membership_changed" });
+    s.fire("connect");
+    s.fire("error", { close_code: 4403, reason: "membership_changed" }); // still refused before the join was accepted
+    s.transportDrop();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(s.connects).toBe(1);
+    expect(s.reconnects).toBe(0);
+    expect(s.io.reconnection()).toBe(false);
+    expect(useLiveStore.getState().connection).toBe("offline");
+  });
+  it("STORY-123 AC4: a {joined:false} on the re-join after membership_changed is terminal", () => {
+    mount();
+    const s = joinedSocket();
+    s.fire("error", { close_code: 4403, reason: "membership_changed" });
+    s.fire("connect");
+    s.ack("join:workspace", { joined: false }, 1);
+    expect(s.connects).toBe(1);
+    expect(useLiveStore.getState().connection).toBe("offline");
+  });
+  it("STORY-123 AC4: once the re-join was accepted, a LATER membership_changed re-authorises again", () => {
+    mount();
+    const s = joinedSocket();
+    s.fire("error", { close_code: 4403, reason: "membership_changed" });
+    s.fire("connect");
+    s.ack("join:workspace", { joined: true }, 1);
+    s.fire("error", { close_code: 4403, reason: "membership_changed" });
+    expect(s.connects).toBe(2);
+    expect(useLiveStore.getState().connection).not.toBe("offline");
+  });
+  it("STORY-123 AC4: a 4403 with reason null (or any other reason) never reconnects", () => {
+    for (const reason of [null, "forbidden", undefined]) {
+      cleanup();
+      sockets.length = 0;
+      mount();
+      const s = joinedSocket();
+      s.fire("error", { close_code: 4403, reason });
+      vi.advanceTimersByTime(60_000);
+      expect(s.connects).toBe(0);
+      expect(s.disconnected).toBe(true);
+      expect(useLiveStore.getState().connection).toBe("offline");
+    }
+  });
+  it("STORY-123 #4: a frame delivered to the listener after the socket was closed reaches nothing (live store untouched)", () => {
+    const { unmount } = mount();
+    const s = joinedSocket();
+    unmount();
+    useLiveStore.getState().setRun({ run_id: "r9", project_id: P1, planned: 2, captured: 1, pct: 50, eta_seconds: null, state: "running" });
+    s.fire("resync", { reason: "rate_limited", scope: "socket", project_id: null });
+    expect(useLiveStore.getState().runs[P1]).toBeDefined();
   });
 
   it("STORY-123 AC2: the app joins its workspace room on connect, and again on every reconnect", () => {
