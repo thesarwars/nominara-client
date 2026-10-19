@@ -3,6 +3,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useToasts } from "@/components/feedback/toast";
 import { useActionItems } from "@/components/command-center/useActionItems";
 import { fmtScore } from "@/lib/format";
 import { personaDefaults } from "@/lib/persona";
@@ -144,10 +145,11 @@ function MicroSpark({ values }: { values: (number | null)[] }) {
   );
 }
 
-function WorkspaceSwitcher({ rail }: { rail: boolean }) {
+export function WorkspaceSwitcher({ rail }: { rail: boolean }) {
   const { ws } = useShell();
   const list = useWorkspaces();
   const switchTo = useSwitchWorkspace();
+  const push = useToasts((t) => t.push);
   const current = list.data?.find((w) => w.workspace_id === ws);
   return (
     <Menu.Root>
@@ -165,7 +167,12 @@ function WorkspaceSwitcher({ rail }: { rail: boolean }) {
           {list.data?.map((w) => (
             <Menu.Item
               key={w.workspace_id}
-              onSelect={() => w.workspace_id !== ws && switchTo(w.workspace_id)}
+              onSelect={async () => {
+                if (w.workspace_id === ws) return;
+                // The menu closes on select, so a refusal is told through a toast (role=alert), never an inline error in a closed menu.
+                if (!(await switchTo(w.workspace_id)))
+                  push({ title: `Couldn't switch to ${w.name}`, body: `You are still in ${current?.name ?? "your current workspace"}.`, tone: "critical" });
+              }}
               className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-[13px] text-fg outline-none data-[highlighted]:bg-surface-2"
             >
               <span>
@@ -180,8 +187,9 @@ function WorkspaceSwitcher({ rail }: { rail: boolean }) {
   );
 }
 
-function UserMenu({ rail, name, email }: { rail: boolean; name: string; email: string }) {
+export function UserMenu({ rail, name, email }: { rail: boolean; name: string; email: string }) {
   const signOut = useSignOut();
+  const push = useToasts((t) => t.push);
   const initials = name
     .split(/\s+/)
     .map((p) => p[0])
@@ -199,7 +207,11 @@ function UserMenu({ rail, name, email }: { rail: boolean; name: string; email: s
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content side="top" align="start" sideOffset={6} className="z-50 min-w-[200px] rounded-lg border border-line bg-surface p-1 shadow-pop">
-          <Menu.Item onSelect={signOut} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-fg outline-none data-[highlighted]:bg-surface-2">
+          <Menu.Item
+            onSelect={async () => {
+              if (!(await signOut())) push({ title: "Couldn't sign out", body: "You are still signed in. Try again.", tone: "critical" });
+            }}
+            className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-fg outline-none data-[highlighted]:bg-surface-2">
             <Icon name="logout" size={14} /> Sign out
           </Menu.Item>
         </Menu.Content>

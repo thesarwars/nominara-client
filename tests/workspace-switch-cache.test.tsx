@@ -10,8 +10,10 @@ import { qk } from "@/lib/query/keys";
  * switch or a logout NOTHING cached for the previous workspace survives. A stale row from another
  * workspace is treated like an RLS defect. (The same check against a real API is in NEW-A-17.)
  */
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn() }) }));
 afterEach(() => {
+  push.mockClear();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -48,6 +50,16 @@ describe("NEW-A-6: a workspace switch leaves no row from the previous workspace 
     expect(ok).toBe(false);
     expect(rowsOf(qc)).toHaveLength(4);
   });
+  it("STORY-125 #3: a 401 on switch (the proxy already tried a refresh) means the session is gone: cache cleared, sign-in, not a 'couldn't switch'", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useSwitchWorkspace(), { wrapper });
+    let ok = true;
+    await act(async () => void (ok = await result.current("w2")));
+    expect(ok).toBe(false);
+    expect(rowsOf(qc)).toHaveLength(0);
+    expect(push).toHaveBeenCalledWith("/onboarding/auth?mode=sign_in");
+  });
   it("NEW-A-6: logout clears the cache too", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
     const { qc, wrapper } = setup();
@@ -62,5 +74,48 @@ describe("NEW-A-6: a workspace switch leaves no row from the previous workspace 
     const { result } = renderHook(() => useSwitchWorkspace(), { wrapper });
     await act(async () => void (await result.current("w2")));
     expect(f).toHaveBeenCalledWith("/api/auth/switch/w2", { method: "POST" });
+  });
+  it("STORY-125 #4: an unreachable server is a refusal too: false, cache untouched, no navigation", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("network"))));
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useSwitchWorkspace(), { wrapper });
+    let ok = true;
+    await act(async () => void (ok = await result.current("w2")));
+    expect(ok).toBe(false);
+    expect(rowsOf(qc)).toHaveLength(4);
+    expect(push).not.toHaveBeenCalled();
+  });
+  it("STORY-125 #6: sign-out calls the server's logout (which clears the session cookies via the proxy), then clears the cache and lands at sign-in", async () => {
+    const f = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useSignOut(), { wrapper });
+    let done = false;
+    await act(async () => void (done = await result.current()));
+    expect(done).toBe(true);
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(f).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
+    expect(rowsOf(qc)).toHaveLength(0);
+    expect(push).toHaveBeenCalledWith("/onboarding/auth?mode=sign_in");
+  });
+  it("STORY-125 #6: a logout the server did not confirm (500) is reported, and neither clears the cache nor leaves for sign-in", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useSignOut(), { wrapper });
+    let done = true;
+    await act(async () => void (done = await result.current()));
+    expect(done).toBe(false);
+    expect(rowsOf(qc)).toHaveLength(4);
+    expect(push).not.toHaveBeenCalled();
+  });
+  it("STORY-125 #6: an unreachable server on logout is the same: false, no unhandled rejection, no navigation", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("network"))));
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useSignOut(), { wrapper });
+    let done = true;
+    await act(async () => void (done = await result.current()));
+    expect(done).toBe(false);
+    expect(rowsOf(qc)).toHaveLength(4);
+    expect(push).not.toHaveBeenCalled();
   });
 });
