@@ -21,7 +21,13 @@ export function useShell() {
   // and keeps them (STORY-077), so `projects.max === 0` alone would hide a matrix that still exists. Null is not zero:
   // a failed entitlements read, and a projects list that has not loaded (or failed), are not proof of an empty workspace.
   const zeroProjectTier = projectsMax === 0 && projects.data !== undefined && projects.data.length === 0;
-  return { me, ws, ents, wallet, projects, zeroProjectTier, projectsMax };
+  // Three states, because "not zero" is also what a cold load looks like. Anything that asks the server a question whose answer
+  // differs by tier (action items) waits for "normal": asking while "unknown" can answer "nothing to act on" for a workspace
+  // that is about to be shown as having no projects. A failed read settles to "normal" (it is not proof of an empty workspace);
+  // the list only matters when the plan allows none.
+  const tierKnown = ws !== null && !ents.isPending && (projectsMax !== 0 || !projects.isPending);
+  const tier: "unknown" | "zero" | "normal" = !tierKnown ? "unknown" : zeroProjectTier ? "zero" : "normal";
+  return { me, ws, ents, wallet, projects, zeroProjectTier, projectsMax, tier };
 }
 
 /** Workspace switch: new token, FULL cache reset, socket re-subscribes (ui-ux §2). */

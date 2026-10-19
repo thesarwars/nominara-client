@@ -33,7 +33,7 @@ export function CommandCenter() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const { me, ws, ents, wallet, zeroProjectTier, projectsMax } = useShell();
+  const { me, ws, ents, wallet, zeroProjectTier, projectsMax, tier } = useShell();
   const sink = useWalletSink(ws);
   const store = useWorkspaceStore();
 
@@ -77,7 +77,7 @@ export function CommandCenter() {
   // tracking:trigger from the matrix; a manager is scoped, and the project list only returns projects in their scope.
   const canRun = useCan("tracking:trigger").allowed;
   const tz = me.data?.timezone ?? "UTC";
-  const items = useActionItems(ws, !zeroProjectTier, sink);
+  const items = useActionItems(ws, tier === "normal", sink);
 
   useEffect(() => {
     if (zeroProjectTier) router.replace("/tools"); // FR-DASH-07: /tools becomes the home route
@@ -141,7 +141,7 @@ export function CommandCenter() {
         )}
       </section>
 
-      <ActionItems items={items.items} loading={items.loading} error={items.error} onRetry={items.retry} hasMore={items.hasMore} limit={6} />
+      <ActionItems items={items.items} loading={items.loading || tier === "unknown"} error={items.error} onRetry={items.retry} hasMore={items.hasMore} limit={6} />
       <ToolsStrip available={wallet.data?.available ?? null} />
     </div>
   );

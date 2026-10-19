@@ -7,8 +7,11 @@ import { getActionItems } from "@/lib/api/workspaces";
 import { qk } from "@/lib/query/keys";
 import type { WalletHeaders } from "@/lib/api/contract";
 
-/** The cursor-paginated cross-project queue. Command Center and /action-items share one cache entry. */
-export function useActionItems(ws: string | null | undefined, enabled = true, sink?: (w: WalletHeaders) => void) {
+/**
+ * The cursor-paginated cross-project queue. Command Center, the sidebar and /action-items share one cache entry.
+ * `enabled` is required, not defaulted: a default of true is how a mount site silently fetches on the zero-project tier.
+ */
+export function useActionItems(ws: string | null | undefined, enabled: boolean, sink?: (w: WalletHeaders) => void) {
   const q = useInfiniteQuery({
     queryKey: qk.actionItems(ws ?? ""),
     queryFn: async ({ pageParam }) => unwrap(await getActionItems(ws!, pageParam), sink),
