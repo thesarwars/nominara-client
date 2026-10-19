@@ -20,7 +20,8 @@ export interface RunProgressEvent {
   planned: number;
   captured: number;
   pct: number;
-  eta_seconds: number;
+  /** null = the gateway does not know yet; never shown as 0. */
+  eta_seconds: number | null;
   state: "running" | "completed" | "failed";
   failed_engines?: string[];
 }
@@ -29,6 +30,7 @@ interface LiveState {
   connection: Connection;
   runs: Record<string, RunProgressEvent>;
   setRun: (r: RunProgressEvent) => void;
+  clearRun: (projectId: string) => void;
   notices: Notice[];
   degradedEngines: Record<string, string>;
   setConnection: (c: Connection) => void;
@@ -42,6 +44,11 @@ export const useLiveStore = create<LiveState>()((set) => ({
   connection: "offline",
   runs: {},
   setRun: (r) => set((s) => ({ runs: { ...s.runs, [r.project_id]: r } })),
+  clearRun: (projectId) =>
+    set((s) => {
+      const { [projectId]: _dropped, ...runs } = s.runs;
+      return { runs };
+    }),
   notices: [],
   degradedEngines: {},
   setConnection: (connection) => set({ connection }),

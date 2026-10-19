@@ -4,7 +4,7 @@
  * set invalidates nothing — and the map is typed `Record<RealtimeEventName, …>`, so an event
  * ADDED to @nominara/client without an entry here is a compile error, not a silent no-op.
  */
-import type { RealtimeEventName } from "@nominara/client";
+import type { RealtimeEventName, components } from "@nominara/client";
 import { isRealtimeEvent } from "@nominara/client";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Wallet } from "@/lib/api/contract";
@@ -12,18 +12,52 @@ import { qk } from "./keys";
 
 export type RealtimeEvent = { event: string; data: Record<string, unknown> };
 
-/** What the client is "in" right now: the project whose route is open (null on any non-project page). */
-export type RealtimeContext = { projectId: string | null };
+/** What the client is "in" right now: the project rooms the gateway has accepted on this connection. */
+export type RealtimeContext = { joinedProjects: ReadonlySet<string> };
 
-type Handler = (qc: QueryClient, ws: string, data: Record<string, unknown>, ctx: RealtimeContext) => void;
+type Schemas = components["schemas"];
+/**
+ * Each event's published payload. @nominara/client's index does not re-export its own `RealtimeEventPayloads`
+ * (it is declared in dist/events.d.ts only), so the pairing is restated here from the same generated schemas;
+ * a schema renamed or dropped upstream fails the type-check. Replace with the client's export when it ships it.
+ */
+type RealtimeEventPayloads = {
+  "run.progress": Schemas["RunProgressEvent"];
+  "run.completed": Schemas["RunCompletedEvent"];
+  "run.failed": Schemas["RunFailedEvent"];
+  "scan.engine_result": Schemas["ScanEngineResultEvent"];
+  "scan.completed": Schemas["ScanCompletedEvent"];
+  "aux.audit_completed": Schemas["AuxAuditCompletedEvent"];
+  "aux.finding_created": Schemas["AuxFindingCreatedEvent"];
+  "task.created": Schemas["TaskCreatedEvent"];
+  "displacement.detected": Schemas["DisplacementDetectedEvent"];
+  "task.moved": Schemas["TaskMovedEvent"];
+  "member.changed": Schemas["MemberChangedEvent"];
+  "credits.topped_up": Schemas["CreditsToppedUpEvent"];
+  "quota.threshold": Schemas["QuotaThresholdEvent"];
+  "credits.debited": Schemas["CreditsDebitedEvent"];
+  "credits.threshold": Schemas["CreditsThresholdEvent"];
+  "credits.depleted": Schemas["CreditsDepletedEvent"];
+  "report.ready": Schemas["ReportReadyEvent"];
+  "engine.degraded": Schemas["EngineDegradedEvent"];
+  "server.draining": Schemas["ServerDrainingEvent"];
+  resync: Schemas["ResyncEvent"];
+  error: Schemas["ErrorEvent"];
+};
+type RealtimeEventPayload<K extends RealtimeEventName> = RealtimeEventPayloads[K];
+
+/** Each handler receives its own event's published payload, so a renamed or missing field is a compile error. */
+type Handler<K extends RealtimeEventName> = (qc: QueryClient, ws: string, data: RealtimeEventPayload<K>, ctx: RealtimeContext) => void;
+/** For helpers shared by several events: any payload that carries a project id. */
+type SharedHandler = (qc: QueryClient, ws: string, data: { project_id?: string | null }, ctx: RealtimeContext) => void;
 
 const inv = (qc: QueryClient, key: readonly unknown[]) => void qc.invalidateQueries({ queryKey: key });
-const projectOf = (d: Record<string, unknown>) => (typeof d.project_id === "string" ? d.project_id : null);
+const projectOf = (d: { project_id?: string | null }) => (typeof d.project_id === "string" ? d.project_id : null);
 
 /** run.completed / run.failed: everything a finished run can have changed. */
-const runFinished: Handler = (qc, ws, d) => {
+const runFinished: Handler<"run.completed" | "run.failed"> = (qc, ws, d) => {
   const pid = projectOf(d);
-  if (typeof d.run_id === "string") inv(qc, qk.run(ws, d.run_id));
+  inv(qc, qk.run(ws, d.run_id));
   if (pid) {
     inv(qc, qk.scorecards(ws, pid));
     inv(qc, qk.growthMap(ws, pid));
@@ -38,7 +72,7 @@ const runFinished: Handler = (qc, ws, d) => {
 };
 
 const actionable =
-  (extra?: (qc: QueryClient, ws: string, pid: string) => void): Handler =>
+  (extra?: (qc: QueryClient, ws: string, pid: string) => void): SharedHandler =>
   (qc, ws, d) => {
     const pid = projectOf(d);
     inv(qc, qk.actionItems(ws));
@@ -49,23 +83,21 @@ const actionable =
     }
   };
 
-const walletSet: Handler = (qc, ws, d) => {
-  if (typeof d.available_after === "number") {
-    const after = d.available_after;
-    qc.setQueryData(qk.wallet(ws), (old: Wallet | undefined) => (old ? { ...old, available: after } : old));
-  }
+const walletSet: Handler<"credits.debited" | "credits.topped_up"> = (qc, ws, d) => {
+  const after = d.available_after;
+  qc.setQueryData(qk.wallet(ws), (old: Wallet | undefined) => (old ? { ...old, available: after } : old));
 };
-const walletStale: Handler = (qc, ws) => inv(qc, qk.wallet(ws));
+const walletStale: Handler<"credits.threshold" | "credits.depleted"> = (qc, ws) => inv(qc, qk.wallet(ws));
 
 /** Deliberately no cache key; the reason is written at each use so an empty entry never reads as an omission. */
-const none: Handler = () => {};
+const none = () => {};
 
 export const REALTIME_EVENT_HANDLERS = {
+  // eta_ms is `number | null` on the wire; an unknown ETA stays null and is never turned into 0.
   "run.progress": (qc, ws, d) => {
-    if (typeof d.run_id === "string")
-      qc.setQueryData(qk.run(ws, d.run_id), (old: Record<string, unknown> | undefined) =>
-        old ? { ...old, status: "running", captured: d.captured, pct: d.pct, eta_ms: Number(d.eta_seconds ?? 0) * 1000 } : old,
-      );
+    qc.setQueryData(qk.run(ws, d.run_id), (old: Record<string, unknown> | undefined) =>
+      old ? { ...old, status: "running", captured: d.captured, pct: d.pct, eta_ms: d.eta_ms } : old,
+    );
   },
   "run.completed": runFinished,
   "run.failed": runFinished,
@@ -103,23 +135,24 @@ export const REALTIME_EVENT_HANDLERS = {
    * in the workspace may be stale) or for one project that blew its rate (scope "project": only that
    * project). Not a static entry — the payload decides. Prefix keys stay two/four segments, so this is
    * still a precise invalidation, not a blanket refetch of unrelated workspaces.
-   * A project resync for any project other than the one the client is in cannot be attributed to a view
-   * this client holds, so it is dropped (as is any frame arriving once a switch has cleared the cache,
-   * which leaves nothing to invalidate and no joined project).
+   * A project resync for a project whose room the gateway has not accepted cannot be attributed to a view
+   * this client holds, so it is dropped. Keys are workspace-scoped, so a frame applied under a workspace
+   * that a switch has since left touches nothing of the new one.
    */
   resync: (qc, ws, d, ctx) => {
     if (d.scope === "socket") inv(qc, qk.ws(ws));
     else if (d.scope === "project") {
       const pid = projectOf(d);
-      if (pid && pid === ctx.projectId) inv(qc, qk.project(ws, pid));
+      if (pid && ctx.joinedProjects.has(pid)) inv(qc, qk.project(ws, pid));
     }
   },
   // error: the 4403 terminal frame is a connection event, not a cache one. The transport (connect.ts)
   // tears the socket down; there is no key to invalidate and the entry is empty on purpose.
   error: none,
-} satisfies Record<RealtimeEventName, Handler>;
+} satisfies { [K in RealtimeEventName]: Handler<K> };
 
-export function applyEvent(qc: QueryClient, ws: string, e: RealtimeEvent, ctx: RealtimeContext = { projectId: null }) {
+export function applyEvent(qc: QueryClient, ws: string, e: RealtimeEvent, ctx: RealtimeContext = { joinedProjects: new Set() }) {
   if (!isRealtimeEvent(e.event)) return; // unknown to the contract: invalidate nothing
-  (REALTIME_EVENT_HANDLERS[e.event] as Handler)(qc, ws, e.data, ctx);
+  // The wire is not validated here: the cast is the one place a payload is trusted to match its event name.
+  (REALTIME_EVENT_HANDLERS[e.event] as (qc: QueryClient, ws: string, data: unknown, ctx: RealtimeContext) => void)(qc, ws, e.data, ctx);
 }

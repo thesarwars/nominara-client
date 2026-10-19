@@ -10,40 +10,88 @@ export const REALTIME_SUBSCRIPTIONS: readonly RealtimeEventName[] = REALTIME_EVE
 
 export type ConnectionState = "live" | "polling" | "offline";
 
+/** What the bridge holds: the way out, the way to ask for a project room, and the rooms actually held. */
+export type RealtimeHandle = {
+  close: () => void;
+  /** Ask for `proj:{id}`. Idempotent; sent once the workspace room has been accepted, and again after a reconnect. */
+  joinProject: (projectId: string) => void;
+  /** The project rooms the gateway has ACCEPTED on the current connection (not the ones merely requested). */
+  joinedProjects: () => ReadonlySet<string>;
+};
+
+type JoinAck = { joined?: boolean } | undefined;
+
 /**
  * Realtime: socket.io namespace /rt on the gateway (rooms ws:{id} and proj:{id}) with a real API;
  * the demo backend's Server-Sent Events stand-in otherwise. Same events, same handler.
+ *
+ * The gateway puts a socket in no room until it sends `join:workspace` / `join:project`, so this joins on
+ * every `connect` (a reconnected socket is a new server-side socket with no rooms). A `{joined:false}` ack
+ * is a refusal, handled exactly like a 4403 frame: terminal.
  */
-export function connectRealtime(onEvent: (e: RealtimeEvent) => void, onState: (s: ConnectionState) => void): () => void {
+export function connectRealtime(ws: string, onEvent: (e: RealtimeEvent) => void, onState: (s: ConnectionState) => void): RealtimeHandle {
+  const wanted = new Set<string>();
+  const joined = new Set<string>();
   if (DATA_SOURCE === "api") {
     const url = process.env.NEXT_PUBLIC_NOMINARA_GATEWAY_URL;
     if (!url) {
       onState("polling");
-      return () => {};
+      return { close: () => {}, joinProject: () => {}, joinedProjects: () => joined };
     }
     const socket = io(`${url}/rt`, { withCredentials: true, transports: ["websocket"] });
-    // A 4403 `error` frame is an authorization refusal, not a transport failure: it ends the socket for good.
+    // A 4403 `error` frame (or a refused join) is an authorization refusal, not a transport failure: it ends the socket for good.
     // `terminated` keeps the disconnect it causes (and any late connect_error) from degrading the pip to polling.
     let terminated = false;
+    let inWorkspace = false;
+    const terminate = () => {
+      if (terminated) return;
+      terminated = true;
+      socket.io.reconnection(false);
+      socket.disconnect();
+      onState("offline");
+    };
     const degrade = () => {
+      inWorkspace = false;
+      joined.clear();
       if (!terminated) onState("polling");
     };
-    socket.on("connect", () => !terminated && onState("live"));
+    const joinProject = (id: string) => {
+      socket.emit("join:project", { project_id: id }, (ack: JoinAck) => {
+        if (terminated) return;
+        if (ack?.joined) joined.add(id);
+        else terminate();
+      });
+    };
+    socket.on("connect", () => {
+      if (terminated) return;
+      onState("live");
+      inWorkspace = false;
+      joined.clear();
+      socket.emit("join:workspace", { workspace_id: ws }, (ack: JoinAck) => {
+        if (terminated) return;
+        if (!ack?.joined) return terminate();
+        inWorkspace = true;
+        for (const id of wanted) joinProject(id);
+      });
+    });
     socket.on("disconnect", degrade);
     socket.on("connect_error", degrade);
     for (const name of REALTIME_SUBSCRIPTIONS) {
       if (name === "error") continue;
       socket.on(name, (data: Record<string, unknown>) => onEvent({ event: name, data }));
     }
-    socket.on("error", () => {
-      terminated = true;
-      socket.io.opts.reconnection = false;
-      socket.disconnect();
-      onState("offline");
-    });
-    return () => {
-      terminated = true;
-      socket.disconnect();
+    socket.on("error", terminate);
+    return {
+      close: () => {
+        terminated = true;
+        socket.disconnect();
+      },
+      joinProject: (id) => {
+        if (wanted.has(id)) return;
+        wanted.add(id);
+        if (inWorkspace && !terminated) joinProject(id);
+      },
+      joinedProjects: () => joined,
     };
   }
   const es = new EventSource("/api/demo/events");
@@ -51,5 +99,6 @@ export function connectRealtime(onEvent: (e: RealtimeEvent) => void, onState: (s
   es.onerror = () => onState("polling");
   // "error" is EventSource's own transport event on this stand-in; the demo stream never sends the 4403 frame.
   for (const name of REALTIME_SUBSCRIPTIONS.filter((n) => n !== "error")) es.addEventListener(name, (m) => onEvent({ event: name, data: JSON.parse((m as MessageEvent).data) }));
-  return () => es.close();
+  // The stand-in has no rooms: every project the route has opened counts as joined.
+  return { close: () => es.close(), joinProject: (id) => void wanted.add(id), joinedProjects: () => wanted };
 }

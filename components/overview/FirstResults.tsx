@@ -53,7 +53,7 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
             <div className="mt-1 h-2 rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={run?.pct ?? 0} aria-label="First scan progress">
               <div className="h-2 rounded-full bg-primary transition-[width]" style={{ width: `${run?.pct ?? 2}%` }} />
             </div>
-            {run?.state === "running" && run.eta_seconds > 0 && <p className="mt-1 text-[12px] text-muted">About {run.eta_seconds}s left. First answers usually appear within 90 seconds.</p>}
+            {run?.state === "running" && run.eta_seconds != null && run.eta_seconds > 0 && <p className="mt-1 text-[12px] text-muted">About {run.eta_seconds}s left. First answers usually appear within 90 seconds.</p>}
           </div>
           {d && Object.keys(d.fields).length > 0 && (
             <ul className="grid gap-1.5 text-[13px] sm:grid-cols-3">
