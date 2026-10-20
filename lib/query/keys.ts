@@ -63,5 +63,7 @@ export const STALE = {
   wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
 } as const;
 
-/** While the socket is down (connection === "polling") active stale queries are refetched at this cadence (STORY-086 Query AC5). */
+/** While the socket is down (connection === "polling") active stale queries are refetched at this cadence (STORY-086 Query AC5).
+ * 30 s is a builder's choice, NOT a figure in ui-ux §2 or the story: it equals the shortest surface staleTime (prompt matrix), so a
+ * degraded session never refetches faster than a healthy one would. Needs recording in ui-ux §2 (owner decision pending). */
 export const POLL_MS = 30_000;

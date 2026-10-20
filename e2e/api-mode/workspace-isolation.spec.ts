@@ -54,6 +54,8 @@ test("STORY-086 scenario 12/13: switching between two tenants with different pro
   await page.goto(`/p/${slugA}/overview`); // warm A's cache: scorecards, tasks, summary
   await expect(page.getByRole("heading", { name: "Tenant A Project" })).toBeVisible({ timeout: 30_000 });
   const socketsBefore = sockets.length;
+  const oldSockets = sockets.filter((r) => !r.ws.isClosed());
+  expect(oldSockets.length, "A's page holds a live socket before the switch").toBeGreaterThan(0);
 
   // Switch A -> B, measured from the click to B's project being on screen, with A's project gone.
   page.on("request", (r) => requestsAfterSwitch.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`));
@@ -65,6 +67,15 @@ test("STORY-086 scenario 12/13: switching between two tenants with different pro
   console.info(`[STORY-086 scenario 13] switch A->B visible in ${elapsed} ms (budget ${BUDGET_MS} ms)`);
   expect(elapsed).toBeLessThanOrEqual(BUDGET_MS);
 
+  // The switch itself re-subscribed (asserted BEFORE any goto/reload, which would open a socket regardless): a NEW socket
+  // joined B's room and only B's, and every socket that was live for A closed.
+  await expect.poll(() => sockets.length, { timeout: 5_000 }).toBeGreaterThan(socketsBefore);
+  const fresh = sockets.slice(socketsBefore);
+  await expect.poll(() => fresh.some((r) => r.sent.some((f) => f.includes("join:workspace"))), { timeout: 5_000 }).toBe(true);
+  const freshJoins = fresh.flatMap((r) => r.sent).filter((f) => f.includes("join:workspace"));
+  expect(freshJoins.every((f) => f.includes(idB) && !f.includes(idA))).toBe(true);
+  await expect.poll(() => oldSockets.every((r) => r.ws.isClosed()), { timeout: 5_000 }).toBe(true);
+
   // Zero stale rows: nothing of tenant A is anywhere in the page.
   await expect(page.locator("body")).not.toContainText("Tenant A Project");
   await expect(nav.getByRole("link", { name: /Tenant A Project/ })).toHaveCount(0);
@@ -75,11 +86,10 @@ test("STORY-086 scenario 12/13: switching between two tenants with different pro
   await expect(page.getByText(/doesn.t exist in this workspace/)).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("body")).not.toContainText("Tenant A Project");
 
-  // The socket re-subscribed: a NEW connection joined B's room and only B's.
+  // After a full reload the page connects afresh and still joins only B's room (separate from the in-app switch check above).
   await page.goto("/");
-  await expect.poll(() => sockets.length, { timeout: 15_000 }).toBeGreaterThan(socketsBefore - 1);
+  await expect.poll(() => sockets.length, { timeout: 15_000 }).toBeGreaterThan(socketsBefore + fresh.length);
+  await expect.poll(() => sockets.at(-1)!.sent.some((f) => f.includes("join:workspace")), { timeout: 15_000 }).toBe(true);
   const joins = sockets.at(-1)!.sent.filter((f) => f.includes("join:workspace"));
-  expect(joins.length).toBeGreaterThan(0);
   expect(joins.every((f) => f.includes(idB) && !f.includes(idA))).toBe(true);
 });
-

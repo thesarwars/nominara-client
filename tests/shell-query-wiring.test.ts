@@ -23,24 +23,42 @@ describe("STORY-086 Query AC1: per-surface staleTime matches ui-ux §2", () => {
     expect(STALE.matrix).toBe(30_000);
     expect(STALE.tasks).toBe(0);
   });
-  it("STORY-086 Query AC1: every surface's query reads its staleTime from the table, not a literal", () => {
-    const uses = (file: string, key: string, stale: string) => {
-      const src = read(file);
-      const at = src.indexOf(`queryKey: qk.${key}(`);
-      expect(at, `${file} has no qk.${key} query`).toBeGreaterThan(-1);
-      const call = src.slice(at, src.indexOf("\n  const ", at));
-      expect(call, `${file} qk.${key}`).toContain(`staleTime: STALE.${stale}`);
-    };
-    uses("components/overview/Overview.tsx", "scorecards", "scorecards");
-    uses("components/overview/Overview.tsx", "growthMap", "growthMap");
-    uses("components/prompts/PromptsSection.tsx", "matrix", "matrix");
-    uses("components/plan/PlanSection.tsx", "tasks", "tasks");
-  });
-  it("STORY-086 Query AC1: no query for these four surfaces is declared with a numeric staleTime elsewhere", () => {
-    const offenders = [...walk("components"), ...walk("app")].filter((f) => /qk\.(scorecards|growthMap|matrix)\([^)]*\)[^;]*staleTime:\s*\d/.test(read(f).replace(/\n/g, " ")));
+  it("STORY-086 Query AC1: EVERY useQuery on scorecards, Growth Map, matrix or tasks declares its table staleTime (a missing one is a failure)", () => {
+    const offenders = [...walk("components"), ...walk("app")].flatMap((f) => queryCalls(read(f)).flatMap((c) => queryOffenders(f, c)));
     expect(offenders).toEqual([]);
+    // the four surfaces the table names are all actually queried
+    const keys = new Set([...walk("components"), ...walk("app")].flatMap((f) => queryCalls(read(f)).map((c) => /queryKey:\s*qk\.(\w+)\(/.exec(c)?.[1])));
+    for (const k of ["scorecards", "growthMap", "matrix", "tasks"]) expect(keys.has(k), `no useQuery on qk.${k}`).toBe(true);
+  });
+  it("STORY-086 Query AC1 (failing case): the guard reports a query with no staleTime, a literal, or another surface's value", () => {
+    expect(queryOffenders("x", "useQuery({ queryKey: qk.scorecards(a), queryFn: f, enabled })")).toHaveLength(1);
+    expect(queryOffenders("x", "useQuery({ queryKey: qk.growthMap(a), staleTime: 5000 })")).toHaveLength(1);
+    expect(queryOffenders("x", "useQuery({ queryKey: qk.matrix(a), staleTime: STALE.tasks })")).toHaveLength(1);
+    expect(queryOffenders("x", "useQuery({ queryKey: qk.tasks(a), staleTime: STALE.tasks })")).toEqual([]);
+    expect(queryOffenders("x", "useQuery({ queryKey: qk.themes(a) })")).toEqual([]);
   });
 });
+
+/** The balanced-paren body of every `useQuery(...)` call in a source text. */
+function queryCalls(src: string): string[] {
+  const out: string[] = [];
+  for (let at = src.indexOf("useQuery("); at > -1; at = src.indexOf("useQuery(", at + 1)) {
+    let depth = 0;
+    for (let i = at + "useQuery".length; i < src.length; i++) {
+      if (src[i] === "(") depth++;
+      else if (src[i] === ")" && --depth === 0) {
+        out.push(src.slice(at, i + 1));
+        break;
+      }
+    }
+  }
+  return out;
+}
+function queryOffenders(file: string, call: string): string[] {
+  const key = /queryKey:\s*qk\.(scorecards|growthMap|matrix|tasks)\(/.exec(call)?.[1];
+  if (!key) return [];
+  return call.includes(`staleTime: STALE.${key}`) ? [] : [`${file}: useQuery on qk.${key} lacks staleTime: STALE.${key}`];
+}
 
 /** One minimal, schema-shaped payload per published event. */
 const P1 = "11111111-1111-4111-8111-111111111111";

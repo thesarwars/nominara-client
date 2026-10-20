@@ -33,7 +33,7 @@ test.describe("STORY-086 shell", () => {
       await expect(sidebar(page).getByRole("link", { name: /Command Center/ })).toBeVisible();
       await expect(sidebar(page).locator('a[href^="/p/"]')).toHaveCount(3, { timeout: 30_000 });
       const projects = await sidebar(page).locator('a[href^="/p/"]').evaluateAll((as) => as.map((a) => (a.textContent ?? "").replace(/[\d.—]+$/, "").trim()).sort());
-            seen.add(JSON.stringify(projects));
+      seen.add(JSON.stringify(projects));
     }
     expect(seen.size).toBe(1);
   });
