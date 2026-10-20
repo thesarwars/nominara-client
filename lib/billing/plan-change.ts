@@ -8,6 +8,7 @@
 import { ApiError } from "@/lib/api/errors";
 import type { DowngradeExcessItem, PlanChangePreview, PlanQuote, Subscription } from "@/lib/api/contract";
 import { TIERS, type Tier } from "@/lib/plans/snapshot";
+import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
 
 export type StructuralExcess = Extract<DowngradeExcessItem, { kind: "structural" }>;
 export type InformationalExcess = Exclude<DowngradeExcessItem, { kind: "structural" }>;
@@ -19,10 +20,14 @@ export type InformationalExcess = Exclude<DowngradeExcessItem, { kind: "structur
  */
 export const pausedAtPeriodEnd = (x: StructuralExcess): boolean => (x as { effect?: unknown }).effect === "paused_at_period_end";
 
+/** STORY-077 AC5: whether a row is paused BY A DOWNGRADE (the marker decides, and only on a paused row). */
+export const pausedByDowngrade = (row: { status: string; paused_by_downgrade_at?: string | null }): boolean =>
+  row.status === "paused" && typeof row.paused_by_downgrade_at === "string";
+
 /** STORY-077 AC5: a downgrade pause reads differently from a person's pause. Null when the row is not paused. */
-export function pauseLabel(row: { status: string; paused_by_downgrade_at?: string | null }): "paused by plan change" | "paused" | null {
+export function pauseLabel(row: { status: string; paused_by_downgrade_at?: string | null }): string | null {
   if (row.status !== "paused") return null;
-  return typeof row.paused_by_downgrade_at === "string" ? "paused by plan change" : "paused";
+  return pausedByDowngrade(row) ? PLAN_CHANGE_COPY.pausedByPlanLabel : PLAN_CHANGE_COPY.pausedByPersonLabel;
 }
 
 /** A key for ONE opened confirmation. The wire wrapper never makes one: a retry must carry the same key (STORY-184 AC16). */

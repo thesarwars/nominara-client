@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PlanChangePreview, PlanChangeResult, PlanQuote } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
+import { listProjects } from "@/lib/api/projects";
 import { changePlan, previewPlanChange } from "@/lib/api/settings";
 import { entitlementLabel } from "@/lib/billing/plan-rows";
 import { fmtChangeDate, fmtMoney, newPlanChangeKey, previewView, refusalOf, type InformationalExcess, type Refusal, type StructuralExcess } from "@/lib/billing/plan-change";
@@ -118,7 +119,7 @@ function Body({ ws, target, current, timeZone, cancelRef, close, onRequested, on
           {COPY.previewing}
         </p>
       )}
-      {view && !hideSummary && <Summary view={view} current={current} planName={planName} timeZone={timeZone} />}
+      {view && !hideSummary && <Summary ws={ws} view={view} current={current} planName={planName} timeZone={timeZone} />}
       {refusal && <RefusalNote refusal={refusal} planName={planName} cancellable={cancellable} />}
       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
         <Button ref={cancelRef} key="cancel" onClick={close} disabled={busy}>
@@ -160,7 +161,7 @@ function Body({ ws, target, current, timeZone, cancelRef, close, onRequested, on
   );
 }
 
-function Summary({ view, current, planName, timeZone }: { view: ReturnType<typeof previewView>; current: Tier; planName: string; timeZone: string }) {
+function Summary({ ws, view, current, planName, timeZone }: { ws: string; view: ReturnType<typeof previewView>; current: Tier; planName: string; timeZone: string }) {
   if (view.kind === "partial") {
     return <p role="status">{view.missing === "quote" ? COPY.partialQuote : COPY.partialExcess}</p>;
   }
@@ -187,7 +188,7 @@ function Summary({ view, current, planName, timeZone }: { view: ReturnType<typeo
     <div className="space-y-3">
       <p title={view.effectiveAt ? fmtUtc(view.effectiveAt) : undefined}>{date ? COPY.effectiveOn(PLAN_NAME[current], date) : COPY.effectivePeriodEnd(PLAN_NAME[current])}</p>
       {view.kind === "blocked" && <Over planName={planName} blocking={view.blocking} />}
-      {view.paused.length > 0 && <Paused planName={planName} paused={view.paused} />}
+      {view.paused.length > 0 && <Paused ws={ws} planName={planName} paused={view.paused} />}
       {view.lost.length > 0 && (
         <div>
           <p className="font-medium text-fg">{COPY.lostHeading}</p>
@@ -221,7 +222,12 @@ function Over({ planName, blocking }: { planName: string; blocking: StructuralEx
 }
 
 /** STORY-077 scenario 1: what the cut-over pauses, named exactly, with the promise that nothing is deleted. */
-function Paused({ planName, paused }: { planName: string; paused: StructuralExcess[] }) {
+function Paused({ ws, planName, paused }: { ws: string; planName: string; paused: StructuralExcess[] }) {
+  // AC1 names "which projects, how many prompts": a per-project prompts row carries only `project_id`, so its name comes
+  // from the workspace's project list (the shell's own query and cache key). Fetched only when such a row is listed.
+  const needsNames = paused.some((x) => typeof x.project_id === "string");
+  const projects = useQuery({ queryKey: qk.projects(ws), queryFn: async () => unwrap(await listProjects()), enabled: needsNames, staleTime: 60_000 });
+  const nameOf = (id: string | undefined) => (id === undefined ? undefined : projects.data?.find((p) => p.id === id)?.name);
   return (
     <section aria-labelledby="plan-change-paused" className="rounded-md border border-line bg-surface-2 p-3">
       <p id="plan-change-paused" className="font-medium text-fg">
@@ -232,6 +238,7 @@ function Paused({ planName, paused }: { planName: string; paused: StructuralExce
           <li key={i}>
             {COPY.overRow(entitlementLabel(x.key), fmtInt(x.current), planName, fmtInt(x.limit), fmtInt(x.excess))}
             {x.items && x.items.length > 0 && <span className="block text-muted">{COPY.pausedProjects(x.items.map((p) => p.name).join(", "))}</span>}
+            {nameOf(x.project_id) !== undefined && <span className="block text-muted">{COPY.pausedPromptsIn(nameOf(x.project_id)!)}</span>}
           </li>
         ))}
       </ul>

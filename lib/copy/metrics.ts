@@ -138,6 +138,11 @@ export const PLAN_CHANGE_COPY = {
   overProjects: (names: string) => `Reduce these first, most recently created first: ${names}`,
   overUnknown: "Your usage is over the limits of that plan, but the figures did not come back.",
   pausedHeading: "Paused at the end of the period",
+  /** STORY-077 AC5: the label on a row a downgrade paused, and on one a person paused. */
+  pausedByPlanLabel: "paused by plan change",
+  pausedByPersonLabel: "paused",
+  pausedByPlanExplain: "Paused when your plan changed to one with lower limits. Its data is kept, and it resumes automatically if you upgrade.",
+  pausedPromptsIn: (project: string) => `In ${project}.`,
   pausedProjects: (names: string) => `Paused first, most recently created first: ${names}`,
   pausedNote:
     "At the end of this billing period, the most recently created projects and prompts above the new limits are paused. They are never deleted and their data is kept; you get an email with the list. They resume automatically if you upgrade again.",
