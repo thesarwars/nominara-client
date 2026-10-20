@@ -88,13 +88,16 @@ const payloads: Record<RealtimeEventName, Record<string, unknown>> = {
 const ctx: RealtimeContext = { joinedProjects: new Set([P1]) };
 
 /** What a blanket refetch looks like: no key, a one-segment `["ws"]`, or a key naming a different workspace. */
-type Call = { method: string; filters: { queryKey?: readonly unknown[] } | undefined };
+type Call = { method: string; filters: { queryKey?: readonly unknown[]; predicate?: unknown } | undefined };
 function violations(calls: Call[], ws: string): string[] {
   return calls.flatMap(({ method, filters }) => {
     const key = filters?.queryKey;
     if (!key || key.length === 0) return [`${method} with no queryKey`];
     if (key[0] === "ws" && (key.length < 2 || key[1] !== ws)) return [`${method}(${JSON.stringify(key)}) is not scoped to workspace ${ws}`];
     if (key[0] !== "ws" && key[0] !== "workspaces" && key[0] !== "me") return [`${method}(${JSON.stringify(key)}) is outside the documented key space`];
+    // The whole-workspace prefix (and `["ws", ws, "project"]`, every project) is a workspace-wide refetch unless a predicate narrows it:
+    // it cancels and restarts in-flight requests on every surface. Only resync scope="socket" narrows it, with a predicate.
+    if (key[0] === "ws" && !filters?.predicate && (key.length <= 2 || (key.length === 3 && key[2] === "project"))) return [`${method}(${JSON.stringify(key)}) is a workspace-wide invalidation with no predicate`];
     return [];
   });
 }
@@ -147,5 +150,63 @@ describe("STORY-086 Query AC2 (scenario 11): every realtime event maps to a prec
     expect(violations(other, "w1")).toHaveLength(1);
     const refetch = record((qc) => void qc.refetchQueries({}));
     expect(violations(refetch, "w1")).toHaveLength(1);
+    // the realistic form: the whole CURRENT workspace, or every project of it, with no predicate
+    const wholeWs = record((qc) => void qc.invalidateQueries({ queryKey: qk.ws("w1") }));
+    expect(violations(wholeWs, "w1")).toHaveLength(1);
+    const allProjects = record((qc) => void qc.invalidateQueries({ queryKey: ["ws", "w1", "project"] }));
+    expect(violations(allProjects, "w1")).toHaveLength(1);
+    const narrowed = record((qc) => void qc.invalidateQueries({ queryKey: qk.ws("w1"), predicate: (q) => q.queryKey[2] !== "project" }));
+    expect(violations(narrowed, "w1")).toEqual([]);
+  });
+  it("STORY-086 scenario 11 (failing case): task.moved rewritten to invalidate the whole workspace is reported", () => {
+    const calls = record((qc) => void qc.invalidateQueries({ queryKey: qk.ws("w1") }));
+    expect(violations(calls, "w1")).not.toEqual([]);
+  });
+});
+
+/**
+ * Each event's exact invalidation set, written from the event-to-surface mapping (ui-ux §2: what each event makes stale), NOT read back
+ * from lib/query/realtime-map.ts. A handler that widens its key list, or drops a surface, fails here. Events that only write the cache
+ * (setQueryData) or touch no query are listed with [].
+ */
+const W = "w1";
+const P = P1;
+const EXPECTED: Record<RealtimeEventName, readonly (readonly unknown[])[]> = {
+  "run.progress": [],
+  "run.completed": [qk.run(W, "r1"), qk.scorecards(W, P), qk.growthMap(W, P), qk.geo(W, P), qk.rendering(W, P), qk.matrix(W, P), qk.prompts(W, P), qk.displacements(W, P), qk.summary(W), qk.projects(W)],
+  "run.failed": [qk.run(W, "r1"), qk.scorecards(W, P), qk.growthMap(W, P), qk.geo(W, P), qk.rendering(W, P), qk.matrix(W, P), qk.prompts(W, P), qk.displacements(W, P), qk.summary(W), qk.projects(W)],
+  "scan.engine_result": [],
+  "scan.completed": [],
+  "aux.audit_completed": [qk.summary(W), qk.auxAudit(W, P), qk.auxFindings(W, P)],
+  "aux.finding_created": [qk.actionItems(W), qk.summary(W), qk.tasks(W, P), qk.auxFindings(W, P)],
+  "task.created": [qk.actionItems(W), qk.summary(W), qk.tasks(W, P)],
+  "displacement.detected": [qk.actionItems(W), qk.summary(W), qk.tasks(W, P), qk.displacements(W, P)],
+  "task.moved": [qk.actionItems(W), qk.summary(W), qk.tasks(W, P)],
+  "member.changed": [qk.workspaces()],
+  "credits.topped_up": [],
+  "quota.threshold": [],
+  "credits.debited": [],
+  "credits.threshold": [qk.wallet(W)],
+  "credits.depleted": [qk.wallet(W)],
+  "report.ready": [],
+  "engine.degraded": [],
+  "server.draining": [],
+  resync: [qk.ws(W), qk.project(W, P)], // scope "socket": workspace-level (predicate-narrowed) + each joined project room
+  error: [],
+};
+describe("STORY-086 Query AC2 (scenario 11): each event invalidates exactly its documented key list", () => {
+  for (const name of REALTIME_EVENTS) {
+    it(`STORY-086 scenario 11: ${name} invalidates exactly its mapped keys`, () => {
+      const calls = record((qc) => applyEvent(qc, W, { event: name, data: payloads[name] }, ctx));
+      expect(calls.map((c) => c.filters?.queryKey)).toEqual(EXPECTED[name]);
+    });
+  }
+  it("STORY-086 scenario 11: resync scope=socket's workspace-level call carries a predicate that excludes project keys", () => {
+    const calls = record((qc) => applyEvent(qc, W, { event: "resync", data: payloads.resync }, ctx));
+    const pred = calls[0]!.filters?.predicate as (q: { queryKey: readonly unknown[] }) => boolean;
+    expect(typeof pred).toBe("function");
+    expect(pred({ queryKey: qk.summary(W) })).toBe(true);
+    expect(pred({ queryKey: qk.scorecards(W, P) })).toBe(false);
+    expect(calls[1]!.filters?.predicate).toBeUndefined();
   });
 });

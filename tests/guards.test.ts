@@ -80,6 +80,41 @@ describe("STORY-086 State AC5 (scenario 10): server data never enters a client s
   });
 });
 
+/**
+ * Per-store allow-list of DATA fields (not actions). The heuristic above only recognises shapes it already knows, so this makes the
+ * default "report": a new field in any store fails here until it is reviewed against "server data never enters a client store".
+ *
+ * Why the two useLiveStore fields count as client UI state and are allowed:
+ *  - `notices`: the notification centre's own entries, composed client-side from copy constants when an event arrives (title/body/href/read).
+ *    They are a UI log of "what the operator was told", not a cached copy of a server resource; no screen reads them as data.
+ *  - `degradedEngines`: the engine pip's engine-key -> "since" timestamp, written by RealtimeBridge from engine.degraded. No query holds
+ *    this signal (the event handler is deliberately a no-op in realtime-map.ts). It is ephemeral, never rendered as a metric.
+ *  Both are cleared by `reset()` on a workspace switch, so nothing survives into another tenant.
+ */
+const STORE_DATA_FIELDS: Record<string, string[]> = {
+  "lib/stores/useCommandBar.ts": ["open"],
+  "lib/stores/useFilterStore.ts": ["byProject"],
+  "lib/stores/useLiveStore.ts": ["connection", "degradedEngines", "notices"],
+  "lib/stores/useWorkspaceStore.ts": ["activeWorkspaceId", "dashboard", "density", "projectSort", "sidebarCollapsed", "theme"],
+};
+/** Non-function members of a store's `interface *State { ... }`. */
+function storeDataFields(src: string): string[] {
+  const body = /interface\s+\w*State\s*\{([\s\S]*?)\n\}/.exec(src)?.[1] ?? "";
+  return [...body.matchAll(/^\s{2}(\w+)\??:\s*(.+)$/gm)].filter((m) => !m[2]!.includes("=>")).map((m) => m[1]!).sort();
+}
+describe("STORY-086 State AC5 (scenario 10): every store data field is on a reviewed allow-list", () => {
+  it("STORY-086 scenario 10: each store's data fields equal its allow-list (an unlisted field is reported, never assumed fine)", () => {
+    for (const [f, fields] of Object.entries(STORE_DATA_FIELDS)) {
+      const src = read(f);
+      const found = f.endsWith("useCommandBar.ts") ? [...src.matchAll(/^\s{2}(\w+):\s*(?:false|true|null|\[\]|\{\}|["'\d])/gm)].map((m) => m[1]!).sort() : storeDataFields(src);
+      expect({ f, found }).toEqual({ f, found: fields });
+    }
+  });
+  it("STORY-086 scenario 10 (control): an added data field is reported, an added action is not", () => {
+    expect(storeDataFields("interface XState {\n  a: string;\n  runs2: Foo[];\n  go: () => void;\n}\n")).toEqual(["a", "runs2"]);
+  });
+});
+
 describe("STORY-086 Query AC2 (scenario 11): no blanket invalidation anywhere in the app", () => {
   const blanket = /\b(?:invalidateQueries|refetchQueries|resetQueries)\(\s*(?:\)|\{\s*\}\s*\))/;
   it("STORY-086 scenario 11: no source file calls invalidateQueries/refetchQueries/resetQueries without a key or predicate", () => {

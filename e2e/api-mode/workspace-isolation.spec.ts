@@ -7,6 +7,8 @@ import { apiGet, createFreeWorkspace, createProjectViaUi, refreshEntitlements, u
  * (cache reset + socket re-subscribe) fits the 300 ms budget. A stale row from another workspace is treated like an RLS defect.
  *
  * Runs against the owner's :4100 test stack (playwright.api-mode.config.ts). NOT run in the F-shell wave: the stack was not up.
+ * STATUS: Query AC4 and the scenario 13 real round trip are PENDING, not Met, until this spec has run green against that stack
+ * (needs the owner's OK to bring it up). The 300 ms unit test (tests/shell-switch-budget.test.tsx) covers only the client share.
  */
 const BUDGET_MS = 300;
 
