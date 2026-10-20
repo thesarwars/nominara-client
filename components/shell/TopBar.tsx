@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { creditTone } from "@/lib/credits/escalation";
 import { fmtDate, fmtInt } from "@/lib/format";
-import { entNumber, useActiveGrants } from "@/lib/session";
+import { entNumber, useActiveGrants, useWorkspaceTimezone } from "@/lib/session";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
 import { Pop } from "@/components/ui/Overlay";
 import { Icon } from "@/components/ui/Icon";
@@ -13,12 +13,13 @@ import { useShell } from "./useShell";
 
 /** Top bar (ui-ux §1): ⌘K trigger · credit chip · notifications · connection pip · support access. */
 export function TopBar({ onOpenCommand, onOpenMenu }: { onOpenCommand: () => void; onOpenMenu: () => void }) {
-  const { ws, wallet, ents, me } = useShell();
+  const { ws, wallet, ents } = useShell();
+  const workspaceTz = useWorkspaceTimezone();
   const grants = useActiveGrants(ws);
   const active = grants.data ?? [];
   return (
     <>
-      <SupportBanner ws={ws} tz={me.data?.timezone ?? "UTC"} />
+      <SupportBanner ws={ws} tz={workspaceTz} />
       <header className="flex h-14 items-center gap-3 border-b border-line bg-surface px-4">
         <button type="button" onClick={onOpenMenu} className="rounded-md p-1.5 text-fg-2 hover:bg-surface-2 min-[900px]:hidden" aria-label="Open navigation">
           <Icon name="menu" size={18} />

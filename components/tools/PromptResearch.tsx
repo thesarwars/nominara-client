@@ -11,7 +11,7 @@ import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { engineLabel, TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { entNumber, useWalletSink } from "@/lib/session";
+import { entNumber, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { streamTool } from "@/lib/tools/sse";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -25,9 +25,9 @@ const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-[13
 /** Prompt Research — /tools/prompt-research (FR-TL-01a…h): Discover writes the questions, Run asks them. */
 export function PromptResearch() {
   const qc = useQueryClient();
-  const { ws, ents, wallet, me, projects } = useShell();
+  const { ws, ents, wallet, projects } = useShell();
   const sink = useWalletSink(ws);
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const [topic, setTopic] = useState("");
   const [brand, setBrand] = useState("");
   const [disc, setDisc] = useState<ToolRunDetail | null>(null);

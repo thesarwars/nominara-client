@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import type { Entitlements, Wallet, WalletHeaders } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getAccessGrants, getEntitlements, getMe, getWallet, listWorkspaces } from "@/lib/api/session";
+import { getWorkspace } from "@/lib/api/settings";
 import { qk, STALE } from "@/lib/query/keys";
 
 /** The active workspace is the `ws` claim of the session, reported by GET /me. */
@@ -18,6 +19,27 @@ export function useWorkspaceId(): string | null {
 
 export function useWorkspaces() {
   return useQuery({ queryKey: qk.workspaces(), queryFn: async () => unwrap(await listWorkspaces()), staleTime: STALE.session });
+}
+
+/** GET /workspaces/{id} plus the ETag a later PATCH must echo as If-Match; the settings screen shares this cache. */
+export function useWorkspaceDetail(ws: string | null) {
+  return useQuery({
+    queryKey: qk.workspace(ws ?? ""),
+    queryFn: async () => {
+      const r = await getWorkspace(ws!);
+      return { detail: unwrap(r), etag: r.ok ? r.etag : undefined };
+    },
+    enabled: !!ws,
+    staleTime: STALE.session,
+  });
+}
+
+/**
+ * NFR-UI-06: timestamps render in the WORKSPACE timezone (Settings → Workspace), with UTC in the tooltip. Not the
+ * user's profile timezone from /me — that one is personal and stays UTC unless the user sets it.
+ */
+export function useWorkspaceTimezone(): string {
+  return useWorkspaceDetail(useWorkspaceId()).data?.detail.timezone ?? "UTC";
 }
 
 /** Pushes wallet response headers into the wallet cache (NFR-UI-09: never by polling). */

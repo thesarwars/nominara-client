@@ -10,12 +10,13 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { RunResult } from "./RunResult";
+import { useWorkspaceTimezone } from "@/lib/session";
 
 /** /tools/runs/{id} — a stored run, read from its snapshot: one GET, never a capture, free forever. */
 export function RunView({ id }: { id: string }) {
   const qc = useQueryClient();
-  const { ws, me } = useShell();
-  const tz = me.data?.timezone ?? "UTC";
+  const { ws } = useShell();
+  const tz = useWorkspaceTimezone();
   const run = useQuery({ queryKey: qk.toolRun(ws ?? "", id), queryFn: async () => unwrap(await getToolRun(id)), enabled: !!ws, staleTime: Infinity });
   const pin = useMutation({
     mutationFn: async (pinned: boolean) => unwrap(await pinToolRun(id, pinned)),

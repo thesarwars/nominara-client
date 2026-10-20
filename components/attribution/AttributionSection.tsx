@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { useWorkspaceTimezone } from "@/lib/session";
 
 const PATTERN: Record<AttributionPattern, { label: string; flag: boolean; tip: string }> = {
   dual_visibility: { label: "dual visibility", flag: false, tip: "Cited by engines and receiving AI sessions." },
@@ -42,10 +43,10 @@ const path = (u: string) => {
 export function AttributionSection() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { slug, project, ws, me } = useProject();
+  const { slug, project, ws } = useProject();
   const { filters } = useProjectFilters(slug);
   const pid = project?.id ?? "";
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const tf = ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d";
   const config = useQuery({ queryKey: qk.attributionConfig(ws ?? "", pid), queryFn: async () => unwrap(await getAttributionConfig(pid)), enabled: !!ws && !!project, refetchInterval: (q) => (q.state.data?.enabled && !q.state.data.receiving ? 5_000 : false) });
   const enabled = !!config.data?.enabled;

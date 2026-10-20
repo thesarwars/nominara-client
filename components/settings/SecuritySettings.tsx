@@ -13,6 +13,7 @@ import { passkeyAddOptions, passkeyAddVerify, passkeyCreateCredential, passkeyCr
 import { Modal } from "@/components/ui/Overlay";
 import { field, Section } from "./SettingsShell";
 import { StepUpDialog } from "./StepUpDialog";
+import { useWorkspaceTimezone } from "@/lib/session";
 
 const noopSubscribe = () => () => {};
 
@@ -23,7 +24,7 @@ export function SecuritySettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
   const { me, ws } = useShell();
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const passkeys = useQuery({ queryKey: ["me", "passkeys"], queryFn: async () => unwrap(await listPasskeys()) });
   const oauth = useQuery({ queryKey: ["me", "oauth"], queryFn: async () => unwrap(await listOauthLinks()) });
   const err = (e: Error) => push({ title: "Couldn't remove it", body: e.message, tone: "critical" });

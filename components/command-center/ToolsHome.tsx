@@ -11,7 +11,7 @@ import { fmtDateTime, fmtInt } from "@/lib/format";
 import { PLAN_NAME, planValue } from "@/lib/plans/snapshot";
 import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { qk } from "@/lib/query/keys";
-import { useWalletSink } from "@/lib/session";
+import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -25,7 +25,8 @@ import { ToolsStrip } from "./ToolsStrip";
  * route, with one panel explaining what a paid plan unlocks (FR-DASH-07) — no empty grid.
  */
 export function ToolsHome() {
-  const { ws, wallet, zeroProjectTier, me } = useShell();
+  const { ws, wallet, zeroProjectTier } = useShell();
+  const workspaceTz = useWorkspaceTimezone();
   const sink = useWalletSink(ws);
   const qc = useQueryClient();
   const [toolKey, setToolKey] = useState("");
@@ -75,7 +76,7 @@ export function ToolsHome() {
                       {r.title}
                     </p>
                     <p className="text-[12px] text-muted">
-                      {fmtDateTime(r.created_at, me.data?.timezone ?? "UTC")} · {priceLabel(r.credits_charged)} · <span className="italic">{METRIC_COPY.tools_not_tracked}</span>
+                      {fmtDateTime(r.created_at, workspaceTz)} · {priceLabel(r.credits_charged)} · <span className="italic">{METRIC_COPY.tools_not_tracked}</span>
                     </p>
                   </div>
                   <span className="flex shrink-0 items-center gap-2">

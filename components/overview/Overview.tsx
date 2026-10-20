@@ -9,7 +9,7 @@ import { getRenderingQuality } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
-import { ent, entNumber, useWalletSink } from "@/lib/session";
+import { ent, entNumber, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { FirstResults, GuidedTour } from "./FirstResults";
@@ -29,14 +29,14 @@ export function Overview() {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
-  const { slug, project, ws, ents, wallet, me } = useProject();
+  const { slug, project, ws, ents, wallet } = useProject();
   const { filters, key } = useProjectFilters(slug);
   const sink = useWalletSink(ws);
   const [tour, setTour] = useState(false);
   const pid = project?.id ?? "";
   const q = { timeframe: filters.timeframe, engines: filters.engines.join(",") };
   const enabled = !!ws && !!project;
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
 
   const sc = useQuery({ queryKey: qk.scorecards(ws ?? "", pid, q), queryFn: async () => unwrap(await getScorecards(pid, q), sink), enabled, staleTime: STALE.scorecards, placeholderData: (p) => p });
   const gm = useQuery({

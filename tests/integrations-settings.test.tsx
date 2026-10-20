@@ -7,7 +7,7 @@ import type { ApiResult } from "@/lib/api/contract";
 
 vi.mock("@/lib/env", () => ({ IS_DEMO: false, DATA_SOURCE: "api" }));
 vi.mock("@/lib/api/settings", () => ({ getGsc: vi.fn(), connectGsc: vi.fn(), disconnectGsc: vi.fn() }));
-vi.mock("@/lib/session", () => ({ ent: () => true }));
+vi.mock("@/lib/session", () => ({ ent: () => true, useWorkspaceTimezone: () => "UTC" }));
 vi.mock("@/components/shell/useShell", () => ({
   useShell: () => ({
     ws: "w1",

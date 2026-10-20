@@ -6,6 +6,7 @@ export const qk = {
   me: () => ["me"] as const,
   workspaces: () => ["workspaces"] as const,
   ws: (ws: string) => ["ws", ws] as const,
+  workspace: (ws: string) => ["ws", ws, "workspace"] as const,
   entitlements: (ws: string) => ["ws", ws, "entitlements"] as const,
   subscription: (ws: string) => ["ws", ws, "subscription"] as const,
   planChangePreview: (ws: string, target: string, attempt: number) => ["ws", ws, "plan-change-preview", target, attempt] as const,

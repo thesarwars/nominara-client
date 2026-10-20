@@ -10,7 +10,7 @@ import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { engineLabel, TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { entNumber } from "@/lib/session";
+import { entNumber, useWorkspaceTimezone } from "@/lib/session";
 import { streamTool } from "@/lib/tools/sse";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -23,8 +23,8 @@ const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-[13
 /** Visibility Scan — /tools/visibility-scan (FR-SCAN-01a…j): one question, asked once, streamed per engine. */
 export function VisibilityScan() {
   const qc = useQueryClient();
-  const { ws, ents, wallet, me } = useShell();
-  const tz = me.data?.timezone ?? "UTC";
+  const { ws, ents, wallet } = useShell();
+  const tz = useWorkspaceTimezone();
   const [brand, setBrand] = useState("");
   const [url, setUrl] = useState("");
   const [query, setQuery] = useState("");

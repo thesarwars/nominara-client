@@ -7,7 +7,7 @@ import { unwrap } from "@/lib/api/errors";
 import { getAuditLog } from "@/lib/api/settings";
 import { fmtDateTime } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
-import { ent } from "@/lib/session";
+import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
@@ -38,8 +38,8 @@ const SEVERITY_TONE = { info: "info", notice: "info", warning: "warn", critical:
 
 /** Trust & Access (FR-SET-04): live support grants, the audit log with filters and export, security events. */
 export function TrustSettings() {
-  const { ws, ents, me } = useShell();
-  const tz = me.data?.timezone ?? "UTC";
+  const { ws, ents } = useShell();
+  const tz = useWorkspaceTimezone();
   const [category, setCategory] = useState("");
   const log = useInfiniteQuery({
     queryKey: ["ws", ws ?? "", "audit", category],

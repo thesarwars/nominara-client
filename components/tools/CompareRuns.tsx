@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { cx } from "@/components/ui/cx";
 import { ToolHeader } from "./shared";
+import { useWorkspaceTimezone } from "@/lib/session";
 
 const pair = <T,>(v: [T, T], f: (x: T) => string) => (
   <span className="tnum">
@@ -26,8 +27,8 @@ const pair = <T,>(v: [T, T], f: (x: T) => string) => (
 /** Compare Runs — /tools/compare-runs (FR-TL-05a…d). Two stored snapshots, two reads, no capture path. */
 export function CompareRuns() {
   const search = useSearchParams();
-  const { ws, me } = useShell();
-  const tz = me.data?.timezone ?? "UTC";
+  const { ws } = useShell();
+  const tz = useWorkspaceTimezone();
   const [tool, setTool] = useState<"visibility_scan" | "aux_audit">((search.get("tool") as "aux_audit") ?? "visibility_scan");
   const runs = useQuery({ queryKey: qk.toolRuns(ws ?? "", { tool_key: tool }), queryFn: async () => unwrap(await listToolRuns({ tool_key: tool })), enabled: !!ws });
   const groups = useMemo(() => {
