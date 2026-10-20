@@ -152,16 +152,18 @@ function pendingChange(ws: Ext): Subscription["pending_plan_change"] {
 }
 
 /** What a downgrade names: structural usage over the target (blocking), then what is lost (informational). */
+const mustReduce = (x: DowngradeExcessItem): boolean => x.kind === "structural" && x.effect === "must_reduce";
+
 function excessFor(ws: Ext, target: Tier): DowngradeExcessItem[] {
   const out: DowngradeExcessItem[] = [];
   const projects = [...state().projects.values()].filter((p) => p.workspaceId === ws.id);
   const maxProjects = planValue(target, "projects.max");
   if (typeof maxProjects === "number" && projects.length > maxProjects) {
     const newest = [...projects].reverse().slice(0, projects.length - maxProjects);
-    out.push({ kind: "structural", key: "projects.max", limit: maxProjects, current: projects.length, excess: projects.length - maxProjects, items: newest.map((p) => ({ id: uuidFrom(ws.id, "project", p.id), name: String((p as { name?: string }).name ?? p.id) })) });
+    out.push({ kind: "structural", key: "projects.max", limit: maxProjects, current: projects.length, excess: projects.length - maxProjects, effect: "paused_at_period_end", items: newest.map((p) => ({ id: uuidFrom(ws.id, "project", p.id), name: String((p as { name?: string }).name ?? p.id) })) });
   }
   const maxSeats = planValue(target, "seats.max");
-  if (typeof maxSeats === "number" && ws.members.length > maxSeats) out.push({ kind: "structural", key: "seats.max", limit: maxSeats, current: ws.members.length, excess: ws.members.length - maxSeats });
+  if (typeof maxSeats === "number" && ws.members.length > maxSeats) out.push({ kind: "structural", key: "seats.max", limit: maxSeats, current: ws.members.length, excess: ws.members.length - maxSeats, effect: "must_reduce" });
   for (const key of ["exports.csv", "share_links.enabled", "integrations.gsc", "whitelabel.remove_branding"]) {
     const had = planValue(ws.plan, key);
     const has = planValue(target, key);
@@ -195,7 +197,8 @@ function previewOf(ws: Ext, target: Tier, atSeconds = Math.floor(Date.now() / 10
     credit_estimate: { basis: "estimate", top_up_now: upgrade ? Math.round(Math.max(0, grant - had) * left) : 0, grant_at_next_cycle: grant },
     purchased_credits_kept: true,
     exceeds,
-    blocked_by: target === "free" ? "cancel_in_portal" : exceeds.some((x) => x.kind === "structural") ? "exceeds_limits" : null,
+    // STORY-077: only a must_reduce entry (seats here) blocks; projects are paused at the period end.
+    blocked_by: target === "free" ? "cancel_in_portal" : exceeds.some(mustReduce) ? "exceeds_limits" : null,
   };
 }
 
@@ -680,7 +683,7 @@ export const settingsRoutes: Route[] = [
         audit(ws, ctx, "billing.plan_change.requested", target, "billing", "notice");
         return json({ status: "pending", direction: "upgrade", target_plan_key: target, effective: "immediate", effective_at: null }, 202);
       }
-      const excess = excessFor(ws, target).filter((x) => x.kind === "structural");
+      const excess = excessFor(ws, target).filter(mustReduce);
       if (excess.length > 0) return problem(409, "conflict", "Usage is above the target plan's limits.", { reason: "downgrade_exceeds_limits", excess });
       const effectiveAt = periodEndOf(ws.id).toISOString();
       ws.planChange = { direction: "downgrade", target, effectiveAt };

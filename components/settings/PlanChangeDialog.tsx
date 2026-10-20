@@ -187,6 +187,7 @@ function Summary({ view, current, planName, timeZone }: { view: ReturnType<typeo
     <div className="space-y-3">
       <p title={view.effectiveAt ? fmtUtc(view.effectiveAt) : undefined}>{date ? COPY.effectiveOn(PLAN_NAME[current], date) : COPY.effectivePeriodEnd(PLAN_NAME[current])}</p>
       {view.kind === "blocked" && <Over planName={planName} blocking={view.blocking} />}
+      {view.paused.length > 0 && <Paused planName={planName} paused={view.paused} />}
       {view.lost.length > 0 && (
         <div>
           <p className="font-medium text-fg">{COPY.lostHeading}</p>
@@ -216,6 +217,26 @@ function Over({ planName, blocking }: { planName: string; blocking: StructuralEx
         ))}
       </ul>
     </div>
+  );
+}
+
+/** STORY-077 scenario 1: what the cut-over pauses, named exactly, with the promise that nothing is deleted. */
+function Paused({ planName, paused }: { planName: string; paused: StructuralExcess[] }) {
+  return (
+    <section aria-labelledby="plan-change-paused" className="rounded-md border border-line bg-surface-2 p-3">
+      <p id="plan-change-paused" className="font-medium text-fg">
+        {COPY.pausedHeading}
+      </p>
+      <ul className="mt-1 space-y-1">
+        {paused.map((x, i) => (
+          <li key={i}>
+            {COPY.overRow(entitlementLabel(x.key), fmtInt(x.current), planName, fmtInt(x.limit), fmtInt(x.excess))}
+            {x.items && x.items.length > 0 && <span className="block text-muted">{COPY.pausedProjects(x.items.map((p) => p.name).join(", "))}</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-muted">{COPY.pausedNote}</p>
+    </section>
   );
 }
 

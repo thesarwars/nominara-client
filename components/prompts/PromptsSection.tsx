@@ -16,7 +16,7 @@ import { useCan } from "@/lib/permissions/useCan";
 import { ent, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { inputCls } from "@/components/onboarding/Frame";
-import { Badge } from "@/components/ui/Badge";
+import { PauseBadge } from "@/components/billing/PauseBadge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
@@ -341,7 +341,7 @@ export function PromptsSection() {
                             </span>
                           )}
                           {meta?.stability_score !== null && meta?.stability_score !== undefined && <span>stab {meta.stability_score.toFixed(2)}</span>}
-                          {meta?.status === "paused" && <Badge>paused</Badge>}
+                          {meta && <PauseBadge status={meta.status} paused_by_downgrade_at={meta.paused_by_downgrade_at} />}
                           {unstable && (
                             <span className="inline-flex items-center gap-0.5 text-warn" title="The engine gives different answers to the same question between samples. That is engine behaviour, not a Nominara error.">
                               <Icon name="alert" size={11} /> unstable — the engine&apos;s answers vary

@@ -137,6 +137,10 @@ export const PLAN_CHANGE_COPY = {
   overRow: (label: string, current: string, plan: string, limit: string, over: string) => `${label}: ${current} in use, the ${plan} limit is ${limit} (${over} over).`,
   overProjects: (names: string) => `Reduce these first, most recently created first: ${names}`,
   overUnknown: "Your usage is over the limits of that plan, but the figures did not come back.",
+  pausedHeading: "Paused at the end of the period",
+  pausedProjects: (names: string) => `Paused first, most recently created first: ${names}`,
+  pausedNote:
+    "At the end of this billing period, the most recently created projects and prompts above the new limits are paused. They are never deleted and their data is kept; you get an email with the list. They resume automatically if you upgrade again.",
   reduceFirst: "Reduce your usage to the limits above first, then come back. Nothing has been changed.",
   lostHeading: "What you lose on that plan",
   lostFeature: (label: string) => `${label} is no longer included.`,

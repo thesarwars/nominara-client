@@ -12,6 +12,19 @@ import { TIERS, type Tier } from "@/lib/plans/snapshot";
 export type StructuralExcess = Extract<DowngradeExcessItem, { kind: "structural" }>;
 export type InformationalExcess = Exclude<DowngradeExcessItem, { kind: "structural" }>;
 
+/**
+ * STORY-077 (plans-and-entitlements.md §14): a projects or prompts excess is PAUSED at the cut-over and never blocks
+ * (`effect: paused_at_period_end`); seats, competitors and API keys must be reduced first (`must_reduce`). An entry with
+ * no `effect` (an older server) FAILS CLOSED: it blocks, and is never offered as a pause.
+ */
+export const pausedAtPeriodEnd = (x: StructuralExcess): boolean => (x as { effect?: unknown }).effect === "paused_at_period_end";
+
+/** STORY-077 AC5: a downgrade pause reads differently from a person's pause. Null when the row is not paused. */
+export function pauseLabel(row: { status: string; paused_by_downgrade_at?: string | null }): "paused by plan change" | "paused" | null {
+  if (row.status !== "paused") return null;
+  return typeof row.paused_by_downgrade_at === "string" ? "paused by plan change" : "paused";
+}
+
 /** A key for ONE opened confirmation. The wire wrapper never makes one: a retry must carry the same key (STORY-184 AC16). */
 export function newPlanChangeKey(): string {
   return `plan-change-${crypto.randomUUID()}`;
@@ -70,15 +83,16 @@ export function tierControls(current: Tier, mode: PlanMode, blocked: Blocked | n
 
 export type PreviewView =
   | { kind: "upgrade"; quote: PlanQuote; amount: string; currency: string; estimate: { topUp: number; nextCycle: number } | null; creditsKept: boolean }
-  | { kind: "downgrade"; effectiveAt: string | null; lost: InformationalExcess[]; creditsKept: boolean }
-  | { kind: "blocked"; effectiveAt: string | null; blocking: StructuralExcess[]; lost: InformationalExcess[]; creditsKept: boolean }
+  | { kind: "downgrade"; effectiveAt: string | null; paused: StructuralExcess[]; lost: InformationalExcess[]; creditsKept: boolean }
+  | { kind: "blocked"; effectiveAt: string | null; blocking: StructuralExcess[]; paused: StructuralExcess[]; lost: InformationalExcess[]; creditsKept: boolean }
   | { kind: "portal" }
   | { kind: "partial"; missing: "quote" | "excess" };
 
 /**
  * One decision about what the dialog may offer. A downgrade is confirmable only when the server sent the excess list AND it
- * names no structural entry; a list that is absent, or a `blocked_by` the list does not explain, is "partial" (confirm
- * unavailable), never a clean 0. Structural entries win over a `blocked_by` of null.
+ * names no structural entry that must be reduced first (STORY-077: projects and prompts are paused at the period end and
+ * are named, not blocking); a list that is absent, or a `blocked_by` the list does not explain, is "partial" (confirm
+ * unavailable), never a clean 0. Blocking entries win over a `blocked_by` of null.
  */
 export function previewView(p: PlanChangePreview): PreviewView {
   const creditsKept = p.purchased_credits_kept === true;
@@ -90,11 +104,13 @@ export function previewView(p: PlanChangePreview): PreviewView {
     return { kind: "upgrade", quote: p.quote, amount: p.amount_due_now, currency: p.currency, estimate, creditsKept };
   }
   if (p.direction !== "downgrade" || !Array.isArray(p.exceeds)) return { kind: "partial", missing: "excess" };
-  const blocking = p.exceeds.filter((x): x is StructuralExcess => x.kind === "structural");
+  const structural = p.exceeds.filter((x): x is StructuralExcess => x.kind === "structural");
+  const blocking = structural.filter((x) => !pausedAtPeriodEnd(x));
+  const paused = structural.filter(pausedAtPeriodEnd);
   const lost = p.exceeds.filter((x): x is InformationalExcess => x.kind !== "structural");
-  if (blocking.length > 0) return { kind: "blocked", effectiveAt: p.effective_at, blocking, lost, creditsKept };
+  if (blocking.length > 0) return { kind: "blocked", effectiveAt: p.effective_at, blocking, paused, lost, creditsKept };
   if (p.blocked_by === "exceeds_limits") return { kind: "partial", missing: "excess" };
-  return { kind: "downgrade", effectiveAt: p.effective_at, lost, creditsKept };
+  return { kind: "downgrade", effectiveAt: p.effective_at, paused, lost, creditsKept };
 }
 
 /** Stripe's decimal string, formatted for display. It is not parsed into a computation. */
@@ -137,7 +153,8 @@ export function refusalOf(err: unknown): Refusal {
   const reason = typeof problem.details?.reason === "string" ? problem.details.reason : null;
   if (reason === "downgrade_exceeds_limits") {
     const list = Array.isArray(problem.details?.excess) ? (problem.details.excess as DowngradeExcessItem[]) : [];
-    return { kind: "exceeds", excess: list.filter((x): x is StructuralExcess => x?.kind === "structural") };
+    // The server lists only what must be reduced; a paused-at-period-end entry here would not explain a refusal.
+    return { kind: "exceeds", excess: list.filter((x): x is StructuralExcess => x?.kind === "structural" && !pausedAtPeriodEnd(x)) };
   }
   if (reason && reason in REFUSAL_REASONS) return { kind: REFUSAL_REASONS[reason as keyof typeof REFUSAL_REASONS] };
   if (status === 403 || problem.code === "forbidden") return { kind: "forbidden" };
