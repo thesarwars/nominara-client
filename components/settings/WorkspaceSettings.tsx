@@ -23,6 +23,12 @@ const DEFAULT_WEIGHTS = [
   ["Sentiment quality", "15%"],
 ];
 
+class StaleWorkspace extends Error {
+  constructor() {
+    super("The workspace changed since it was loaded.");
+  }
+}
+
 /** Workspace (FR-SET-01): region and deletion are one-way; deletion needs a typed confirmation. */
 export function WorkspaceSettings() {
   const qc = useQueryClient();
@@ -30,32 +36,55 @@ export function WorkspaceSettings() {
   const { ws, ents } = useShell();
   const workspaces = useWorkspaces();
   const role = workspaces.data?.find((x) => x.workspace_id === ws)?.role;
-  const w = useQuery({ queryKey: ["ws", ws ?? "", "workspace"], queryFn: async () => unwrap(await getWorkspace(ws!)), enabled: !!ws });
+  const key = ["ws", ws ?? "", "workspace"];
+  // The ETag travels with the row: the PATCH must echo it as If-Match, or the API refuses the save.
+  const w = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const r = await getWorkspace(ws!);
+      return { detail: unwrap(r), etag: r.ok ? r.etag : undefined };
+    },
+    enabled: !!ws,
+  });
   const [name, setName] = useState<string | null>(null);
   const [tz, setTz] = useState<string | null>(null);
   const [del, setDel] = useState(false);
   const [typed, setTyped] = useState("");
   const save = useMutation({
-    mutationFn: async () => unwrap(await updateWorkspace(ws!, { name: name ?? undefined, timezone: tz ?? undefined })),
+    mutationFn: async () => {
+      const r = await updateWorkspace(ws!, { name: name ?? undefined, timezone: tz ?? undefined }, w.data?.etag);
+      if (!r.ok && r.error.code === "conflict") throw new StaleWorkspace();
+      return { detail: unwrap(r), etag: r.ok ? r.etag : undefined };
+    },
     onSuccess: (d) => {
-      qc.setQueryData(["ws", ws ?? "", "workspace"], d);
+      qc.setQueryData(key, d);
       qc.invalidateQueries({ queryKey: qk.me() });
       setName(null);
       setTz(null);
       push({ title: "Workspace saved" });
     },
-    onError: (e: Error) => push({ title: "Couldn't save", body: e.message, tone: "critical" }),
+    onError: (e: Error) => {
+      if (e instanceof StaleWorkspace) {
+        // Someone else saved first: load their version and keep this user's edits in the form to re-apply.
+        void qc.invalidateQueries({ queryKey: key });
+        push({ title: "Workspace changed elsewhere", body: "The latest version is loaded. Check your changes and save again.", tone: "critical" });
+        return;
+      }
+      push({ title: "Couldn't save", body: e.message, tone: "critical" });
+    },
   });
   const remove = useMutation({
     mutationFn: async () => unwrap(await deleteWorkspace(ws!, typed)),
     onSuccess: (d) => {
-      qc.setQueryData(["ws", ws ?? "", "workspace"], d);
+      qc.setQueryData(key, { detail: d, etag: undefined });
+      // Scheduling deletion changes the row, so its ETag is stale: refetch for a fresh one.
+      void qc.invalidateQueries({ queryKey: key });
       setDel(false);
     },
     onError: (e: Error) => push({ title: "Couldn't delete", body: e.message, tone: "critical" }),
   });
   if (!w.data) return <Skeleton className="h-64 w-full" />;
-  const d = w.data;
+  const d = w.data.detail;
   const dirty = (name !== null && name !== d.name) || (tz !== null && tz !== d.timezone);
   const raw = ent(ents.data, "retention.raw_captures_days");
   const rollups = ent(ents.data, "retention.rollups_days");

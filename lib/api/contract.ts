@@ -131,7 +131,7 @@ export interface ResponseMeta {
 }
 
 export type ApiResult<T> =
-  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta; pagination?: Pagination; demo?: true }
+  | { ok: true; data: T; wallet: WalletHeaders | null; meta?: ResponseMeta; pagination?: Pagination; demo?: true; /** The response's strong `ETag`, when it sent one — the value a later `If-Match` must carry. */ etag?: string }
   | { ok: false; status: number; error: Problem; wallet: WalletHeaders | null; demo?: true };
 
 export function parseWalletHeaders(h: Headers): WalletHeaders | null {
