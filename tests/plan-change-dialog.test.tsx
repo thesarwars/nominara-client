@@ -7,7 +7,9 @@ import type { Tier } from "@/lib/plans/snapshot";
 import { DOWNGRADE, fail, ok, PROJECT_EXCESS, PROMPT_EXCESS, QUOTE, SEAT_EXCESS, UPGRADE } from "./helpers/plan-change";
 
 vi.mock("@/lib/api/settings", () => ({ previewPlanChange: vi.fn(), changePlan: vi.fn() }));
+vi.mock("@/lib/api/projects", () => ({ listProjects: vi.fn() }));
 import * as settings from "@/lib/api/settings";
+import * as projectsApi from "@/lib/api/projects";
 import { PlanChangeDialog } from "@/components/settings/PlanChangeDialog";
 
 const s = vi.mocked(settings);
@@ -149,6 +151,15 @@ describe("STORY-184 dialog: states", () => {
     expect(dialog.textContent).not.toMatch(/reduce your usage/i);
     await userEvent.click(within(dialog).getByRole("button", { name: /schedule downgrade to starter/i }));
     await waitFor(() => expect(s.changePlan).toHaveBeenCalledWith("starter", null, expect.any(String)));
+  });
+
+  it("STORY-077 AC1 ('which projects, how many prompts'): a per-project prompts row in the Paused list names its project", async () => {
+    vi.mocked(projectsApi.listProjects).mockResolvedValue(ok([{ id: PROMPT_EXCESS.project_id, name: "Docs site" }]) as never);
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROMPT_EXCESS] }) as never);
+    const dialog = await openDialog("starter");
+    const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+    await waitFor(() => expect(paused.textContent).toMatch(/Docs site/));
+    expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
   });
 
   it("STORY-077 hazard: a structural entry with no effect (an older server) fails closed — it blocks, it is never offered as a pause", async () => {
