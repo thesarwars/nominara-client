@@ -14,7 +14,7 @@ import { listTasks } from "@/lib/api/tasks";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
-import { ent } from "@/lib/session";
+import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { useToasts } from "@/components/feedback/toast";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
@@ -52,11 +52,11 @@ function download(url: string, filename: string) {
 export function ReportsSection() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { slug, project, ws, ents, me } = useProject();
+  const { slug, project, ws, ents } = useProject();
   const { filters } = useProjectFilters(slug);
   const pid = project?.id ?? "";
   const enabled = !!ws && !!project;
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const tf = (["7d", "30d", "90d"] as const).find((t) => t === filters.timeframe) ?? "30d";
   const q = { timeframe: tf, engines: "" };
 

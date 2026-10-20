@@ -6,21 +6,20 @@ import { ApiError, unwrap } from "@/lib/api/errors";
 import { checkSchemaUrl } from "@/lib/api/tools";
 import { build, check, ENTITY_TYPES, missingRequired, VOCAB_VERSION } from "@/lib/tools/schema";
 import { useToasts } from "@/components/feedback/toast";
-import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { cx } from "@/components/ui/cx";
 import { RunResult } from "./RunResult";
 import { ToolHeader } from "./shared";
+import { useWorkspaceTimezone } from "@/lib/session";
 
 const input = "w-full rounded-md border border-line bg-surface px-2.5 text-[13px] text-fg focus:border-primary focus:outline-none";
 
 /** Schema Builder — /tools/schema-builder (FR-TL-04a…e). Always free; the paste path never touches the network. */
 export function SchemaBuilder() {
   const push = useToasts((s) => s.push);
-  const { me } = useShell();
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const [tab, setTab] = useState<"build" | "check">("build");
   const [type, setType] = useState("SoftwareApplication");
   const [values, setValues] = useState<Record<string, string>>({});

@@ -7,7 +7,7 @@ import { findCompetitors } from "@/lib/api/tools";
 import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { engineLabel, TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { qk } from "@/lib/query/keys";
-import { useWalletSink } from "@/lib/session";
+import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { RunResult } from "./RunResult";
@@ -16,9 +16,9 @@ import { Refusal, ToolHeader } from "./shared";
 /** Competitor Finder — /tools/competitor-finder (FR-TL-02a…d): who AI puts in my category, evidenced. */
 export function CompetitorFinder() {
   const qc = useQueryClient();
-  const { ws, me } = useShell();
+  const { ws } = useShell();
   const sink = useWalletSink(ws);
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const [url, setUrl] = useState("");
   const price = TOOL_SCHEDULE.find((t) => t.key === "competitor_finder")!.parts[0]!.credits;
   const find = useMutation({

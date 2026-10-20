@@ -1,12 +1,12 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { unwrap } from "@/lib/api/errors";
-import { deleteWorkspace, getWorkspace, updateWorkspace } from "@/lib/api/settings";
+import { deleteWorkspace, updateWorkspace } from "@/lib/api/settings";
 import { fmtDate } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { ent, useWorkspaces } from "@/lib/session";
+import { ent, useWorkspaceDetail, useWorkspaces } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -36,16 +36,9 @@ export function WorkspaceSettings() {
   const { ws, ents } = useShell();
   const workspaces = useWorkspaces();
   const role = workspaces.data?.find((x) => x.workspace_id === ws)?.role;
-  const key = ["ws", ws ?? "", "workspace"];
+  const key = qk.workspace(ws ?? "");
   // The ETag travels with the row: the PATCH must echo it as If-Match, or the API refuses the save.
-  const w = useQuery({
-    queryKey: key,
-    queryFn: async () => {
-      const r = await getWorkspace(ws!);
-      return { detail: unwrap(r), etag: r.ok ? r.etag : undefined };
-    },
-    enabled: !!ws,
-  });
+  const w = useWorkspaceDetail(ws);
   const [name, setName] = useState<string | null>(null);
   const [tz, setTz] = useState<string | null>(null);
   const [del, setDel] = useState(false);

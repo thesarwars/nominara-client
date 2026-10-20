@@ -10,7 +10,7 @@ import { minPlanFor } from "@/lib/plans/snapshot";
 import { personaDefaults } from "@/lib/persona";
 import { qk, STALE } from "@/lib/query/keys";
 import { useCan } from "@/lib/permissions/useCan";
-import { useWalletSink } from "@/lib/session";
+import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useWorkspaceStore, type ProjectSort } from "@/lib/stores/useWorkspaceStore";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -76,7 +76,7 @@ export function CommandCenter() {
   });
   // tracking:trigger from the matrix; a manager is scoped, and the project list only returns projects in their scope.
   const canRun = useCan("tracking:trigger").allowed;
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const items = useActionItems(ws, tier === "normal", sink);
 
   useEffect(() => {

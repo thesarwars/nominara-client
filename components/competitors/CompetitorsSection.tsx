@@ -12,7 +12,7 @@ import { engineLabel } from "@/lib/engines";
 import { fmtPct, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
-import { useWalletSink } from "@/lib/session";
+import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { DataSourceTag, MetricLabel } from "@/components/metrics";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { useToasts } from "@/components/feedback/toast";
@@ -37,12 +37,12 @@ export function CompetitorsSection() {
   const search = useSearchParams();
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { slug, project, ws, me } = useProject();
+  const { slug, project, ws } = useProject();
   const { filters } = useProjectFilters(slug);
   const sink = useWalletSink(ws);
   const pid = project?.id ?? "";
   const enabled = !!ws && !!project;
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const q = { timeframe: ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d", engines: filters.engines.join(",") };
 
   const panel = useQuery({ queryKey: qk.competitors(ws ?? "", pid, q), queryFn: async () => unwrap(await getCompetitorPanel(pid, q), sink), enabled, placeholderData: (p) => p });

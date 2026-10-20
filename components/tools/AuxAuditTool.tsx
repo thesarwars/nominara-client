@@ -6,7 +6,7 @@ import { ApiError, unwrap } from "@/lib/api/errors";
 import { auditSite } from "@/lib/api/tools";
 import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { qk } from "@/lib/query/keys";
-import { useWalletSink } from "@/lib/session";
+import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlay";
@@ -19,9 +19,9 @@ import { Refusal, ToolHeader } from "./shared";
  */
 export function AuxAuditTool() {
   const qc = useQueryClient();
-  const { ws, me } = useShell();
+  const { ws } = useShell();
   const sink = useWalletSink(ws);
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const [url, setUrl] = useState("");
   const [repriced, setRepriced] = useState<number | null>(null);
   const band = TOOL_SCHEDULE.find((t) => t.key === "aux_audit")!.parts[1]!;

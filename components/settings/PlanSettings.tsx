@@ -20,7 +20,7 @@ import { fmtInt, fmtUtc } from "@/lib/format";
 import { useCan } from "@/lib/permissions/useCan";
 import { PLAN_NAME, planValue, TIERS, type EntitlementValue, type Tier } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
-import { ent } from "@/lib/session";
+import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -46,10 +46,10 @@ function show(v: EntitlementValue | undefined): string {
 export function PlanSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { ws, ents, wallet, me } = useShell();
+  const { ws, ents, wallet } = useShell();
   const canWrite = useCan("billing:write");
   const canRead = useCan("billing:read");
-  const timeZone = me?.data?.timezone ?? "UTC";
+  const timeZone = useWorkspaceTimezone();
   const router = useRouter();
   const search = useSearchParams();
   const returned = packReturn(search);

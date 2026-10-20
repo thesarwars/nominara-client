@@ -13,7 +13,7 @@ import { fmtInt, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
 import { useCan } from "@/lib/permissions/useCan";
-import { ent, useWalletSink } from "@/lib/session";
+import { ent, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { inputCls } from "@/components/onboarding/Frame";
 import { Badge } from "@/components/ui/Badge";
@@ -47,7 +47,7 @@ export function PromptsSection() {
   const pathname = usePathname();
   const search = useSearchParams();
   const qc = useQueryClient();
-  const { slug, project, ws, ents, wallet, me } = useProject();
+  const { slug, project, ws, ents, wallet } = useProject();
   const { filters, set: setFilters } = useProjectFilters(slug);
   const sink = useWalletSink(ws);
   const pid = project?.id ?? "";
@@ -55,7 +55,7 @@ export function PromptsSection() {
   // Every write on this screen is prompt:write (generate, activate, create, PATCH); manager is scoped to its projects.
   const write = useCan("prompt:write", { projectId: pid || null });
   const writeReason = reasonId(write, "prompt-write-reason");
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const mq = { timeframe: ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d", engines: filters.engines.join(",") };
 
   const matrix = useQuery({ queryKey: qk.matrix(ws ?? "", pid, mq), queryFn: async () => unwrap(await getMatrix(pid, mq), sink), enabled, staleTime: STALE.matrix, placeholderData: (p) => p });

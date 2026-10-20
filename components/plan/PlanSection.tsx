@@ -23,6 +23,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { SeverityBadge, StatusChip } from "./bits";
 import { TaskDrawer } from "./TaskDrawer";
+import { useWorkspaceTimezone } from "@/lib/session";
 
 type Sort = "impact" | "priority" | "age" | "goal";
 const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
@@ -38,10 +39,10 @@ export function PlanSection() {
   const search = useSearchParams();
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { slug, project, ws, me } = useProject();
+  const { slug, project, ws } = useProject();
   const pid = project?.id ?? "";
   const enabled = !!ws && !!project;
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const base = `/p/${slug}`;
   const tasks = useQuery({ queryKey: qk.tasks(ws ?? "", pid), queryFn: async () => unwrap(await listTasks(pid)), enabled });
   const goals = useQuery({ queryKey: qk.goals(ws ?? "", pid), queryFn: async () => unwrap(await listGoals(pid)), enabled });

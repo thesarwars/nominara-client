@@ -9,7 +9,7 @@ import { fmtDate } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { useCan } from "@/lib/permissions/useCan";
 import { qk } from "@/lib/query/keys";
-import { ent, entNumber } from "@/lib/session";
+import { ent, entNumber, useWorkspaceTimezone } from "@/lib/session";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
@@ -44,7 +44,7 @@ export function TeamSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
   const { ws, ents, me, projects } = useShell();
-  const tz = me.data?.timezone ?? "UTC";
+  const tz = useWorkspaceTimezone();
   const members = useQuery({ queryKey: qk.members(ws ?? ""), queryFn: async () => unwrap(await listMembers(ws!)), enabled: !!ws });
   const invites = useQuery({ queryKey: ["ws", ws ?? "", "invitations"], queryFn: async () => unwrap(await listInvitations(ws!)), enabled: !!ws });
   // Routes: PATCH /v1/members/{id} member:update_role, DELETE member:remove, POST/DELETE invitations member:invite,
