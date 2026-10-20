@@ -47,15 +47,28 @@ describe("STORY-184 demo backend", () => {
     expect((await call("DELETE", CHANGE, cookie)).json.error.details).toMatchObject({ reason: "plan_change_not_pending" });
   });
 
-  it("downgrade over limits (seed -> Starter): blocked with the exact list, on the preview and on the change", async () => {
+  it("STORY-077: projects over the target (seed: 3 projects, 3 members -> Starter) are named as paused at the period end and do NOT block: the change is 202", async () => {
     const cookie = await signIn();
     const p = await call("POST", `${CHANGE}/preview`, cookie, { plan_key: "starter" });
-    expect(p.json.data.blocked_by).toBe("exceeds_limits");
-    expect(p.json.data.exceeds).toContainEqual(expect.objectContaining({ kind: "structural", key: "projects.max", current: 3, excess: 2 }));
-    const c = await call("POST", CHANGE, cookie, { plan_key: "starter" });
-    expect(c.status).toBe(409);
-    expect(c.json.error.details).toMatchObject({ reason: "downgrade_exceeds_limits" });
-    expect(c.json.error.details.excess).toEqual(p.json.data.exceeds.filter((x: { kind: string }) => x.kind === "structural"));
+    expect(p.json.data.exceeds).toContainEqual(expect.objectContaining({ kind: "structural", key: "projects.max", current: 3, excess: 2, effect: "paused_at_period_end" }));
+    expect(p.json.data.blocked_by).toBeNull();
+    expect((await call("POST", CHANGE, cookie, { plan_key: "starter" })).status).toBe(202);
+  });
+
+  it("STORY-077: a seats excess (must_reduce) still blocks, on the preview and on the change, with only the must_reduce entries in the refusal", async () => {
+    const cookie = await signIn();
+    ws().members.push({ userId: "u-extra", role: "viewer" });
+    try {
+      const p = await call("POST", `${CHANGE}/preview`, cookie, { plan_key: "starter" });
+      expect(p.json.data.blocked_by).toBe("exceeds_limits");
+      expect(p.json.data.exceeds).toContainEqual(expect.objectContaining({ kind: "structural", key: "seats.max", current: 4, excess: 1, effect: "must_reduce" }));
+      const c = await call("POST", CHANGE, cookie, { plan_key: "starter" });
+      expect(c.status).toBe(409);
+      expect(c.json.error.details).toMatchObject({ reason: "downgrade_exceeds_limits" });
+      expect(c.json.error.details.excess).toEqual([expect.objectContaining({ key: "seats.max", effect: "must_reduce" })]);
+    } finally {
+      ws().members.pop();
+    }
   });
 
   it("upgrade: the quote is echoed; the same quote is accepted (202, pending upgrade, cancel refused), a different amount is quote_changed, and no quote is a 400", async () => {

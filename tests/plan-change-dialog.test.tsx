@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tier } from "@/lib/plans/snapshot";
-import { DOWNGRADE, fail, ok, PROJECT_EXCESS, QUOTE, UPGRADE } from "./helpers/plan-change";
+import { DOWNGRADE, fail, ok, PROJECT_EXCESS, PROMPT_EXCESS, QUOTE, SEAT_EXCESS, UPGRADE } from "./helpers/plan-change";
 
 vi.mock("@/lib/api/settings", () => ({ previewPlanChange: vi.fn(), changePlan: vi.fn() }));
 import * as settings from "@/lib/api/settings";
@@ -119,19 +119,41 @@ describe("STORY-184 dialog: states", () => {
     await waitFor(() => expect(s.changePlan).toHaveBeenCalledWith("starter", null, expect.any(String)));
   });
 
-  it("STORY-184 AC9: a downgrade over the target's limits lists the exact excess and REPLACES confirm with 'reduce usage first'", async () => {
-    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: "exceeds_limits", exceeds: [PROJECT_EXCESS, { kind: "structural", key: "seats.max", limit: 3, current: 5, excess: 2 }] }) as never);
+  it("STORY-184 AC9 / STORY-077: a must_reduce excess (seats) lists the exact excess and REPLACES confirm with 'reduce usage first'; the paused projects are still named", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: "exceeds_limits", exceeds: [PROJECT_EXCESS, SEAT_EXCESS] }) as never);
     const dialog = await openDialog("starter");
     await within(dialog).findByText(/reduce your usage/i);
-    expect(dialog.textContent).toMatch(/projects.*3 in use.*limit is 1.*2 over/i);
+    expect(dialog.textContent).toMatch(/seats.*5 in use.*limit is 3.*2 over/i);
     expect(dialog.textContent).toMatch(/Newest project.*Middle project/);
-    expect(dialog.textContent).toMatch(/seats.*5 in use.*limit is 3/i);
     expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
     expect(s.changePlan).not.toHaveBeenCalled();
   });
 
-  it("STORY-184 AC9: structural excess present but blocked_by null is still blocked (the list wins)", async () => {
-    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROJECT_EXCESS] }) as never);
+  it("STORY-184 AC9: a must_reduce excess present but blocked_by null is still blocked (the list wins)", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [SEAT_EXCESS] }) as never);
+    const dialog = await openDialog("starter");
+    await within(dialog).findByText(/reduce your usage/i);
+    expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
+  });
+
+  it("STORY-077 scenario 1: projects and prompts over the target are ACCEPTED; the confirmation names them as paused at the period end, never deleted, and confirm schedules the downgrade", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROJECT_EXCESS, PROMPT_EXCESS] }) as never);
+    s.changePlan.mockResolvedValue(ok({ ...PENDING, direction: "downgrade", target_plan_key: "starter", effective: "period_end" }) as never);
+    const dialog = await openDialog("starter");
+    const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+    expect(paused.textContent).toMatch(/projects.*3 in use.*limit is 1.*2 over/i);
+    expect(paused.textContent).toMatch(/Newest project.*Middle project/);
+    expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
+    expect(paused.textContent).toMatch(/never deleted/i);
+    expect(paused.textContent).toMatch(/resume automatically/i);
+    expect(dialog.textContent).not.toMatch(/reduce your usage/i);
+    await userEvent.click(within(dialog).getByRole("button", { name: /schedule downgrade to starter/i }));
+    await waitFor(() => expect(s.changePlan).toHaveBeenCalledWith("starter", null, expect.any(String)));
+  });
+
+  it("STORY-077 hazard: a structural entry with no effect (an older server) fails closed — it blocks, it is never offered as a pause", async () => {
+    const { effect: _dropped, ...noEffect } = PROJECT_EXCESS;
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [noEffect] }) as never);
     const dialog = await openDialog("starter");
     await within(dialog).findByText(/reduce your usage/i);
     expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
@@ -199,11 +221,11 @@ describe("STORY-184 dialog: refusals map to plain copy", () => {
 
   it("STORY-184 AC9: downgrade_exceeds_limits from the change call (usage rose since the preview) shows the exact excess list", async () => {
     s.previewPlanChange.mockResolvedValue(ok(DOWNGRADE) as never);
-    s.changePlan.mockResolvedValue(fail(409, "conflict", { reason: "downgrade_exceeds_limits", excess: [PROJECT_EXCESS] }) as never);
+    s.changePlan.mockResolvedValue(fail(409, "conflict", { reason: "downgrade_exceeds_limits", excess: [SEAT_EXCESS] }) as never);
     const dialog = await openDialog("starter");
     await userEvent.click(await within(dialog).findByRole("button", { name: /schedule downgrade/i }));
     await within(dialog).findByText(/reduce your usage/i);
-    expect(dialog.textContent).toMatch(/projects.*3 in use.*limit is 1/i);
+    expect(dialog.textContent).toMatch(/seats.*5 in use.*limit is 3/i);
     expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
   });
 

@@ -28,7 +28,7 @@ vi.mock("@/lib/api/workspaces", () => ({ getWorkspaceSummary: (...a: unknown[]) 
 
 function project(over: Partial<ProjectListItem> = {}): ProjectListItem {
   return {
-    id: "11111111-1111-4111-8111-111111111111", name: "Acme", slug: "acme", root_domain: "acme.com", kind: "brand", status: "active", discovery_status: "completed",
+    id: "11111111-1111-4111-8111-111111111111", name: "Acme", slug: "acme", root_domain: "acme.com", kind: "brand", status: "active", paused_by_downgrade_at: null, discovery_status: "completed",
     prompts_active: 10, prompts_cap: 50, open_task_count: 0, open_tasks_by_severity: { critical: 0, high: 0, medium: 0, low: 0 }, domain_verified_at: null, created_at: "2026-10-01T00:00:00Z",
     visibility_blended: 40, visibility_delta_30d: 2, rendering_quality: null, rendering_delta_30d: null, source_coverage: null, aux_score_current: null, sentiment_score: null, sentiment_delta_30d: null,
     sentiment_band: null, confidence: "high", engine_scores: null, sparkline_30d: null, demo_seeded: false, ...over,
