@@ -27,7 +27,7 @@ test.describe("STORY-086 shell", () => {
 
   test("STORY-086 scenario 1: the sidebar is on every authenticated route and offers the same workspace projects on each", async ({ page }) => {
     const seen = new Set<string>();
-    for (const route of ["/", "/tools", "/action-items", "/settings/billing", "/p/hubspot-crm/overview", "/p/hubspot-crm/reports"]) {
+    for (const route of ["/", "/tools", "/action-items", "/settings/billing", "/p/stripe-payments/overview", "/p/stripe-payments/reports"]) {
       await page.goto(route);
       await expect(sidebar(page)).toBeVisible();
       await expect(sidebar(page).getByRole("link", { name: /Command Center/ })).toBeVisible();
@@ -54,7 +54,7 @@ test.describe("STORY-086 shell", () => {
   });
 
   test("STORY-086 scenario 3: the section bar holds the nine sections in the fixed order", async ({ page }) => {
-    await page.goto("/p/hubspot-crm/overview");
+    await page.goto("/p/stripe-payments/overview");
     await expect(sectionBar(page)).toBeVisible();
     const labels = await sectionBar(page).locator("> *").evaluateAll((els) => els.map((e) => (e.textContent ?? "").replace(/\s*·.*$/, "").trim()));
     expect(labels).toEqual(SECTION_LABELS);
@@ -83,7 +83,7 @@ test.describe("STORY-086 shell", () => {
 
   test("STORY-086 scenario 8: reloading any section reproduces the exact view, even with this browser's memory gone", async ({ page }) => {
     for (const key of SECTION_KEYS) {
-      await page.goto(`/p/hubspot-crm/${key}?tf=7d&engines=gemini`);
+      await page.goto(`/p/stripe-payments/${key}?tf=7d&engines=gemini`);
       await expect(page.getByRole("button", { name: /Last 7 days/ })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: /Engines: 1/ })).toBeVisible();
       // The recipient of a shared link has no local memory: the URL alone must carry the view.
@@ -93,16 +93,16 @@ test.describe("STORY-086 shell", () => {
       await expect(page).toHaveURL(/engines=gemini/);
       await expect(page.getByRole("button", { name: /Last 7 days/ })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: /Engines: 1/ })).toBeVisible();
-      await expect(sectionBar(page).getByRole("link", { name: SECTION_LABELS[SECTION_KEYS.indexOf(key)]!, exact: true }).first()).toHaveAttribute("href", new RegExp(`/p/hubspot-crm/${key}\\?.*tf=7d.*engines=gemini|/p/hubspot-crm/${key}\\?.*engines=gemini.*tf=7d`));
+      await expect(sectionBar(page).getByRole("link", { name: SECTION_LABELS[SECTION_KEYS.indexOf(key)]!, exact: true }).first()).toHaveAttribute("href", new RegExp(`/p/stripe-payments/${key}\\?.*tf=7d.*engines=gemini|/p/stripe-payments/${key}\\?.*engines=gemini.*tf=7d`));
     }
   });
 
   test("STORY-086 scenario 9: changing one filter updates the URL once and the view, with one request wave", async ({ page }) => {
-    await page.goto("/p/hubspot-crm/overview?tf=30d");
+    await page.goto("/p/stripe-payments/overview?tf=30d");
     await expect(page.getByText("Blended")).toBeVisible({ timeout: 60_000 });
     const posts: string[] = [];
     page.on("request", (r) => {
-      if (r.method() === "POST" && r.headers()["next-action"]) posts.push(r.url());
+      if (r.method() === "POST" && r.headers()["next-action"]) posts.push(r.postData() ?? "");
     });
     await page.getByRole("button", { name: /Last 30 days/ }).click();
     await page.getByRole("menuitem", { name: /Last 7 days/ }).click();
@@ -112,12 +112,14 @@ test.describe("STORY-086 shell", () => {
     let last = -1;
     await expect.poll(async () => { const n = posts.length; const still = n === last; last = n; await page.waitForTimeout(700); return still && n > 0; }, { timeout: 30_000 }).toBe(true);
     // Scorecards and the Growth Map: two payloads, each once. (The unit test pins the exact per-payload count.)
-    expect(posts.length).toBe(2);
+    // Count only the payloads that carry the filter: an unrelated stale-query refetch (the polling fallback) is not a
+    // second wave, but a duplicated filtered fetch still is.
+    expect(posts.filter((b) => b.includes('"timeframe":"7d"')).length).toBe(2);
   });
 
   test("STORY-086 Nav AC9: the main canvas is at most 1600 px wide with 24 px gutters", async ({ page }) => {
     await page.setViewportSize({ width: 2200, height: 1000 });
-    for (const route of ["/", "/tools", "/action-items", "/p/hubspot-crm/overview"]) {
+    for (const route of ["/", "/tools", "/action-items", "/p/stripe-payments/overview"]) {
       await page.goto(route);
       const canvas = page.locator('[class*="max-w-[1600px]"]').first();
       await expect(canvas).toBeVisible({ timeout: 60_000 });
