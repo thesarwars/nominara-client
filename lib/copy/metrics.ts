@@ -143,6 +143,7 @@ export const PLAN_CHANGE_COPY = {
   pausedByPersonLabel: "paused",
   pausedByPlanExplain: "Paused when your plan changed to one with lower limits. Its data is kept, and it resumes automatically if you upgrade.",
   pausedPromptsIn: (project: string) => `In ${project}.`,
+  resumeRefused: (server: string) => `${server}. Archive a prompt you no longer need to make room, or upgrade your plan.`,
   pausedProjects: (names: string) => `Paused first, most recently created first: ${names}`,
   pausedNote:
     "At the end of this billing period, the most recently created projects and prompts above the new limits are paused. They are never deleted and their data is kept; you get an email with the list. They resume automatically if you upgrade again.",

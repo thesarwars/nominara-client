@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { MatrixRow, PromptListItem } from "@/lib/api/contract";
-import { unwrap } from "@/lib/api/errors";
+import { ApiError, unwrap } from "@/lib/api/errors";
+import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
 import { getTopics } from "@/lib/api/projects";
 import { createPrompt, getDisplacements, getMatrix, listPrompts, renameTopic, updatePrompt } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
@@ -118,7 +119,15 @@ export function PromptsSection() {
     qc.invalidateQueries({ queryKey: qk.matrix(ws ?? "", pid) });
     qc.invalidateQueries({ queryKey: qk.projects(ws ?? "") });
   };
-  const patch = useMutation({ mutationFn: async (a: { id: string; body: Parameters<typeof updatePrompt>[1] }) => unwrap(await updatePrompt(a.id, a.body)), onSuccess: invalidate });
+  // STORY-077: a refused row action (a resume past the plan's cap after a downgrade, 403 entitlement_exceeded) is SAID,
+  // never swallowed; the next action clears it.
+  const [rowError, setRowError] = useState<string | null>(null);
+  const patch = useMutation({
+    mutationFn: async (a: { id: string; body: Parameters<typeof updatePrompt>[1] }) => unwrap(await updatePrompt(a.id, a.body)),
+    onMutate: () => setRowError(null),
+    onSuccess: invalidate,
+    onError: (e: Error) => setRowError(e instanceof ApiError && e.problem.code === "entitlement_exceeded" ? PLAN_CHANGE_COPY.resumeRefused(e.message) : e.message),
+  });
   const add = useMutation({
     mutationFn: async () => unwrap(await createPrompt(pid, draft)),
     onSuccess: () => {
@@ -216,6 +225,12 @@ export function PromptsSection() {
           </form>
         )}
       </section>
+
+      {rowError && (
+        <p role="alert" className="text-[13px] text-critical">
+          {rowError}
+        </p>
+      )}
 
       {topics.data && topics.data.length > 0 && (
         <section aria-label="Topics" className="flex flex-wrap items-center gap-2">
