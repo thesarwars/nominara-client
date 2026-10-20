@@ -130,7 +130,8 @@ export async function settle<T>(call: Promise<{ data?: { data: T } | unknown; er
     const wallet = parseWalletHeaders(response.headers);
     const demo = response.headers.get(DEMO_SOURCE_HEADER) === "demo" ? ({ demo: true } as const) : {};
     if (error !== undefined || !response.ok) return { ok: false, status: response.status, error: toProblem(error, response.status), wallet, ...demo };
-    return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta, pagination: (data as { pagination?: Pagination }).pagination, ...demo };
+    const etag = response.headers.get("etag") ?? undefined;
+    return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta, pagination: (data as { pagination?: Pagination }).pagination, ...demo, ...(etag ? { etag } : {}) };
   } catch {
     return { ok: false, status: 503, error: { code: "degraded", message: "The service could not be reached.", request_id: "" }, wallet: null };
   }

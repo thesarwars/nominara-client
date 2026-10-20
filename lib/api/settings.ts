@@ -9,9 +9,12 @@ export async function getWorkspace(id: string): Promise<ApiResult<WorkspaceDetai
   return settle((await client()).GET("/v1/workspaces/{id}", params({ id })));
 }
 
-/** Region is fixed at creation; only name and timezone change here. */
-export async function updateWorkspace(id: string, body: { name?: string; timezone?: string }): Promise<ApiResult<WorkspaceUpdated>> {
-  return settle((await client()).PATCH("/v1/workspaces/{id}", { ...params({ id }), body }));
+/**
+ * Region is fixed at creation; only name and timezone change here. The API refuses this PATCH without `If-Match`
+ * (optimistic concurrency), so pass the `etag` from the `getWorkspace` (or previous update) result; a stale one is a 409.
+ */
+export async function updateWorkspace(id: string, body: { name?: string; timezone?: string }, etag?: string): Promise<ApiResult<WorkspaceUpdated>> {
+  return settle((await client()).PATCH("/v1/workspaces/{id}", { ...params({ id }), body, ...(etag ? { headers: { "If-Match": etag } } : {}) }));
 }
 
 /** One-way: typed confirmation, then a 30-day grace period (FR-SET-01). */
