@@ -66,7 +66,35 @@ describe("STORY-077 · a refused resume is said, not swallowed", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: /resume tracking/i }));
     await waitFor(() => expect(prompts.updatePrompt).toHaveBeenCalledWith("pr1", { status: "active" }));
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(/this plan allows 40 active prompts per project/);
-    expect(alert.textContent).toMatch(/archive/i);
+    // Review round 3: built from details (key, limit), not the server's lowercase message pasted into a sentence.
+    expect(alert.textContent).toBe("Your plan allows 40 active prompts in this project. Pause or archive an active prompt to make room, or upgrade your plan.");
+  });
+
+  it("review round 3 · a workspace-wide refusal (prompts.max_total) says the limit is across the workspace, and that room comes from an ACTIVE prompt in any project", async () => {
+    vi.mocked(prompts.updatePrompt).mockResolvedValue({
+      ok: false,
+      status: 403,
+      error: { code: "entitlement_exceeded", message: "this plan allows 30 active prompts in the workspace", details: { key: "prompts.max_total", limit: 30, current: 30 }, request_id: "r" },
+      wallet: null,
+    } as never);
+    wrap(<PromptsSection />);
+    await userEvent.click(await screen.findByRole("button", { name: /actions for best crm/i }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /resume tracking/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Your plan allows 30 active prompts across the workspace. Pause or archive an active prompt in any project to make room, or upgrade your plan.");
+  });
+
+  it("review round 3 · a refusal with no usable details still reads as a sentence, never the raw message", async () => {
+    vi.mocked(prompts.updatePrompt).mockResolvedValue({
+      ok: false,
+      status: 403,
+      error: { code: "entitlement_exceeded", message: "lowercase server words", request_id: "r" },
+      wallet: null,
+    } as never);
+    wrap(<PromptsSection />);
+    await userEvent.click(await screen.findByRole("button", { name: /actions for best crm/i }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /resume tracking/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Your plan has no room to track another prompt. Pause or archive an active prompt to make room, or upgrade your plan.");
   });
 });

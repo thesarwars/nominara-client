@@ -8,6 +8,10 @@ import { DOWNGRADE, fail, ok, PROJECT_EXCESS, PROMPT_EXCESS, QUOTE, SEAT_EXCESS,
 
 vi.mock("@/lib/api/settings", () => ({ previewPlanChange: vi.fn(), changePlan: vi.fn() }));
 vi.mock("@/lib/api/projects", () => ({ listProjects: vi.fn() }));
+// STORY-077 review round 3: the Paused list reads project names from the shell's own projects query (useShell), never a
+// second query on the same cache key with a different fetcher.
+const shell = vi.hoisted(() => ({ projects: { data: undefined as unknown, isPending: true, isError: false } }));
+vi.mock("@/components/shell/useShell", () => ({ useShell: () => shell }));
 import * as settings from "@/lib/api/settings";
 import * as projectsApi from "@/lib/api/projects";
 import { PlanChangeDialog } from "@/components/settings/PlanChangeDialog";
@@ -37,6 +41,7 @@ async function openDialog(target: Tier = "business", cancellable = false) {
 beforeEach(() => {
   vi.resetAllMocks();
   onOpenChange.mockClear();
+  shell.projects = { data: undefined, isPending: true, isError: false };
 });
 afterEach(cleanup);
 
@@ -154,24 +159,52 @@ describe("STORY-184 dialog: states", () => {
   });
 
   it("STORY-077 AC1 ('which projects, how many prompts'): a per-project prompts row in the Paused list names its project", async () => {
-    vi.mocked(projectsApi.listProjects).mockResolvedValue(ok([{ id: PROMPT_EXCESS.project_id, name: "Docs site" }]) as never);
+    shell.projects = { data: [{ id: PROMPT_EXCESS.project_id, name: "Docs site" }], isPending: false, isError: false };
     s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROMPT_EXCESS] }) as never);
     const dialog = await openDialog("starter");
     const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
     await waitFor(() => expect(paused.textContent).toMatch(/Docs site/));
     expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
+    expect(projectsApi.listProjects, "no second fetcher on qk.projects: the shell's query is the one").not.toHaveBeenCalled();
   });
 
   it("STORY-077 AC1 (review round 1): while the project name is loading, or its lookup failed, the per-project row still says it is ONE project's prompts", async () => {
-    for (const lookup of [new Promise(() => {}), Promise.resolve(fail(500, "internal"))]) {
+    for (const lookup of [{ data: undefined, isPending: true, isError: false }, { data: undefined, isPending: false, isError: true }]) {
       cleanup();
-      vi.mocked(projectsApi.listProjects).mockReturnValue(lookup as never);
+      shell.projects = lookup;
       s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROMPT_EXCESS] }) as never);
       const dialog = await openDialog("starter");
       const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
       await waitFor(() => expect(paused.textContent).toMatch(/In one project\./));
       expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
     }
+  });
+
+  // STORY-077 review round 3 (major): the slot figures ("35 in use, 5 over") are the guard's, and a project the cut-over
+  // pauses takes all its prompts with it, so they can say FEWER than the cut-over pauses. The server now sends the exact
+  // counts (`paused`, `items[].prompts`): each is shown, and the total is said only when every figure came back.
+  it("STORY-077 review round 3: a paused project is named with the prompts that pause WITH it, each prompt row says how many it pauses, and the total is exact", async () => {
+    shell.projects = { data: [{ id: PROMPT_EXCESS.project_id, name: "Docs site" }], isPending: false, isError: false };
+    const projects = { ...PROJECT_EXCESS, paused: 2, items: [{ ...PROJECT_EXCESS.items[0]!, prompts: 20 }, { ...PROJECT_EXCESS.items[1]!, prompts: 0 }] };
+    const total = { kind: "structural", key: "prompts.max_total", limit: 30, current: 40, excess: 10, effect: "paused_at_period_end", paused: 0 };
+    const perProject = { ...PROMPT_EXCESS, paused: 5 };
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [projects, total, perProject] }) as never);
+    const dialog = await openDialog("starter");
+    const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+    expect(paused.textContent).toMatch(/Newest project \(and its 20 prompts\)/);
+    expect(paused.textContent).not.toMatch(/Middle project \(and its 0 prompts\)/);
+    expect(paused.textContent).toMatch(/No more prompts are paused for this limit/);
+    await waitFor(() => expect(paused.textContent).toMatch(/Docs site: 5 prompts are paused/));
+    expect(paused.textContent).toMatch(/In all, 25 prompts are paused/);
+    expect(paused.textContent).toMatch(/A paused project's prompts pause with it/);
+  });
+
+  it("STORY-077 review round 3: absence is not zero — with no exact counts (an older server) no paused count and no total is invented", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROJECT_EXCESS, PROMPT_EXCESS] }) as never);
+    const dialog = await openDialog("starter");
+    const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+    expect(paused.textContent).toMatch(/Newest project.*Middle project/);
+    expect(paused.textContent).not.toMatch(/In all,|prompts are paused\.|No more prompts|and its 0/);
   });
 
   it("STORY-077 hazard: a structural entry with no effect (an older server) fails closed — it blocks, it is never offered as a pause", async () => {
