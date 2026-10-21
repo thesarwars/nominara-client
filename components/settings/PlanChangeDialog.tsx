@@ -238,7 +238,9 @@ function Paused({ ws, planName, paused }: { ws: string; planName: string; paused
           <li key={i}>
             {COPY.overRow(entitlementLabel(x.key), fmtInt(x.current), planName, fmtInt(x.limit), fmtInt(x.excess))}
             {x.items && x.items.length > 0 && <span className="block text-muted">{COPY.pausedProjects(x.items.map((p) => p.name).join(", "))}</span>}
-            {nameOf(x.project_id) !== undefined && <span className="block text-muted">{COPY.pausedPromptsIn(nameOf(x.project_id)!)}</span>}
+            {typeof x.project_id === "string" && (
+              <span className="block text-muted">{nameOf(x.project_id) !== undefined ? COPY.pausedPromptsIn(nameOf(x.project_id)!) : COPY.pausedPromptsInOneProject}</span>
+            )}
           </li>
         ))}
       </ul>

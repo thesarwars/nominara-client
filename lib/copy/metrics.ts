@@ -143,6 +143,8 @@ export const PLAN_CHANGE_COPY = {
   pausedByPersonLabel: "paused",
   pausedByPlanExplain: "Paused when your plan changed to one with lower limits. Its data is kept, and it resumes automatically if you upgrade.",
   pausedPromptsIn: (project: string) => `In ${project}.`,
+  /** While the project's name is loading, or its lookup failed: the row still says it is one project's prompts. */
+  pausedPromptsInOneProject: "In one project.",
   resumeRefused: (server: string) => `${server}. Archive a prompt you no longer need to make room, or upgrade your plan.`,
   pausedProjects: (names: string) => `Paused first, most recently created first: ${names}`,
   pausedNote:
