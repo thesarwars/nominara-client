@@ -9,7 +9,8 @@ import { fail } from "./helpers/plan-change";
  * The owner saw "Couldn't save — this endpoint requires an If-Match header carrying the current ETag" when changing the
  * timezone. The save must echo the ETag the screen loaded; a stale ETag (someone else saved first) reloads the row.
  */
-vi.mock("@/components/shell/useShell", () => ({ useShell: () => ({ ws: "w1", ents: { data: { plan_key: "growth", entitlement_version: 1, entitlements: {} } } }) }));
+// `me` as the real shell always serves it: useCan (STORY-019) reads the caller from it.
+vi.mock("@/components/shell/useShell", () => ({ useShell: () => ({ ws: "w1", me: { data: { user: { user_id: "u1" } } }, ents: { data: { plan_key: "growth", entitlement_version: 1, entitlements: {} } } }) }));
 vi.mock("@/lib/session", async (orig) => ({ ...(await orig<object>()), useWorkspaces: () => ({ data: [{ workspace_id: "w1", role: "owner" }] }) }));
 vi.mock("@/lib/api/settings", () => ({ getWorkspace: vi.fn(), updateWorkspace: vi.fn(), deleteWorkspace: vi.fn() }));
 import * as settings from "@/lib/api/settings";
