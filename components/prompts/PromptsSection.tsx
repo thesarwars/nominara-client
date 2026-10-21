@@ -187,7 +187,7 @@ export function PromptsSection() {
             </span>
           ) : (
             <>
-              <Button size="sm" variant="primary" onClick={() => setGenerating(true)} disabled={!write.allowed} aria-describedby={writeReason}>
+              <Button size="sm" variant="primary" onClick={() => setGenerating(true)} disabled={!write.allowed || summary === undefined} aria-describedby={writeReason}>
                 <Icon name="plus" size={14} /> Generate prompts
               </Button>
               <Button size="sm" onClick={() => setAdding((a) => !a)} disabled={!write.allowed} aria-describedby={writeReason}>

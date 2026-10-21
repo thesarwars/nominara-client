@@ -43,10 +43,11 @@ test.describe("STORY-086 shell", () => {
     await expect(sectionBar(page)).toHaveCount(0);
     // A client-side navigation (no reload), so a leftover layout would persist rather than be rebuilt.
     await sidebar(page).locator('a[href^="/p/"]').first().click();
-    await expect(page).toHaveURL(/\/p\//);
+    // A client-side navigation to a route the dev server has not compiled yet waits on that compile: same 60 s budget the other waits here use.
+    await expect(page).toHaveURL(/\/p\//, { timeout: 60_000 });
     await expect(sectionBar(page)).toBeVisible();
     await sidebar(page).getByRole("link", { name: /Command Center/ }).click();
-    await expect(page).toHaveURL(/^[^?#]*\/(\?.*)?$/);
+    await expect(page).toHaveURL(/^[^?#]*\/(\?.*)?$/, { timeout: 60_000 });
     await expect(sectionBar(page)).toHaveCount(0);
     await expect(page.getByText("Filters apply to every section")).toHaveCount(0);
     await sidebar(page).getByRole("link", { name: /Tools/ }).click();
@@ -121,13 +122,16 @@ test.describe("STORY-086 shell", () => {
     await page.setViewportSize({ width: 2200, height: 1000 });
     for (const route of ["/", "/tools", "/action-items", "/p/stripe-payments/overview"]) {
       await page.goto(route);
-      const canvas = page.locator('[class*="max-w-[1600px]"]').first();
-      await expect(canvas).toBeVisible({ timeout: 60_000 });
-      const m = await canvas.evaluate((el) => {
-        const cs = getComputedStyle(el);
-        return { width: el.getBoundingClientRect().width, max: cs.maxWidth, padL: cs.paddingLeft, padR: cs.paddingRight };
-      });
-      expect(m, route).toMatchObject({ max: "1600px", padL: "24px", padR: "24px" });
+      // Re-resolve the canvas on every attempt: a skeleton canvas is swapped for the real one when the route's data lands, and
+      // measuring a node that has just been detached reads "" for every property (the assertion below is unchanged).
+      const measure = () =>
+        page.locator('[class*="max-w-[1600px]"]').first().evaluate((el) => {
+          const cs = getComputedStyle(el);
+          return { width: el.getBoundingClientRect().width, max: cs.maxWidth, padL: cs.paddingLeft, padR: cs.paddingRight };
+        });
+      await expect(page.locator('[class*="max-w-[1600px]"]').first()).toBeVisible({ timeout: 60_000 });
+      await expect.poll(measure, { message: route, timeout: 15_000 }).toMatchObject({ max: "1600px", padL: "24px", padR: "24px" });
+      const m = await measure();
       expect(m.width, route).toBeLessThanOrEqual(1600);
     }
   });
