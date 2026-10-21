@@ -30,6 +30,37 @@ export function pauseLabel(row: { status: string; paused_by_downgrade_at?: strin
   return pausedByDowngrade(row) ? PLAN_CHANGE_COPY.pausedByPlanLabel : PLAN_CHANGE_COPY.pausedByPersonLabel;
 }
 
+/**
+ * STORY-077 review round 3: how many prompts the cut-over pauses in all, from the server's exact counts (each named
+ * project's `items[].prompts`, plus `paused` on the two prompt keys). Null when any of those figures is absent (an older
+ * server): absence is not zero, so no total is said.
+ */
+export function pausedPromptTotal(paused: readonly StructuralExcess[]): number | null {
+  let total = 0;
+  for (const x of paused) {
+    if (x.key === "projects.max") {
+      for (const item of x.items ?? []) {
+        if (typeof item.prompts !== "number") return null;
+        total += item.prompts;
+      }
+    } else if (x.key === "prompts.max_total" || x.key === "prompts.max_per_project") {
+      if (typeof x.paused !== "number") return null;
+      total += x.paused;
+    }
+  }
+  return total;
+}
+
+/** STORY-077 review round 3: a refused resume (403 entitlement_exceeded) as one sentence, built from `details`. */
+export function resumeRefusalText(details: Record<string, unknown> | undefined, fmt: (n: number) => string): string {
+  const limit = details?.limit;
+  if (typeof limit === "number" && Number.isFinite(limit)) {
+    if (details?.key === "prompts.max_per_project") return PLAN_CHANGE_COPY.resumeRefusedPerProject(fmt(limit));
+    if (details?.key === "prompts.max_total") return PLAN_CHANGE_COPY.resumeRefusedTotal(fmt(limit));
+  }
+  return PLAN_CHANGE_COPY.resumeRefusedUnknown;
+}
+
 /** A key for ONE opened confirmation. The wire wrapper never makes one: a retry must carry the same key (STORY-184 AC16). */
 export function newPlanChangeKey(): string {
   return `plan-change-${crypto.randomUUID()}`;

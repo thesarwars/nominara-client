@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { MatrixRow, PromptListItem } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
+import { resumeRefusalText } from "@/lib/billing/plan-change";
 import { getTopics } from "@/lib/api/projects";
 import { createPrompt, getDisplacements, getMatrix, listPrompts, renameTopic, updatePrompt } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
@@ -126,7 +126,7 @@ export function PromptsSection() {
     mutationFn: async (a: { id: string; body: Parameters<typeof updatePrompt>[1] }) => unwrap(await updatePrompt(a.id, a.body)),
     onMutate: () => setRowError(null),
     onSuccess: invalidate,
-    onError: (e: Error) => setRowError(e instanceof ApiError && e.problem.code === "entitlement_exceeded" ? PLAN_CHANGE_COPY.resumeRefused(e.message) : e.message),
+    onError: (e: Error) => setRowError(e instanceof ApiError && e.problem.code === "entitlement_exceeded" ? resumeRefusalText(e.problem.details, fmtInt) : e.message),
   });
   const add = useMutation({
     mutationFn: async () => unwrap(await createPrompt(pid, draft)),

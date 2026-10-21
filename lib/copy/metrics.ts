@@ -145,10 +145,23 @@ export const PLAN_CHANGE_COPY = {
   pausedPromptsIn: (project: string) => `In ${project}.`,
   /** While the project's name is loading, or its lookup failed: the row still says it is one project's prompts. */
   pausedPromptsInOneProject: "In one project.",
-  resumeRefused: (server: string) => `${server}. Archive a prompt you no longer need to make room, or upgrade your plan.`,
+  /** A per-project row's subject while its project's name is loading or failed. */
+  oneProject: "In one project",
+  /** A refused resume (403 entitlement_exceeded), built from `details` (review round 3), never the server's raw message. */
+  resumeRefusedPerProject: (limit: string) => `Your plan allows ${limit} active prompts in this project. Pause or archive an active prompt to make room, or upgrade your plan.`,
+  resumeRefusedTotal: (limit: string) => `Your plan allows ${limit} active prompts across the workspace. Pause or archive an active prompt in any project to make room, or upgrade your plan.`,
+  resumeRefusedUnknown: "Your plan has no room to track another prompt. Pause or archive an active prompt to make room, or upgrade your plan.",
   pausedProjects: (names: string) => `Paused first, most recently created first: ${names}`,
+  /** STORY-077 review round 3: a named project with the prompts the cut-over pauses WITH it (the server's exact count). */
+  pausedProjectWithPrompts: (name: string, n: number, shown: string) => `${name} (and its ${shown} ${n === 1 ? "prompt" : "prompts"})`,
+  /** The exact number a prompt row pauses (`paused`), on a workspace row and on a per-project row. */
+  pausedPromptsCount: (n: number, shown: string) => (n === 1 ? "1 prompt is paused." : `${shown} prompts are paused.`),
+  pausedPromptsCountIn: (project: string, n: number, shown: string) => `${project}: ${n === 1 ? "1 prompt is paused." : `${shown} prompts are paused.`}`,
+  pausedPromptsNone: "No more prompts are paused for this limit.",
+  /** Said only when every figure came back: absence is not zero. */
+  pausedPromptsTotal: (n: number, shown: string) => (n === 1 ? "In all, 1 prompt is paused." : `In all, ${shown} prompts are paused.`),
   pausedNote:
-    "At the end of this billing period, the most recently created projects and prompts above the new limits are paused. They are never deleted and their data is kept; you get an email with the list. They resume automatically if you upgrade again.",
+    "At the end of this billing period, the most recently created projects and prompts above the new limits are paused. A paused project's prompts pause with it. They are never deleted and their data is kept; you get an email with the list. They resume automatically if you upgrade again.",
   reduceFirst: "Reduce your usage to the limits above first, then come back. Nothing has been changed.",
   lostHeading: "What you lose on that plan",
   lostFeature: (label: string) => `${label} is no longer included.`,
