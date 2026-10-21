@@ -162,6 +162,18 @@ describe("STORY-184 dialog: states", () => {
     expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
   });
 
+  it("STORY-077 AC1 (review round 1): while the project name is loading, or its lookup failed, the per-project row still says it is ONE project's prompts", async () => {
+    for (const lookup of [new Promise(() => {}), Promise.resolve(fail(500, "internal"))]) {
+      cleanup();
+      vi.mocked(projectsApi.listProjects).mockReturnValue(lookup as never);
+      s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROMPT_EXCESS] }) as never);
+      const dialog = await openDialog("starter");
+      const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+      await waitFor(() => expect(paused.textContent).toMatch(/In one project\./));
+      expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
+    }
+  });
+
   it("STORY-077 hazard: a structural entry with no effect (an older server) fails closed — it blocks, it is never offered as a pause", async () => {
     const { effect: _dropped, ...noEffect } = PROJECT_EXCESS;
     s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [noEffect] }) as never);
