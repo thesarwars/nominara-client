@@ -165,8 +165,10 @@ describe("STORY-086 Query AC2 (scenario 11): every realtime event maps to a prec
 });
 
 /**
- * Each event's exact invalidation set, written from the event-to-surface mapping (ui-ux §2: what each event makes stale), NOT read back
- * from lib/query/realtime-map.ts. A handler that widens its key list, or drops a surface, fails here. Events that only write the cache
+ * Each event's exact invalidation set: a CHARACTERISATION SNAPSHOT of lib/query/realtime-map.ts, approved in review. There is no
+ * reference source for it: ui-ux §2 says only that every event maps to a precise key, and api-specification Decision D4 says no key
+ * list is defined in the references. Do not read this table as spec. If the owner publishes the map (ui-ux §2 / STORY-026 AC10), cite
+ * it here and re-derive the table from it. A handler that widens its key list, or drops a surface, fails here. Events that only write the cache
  * (setQueryData) or touch no query are listed with [].
  */
 const W = "w1";

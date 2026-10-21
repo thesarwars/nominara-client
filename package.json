@@ -16,7 +16,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:forwarded-for": "node scripts/check-forwarded-for.mjs",
-    "check:client-pin": "node scripts/check-client-pin.mjs",
+    "check:client-pin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-client-pin.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:api-mode": "playwright test -c playwright.api-mode.config.ts",
