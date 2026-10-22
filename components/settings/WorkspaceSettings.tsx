@@ -6,11 +6,13 @@ import { unwrap } from "@/lib/api/errors";
 import { deleteWorkspace, updateWorkspace } from "@/lib/api/settings";
 import { fmtDate } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { ent, useWorkspaceDetail, useWorkspaces } from "@/lib/session";
+import { ent, useWorkspaceDetail } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
+import { useCan } from "@/lib/permissions/useCan";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlay";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/States";
 import { field, Section } from "./SettingsShell";
@@ -34,8 +36,8 @@ export function WorkspaceSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
   const { ws, ents } = useShell();
-  const workspaces = useWorkspaces();
-  const role = workspaces.data?.find((x) => x.workspace_id === ws)?.role;
+  // STORY-019 AC1: the matrix decides (workspace:delete), with its reason and its step-up expectation.
+  const canDelete = useCan("workspace:delete");
   const key = qk.workspace(ws ?? "");
   // The ETag travels with the row: the PATCH must echo it as If-Match, or the API refuses the save.
   const w = useWorkspaceDetail(ws);
@@ -140,9 +142,10 @@ export function WorkspaceSettings() {
         <p className="mt-2 text-[12px] text-muted">Custom weights are an Enterprise setting; when set, they are shown here and stamped into every export.</p>
       </Section>
       <Section title="Delete workspace" subtitle="Removes every project, answer and report after a 30-day grace period">
-        <Button size="sm" variant="danger" onClick={() => setDel(true)} disabled={!!d.deletion_scheduled_at || role !== "owner"}>
+        <Button size="sm" variant="danger" onClick={() => setDel(true)} disabled={!!d.deletion_scheduled_at || !canDelete.allowed} aria-describedby={reasonId(canDelete, "delete-perm-reason")}>
           Delete workspace…
         </Button>
+        <PermissionReason id="delete-perm-reason" can={canDelete} className="ml-2" />
       </Section>
       <Modal open={del} onOpenChange={setDel} title="Delete this workspace?" description="This cannot be undone after the grace period.">
         <form
@@ -153,7 +156,7 @@ export function WorkspaceSettings() {
           }}
         >
           <label htmlFor="del-slug" className="block text-fg-2">
-            Type <span className="font-mono text-fg">{d.slug}</span> to confirm. You may be asked to sign in again.
+            Type <span className="font-mono text-fg">{d.slug}</span> to confirm.{canDelete.stepUp && " You may be asked to sign in again."}
           </label>
           <input id="del-slug" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" className={field} />
           <div className="flex justify-end gap-2">

@@ -8,6 +8,7 @@ import { CreditPacks } from "@/components/settings/CreditPacks";
 import { BillingSettings } from "@/components/settings/BillingSettings";
 import { PromptsSection } from "@/components/prompts/PromptsSection";
 import { SchedulePanel } from "@/components/overview/SchedulePanel";
+import { WorkspaceSettings } from "@/components/settings/WorkspaceSettings";
 import type { ApiResult } from "@/lib/api/contract";
 
 /**
@@ -18,7 +19,7 @@ import type { ApiResult } from "@/lib/api/contract";
 vi.mock("@/lib/env", () => ({ IS_DEMO: false, DATA_SOURCE: "api" }));
 vi.mock("@/lib/api/session", () => ({ listWorkspaces: vi.fn(), getWallet: vi.fn() }));
 vi.mock("@/lib/api/workspaces", () => ({ inviteMember: vi.fn(), listMembers: vi.fn() }));
-vi.mock("@/lib/api/settings", () => ({ changeRole: vi.fn(), listInvitations: vi.fn(), removeMember: vi.fn(), revokeInvitation: vi.fn(), transferOwnership: vi.fn(), listCreditPacks: vi.fn(), purchasePack: vi.fn(), setAutoTopup: vi.fn() }));
+vi.mock("@/lib/api/settings", () => ({ changeRole: vi.fn(), listInvitations: vi.fn(), removeMember: vi.fn(), revokeInvitation: vi.fn(), transferOwnership: vi.fn(), listCreditPacks: vi.fn(), purchasePack: vi.fn(), setAutoTopup: vi.fn(), getWorkspace: vi.fn(), updateWorkspace: vi.fn(), deleteWorkspace: vi.fn() }));
 vi.mock("@/lib/api/prompts", () => ({ createPrompt: vi.fn(), getDisplacements: vi.fn(), getMatrix: vi.fn(), listPrompts: vi.fn(), renameTopic: vi.fn(), updatePrompt: vi.fn(), previewPromptActivation: vi.fn(), activatePrompts: vi.fn(), generateBatch: vi.fn() }));
 vi.mock("@/lib/api/projects", () => ({ getTopics: vi.fn() }));
 vi.mock("@/lib/api/tracking", () => ({ estimateRun: vi.fn(), triggerDeepScan: vi.fn(), undoRun: vi.fn() }));
@@ -199,5 +200,31 @@ describe("STORY-019 Billing: billing:write", () => {
     const setUp = await screen.findByRole("button", { name: "Set up" });
     await waitFor(() => expect(setUp).toHaveAccessibleDescription("Requires Owner or Admin access"));
     expect(setUp).toBeDisabled();
+  });
+});
+
+describe("STORY-019 AC1 Workspace settings: workspace:delete", () => {
+  const workspace = { id: "w1", name: "W", slug: "w", timezone: "UTC", region: "us-east-1", deletion_scheduled_at: null };
+  const stub = (role: string) => {
+    setup(role);
+    vi.mocked(settings.getWorkspace).mockResolvedValue(ok(workspace) as never);
+  };
+
+  it("STORY-019 AC1: an admin sees 'Delete workspace…' DISABLED (not hidden) naming the matrix's granted_to, never a hardcoded role check", async () => {
+    stub("admin");
+    wrap(<WorkspaceSettings />);
+    const del = await screen.findByRole("button", { name: /delete workspace…/i });
+    await waitFor(() => expect(del).toHaveAccessibleDescription("Requires Owner access"));
+    expect(del).toBeDisabled();
+  });
+
+  it("STORY-019 AC1: an owner has it enabled with no reason, and the confirmation warns of the step-up the matrix declares", async () => {
+    stub("owner");
+    wrap(<WorkspaceSettings />);
+    const del = await screen.findByRole("button", { name: /delete workspace…/i });
+    await waitFor(() => expect(del).toBeEnabled());
+    expect(document.querySelector("[data-permission-reason]")).toBeNull();
+    await userEvent.click(del);
+    expect(await screen.findByText(/you may be asked to sign in again/i)).toBeTruthy();
   });
 });

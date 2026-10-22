@@ -159,6 +159,76 @@ describe("STORY-184 permission: billing:write", () => {
   });
 });
 
+describe("STORY-019 AC1 plan page: every billing:write control reads the matrix", () => {
+  const describedBy = (b: HTMLElement) => {
+    const id = b.getAttribute("aria-describedby");
+    return id ? document.getElementById(id)?.textContent ?? "" : "";
+  };
+  const held = [{ ...addons[0]!, quantity: 1 }, { ...addons[1]!, quantity: 1 }];
+
+  it("STORY-019 AC1: on Free, a manager sees the checkout Upgrade DISABLED (not hidden) with the matrix reason, and no checkout starts", async () => {
+    role.value = "manager";
+    setShell("free");
+    wrap();
+    const ups = await screen.findAllByRole("button", { name: /^upgrade/i });
+    expect(ups.length).toBeGreaterThan(0);
+    for (const b of ups) {
+      expect((b as HTMLButtonElement).disabled).toBe(true);
+      expect(describedBy(b)).toBe("Requires Owner or Admin access");
+    }
+    await userEvent.click(ups[0]!);
+    expect(workspaces.startCheckout).not.toHaveBeenCalled();
+  });
+
+  it("STORY-019 AC1: on Free, an admin's checkout Upgrade stays enabled with no reason", async () => {
+    role.value = "admin";
+    setShell("free");
+    wrap();
+    const ups = await screen.findAllByRole("button", { name: /^upgrade/i });
+    for (const b of ups) {
+      expect((b as HTMLButtonElement).disabled).toBe(false);
+      expect(b.getAttribute("aria-describedby")).toBeNull();
+    }
+  });
+
+  it("STORY-019 AC1: a viewer sees add-on Add and Remove DISABLED with the matrix reason, and nothing is sent", async () => {
+    role.value = "viewer";
+    s.listAddons.mockResolvedValue(ok(held) as never);
+    s.getSubscription.mockResolvedValue(fail(403, "forbidden") as never);
+    wrap();
+    const add = await screen.findByRole("button", { name: /add one extra project/i });
+    await waitFor(() => expect(screen.getAllByText("× 1", { exact: false })).toHaveLength(2));
+    const controls = [add, screen.getByRole("button", { name: /add one extra seat/i }), screen.getByRole("button", { name: /remove all extra projects/i }), screen.getByRole("button", { name: /remove all extra seats/i })];
+    for (const b of controls) {
+      expect((b as HTMLButtonElement).disabled).toBe(true);
+      expect(describedBy(b)).toBe("Requires Owner or Admin access");
+    }
+    await userEvent.click(add);
+    expect(s.addAddon).not.toHaveBeenCalled();
+    expect(s.removeAddon).not.toHaveBeenCalled();
+  });
+
+  it("STORY-019 AC1: an owner's add-on Add and Remove are enabled with no reason", async () => {
+    s.listAddons.mockResolvedValue(ok(held) as never);
+    wrap();
+    const add = await screen.findByRole("button", { name: /add one extra project/i });
+    await waitFor(() => expect((screen.getByRole("button", { name: /remove all extra projects/i }) as HTMLButtonElement).disabled).toBe(false));
+    expect((add as HTMLButtonElement).disabled).toBe(false);
+    expect(add.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("STORY-019 AC1: a manager sees 'Manage subscription' (billing portal, billing:write) DISABLED with the matrix reason", async () => {
+    role.value = "manager";
+    setShell("free");
+    wrap();
+    const manage = await screen.findByRole("button", { name: /manage subscription/i });
+    expect((manage as HTMLButtonElement).disabled).toBe(true);
+    expect(describedBy(manage)).toBe("Requires Owner or Admin access");
+    await userEvent.click(manage);
+    expect(s.openBillingPortal).not.toHaveBeenCalled();
+  });
+});
+
 describe("STORY-184 pending downgrade", () => {
   const pending = { direction: "downgrade", target_plan_key: "starter", effective_at: "2026-11-01T00:00:00.000Z" };
   beforeEach(() => s.getSubscription.mockResolvedValue(ok({ ...SUBSCRIPTION, pending_plan_change: pending }) as never));
