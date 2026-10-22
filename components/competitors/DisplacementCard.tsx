@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { Displacement } from "@/lib/api/contract";
+import { METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtPct } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
@@ -30,6 +31,7 @@ export function DisplacementCard({
   onPlan,
   onCompare,
   onDismiss,
+  onRestore,
 }: {
   d: Displacement;
   /** The prompt's words, from the prompt list (the served row names the prompt by id). */
@@ -42,10 +44,13 @@ export function DisplacementCard({
   onPlan: () => void;
   onCompare: () => void;
   onDismiss: () => void;
+  /** Undo a dismissal. Shown only on a dismissed loss, which replaces the Dismiss control. */
+  onRestore?: () => void;
 }) {
   const recovered = !!d.recovered_at;
+  const dismissed = !!d.dismissed_at;
   return (
-    <article id={`disp-${d.id}`} className={cx("rounded-lg border bg-surface p-4", highlighted ? "border-primary ring-2 ring-primary-soft" : "border-line", recovered && "opacity-75")}>
+    <article id={`disp-${d.id}`} className={cx("rounded-lg border bg-surface p-4", highlighted ? "border-primary ring-2 ring-primary-soft" : "border-line", (recovered || dismissed) && "opacity-75")}>
       <header className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="tnum rounded-sm bg-critical-bg px-1.5 py-0.5 text-[11px] font-semibold text-critical">IMPACT {d.impact_score}</span>
         <span className="font-medium text-fg">{engineLabel(d.engine_key)}</span>
@@ -54,6 +59,7 @@ export function DisplacementCard({
           detected {fmtDate(d.detected_at, timeZone)}
         </span>
         {recovered && <Badge tone="ok">recovered {fmtDate(d.recovered_at, timeZone)}</Badge>}
+        {dismissed && <Badge tone="neutral">dismissed {fmtDate(d.dismissed_at, timeZone)}</Badge>}
       </header>
       <p className="mt-2 text-[13px] text-fg">
         You held <span className="font-semibold">{pos(d.before_position, d.before_position_class)}</span> → now <span className="font-semibold text-critical">{pos(d.after_position, d.after_position_class)}</span>
@@ -91,7 +97,7 @@ export function DisplacementCard({
                 <Link href={`/p/${slug}/geo?analysis=alignment`} className="font-medium text-fg hover:underline">
                   “{c.concept}”
                 </Link>
-                <span className="block text-[12px] text-muted">in {fmtPct(c.prevalence)} of cited passages</span>
+                <span className="block text-[12px] text-muted">in {fmtPct(c.prevalence)} {METRIC_COPY.concept_gap_corpus}</span>
               </li>
             ))}
           </ul>
@@ -103,16 +109,22 @@ export function DisplacementCard({
             <Icon name="check" size={13} /> Recovery plan created — view tasks <Icon name="arrowRight" size={12} />
           </Link>
         ) : (
-          <Button size="sm" variant="primary" onClick={onPlan} disabled={busy || recovered}>
+          <Button size="sm" variant="primary" onClick={onPlan} disabled={busy || recovered || dismissed}>
             Create recovery plan ({d.recovery_task_count} tasks)
           </Button>
         )}
         <Button size="sm" onClick={onCompare}>
-          <Icon name="columns" size={13} /> View both answers side by side
+          <Icon name="columns" size={13} /> Evidence: both answers side by side
         </Button>
-        <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy}>
-          Dismiss
-        </Button>
+        {dismissed ? (
+          <Button size="sm" variant="ghost" onClick={onRestore} disabled={busy || !onRestore}>
+            Restore
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy}>
+            Dismiss
+          </Button>
+        )}
       </footer>
     </article>
   );

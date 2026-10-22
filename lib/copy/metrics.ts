@@ -52,6 +52,8 @@ export const METRIC_COPY = {
     label: "Source Coverage",
     definition: "Whether you are present on the domains that feed answers in your category, 0–100.",
   },
+  concept_gap_corpus:
+    "of the cited-passage corpus (the passages the engines cited in measured answers)",
   milestone_caveat: "Observational; concurrent changes are not controlled for.",
   projected_gain_caveat: "A modeled estimate of embedding proximity, not a ranking guarantee.",
   anti_filler: "Nominara returns phrases, structures and schema — never generated prose. You write the text.",
@@ -88,6 +90,7 @@ export const RUN_COPY = {
 export type MetricKey = Exclude<
   keyof typeof METRIC_COPY,
   | "milestone_caveat"
+  | "concept_gap_corpus"
   | "projected_gain_caveat"
   | "anti_filler"
   | "attribution_floor"

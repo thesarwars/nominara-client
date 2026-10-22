@@ -43,6 +43,16 @@ describe("Competitors & Displacement (page-inventory §7)", () => {
     const after = (await call("GET", `/v1/projects/${hub.id}/displacements`, cookie)).json.data;
     expect(after.some((x: { id: string }) => x.id === d.id)).toBe(false);
 
+    // STORY-092 #15: dismissing is reversible and recorded; the dismissed view lists it with its time, restore returns it.
+    const withDismissed = (await call("GET", `/v1/projects/${hub.id}/displacements?include_dismissed=true`, cookie)).json.data;
+    expect(withDismissed.find((x: { id: string }) => x.id === d.id).dismissed_at).toBe(dismissed.dismissed_at);
+    const restored = await call("POST", `/v1/displacements/${d.id}/restore`, cookie, {});
+    expect(restored.res.status).toBe(200);
+    expect(restored.json.data).toMatchObject({ id: d.id, dismissed_at: null });
+    const back = (await call("GET", `/v1/projects/${hub.id}/displacements`, cookie)).json.data;
+    expect(back.find((x: { id: string }) => x.id === d.id).dismissed_at).toBeNull();
+    expect((await call("POST", `/v1/displacements/nope/restore`, cookie, {})).res.status).toBe(404);
+
     const before = await call("GET", `/v1/results/${d.before_result_id}`, cookie);
     expect(before.json.data.metrics.brand_present).toBe(true);
   });
