@@ -13,7 +13,7 @@ import { getSourceIndex } from "@/lib/api/sources";
 import { listTasks } from "@/lib/api/tasks";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
-import { qk } from "@/lib/query/keys";
+import { qk, STALE } from "@/lib/query/keys";
 import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { useToasts } from "@/components/feedback/toast";
@@ -69,9 +69,9 @@ export function ReportsSection() {
 
   const themes = useQuery({ queryKey: qk.themes(ws ?? ""), queryFn: async () => unwrap(await listThemes()), enabled });
   const footer = useQuery({ queryKey: qk.methodology(ws ?? "", pid, tf), queryFn: async () => unwrap(await getMethodology(pid, tf)), enabled });
-  const sc = useQuery({ queryKey: qk.scorecards(ws ?? "", pid, q), queryFn: async () => unwrap(await getScorecards(pid, q)), enabled });
-  const gm = useQuery({ queryKey: qk.growthMap(ws ?? "", pid, { ...q, report: true }), queryFn: async () => unwrap(await getGrowthMap(pid, q)), enabled: enabled && sections.includes("growth_map") });
-  const tasks = useQuery({ queryKey: qk.tasks(ws ?? "", pid), queryFn: async () => unwrap(await listTasks(pid)), enabled: enabled && sections.includes("tasks") });
+  const sc = useQuery({ queryKey: qk.scorecards(ws ?? "", pid, q), queryFn: async () => unwrap(await getScorecards(pid, q)), enabled, staleTime: STALE.scorecards });
+  const gm = useQuery({ queryKey: qk.growthMap(ws ?? "", pid, { ...q, report: true }), queryFn: async () => unwrap(await getGrowthMap(pid, q)), enabled: enabled && sections.includes("growth_map"), staleTime: STALE.growthMap });
+  const tasks = useQuery({ queryKey: qk.tasks(ws ?? "", pid), queryFn: async () => unwrap(await listTasks(pid)), enabled: enabled && sections.includes("tasks"), staleTime: STALE.tasks });
   const sources = useQuery({ queryKey: qk.sources(ws ?? "", pid, tf), queryFn: async () => unwrap(await getSourceIndex(pid, tf)), enabled: enabled && sections.includes("sources") });
   const audit = useQuery({ queryKey: qk.auxAudit(ws ?? "", pid), queryFn: async () => unwrap(await getLatestAudit(pid)), enabled: enabled && sections.includes("aux") });
   const cq = { timeframe: tf, engines: "" };

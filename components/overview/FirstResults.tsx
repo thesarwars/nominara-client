@@ -7,7 +7,7 @@ import { getDiscovery } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { useLiveStore } from "@/lib/stores/useLiveStore";
+import { useLiveRunForProject } from "@/lib/realtime/live-runs";
 import { STEPS } from "@/components/onboarding/Frame";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -19,7 +19,7 @@ import { Icon } from "@/components/ui/Icon";
  * retry — never an empty dashboard.
  */
 export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: string; projectId: string; engineCount: number; onDone: () => void }) {
-  const run = useLiveStore((s) => s.runs[projectId]);
+  const run = useLiveRunForProject(ws, projectId);
   const discovery = useQuery({
     queryKey: qk.discovery(ws, projectId),
     queryFn: async () => unwrap(await getDiscovery(projectId)),

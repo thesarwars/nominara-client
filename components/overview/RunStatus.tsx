@@ -11,7 +11,7 @@ import { cancelRun, getRun } from "@/lib/api/tracking";
 import { useState } from "react";
 import { fmtCredits, fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { useLiveStore } from "@/lib/stores/useLiveStore";
+import { useLiveRunById } from "@/lib/realtime/live-runs";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 
@@ -20,7 +20,7 @@ import { ErrorState, Skeleton } from "@/components/ui/States";
  * charged AND the live/cached split as a statement of work done — disclosure, never arithmetic.
  */
 export function RunStatus({ ws, runId, onClose }: { ws: string; runId: string; onClose: () => void }) {
-  const live = useLiveStore((s) => Object.values(s.runs).find((r) => r.run_id === runId));
+  const live = useLiveRunById(ws, runId);
   const run = useQuery({
     queryKey: qk.run(ws, runId),
     queryFn: async () => unwrap(await getRun(runId)),

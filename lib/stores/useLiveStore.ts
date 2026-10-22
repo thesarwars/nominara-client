@@ -13,24 +13,9 @@ export interface Notice {
   read: boolean;
 }
 
-/** Client-only live state: connection pip, notification centre, degraded engines (from realtime). */
-export interface RunProgressEvent {
-  run_id: string;
-  project_id: string;
-  planned: number;
-  captured: number;
-  pct: number;
-  /** null = the gateway does not know yet; never shown as 0. */
-  eta_seconds: number | null;
-  state: "running" | "completed" | "failed";
-  failed_engines?: string[];
-}
-
+/** Client-only live state: connection pip, notification centre, degraded engines. Run progress lives in the query cache (lib/realtime/live-runs.ts). */
 interface LiveState {
   connection: Connection;
-  runs: Record<string, RunProgressEvent>;
-  setRun: (r: RunProgressEvent) => void;
-  clearRun: (projectId: string) => void;
   notices: Notice[];
   degradedEngines: Record<string, string>;
   setConnection: (c: Connection) => void;
@@ -42,13 +27,6 @@ interface LiveState {
 
 export const useLiveStore = create<LiveState>()((set) => ({
   connection: "offline",
-  runs: {},
-  setRun: (r) => set((s) => ({ runs: { ...s.runs, [r.project_id]: r } })),
-  clearRun: (projectId) =>
-    set((s) => {
-      const { [projectId]: _dropped, ...runs } = s.runs;
-      return { runs };
-    }),
   notices: [],
   degradedEngines: {},
   setConnection: (connection) => set({ connection }),
@@ -64,5 +42,5 @@ export const useLiveStore = create<LiveState>()((set) => ({
       else delete next[engine];
       return { degradedEngines: next };
     }),
-  reset: () => set({ notices: [], degradedEngines: {}, runs: {} }),
+  reset: () => set({ notices: [], degradedEngines: {} }),
 }));

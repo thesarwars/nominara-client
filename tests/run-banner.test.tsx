@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunStatus } from "@/components/overview/RunStatus";
 import type { ApiResult, Run, Scorecards } from "@/lib/api/contract";
-import { useLiveStore } from "@/lib/stores/useLiveStore";
+import { setLiveRun } from "@/lib/realtime/live-runs";
 
 vi.mock("@/lib/api/tracking", () => ({ getRun: vi.fn(), cancelRun: vi.fn() }));
 vi.mock("@/lib/api/analytics", () => ({ getScorecards: vi.fn() }));
@@ -31,7 +31,6 @@ const t = vi.mocked(tracking);
 const a = vi.mocked(analytics);
 beforeEach(() => {
   vi.resetAllMocks();
-  useLiveStore.setState({ runs: {} });
   vi.mocked(settings.getLedger).mockResolvedValue(ok([]) as never);
 });
 afterEach(cleanup);
@@ -72,9 +71,9 @@ describe("E2E-B5: complete is claimed only once results are rolled up", () => {
   it("E2E-B5: the realtime run.completed event also waits for the rollup", async () => {
     t.getRun.mockResolvedValue(ok(run({ status: "running", pct: 50, captured: 1 })));
     a.getScorecards.mockResolvedValueOnce(sc(0)).mockResolvedValue(sc(2));
-    mount();
+    const qc = mount();
     await screen.findByText(/running/i);
-    act(() => useLiveStore.getState().setRun({ run_id: "r1", project_id: "p1", planned: 2, captured: 2, pct: 100, eta_seconds: 0, state: "completed" }));
+    act(() => setLiveRun(qc, "w1", { run_id: "r1", project_id: "p1", planned: 2, captured: 2, pct: 100, eta_seconds: 0, state: "completed" }));
     expect(await screen.findByText(/captured — processing results/i)).toBeInTheDocument();
   });
 });

@@ -48,3 +48,83 @@ describe("repository guards (ui-ux §5–§7, project-structure §3)", () => {
     expect(leaking).toEqual([]);
   });
 });
+
+// STORY-086 State AC5 / Query AC2: appended blocks (tests/guards.test.ts is shared with STORY-087; append, never restructure).
+
+/** Server-shaped data in a store module: an import of the API contract/client/wrappers, or a field keyed by a server id. */
+function serverDataInStore(src: string): string[] {
+  const hits: string[] = [];
+  if (/from\s+["'](@nominara\/client|@\/lib\/api\/[^"']*)["']/.test(src)) hits.push("imports the API contract, client or a resource wrapper");
+  if (/\b(?:run_id|project_id|workspace_id|task_id|result_id)\s*[?]?:/.test(src)) hits.push("declares a server-id field (a payload copied from a response or event)");
+  if (/\bruns\s*:\s*Record</.test(src)) hits.push("holds run progress copied from realtime events");
+  return hits;
+}
+
+describe("STORY-086 State AC5 (scenario 10): server data never enters a client store", () => {
+  const stores = () => files("lib/stores").filter((f) => !f.endsWith(".test.ts"));
+
+  it("STORY-086 scenario 10: no module under lib/stores/ imports the API contract or holds a server payload", () => {
+    const offenders = stores().flatMap((f) => serverDataInStore(read(f)).map((why) => `${f}: ${why}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it("STORY-086 scenario 10 (control): the detector flags a store that copies a response, so the test above can fail", () => {
+    expect(serverDataInStore(`import type { Project } from "@/lib/api/contract";\nexport const s = create(() => ({ projects: [] as Project[] }));`)).not.toEqual([]);
+    expect(serverDataInStore(`interface S { runs: Record<string, R>; }`)).not.toEqual([]);
+    expect(serverDataInStore(`interface R { run_id: string; }`)).not.toEqual([]);
+    expect(serverDataInStore(`interface S { sidebarCollapsed: boolean; projectSort: "name" }`)).toEqual([]);
+  });
+
+  it("STORY-086 scenario 10: the store directory is exactly the known set (a new store is reviewed against this rule)", () => {
+    expect(stores().sort()).toEqual(["lib/stores/persist.ts", "lib/stores/useCommandBar.ts", "lib/stores/useFilterStore.ts", "lib/stores/useLiveStore.ts", "lib/stores/useWorkspaceStore.ts"]);
+  });
+});
+
+/**
+ * Per-store allow-list of DATA fields (not actions). The heuristic above only recognises shapes it already knows, so this makes the
+ * default "report": a new field in any store fails here until it is reviewed against "server data never enters a client store".
+ *
+ * Why the two useLiveStore fields count as client UI state and are allowed:
+ *  - `notices`: the notification centre's own entries, composed client-side from copy constants when an event arrives (title/body/href/read).
+ *    They are a UI log of "what the operator was told", not a cached copy of a server resource; no screen reads them as data.
+ *  - `degradedEngines`: the engine pip's engine-key -> "since" timestamp, written by RealtimeBridge from engine.degraded. No query holds
+ *    this signal (the event handler is deliberately a no-op in realtime-map.ts). It is ephemeral, never rendered as a metric.
+ *  Both are cleared by `reset()` on a workspace switch, so nothing survives into another tenant.
+ */
+const STORE_DATA_FIELDS: Record<string, string[]> = {
+  "lib/stores/useCommandBar.ts": ["open"],
+  "lib/stores/useFilterStore.ts": ["byProject"],
+  "lib/stores/useLiveStore.ts": ["connection", "degradedEngines", "notices"],
+  "lib/stores/useWorkspaceStore.ts": ["activeWorkspaceId", "dashboard", "density", "projectSort", "sidebarCollapsed", "theme"],
+};
+/** Non-function members of a store's `interface *State { ... }`. */
+function storeDataFields(src: string): string[] {
+  const body = /interface\s+\w*State\s*\{([\s\S]*?)\n\}/.exec(src)?.[1] ?? "";
+  return [...body.matchAll(/^\s{2}(\w+)\??:\s*(.+)$/gm)].filter((m) => !m[2]!.includes("=>")).map((m) => m[1]!).sort();
+}
+describe("STORY-086 State AC5 (scenario 10): every store data field is on a reviewed allow-list", () => {
+  it("STORY-086 scenario 10: each store's data fields equal its allow-list (an unlisted field is reported, never assumed fine)", () => {
+    for (const [f, fields] of Object.entries(STORE_DATA_FIELDS)) {
+      const src = read(f);
+      const found = f.endsWith("useCommandBar.ts") ? [...src.matchAll(/^\s{2}(\w+):\s*(?:false|true|null|\[\]|\{\}|["'\d])/gm)].map((m) => m[1]!).sort() : storeDataFields(src);
+      expect({ f, found }).toEqual({ f, found: fields });
+    }
+  });
+  it("STORY-086 scenario 10 (control): an added data field is reported, an added action is not", () => {
+    expect(storeDataFields("interface XState {\n  a: string;\n  runs2: Foo[];\n  go: () => void;\n}\n")).toEqual(["a", "runs2"]);
+  });
+});
+
+describe("STORY-086 Query AC2 (scenario 11): no blanket invalidation anywhere in the app", () => {
+  const blanket = /\b(?:invalidateQueries|refetchQueries|resetQueries)\(\s*(?:\)|\{\s*\}\s*\))/;
+  it("STORY-086 scenario 11: no source file calls invalidateQueries/refetchQueries/resetQueries without a key or predicate", () => {
+    const offenders = [...files("app"), ...files("components"), ...files("lib")].filter((f) => blanket.test(read(f)));
+    expect(offenders).toEqual([]);
+  });
+  it("STORY-086 scenario 11 (control): the pattern catches the blanket forms", () => {
+    expect(blanket.test("qc.invalidateQueries()")).toBe(true);
+    expect(blanket.test("qc.invalidateQueries({})")).toBe(true);
+    expect(blanket.test("qc.refetchQueries( )")).toBe(true);
+    expect(blanket.test("qc.invalidateQueries({ queryKey: qk.tasks(ws, p) })")).toBe(false);
+  });
+});

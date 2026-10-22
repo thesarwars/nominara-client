@@ -3,6 +3,9 @@ import { defineConfig, devices } from "@playwright/test";
 /** Journeys against the demo backend (`pnpm dev`). Run: pnpm test:e2e */
 export default defineConfig({
   testDir: "./e2e",
+  // The api-mode specs need the live API test stack (:4100/:3100) and have their own config:
+  // pnpm exec playwright test -c playwright.api-mode.config.ts
+  testIgnore: ["api-mode/**"],
   timeout: 90_000,
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
