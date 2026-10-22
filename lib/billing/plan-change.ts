@@ -39,6 +39,9 @@ export function pausedPromptTotal(paused: readonly StructuralExcess[]): number |
   let total = 0;
   for (const x of paused) {
     if (x.key === "projects.max") {
+      // Review round 4: the server names at most 100 paused projects while `paused` counts them all, so a list shorter
+      // than `paused` (or no list) leaves prompts out of any sum. No total rather than an undercount said as exact.
+      if (typeof x.paused !== "number" || (x.items?.length ?? 0) < x.paused) return null;
       for (const item of x.items ?? []) {
         if (typeof item.prompts !== "number") return null;
         total += item.prompts;
@@ -49,6 +52,19 @@ export function pausedPromptTotal(paused: readonly StructuralExcess[]): number |
     }
   }
   return total;
+}
+
+/**
+ * STORY-077 review round 4: what a refused row action (403 entitlement_exceeded on PATCH /prompts/{id}) says. The resume
+ * advice ("pause or archive an active prompt") fits only a RESUME - the row PATCH also sets the priority flag, whose
+ * refusal (`scan.priority_subset_size`) is freed by removing priority, not by pausing. Any other refusal keeps the
+ * server's own message.
+ */
+export function rowRefusalText(body: { status?: string; is_priority?: boolean }, details: Record<string, unknown> | undefined, serverMessage: string, fmt: (n: number) => string): string {
+  if (body.status === "active") return resumeRefusalText(details, fmt);
+  const limit = details?.limit;
+  if (body.is_priority === true && details?.key === "scan.priority_subset_size" && typeof limit === "number" && Number.isFinite(limit)) return PLAN_CHANGE_COPY.priorityRefused(fmt(limit));
+  return serverMessage;
 }
 
 /** STORY-077 review round 3: a refused resume (403 entitlement_exceeded) as one sentence, built from `details`. */

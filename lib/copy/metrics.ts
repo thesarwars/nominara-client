@@ -151,6 +151,8 @@ export const PLAN_CHANGE_COPY = {
   resumeRefusedPerProject: (limit: string) => `Your plan allows ${limit} active prompts in this project. Pause or archive an active prompt to make room, or upgrade your plan.`,
   resumeRefusedTotal: (limit: string) => `Your plan allows ${limit} active prompts across the workspace. Pause or archive an active prompt in any project to make room, or upgrade your plan.`,
   resumeRefusedUnknown: "Your plan has no room to track another prompt. Pause or archive an active prompt to make room, or upgrade your plan.",
+  /** A refused "Mark as priority" (scan.priority_subset_size, per project): only removing a priority frees one (review round 4). */
+  priorityRefused: (limit: string) => `Your plan allows ${limit} priority prompts in this project. Remove priority from another prompt first, or upgrade your plan.`,
   pausedProjects: (names: string) => `Paused first, most recently created first: ${names}`,
   /** STORY-077 review round 3: a named project with the prompts the cut-over pauses WITH it (the server's exact count). */
   pausedProjectWithPrompts: (name: string, n: number, shown: string) => `${name} (and its ${shown} ${n === 1 ? "prompt" : "prompts"})`,
