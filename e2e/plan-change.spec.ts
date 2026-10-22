@@ -10,14 +10,27 @@ async function signInDemo(page: Page) {
   await expect(page.getByRole("heading", { name: "Active projects" })).toBeVisible({ timeout: 60_000 });
 }
 
-test("STORY-184: a downgrade over the target's limits lists the excess and offers no confirm", async ({ page }) => {
+test("STORY-077 scenario 1: a downgrade with more projects than the target allows is accepted for the period end and names exactly what it pauses", async ({ page }) => {
   await signInDemo(page);
   await page.goto("/settings/plan");
   await page.getByRole("button", { name: "Downgrade to Starter" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText(/your usage is over what starter allows/i)).toBeVisible();
-  await expect(dialog.getByText(/reduce your usage to the limits above first/i)).toBeVisible();
-  await expect(dialog.getByRole("button", { name: /schedule downgrade/i })).toHaveCount(0);
+  // Accepted, effective at the period end, nothing charged now.
+  await expect(dialog.getByText(/takes effect on .+, the end of this billing period\. until then you keep business\. nothing is charged now\./i)).toBeVisible();
+  // The excess is named exactly: which projects, how many over, most recently created first.
+  const paused = dialog.getByRole("region", { name: "Paused at the end of the period" });
+  await expect(paused).toBeVisible();
+  await expect(paused.getByRole("listitem")).toHaveCount(1);
+  await expect(paused.getByRole("listitem")).toHaveText(
+    /^Tracked projects: 3 in use, the Starter limit is 1 \(2 over\)\.\s*Paused first, most recently created first: Zendesk Service Hub, Stripe Payments$/,
+  );
+  await expect(paused.getByText(/are paused/i)).toBeVisible();
+  // Projects no longer block (the STORY-184 temporary refusal is gone): no refusal copy, and the confirm is offered.
+  await expect(dialog.getByText(/your usage is over what starter allows/i)).toHaveCount(0);
+  await expect(dialog.getByText(/reduce your usage to the limits above first/i)).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Schedule downgrade to Starter" })).toBeEnabled();
+  await expect(dialog.getByText(/purchased credits are never clawed back/i)).toBeVisible();
+  // Read-only: closing schedules nothing.
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
