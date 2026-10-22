@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkClientPin, hashClientFiles } from "@/lib/build/check-client-pin";
 
@@ -43,5 +45,15 @@ describe("STORY-086 Query AC6: client pin check", () => {
     expect(checkClientPin(pkg({ clientDistSha256: undefined }), installed())).not.toEqual([]);
     expect(checkClientPin(pkg(), null)).not.toEqual([]);
     expect(checkClientPin({ dependencies: {}, nominara: {} }, installed())).not.toEqual([]);
+  });
+});
+
+describe("STORY-086 Query AC6: the gate script itself", () => {
+  it("runs under bare node with no warning on stderr, and the Node floor that type-stripping needs is declared", () => {
+    const r = spawnSync("pnpm", ["--silent", "check:client-pin"], { encoding: "utf8" });
+    expect(r.status).toBe(0);
+    expect(r.stderr).not.toContain("MODULE_TYPELESS_PACKAGE_JSON");
+    const engines = JSON.parse(readFileSync("package.json", "utf8")).engines?.node as string | undefined;
+    expect(Number(engines?.match(/(\d+)/)?.[1])).toBeGreaterThanOrEqual(22);
   });
 });
