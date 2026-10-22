@@ -10,7 +10,12 @@ import { fail, ok } from "./helpers/plan-change";
  *   * the dialog starts empty instead of from what the cut-over would keep (the default) or the recorded choice;
  *   * a choice over the target's limits can be sent (the server refuses it; the customer should never get that far);
  *   * a prompt is sent for a project that is not kept (it would pause with its project);
- *   * what is sent is not exactly what is ticked.
+ *   * what is sent is not exactly what is ticked;
+ *   * (review round 1) the project allowance ignores the slots archived and person-paused projects hold
+ *     (`limits.projects_keepable`), so a choice the server refuses can be ticked;
+ *   * the intro promises that everything unticked is paused, though room left is filled with the most recently active;
+ *   * no keepable project leaves an empty box with no explanation; a save answered 409 plan_change_not_pending leaves
+ *     the pending-downgrade banner on screen.
  */
 vi.mock("@/lib/api/settings", () => ({ getDowngradeKeep: vi.fn(), setDowngradeKeep: vi.fn() }));
 vi.mock("@/components/shell/useShell", () => ({ useShell: () => ({ ws: "w1" }) }));
@@ -19,9 +24,9 @@ import { DowngradeKeepChoice } from "@/components/settings/DowngradeKeepChoice";
 
 const s = vi.mocked(settings);
 const onOpenChange = vi.fn();
-const wrap = () =>
+const wrap = (qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc}>
       <DowngradeKeepChoice open onOpenChange={onOpenChange} timeZone="UTC" />
     </QueryClientProvider>,
   );
@@ -63,6 +68,51 @@ describe("STORY-077 D2 · choose what to keep", () => {
     expect(box("crm alternatives").disabled, "2 prompts per project, 2 ticked").toBe(true);
   });
 
+  it("at the workspace total, a prompt in a kept project with room in it cannot be ticked", async () => {
+    // 2 projects, 2 per project, 2 in all: Alpha keeps one prompt, Bravo one. Alpha has room for a second, the workspace has none.
+    s.getDowngradeKeep.mockResolvedValue(
+      ok({ ...KEEP_VIEW, limits: { projects: 2, projects_keepable: 2, prompts_total: 2, prompts_per_project: 2 }, choice: { project_ids: [P.a, P.b], prompt_ids: [Q.a1, Q.b1], chosen_at: "2026-10-21T00:00:00.000Z" } }) as never,
+    );
+    wrap();
+    await screen.findByRole("checkbox", { name: "Alpha" });
+    expect(box("crm pricing").disabled, "1 of 2 in Alpha, but 2 of 2 in all").toBe(true);
+    await userEvent.click(box("help desk tools"));
+    expect(box("crm pricing").disabled, "room again once one is unticked").toBe(false);
+  });
+
+  it("review round 1 · the project allowance is limits.projects_keepable: slots held by archived or paused projects cannot be chosen, and the dialog says why", async () => {
+    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, limits: { projects: 2, projects_keepable: 1, prompts_total: 2, prompts_per_project: 2 } }) as never);
+    wrap();
+    await screen.findByRole("checkbox", { name: "Alpha" });
+    expect(box("Bravo").disabled, "2 project slots, 1 held: Alpha fills the other").toBe(true);
+    expect(screen.getByText(/1 of 1 project/)).toBeTruthy();
+    expect(screen.getByText(/1 of the 2 project slots .* held by archived or paused projects/i)).toBeTruthy();
+  });
+
+  it("review round 1 · the intro says room left by a smaller choice is filled with the most recently active", async () => {
+    wrap();
+    await screen.findByRole("checkbox", { name: "Alpha" });
+    expect(screen.getByText(/unless the new plan still has room, which is filled with your most recently active/i)).toBeTruthy();
+  });
+
+  it("review round 1 · with nothing that can be kept, the dialog says so instead of an empty list", async () => {
+    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, projects: [], default: { project_ids: [], prompt_ids: [] } }) as never);
+    wrap();
+    expect(await screen.findByText(/no projects are tracking that could be kept/i)).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("review round 1 · a save answered 409 plan_change_not_pending refreshes the subscription, so the pending-downgrade banner goes", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    s.setDowngradeKeep.mockResolvedValue(fail(409, "conflict", { reason: "plan_change_not_pending" }) as never);
+    wrap(qc);
+    await screen.findByRole("checkbox", { name: "Alpha" });
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(await screen.findByText(/no downgrade is scheduled/i)).toBeTruthy();
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["ws", "w1", "subscription"] }));
+  });
+
   it("unticking a project unticks its prompts: they would pause with it", async () => {
     wrap();
     await userEvent.click(await screen.findByRole("checkbox", { name: "Alpha" }));
@@ -76,7 +126,7 @@ describe("STORY-077 D2 · choose what to keep", () => {
   });
 
   it("Save sends exactly what is ticked, in the listed order; a project paused by an earlier downgrade can be kept", async () => {
-    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, limits: { projects: 2, prompts_total: 3, prompts_per_project: 2 } }) as never);
+    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, limits: { projects: 2, projects_keepable: 2, prompts_total: 3, prompts_per_project: 2 } }) as never);
     s.setDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, choice: { project_ids: [P.a, P.c], prompt_ids: [Q.a1, Q.a2, Q.c1], chosen_at: "2026-10-22T00:00:00.000Z" } }) as never);
     wrap();
     await userEvent.click(await screen.findByRole("checkbox", { name: "Charlie" }));

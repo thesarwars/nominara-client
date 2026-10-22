@@ -38,7 +38,8 @@ describe("STORY-077 D2 demo backend · keep choice", () => {
     const cookie = await signIn();
     expect((await call("POST", CHANGE, cookie, { plan_key: "starter" })).status).toBe(202);
     const view = (await call("GET", KEEP, cookie)).json.data;
-    expect(view).toMatchObject({ target_plan_key: "starter", limits: { projects: 1 }, choice: null });
+    // The demo has no archived or person-paused project, so every slot can be chosen.
+    expect(view).toMatchObject({ target_plan_key: "starter", limits: { projects: 1, projects_keepable: 1 }, choice: null });
     expect(view.projects.length).toBeGreaterThan(1);
     expect(view.default.project_ids).toHaveLength(1);
 

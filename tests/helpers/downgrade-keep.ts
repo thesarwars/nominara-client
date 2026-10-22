@@ -9,7 +9,7 @@ const prompt = (pid: string, text: string, last: string | null, status: "active"
 export const KEEP_VIEW = {
   target_plan_key: "starter",
   effective_at: "2026-11-01T00:00:00.000Z",
-  limits: { projects: 1, prompts_total: 2, prompts_per_project: 2 },
+  limits: { projects: 1, projects_keepable: 1 as number | null, prompts_total: 2, prompts_per_project: 2 },
   projects: [
     {
       id: P.a,
