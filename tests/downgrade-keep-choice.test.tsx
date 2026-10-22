@@ -151,6 +151,42 @@ describe("STORY-077 D2 · choose what to keep", () => {
     expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
   });
 
+  // Review round 2 · the limits fell after the choice was saved (an add-on removed, a project archived): the dialog opens
+  // on the saved choice, which no longer fits. It must say which limit is broken and not offer a Save the server refuses.
+  const saved = (project_ids: string[], prompt_ids: string[]) => ({ project_ids, prompt_ids, chosen_at: "2026-10-21T00:00:00.000Z" });
+  const saveButton = () => screen.getByRole("button", { name: /save/i }) as HTMLButtonElement;
+
+  it("review round 2 · a saved choice over limits.projects_keepable names the project limit and disables Save until it fits", async () => {
+    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, choice: saved([P.a, P.b], [Q.a1]) }) as never);
+    wrap();
+    await screen.findByRole("checkbox", { name: "Alpha" });
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText(/2 projects are ticked.*keeps 1/i)).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    await userEvent.click(box("Bravo"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("review round 2 · a saved choice over prompts_per_project names the project and the per-project limit, and disables Save", async () => {
+    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, limits: { ...KEEP_VIEW.limits, prompts_total: 5 }, choice: saved([P.a], [Q.a1, Q.a2, Q.a3]) }) as never);
+    wrap();
+    await screen.findByRole("checkbox", { name: "Alpha" });
+    expect(within(screen.getByRole("alert")).getByText(/Alpha has 3 prompts ticked.*keeps 2 per project/i)).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    s.setDowngradeKeep.mockResolvedValue(ok(KEEP_VIEW) as never);
+    await userEvent.click(saveButton());
+    expect(s.setDowngradeKeep, "an over-limit choice is never sent").not.toHaveBeenCalled();
+  });
+
+  it("review round 2 · a saved choice over prompts_total names the workspace total and disables Save", async () => {
+    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, limits: { ...KEEP_VIEW.limits, prompts_total: 1 }, choice: saved([P.a], [Q.a1, Q.a2]) }) as never);
+    wrap();
+    await screen.findByRole("checkbox", { name: "Alpha" });
+    expect(within(screen.getByRole("alert")).getByText(/2 prompts are ticked.*keeps 1 in all/i)).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+  });
+
   it("a refused save shows a plain sentence and keeps the dialog open", async () => {
     s.setDowngradeKeep.mockResolvedValue(fail(400, "validation_failed", { issues: [{ path: ["project_ids"], message: "the target plan keeps at most 1 projects" }] }) as never);
     wrap();
