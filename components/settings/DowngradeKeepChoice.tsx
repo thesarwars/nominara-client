@@ -117,6 +117,16 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
   const projectsFull = limits.projects_keepable !== null && keptProjects.size >= limits.projects_keepable;
   const heldSlots = limits.projects !== null && limits.projects_keepable !== null ? limits.projects - limits.projects_keepable : 0;
   const totalFull = limits.prompts_total !== null && promptCount >= limits.prompts_total;
+  // Review round 2: a saved choice can be over limits that fell after it was saved. Name each broken limit; no Save.
+  const overLimit: string[] = [];
+  if (limits.projects_keepable !== null && keptProjects.size > limits.projects_keepable) overLimit.push(COPY.overProjects(keptProjects.size, limits.projects_keepable));
+  if (limits.prompts_per_project !== null) {
+    for (const p of data.projects) {
+      const n = keptProjects.has(p.id) ? inProject(p.id) : 0;
+      if (n > limits.prompts_per_project) overLimit.push(COPY.overPerProject(p.name, n, limits.prompts_per_project));
+    }
+  }
+  if (limits.prompts_total !== null && promptCount > limits.prompts_total) overLimit.push(COPY.overTotal(promptCount, limits.prompts_total));
 
   return (
     <div className="space-y-3 text-[13px] text-fg-2">
@@ -169,6 +179,16 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
           })}
         </ul>
       )}
+      {overLimit.length > 0 && (
+        <div role="alert" className="rounded-md bg-surface-2 px-3 py-2 text-fg">
+          <p>{COPY.overLimit}</p>
+          <ul className="ml-4 list-disc">
+            {overLimit.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {saveError && (
         <p role="alert" className="rounded-md bg-surface-2 px-3 py-2 text-fg">
           {saveError}
@@ -181,7 +201,7 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
         <Button onClick={() => set({ projects: new Set(data.default.project_ids), prompts: new Set(data.default.prompt_ids) })} disabled={save.isPending}>
           {COPY.reset}
         </Button>
-        <Button variant="primary" onClick={() => save.mutate(body())} disabled={save.isPending}>
+        <Button variant="primary" onClick={() => save.mutate(body())} disabled={save.isPending || overLimit.length > 0}>
           {COPY.save}
         </Button>
       </div>
