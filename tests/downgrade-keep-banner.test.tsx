@@ -56,11 +56,12 @@ describe("STORY-077 D2 · the pending-downgrade banner opens the keep choice", (
     expect(screen.queryByRole("button", { name: /choose what to keep/i })).toBeNull();
   });
 
-  it("without billing:write the control is shown disabled", async () => {
+  it("without billing access (a manager holds neither billing:read nor billing:write) the keep choice is never offered and nothing is read", async () => {
     role.value = "manager";
     s.getSubscription.mockResolvedValue(ok({ ...SUBSCRIPTION, pending_plan_change: { direction: "downgrade", target_plan_key: "starter", effective_at: "2026-11-01T00:00:00.000Z" } }) as never);
     wrap();
-    const button = (await screen.findByRole("button", { name: /choose what to keep/i })) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    await screen.findAllByRole("link", { name: /talk to us/i }); // the plan page has rendered
+    expect(screen.queryByRole("button", { name: /choose what to keep/i })).toBeNull();
+    expect(s.getDowngradeKeep).not.toHaveBeenCalled();
   });
 });
