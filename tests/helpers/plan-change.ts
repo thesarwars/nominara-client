@@ -45,11 +45,24 @@ export const PROJECT_EXCESS = {
   limit: 1,
   current: 3,
   excess: 2,
+  effect: "paused_at_period_end",
   items: [
     { id: "00000000-0000-4000-8000-000000000002", name: "Newest project" },
     { id: "00000000-0000-4000-8000-000000000001", name: "Middle project" },
   ],
 };
+
+/** STORY-077: §14 pauses projects and prompts at the cut-over; seats, competitors and API keys must be reduced first. */
+export const PROMPT_EXCESS = {
+  kind: "structural",
+  key: "prompts.max_per_project",
+  project_id: "00000000-0000-4000-8000-000000000003",
+  limit: 30,
+  current: 35,
+  excess: 5,
+  effect: "paused_at_period_end",
+};
+export const SEAT_EXCESS = { kind: "structural", key: "seats.max", limit: 3, current: 5, excess: 2, effect: "must_reduce" };
 
 export const SUBSCRIPTION = {
   plan_key: "growth",

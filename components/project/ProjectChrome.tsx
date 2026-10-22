@@ -18,6 +18,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Pop } from "@/components/ui/Overlay";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { pauseLabel, pausedByDowngrade } from "@/lib/billing/plan-change";
+import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
 import { useProject, useProjectFilters } from "./useProject";
 
 /**
@@ -57,7 +59,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
     project.discovery_status === "running" || project.discovery_status === "pending"
       ? { label: "discovering", tone: "bg-info" }
       : project.status === "paused"
-        ? { label: "paused", tone: "bg-subtle" }
+        ? { label: pauseLabel(project) ?? PLAN_CHANGE_COPY.pausedByPersonLabel, tone: "bg-subtle" }
         : degradedHere.length
           ? { label: `degraded — ${degradedHere.map((e) => engineLabel(e)).join(", ")}`, tone: "bg-warn" }
           : { label: "tracking", tone: "bg-positive" };
@@ -78,6 +80,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
                   <Menu.Item key={p.id} asChild>
                     <Link href={`/p/${p.slug}/${pathname.split("/")[3] ?? "overview"}?${qs}`} className="block rounded-md px-2 py-1.5 text-[13px] text-fg outline-none data-[highlighted]:bg-surface-2">
                       {p.name}
+                      {pausedByDowngrade(p) && <span className="ml-1 text-[12px] text-muted">· {PLAN_CHANGE_COPY.pausedByPlanLabel}</span>}
                     </Link>
                   </Menu.Item>
                 ))}

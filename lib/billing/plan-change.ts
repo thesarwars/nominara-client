@@ -8,9 +8,74 @@
 import { ApiError } from "@/lib/api/errors";
 import type { DowngradeExcessItem, PlanChangePreview, PlanQuote, Subscription } from "@/lib/api/contract";
 import { TIERS, type Tier } from "@/lib/plans/snapshot";
+import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
 
 export type StructuralExcess = Extract<DowngradeExcessItem, { kind: "structural" }>;
 export type InformationalExcess = Exclude<DowngradeExcessItem, { kind: "structural" }>;
+
+/**
+ * STORY-077 (plans-and-entitlements.md §14): a projects or prompts excess is PAUSED at the cut-over and never blocks
+ * (`effect: paused_at_period_end`); seats, competitors and API keys must be reduced first (`must_reduce`). An entry with
+ * no `effect` (an older server) FAILS CLOSED: it blocks, and is never offered as a pause.
+ */
+export const pausedAtPeriodEnd = (x: StructuralExcess): boolean => (x as { effect?: unknown }).effect === "paused_at_period_end";
+
+/** STORY-077 AC5: whether a row is paused BY A DOWNGRADE (the marker decides, and only on a paused row). */
+export const pausedByDowngrade = (row: { status: string; paused_by_downgrade_at?: string | null }): boolean =>
+  row.status === "paused" && typeof row.paused_by_downgrade_at === "string";
+
+/** STORY-077 AC5: a downgrade pause reads differently from a person's pause. Null when the row is not paused. */
+export function pauseLabel(row: { status: string; paused_by_downgrade_at?: string | null }): string | null {
+  if (row.status !== "paused") return null;
+  return pausedByDowngrade(row) ? PLAN_CHANGE_COPY.pausedByPlanLabel : PLAN_CHANGE_COPY.pausedByPersonLabel;
+}
+
+/**
+ * STORY-077 review round 3: how many prompts the cut-over pauses in all, from the server's exact counts (each named
+ * project's `items[].prompts`, plus `paused` on the two prompt keys). Null when any of those figures is absent (an older
+ * server): absence is not zero, so no total is said.
+ */
+export function pausedPromptTotal(paused: readonly StructuralExcess[]): number | null {
+  let total = 0;
+  for (const x of paused) {
+    if (x.key === "projects.max") {
+      // Review round 4: the server names at most 100 paused projects while `paused` counts them all, so a list shorter
+      // than `paused` (or no list) leaves prompts out of any sum. No total rather than an undercount said as exact.
+      if (typeof x.paused !== "number" || (x.items?.length ?? 0) < x.paused) return null;
+      for (const item of x.items ?? []) {
+        if (typeof item.prompts !== "number") return null;
+        total += item.prompts;
+      }
+    } else if (x.key === "prompts.max_total" || x.key === "prompts.max_per_project") {
+      if (typeof x.paused !== "number") return null;
+      total += x.paused;
+    }
+  }
+  return total;
+}
+
+/**
+ * STORY-077 review round 4: what a refused row action (403 entitlement_exceeded on PATCH /prompts/{id}) says. The resume
+ * advice ("pause or archive an active prompt") fits only a RESUME - the row PATCH also sets the priority flag, whose
+ * refusal (`scan.priority_subset_size`) is freed by removing priority, not by pausing. Any other refusal keeps the
+ * server's own message.
+ */
+export function rowRefusalText(body: { status?: string; is_priority?: boolean }, details: Record<string, unknown> | undefined, serverMessage: string, fmt: (n: number) => string): string {
+  if (body.status === "active") return resumeRefusalText(details, fmt);
+  const limit = details?.limit;
+  if (body.is_priority === true && details?.key === "scan.priority_subset_size" && typeof limit === "number" && Number.isFinite(limit)) return PLAN_CHANGE_COPY.priorityRefused(fmt(limit));
+  return serverMessage;
+}
+
+/** STORY-077 review round 3: a refused resume (403 entitlement_exceeded) as one sentence, built from `details`. */
+export function resumeRefusalText(details: Record<string, unknown> | undefined, fmt: (n: number) => string): string {
+  const limit = details?.limit;
+  if (typeof limit === "number" && Number.isFinite(limit)) {
+    if (details?.key === "prompts.max_per_project") return PLAN_CHANGE_COPY.resumeRefusedPerProject(fmt(limit));
+    if (details?.key === "prompts.max_total") return PLAN_CHANGE_COPY.resumeRefusedTotal(fmt(limit));
+  }
+  return PLAN_CHANGE_COPY.resumeRefusedUnknown;
+}
 
 /** A key for ONE opened confirmation. The wire wrapper never makes one: a retry must carry the same key (STORY-184 AC16). */
 export function newPlanChangeKey(): string {
@@ -70,15 +135,16 @@ export function tierControls(current: Tier, mode: PlanMode, blocked: Blocked | n
 
 export type PreviewView =
   | { kind: "upgrade"; quote: PlanQuote; amount: string; currency: string; estimate: { topUp: number; nextCycle: number } | null; creditsKept: boolean }
-  | { kind: "downgrade"; effectiveAt: string | null; lost: InformationalExcess[]; creditsKept: boolean }
-  | { kind: "blocked"; effectiveAt: string | null; blocking: StructuralExcess[]; lost: InformationalExcess[]; creditsKept: boolean }
+  | { kind: "downgrade"; effectiveAt: string | null; paused: StructuralExcess[]; lost: InformationalExcess[]; creditsKept: boolean }
+  | { kind: "blocked"; effectiveAt: string | null; blocking: StructuralExcess[]; paused: StructuralExcess[]; lost: InformationalExcess[]; creditsKept: boolean }
   | { kind: "portal" }
   | { kind: "partial"; missing: "quote" | "excess" };
 
 /**
  * One decision about what the dialog may offer. A downgrade is confirmable only when the server sent the excess list AND it
- * names no structural entry; a list that is absent, or a `blocked_by` the list does not explain, is "partial" (confirm
- * unavailable), never a clean 0. Structural entries win over a `blocked_by` of null.
+ * names no structural entry that must be reduced first (STORY-077: projects and prompts are paused at the period end and
+ * are named, not blocking); a list that is absent, or a `blocked_by` the list does not explain, is "partial" (confirm
+ * unavailable), never a clean 0. Blocking entries win over a `blocked_by` of null.
  */
 export function previewView(p: PlanChangePreview): PreviewView {
   const creditsKept = p.purchased_credits_kept === true;
@@ -90,11 +156,13 @@ export function previewView(p: PlanChangePreview): PreviewView {
     return { kind: "upgrade", quote: p.quote, amount: p.amount_due_now, currency: p.currency, estimate, creditsKept };
   }
   if (p.direction !== "downgrade" || !Array.isArray(p.exceeds)) return { kind: "partial", missing: "excess" };
-  const blocking = p.exceeds.filter((x): x is StructuralExcess => x.kind === "structural");
+  const structural = p.exceeds.filter((x): x is StructuralExcess => x.kind === "structural");
+  const blocking = structural.filter((x) => !pausedAtPeriodEnd(x));
+  const paused = structural.filter(pausedAtPeriodEnd);
   const lost = p.exceeds.filter((x): x is InformationalExcess => x.kind !== "structural");
-  if (blocking.length > 0) return { kind: "blocked", effectiveAt: p.effective_at, blocking, lost, creditsKept };
+  if (blocking.length > 0) return { kind: "blocked", effectiveAt: p.effective_at, blocking, paused, lost, creditsKept };
   if (p.blocked_by === "exceeds_limits") return { kind: "partial", missing: "excess" };
-  return { kind: "downgrade", effectiveAt: p.effective_at, lost, creditsKept };
+  return { kind: "downgrade", effectiveAt: p.effective_at, paused, lost, creditsKept };
 }
 
 /** Stripe's decimal string, formatted for display. It is not parsed into a computation. */
@@ -137,7 +205,8 @@ export function refusalOf(err: unknown): Refusal {
   const reason = typeof problem.details?.reason === "string" ? problem.details.reason : null;
   if (reason === "downgrade_exceeds_limits") {
     const list = Array.isArray(problem.details?.excess) ? (problem.details.excess as DowngradeExcessItem[]) : [];
-    return { kind: "exceeds", excess: list.filter((x): x is StructuralExcess => x?.kind === "structural") };
+    // The server lists only what must be reduced; a paused-at-period-end entry here would not explain a refusal.
+    return { kind: "exceeds", excess: list.filter((x): x is StructuralExcess => x?.kind === "structural" && !pausedAtPeriodEnd(x)) };
   }
   if (reason && reason in REFUSAL_REASONS) return { kind: REFUSAL_REASONS[reason as keyof typeof REFUSAL_REASONS] };
   if (status === 403 || problem.code === "forbidden") return { kind: "forbidden" };

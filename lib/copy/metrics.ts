@@ -137,6 +137,33 @@ export const PLAN_CHANGE_COPY = {
   overRow: (label: string, current: string, plan: string, limit: string, over: string) => `${label}: ${current} in use, the ${plan} limit is ${limit} (${over} over).`,
   overProjects: (names: string) => `Reduce these first, most recently created first: ${names}`,
   overUnknown: "Your usage is over the limits of that plan, but the figures did not come back.",
+  pausedHeading: "Paused at the end of the period",
+  /** STORY-077 AC5: the label on a row a downgrade paused, and on one a person paused. */
+  pausedByPlanLabel: "paused by plan change",
+  pausedByPersonLabel: "paused",
+  pausedByPlanExplain: "Paused when your plan changed to one with lower limits. Its data is kept, and it resumes automatically if you upgrade.",
+  pausedPromptsIn: (project: string) => `In ${project}.`,
+  /** While the project's name is loading, or its lookup failed: the row still says it is one project's prompts. */
+  pausedPromptsInOneProject: "In one project.",
+  /** A per-project row's subject while its project's name is loading or failed. */
+  oneProject: "In one project",
+  /** A refused resume (403 entitlement_exceeded), built from `details` (review round 3), never the server's raw message. */
+  resumeRefusedPerProject: (limit: string) => `Your plan allows ${limit} active prompts in this project. Pause or archive an active prompt to make room, or upgrade your plan.`,
+  resumeRefusedTotal: (limit: string) => `Your plan allows ${limit} active prompts across the workspace. Pause or archive an active prompt in any project to make room, or upgrade your plan.`,
+  resumeRefusedUnknown: "Your plan has no room to track another prompt. Pause or archive an active prompt to make room, or upgrade your plan.",
+  /** A refused "Mark as priority" (scan.priority_subset_size, per project): only removing a priority frees one (review round 4). */
+  priorityRefused: (limit: string) => `Your plan allows ${limit} priority prompts in this project. Remove priority from another prompt first, or upgrade your plan.`,
+  pausedProjects: (names: string) => `Paused first, most recently created first: ${names}`,
+  /** STORY-077 review round 3: a named project with the prompts the cut-over pauses WITH it (the server's exact count). */
+  pausedProjectWithPrompts: (name: string, n: number, shown: string) => `${name} (and its ${shown} ${n === 1 ? "prompt" : "prompts"})`,
+  /** The exact number a prompt row pauses (`paused`), on a workspace row and on a per-project row. */
+  pausedPromptsCount: (n: number, shown: string) => (n === 1 ? "1 prompt is paused." : `${shown} prompts are paused.`),
+  pausedPromptsCountIn: (project: string, n: number, shown: string) => `${project}: ${n === 1 ? "1 prompt is paused." : `${shown} prompts are paused.`}`,
+  pausedPromptsNone: "No more prompts are paused for this limit.",
+  /** Said only when every figure came back: absence is not zero. */
+  pausedPromptsTotal: (n: number, shown: string) => (n === 1 ? "In all, 1 prompt is paused." : `In all, ${shown} prompts are paused.`),
+  pausedNote:
+    "At the end of this billing period, the most recently created projects and prompts above the new limits are paused. A paused project's prompts pause with it. They are never deleted and their data is kept; you get an email with the list. They resume automatically if you upgrade again.",
   reduceFirst: "Reduce your usage to the limits above first, then come back. Nothing has been changed.",
   lostHeading: "What you lose on that plan",
   lostFeature: (label: string) => `${label} is no longer included.`,

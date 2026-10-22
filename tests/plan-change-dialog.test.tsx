@@ -4,10 +4,16 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tier } from "@/lib/plans/snapshot";
-import { DOWNGRADE, fail, ok, PROJECT_EXCESS, QUOTE, UPGRADE } from "./helpers/plan-change";
+import { DOWNGRADE, fail, ok, PROJECT_EXCESS, PROMPT_EXCESS, QUOTE, SEAT_EXCESS, UPGRADE } from "./helpers/plan-change";
 
 vi.mock("@/lib/api/settings", () => ({ previewPlanChange: vi.fn(), changePlan: vi.fn() }));
+vi.mock("@/lib/api/projects", () => ({ listProjects: vi.fn() }));
+// STORY-077 review round 3: the Paused list reads project names from the shell's own projects query (useShell), never a
+// second query on the same cache key with a different fetcher.
+const shell = vi.hoisted(() => ({ projects: { data: undefined as unknown, isPending: true, isError: false } }));
+vi.mock("@/components/shell/useShell", () => ({ useShell: () => shell }));
 import * as settings from "@/lib/api/settings";
+import * as projectsApi from "@/lib/api/projects";
 import { PlanChangeDialog } from "@/components/settings/PlanChangeDialog";
 
 const s = vi.mocked(settings);
@@ -35,6 +41,7 @@ async function openDialog(target: Tier = "business", cancellable = false) {
 beforeEach(() => {
   vi.resetAllMocks();
   onOpenChange.mockClear();
+  shell.projects = { data: undefined, isPending: true, isError: false };
 });
 afterEach(cleanup);
 
@@ -119,19 +126,106 @@ describe("STORY-184 dialog: states", () => {
     await waitFor(() => expect(s.changePlan).toHaveBeenCalledWith("starter", null, expect.any(String)));
   });
 
-  it("STORY-184 AC9: a downgrade over the target's limits lists the exact excess and REPLACES confirm with 'reduce usage first'", async () => {
-    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: "exceeds_limits", exceeds: [PROJECT_EXCESS, { kind: "structural", key: "seats.max", limit: 3, current: 5, excess: 2 }] }) as never);
+  it("STORY-184 AC9 / STORY-077: a must_reduce excess (seats) lists the exact excess and REPLACES confirm with 'reduce usage first'; the paused projects are still named", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: "exceeds_limits", exceeds: [PROJECT_EXCESS, SEAT_EXCESS] }) as never);
     const dialog = await openDialog("starter");
     await within(dialog).findByText(/reduce your usage/i);
-    expect(dialog.textContent).toMatch(/projects.*3 in use.*limit is 1.*2 over/i);
+    expect(dialog.textContent).toMatch(/seats.*5 in use.*limit is 3.*2 over/i);
     expect(dialog.textContent).toMatch(/Newest project.*Middle project/);
-    expect(dialog.textContent).toMatch(/seats.*5 in use.*limit is 3/i);
     expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
     expect(s.changePlan).not.toHaveBeenCalled();
   });
 
-  it("STORY-184 AC9: structural excess present but blocked_by null is still blocked (the list wins)", async () => {
-    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROJECT_EXCESS] }) as never);
+  it("STORY-184 AC9: a must_reduce excess present but blocked_by null is still blocked (the list wins)", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [SEAT_EXCESS] }) as never);
+    const dialog = await openDialog("starter");
+    await within(dialog).findByText(/reduce your usage/i);
+    expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
+  });
+
+  it("STORY-077 scenario 1: projects and prompts over the target are ACCEPTED; the confirmation names them as paused at the period end, never deleted, and confirm schedules the downgrade", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROJECT_EXCESS, PROMPT_EXCESS] }) as never);
+    s.changePlan.mockResolvedValue(ok({ ...PENDING, direction: "downgrade", target_plan_key: "starter", effective: "period_end" }) as never);
+    const dialog = await openDialog("starter");
+    const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+    expect(paused.textContent).toMatch(/projects.*3 in use.*limit is 1.*2 over/i);
+    expect(paused.textContent).toMatch(/Newest project.*Middle project/);
+    expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
+    expect(paused.textContent).toMatch(/never deleted/i);
+    expect(paused.textContent).toMatch(/resume automatically/i);
+    expect(dialog.textContent).not.toMatch(/reduce your usage/i);
+    await userEvent.click(within(dialog).getByRole("button", { name: /schedule downgrade to starter/i }));
+    await waitFor(() => expect(s.changePlan).toHaveBeenCalledWith("starter", null, expect.any(String)));
+  });
+
+  it("STORY-077 AC1 ('which projects, how many prompts'): a per-project prompts row in the Paused list names its project", async () => {
+    shell.projects = { data: [{ id: PROMPT_EXCESS.project_id, name: "Docs site" }], isPending: false, isError: false };
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROMPT_EXCESS] }) as never);
+    const dialog = await openDialog("starter");
+    const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+    await waitFor(() => expect(paused.textContent).toMatch(/Docs site/));
+    expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
+    expect(projectsApi.listProjects, "no second fetcher on qk.projects: the shell's query is the one").not.toHaveBeenCalled();
+  });
+
+  it("STORY-077 AC1 (review round 1): while the project name is loading, or its lookup failed, the per-project row still says it is ONE project's prompts", async () => {
+    for (const lookup of [{ data: undefined, isPending: true, isError: false }, { data: undefined, isPending: false, isError: true }]) {
+      cleanup();
+      shell.projects = lookup;
+      s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROMPT_EXCESS] }) as never);
+      const dialog = await openDialog("starter");
+      const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+      await waitFor(() => expect(paused.textContent).toMatch(/In one project\./));
+      expect(paused.textContent).toMatch(/prompts.*35 in use.*limit is 30.*5 over/i);
+    }
+  });
+
+  // STORY-077 review round 3 (major): the slot figures ("35 in use, 5 over") are the guard's, and a project the cut-over
+  // pauses takes all its prompts with it, so they can say FEWER than the cut-over pauses. The server now sends the exact
+  // counts (`paused`, `items[].prompts`): each is shown, and the total is said only when every figure came back.
+  it("STORY-077 review round 3: a paused project is named with the prompts that pause WITH it, each prompt row says how many it pauses, and the total is exact", async () => {
+    shell.projects = { data: [{ id: PROMPT_EXCESS.project_id, name: "Docs site" }], isPending: false, isError: false };
+    const projects = { ...PROJECT_EXCESS, paused: 2, items: [{ ...PROJECT_EXCESS.items[0]!, prompts: 20 }, { ...PROJECT_EXCESS.items[1]!, prompts: 0 }] };
+    const total = { kind: "structural", key: "prompts.max_total", limit: 30, current: 40, excess: 10, effect: "paused_at_period_end", paused: 0 };
+    const perProject = { ...PROMPT_EXCESS, paused: 5 };
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [projects, total, perProject] }) as never);
+    const dialog = await openDialog("starter");
+    const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+    expect(paused.textContent).toMatch(/Newest project \(and its 20 prompts\)/);
+    expect(paused.textContent).not.toMatch(/Middle project \(and its 0 prompts\)/);
+    expect(paused.textContent).toMatch(/No more prompts are paused for this limit/);
+    await waitFor(() => expect(paused.textContent).toMatch(/Docs site: 5 prompts are paused/));
+    expect(paused.textContent).toMatch(/In all, 25 prompts are paused/);
+    expect(paused.textContent).toMatch(/A paused project's prompts pause with it/);
+  });
+
+  it("STORY-077 review round 3: absence is not zero — with no exact counts (an older server) no paused count and no total is invented", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [PROJECT_EXCESS, PROMPT_EXCESS] }) as never);
+    const dialog = await openDialog("starter");
+    const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+    expect(paused.textContent).toMatch(/Newest project.*Middle project/);
+    expect(paused.textContent).not.toMatch(/In all,|prompts are paused\.|No more prompts|and its 0/);
+  });
+
+  // Round-3 review (minor): the server names at most 100 paused projects (MAX_NAMED_PROJECTS, the contract's .max(100)),
+  // but `paused` is the full count. Summing a CUT list states a wrong total as exact; so does a projects entry with no list.
+  it("STORY-077 review round 4: when the paused project list is cut short (paused > items), or absent, no total is said", async () => {
+    const total = { kind: "structural", key: "prompts.max_total", limit: 30, current: 40, excess: 10, effect: "paused_at_period_end", paused: 0 };
+    const cut = { ...PROJECT_EXCESS, paused: 3, items: [{ ...PROJECT_EXCESS.items[0]!, prompts: 20 }, { ...PROJECT_EXCESS.items[1]!, prompts: 4 }] };
+    const { items: _none, ...unlisted } = { ...PROJECT_EXCESS, paused: 2 };
+    for (const projects of [cut, unlisted]) {
+      cleanup();
+      s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [projects, total] }) as never);
+      const dialog = await openDialog("starter");
+      const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+      expect(paused.textContent).toMatch(/No more prompts are paused for this limit/);
+      expect(paused.textContent, "a total over a cut list would undercount").not.toMatch(/In all,/);
+    }
+  });
+
+  it("STORY-077 hazard: a structural entry with no effect (an older server) fails closed — it blocks, it is never offered as a pause", async () => {
+    const { effect: _dropped, ...noEffect } = PROJECT_EXCESS;
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [noEffect] }) as never);
     const dialog = await openDialog("starter");
     await within(dialog).findByText(/reduce your usage/i);
     expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
@@ -199,11 +293,11 @@ describe("STORY-184 dialog: refusals map to plain copy", () => {
 
   it("STORY-184 AC9: downgrade_exceeds_limits from the change call (usage rose since the preview) shows the exact excess list", async () => {
     s.previewPlanChange.mockResolvedValue(ok(DOWNGRADE) as never);
-    s.changePlan.mockResolvedValue(fail(409, "conflict", { reason: "downgrade_exceeds_limits", excess: [PROJECT_EXCESS] }) as never);
+    s.changePlan.mockResolvedValue(fail(409, "conflict", { reason: "downgrade_exceeds_limits", excess: [SEAT_EXCESS] }) as never);
     const dialog = await openDialog("starter");
     await userEvent.click(await within(dialog).findByRole("button", { name: /schedule downgrade/i }));
     await within(dialog).findByText(/reduce your usage/i);
-    expect(dialog.textContent).toMatch(/projects.*3 in use.*limit is 1/i);
+    expect(dialog.textContent).toMatch(/seats.*5 in use.*limit is 3/i);
     expect(within(dialog).queryByRole("button", { name: /schedule downgrade/i })).toBeNull();
   });
 

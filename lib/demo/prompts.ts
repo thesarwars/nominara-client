@@ -68,6 +68,7 @@ export function promptsOf(p: DemoProject & { prompts?: DemoPrompt[] }): DemoProm
       intent_archetype: arch.a,
       funnel_stage: arch.f,
       status: archived ? "archived" : "active",
+      paused_by_downgrade_at: null,
       is_priority: i % 3 === 0,
       generation_source: i < 10 ? "discovery" : "generated",
       generation_batch_id: null,

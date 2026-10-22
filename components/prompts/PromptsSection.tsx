@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { MatrixRow, PromptListItem } from "@/lib/api/contract";
-import { unwrap } from "@/lib/api/errors";
+import { ApiError, unwrap } from "@/lib/api/errors";
+import { rowRefusalText } from "@/lib/billing/plan-change";
 import { getTopics } from "@/lib/api/projects";
 import { createPrompt, getDisplacements, getMatrix, listPrompts, renameTopic, updatePrompt } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
@@ -16,7 +17,7 @@ import { useCan } from "@/lib/permissions/useCan";
 import { ent, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { inputCls } from "@/components/onboarding/Frame";
-import { Badge } from "@/components/ui/Badge";
+import { PauseBadge } from "@/components/billing/PauseBadge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
@@ -118,7 +119,16 @@ export function PromptsSection() {
     qc.invalidateQueries({ queryKey: qk.matrix(ws ?? "", pid) });
     qc.invalidateQueries({ queryKey: qk.projects(ws ?? "") });
   };
-  const patch = useMutation({ mutationFn: async (a: { id: string; body: Parameters<typeof updatePrompt>[1] }) => unwrap(await updatePrompt(a.id, a.body)), onSuccess: invalidate });
+  // STORY-077: a refused row action (a resume past the plan's cap after a downgrade, 403 entitlement_exceeded) is SAID,
+  // never swallowed; the next action clears it.
+  const [rowError, setRowError] = useState<string | null>(null);
+  const patch = useMutation({
+    mutationFn: async (a: { id: string; body: Parameters<typeof updatePrompt>[1] }) => unwrap(await updatePrompt(a.id, a.body)),
+    onMutate: () => setRowError(null),
+    onSuccess: invalidate,
+    // Review round 4: the sentence is chosen by what was ASKED (a resume, a priority flag), never by the error alone.
+    onError: (e: Error, a) => setRowError(e instanceof ApiError && e.problem.code === "entitlement_exceeded" ? rowRefusalText(a.body, e.problem.details, e.message, fmtInt) : e.message),
+  });
   const add = useMutation({
     mutationFn: async () => unwrap(await createPrompt(pid, draft)),
     onSuccess: () => {
@@ -216,6 +226,12 @@ export function PromptsSection() {
           </form>
         )}
       </section>
+
+      {rowError && (
+        <p role="alert" className="text-[13px] text-critical">
+          {rowError}
+        </p>
+      )}
 
       {topics.data && topics.data.length > 0 && (
         <section aria-label="Topics" className="flex flex-wrap items-center gap-2">
@@ -341,7 +357,7 @@ export function PromptsSection() {
                             </span>
                           )}
                           {meta?.stability_score !== null && meta?.stability_score !== undefined && <span>stab {meta.stability_score.toFixed(2)}</span>}
-                          {meta?.status === "paused" && <Badge>paused</Badge>}
+                          {meta && <PauseBadge status={meta.status} paused_by_downgrade_at={meta.paused_by_downgrade_at} />}
                           {unstable && (
                             <span className="inline-flex items-center gap-0.5 text-warn" title="The engine gives different answers to the same question between samples. That is engine behaviour, not a Nominara error.">
                               <Icon name="alert" size={11} /> unstable — the engine&apos;s answers vary

@@ -12,6 +12,6 @@ const TONE: Record<Tone, string> = {
   critical: "bg-critical-bg text-critical border-critical-bg",
 };
 
-export function Badge({ tone = "neutral", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={cx("inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[11px] font-medium", TONE[tone], className)}>{children}</span>;
+export function Badge({ tone = "neutral", children, className, title, describedBy }: { tone?: Tone; children: ReactNode; className?: string; title?: string; describedBy?: string }) {
+  return <span title={title} aria-describedby={describedBy} className={cx("inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[11px] font-medium", TONE[tone], className)}>{children}</span>;
 }

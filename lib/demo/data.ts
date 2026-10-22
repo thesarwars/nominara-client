@@ -398,6 +398,7 @@ export function summaryRow(p: DemoProject, plan: Tier, timezone: string): Projec
     root_domain: p.rootDomain,
     kind: "brand",
     status: p.status,
+    paused_by_downgrade_at: null,
     discovery_status: p.discoveryStatus,
     prompts_active: p.promptsActive,
     prompts_cap: p.promptsCap,
