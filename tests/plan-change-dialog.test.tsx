@@ -207,6 +207,22 @@ describe("STORY-184 dialog: states", () => {
     expect(paused.textContent).not.toMatch(/In all,|prompts are paused\.|No more prompts|and its 0/);
   });
 
+  // Round-3 review (minor): the server names at most 100 paused projects (MAX_NAMED_PROJECTS, the contract's .max(100)),
+  // but `paused` is the full count. Summing a CUT list states a wrong total as exact; so does a projects entry with no list.
+  it("STORY-077 review round 4: when the paused project list is cut short (paused > items), or absent, no total is said", async () => {
+    const total = { kind: "structural", key: "prompts.max_total", limit: 30, current: 40, excess: 10, effect: "paused_at_period_end", paused: 0 };
+    const cut = { ...PROJECT_EXCESS, paused: 3, items: [{ ...PROJECT_EXCESS.items[0]!, prompts: 20 }, { ...PROJECT_EXCESS.items[1]!, prompts: 4 }] };
+    const { items: _none, ...unlisted } = { ...PROJECT_EXCESS, paused: 2 };
+    for (const projects of [cut, unlisted]) {
+      cleanup();
+      s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [projects, total] }) as never);
+      const dialog = await openDialog("starter");
+      const paused = await within(dialog).findByRole("region", { name: /paused at the end of the period/i });
+      expect(paused.textContent).toMatch(/No more prompts are paused for this limit/);
+      expect(paused.textContent, "a total over a cut list would undercount").not.toMatch(/In all,/);
+    }
+  });
+
   it("STORY-077 hazard: a structural entry with no effect (an older server) fails closed — it blocks, it is never offered as a pause", async () => {
     const { effect: _dropped, ...noEffect } = PROJECT_EXCESS;
     s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, blocked_by: null, exceeds: [noEffect] }) as never);

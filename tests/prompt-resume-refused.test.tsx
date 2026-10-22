@@ -97,4 +97,37 @@ describe("STORY-077 · a refused resume is said, not swallowed", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("Your plan has no room to track another prompt. Pause or archive an active prompt to make room, or upgrade your plan.");
   });
+
+  // Round-3 review (major): the row PATCH also serves "Mark as priority", which the server refuses with
+  // scan.priority_subset_size. Pausing or archiving an active prompt frees no priority slot, so the resume advice is wrong
+  // there: a priority refusal says the priority limit and how to free one.
+  it("review round 4 · a refused 'Mark as priority' says the priority limit and never offers the resume advice", async () => {
+    vi.mocked(prompts.updatePrompt).mockResolvedValue({
+      ok: false,
+      status: 403,
+      error: { code: "entitlement_exceeded", message: "this plan allows 5 priority prompts", details: { key: "scan.priority_subset_size", limit: 5, current: 5 }, request_id: "r" },
+      wallet: null,
+    } as never);
+    wrap(<PromptsSection />);
+    await userEvent.click(await screen.findByRole("button", { name: /actions for best crm/i }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /mark as priority/i }));
+    await waitFor(() => expect(prompts.updatePrompt).toHaveBeenCalledWith("pr1", { is_priority: true }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Your plan allows 5 priority prompts in this project. Remove priority from another prompt first, or upgrade your plan.");
+    expect(alert.textContent).not.toMatch(/track another prompt|Pause or archive/);
+  });
+
+  it("review round 4 · a refused non-resume action with no sentence of its own shows the server's message, never the resume advice", async () => {
+    vi.mocked(prompts.updatePrompt).mockResolvedValue({
+      ok: false,
+      status: 403,
+      error: { code: "entitlement_exceeded", message: "This plan allows 40 active prompts per project", details: { key: "prompts.max_per_project", limit: 40, current: 40 }, request_id: "r" },
+      wallet: null,
+    } as never);
+    wrap(<PromptsSection />);
+    await userEvent.click(await screen.findByRole("button", { name: /actions for best crm/i }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /archive/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("This plan allows 40 active prompts per project");
+  });
 });
