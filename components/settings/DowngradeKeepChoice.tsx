@@ -18,7 +18,7 @@ import { Modal } from "@/components/ui/Overlay";
  * STORY-077 D2 — the customer chooses which projects and prompts keep tracking when a scheduled downgrade takes effect
  * (GET/PUT /billing/subscription/change/keep). It opens on the recorded choice, or on the server's default (the most
  * recently active, up to the target's limits), and never lets a choice over those limits be ticked: a project past
- * `limits.projects`, a prompt past `prompts_per_project` in its project or past `prompts_total` in all, or a prompt whose
+ * `limits.projects_keepable` (the limit less the slots archived and person-paused projects hold), a prompt past `prompts_per_project` in its project or past `prompts_total` in all, or a prompt whose
  * project is not kept (it would pause with its project). What is saved is exactly what is ticked, in the listed order.
  */
 export function DowngradeKeepChoice({ open, onOpenChange, timeZone }: { open: boolean; onOpenChange: (open: boolean) => void; timeZone: string }) {
@@ -56,6 +56,10 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
       qc.setQueryData(qk.downgradeKeep(ws ?? ""), next);
       push({ title: COPY.saved });
       close();
+    },
+    // The downgrade was cancelled or took effect meanwhile: refresh the subscription so the banner reflects it.
+    onError: (e) => {
+      if (reasonOf(e) === "plan_change_not_pending" && ws) void qc.invalidateQueries({ queryKey: qk.subscription(ws) });
     },
   });
 
@@ -109,7 +113,9 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
   });
   const saveError = save.isError ? (save.error instanceof ApiError && save.error.problem.code === "validation_failed" ? COPY.doesNotFit : reasonOf(save.error) === "plan_change_not_pending" ? COPY.notPending : COPY.failed) : null;
   const plan = PLAN_NAME[data.target_plan_key as Tier] ?? data.target_plan_key;
-  const projectsFull = limits.projects !== null && keptProjects.size >= limits.projects;
+  // `projects_keepable`: the target's project limit less the slots archived and person-paused projects hold.
+  const projectsFull = limits.projects_keepable !== null && keptProjects.size >= limits.projects_keepable;
+  const heldSlots = limits.projects !== null && limits.projects_keepable !== null ? limits.projects - limits.projects_keepable : 0;
   const totalFull = limits.prompts_total !== null && promptCount >= limits.prompts_total;
 
   return (
@@ -117,47 +123,52 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
       <p>{COPY.intro(plan, fmtChangeDate(data.effective_at, timeZone))}</p>
       <p className="text-muted">{data.choice ? COPY.choiceNote(fmtChangeDate(data.choice.chosen_at, timeZone)) : COPY.defaultNote}</p>
       <p className="font-medium text-fg" aria-live="polite">
-        {COPY.projectsCount(keptProjects.size, limits.projects)} · {COPY.promptsCount(promptCount, limits.prompts_total)}
+        {COPY.projectsCount(keptProjects.size, limits.projects_keepable)} · {COPY.promptsCount(promptCount, limits.prompts_total)}
         {limits.prompts_per_project !== null && <span className="font-normal text-fg-2"> {COPY.perProject(limits.prompts_per_project)}</span>}
       </p>
-      <ul className="max-h-[50vh] space-y-2 overflow-y-auto rounded-md border border-border p-2">
-        {data.projects.map((p) => {
-          const kept = keptProjects.has(p.id);
-          const projectFull = limits.prompts_per_project !== null && inProject(p.id) >= limits.prompts_per_project;
-          return (
-            <li key={p.id} className="rounded-md bg-surface-2 px-2 py-1.5">
-              <div className="flex flex-wrap items-center gap-x-2">
-                <label className="flex items-center gap-2 font-medium text-fg">
-                  <input type="checkbox" checked={kept} disabled={!kept && projectsFull} onChange={() => toggleProject(p.id)} />
-                  {p.name}
-                </label>
-                <span className="text-[12px] text-muted">
-                  {p.paused_by_downgrade ? `${COPY.pausedByPlan} · ` : ""}
-                  {p.last_active_at ? COPY.lastActive(fmtChangeDate(p.last_active_at, timeZone) ?? "") : COPY.neverActive}
-                </span>
-              </div>
-              {p.prompts.length === 0 ? (
-                <p className="ml-6 text-[12px] text-muted">{COPY.noPrompts}</p>
-              ) : (
-                <ul className="ml-6 mt-1 space-y-0.5">
-                  {p.prompts.map((q) => {
-                    const on = keptPrompts.has(q.id);
-                    return (
-                      <li key={q.id} className="flex flex-wrap items-center gap-x-2">
-                        <label className="flex min-w-0 items-center gap-2">
-                          <input type="checkbox" checked={on} disabled={!on && (!kept || projectFull || totalFull)} onChange={() => togglePrompt(q.id)} />
-                          <span className="min-w-0 break-words">{q.text}</span>
-                        </label>
-                        <span className="text-[12px] text-muted">{q.paused_by_downgrade ? COPY.pausedByPlan : q.last_active_at ? COPY.lastActive(fmtChangeDate(q.last_active_at, timeZone) ?? "") : COPY.neverActive}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {heldSlots > 0 && limits.projects !== null && <p className="text-muted">{COPY.heldSlots(heldSlots, limits.projects)}</p>}
+      {data.projects.length === 0 ? (
+        <p className="rounded-md border border-border p-2">{COPY.noProjects}</p>
+      ) : (
+        <ul className="max-h-[50vh] space-y-2 overflow-y-auto rounded-md border border-border p-2">
+          {data.projects.map((p) => {
+            const kept = keptProjects.has(p.id);
+            const projectFull = limits.prompts_per_project !== null && inProject(p.id) >= limits.prompts_per_project;
+            return (
+              <li key={p.id} className="rounded-md bg-surface-2 px-2 py-1.5">
+                <div className="flex flex-wrap items-center gap-x-2">
+                  <label className="flex items-center gap-2 font-medium text-fg">
+                    <input type="checkbox" checked={kept} disabled={!kept && projectsFull} onChange={() => toggleProject(p.id)} />
+                    {p.name}
+                  </label>
+                  <span className="text-[12px] text-muted">
+                    {p.paused_by_downgrade ? `${COPY.pausedByPlan} · ` : ""}
+                    {p.last_active_at ? COPY.lastActive(fmtChangeDate(p.last_active_at, timeZone) ?? "") : COPY.neverActive}
+                  </span>
+                </div>
+                {p.prompts.length === 0 ? (
+                  <p className="ml-6 text-[12px] text-muted">{COPY.noPrompts}</p>
+                ) : (
+                  <ul className="ml-6 mt-1 space-y-0.5">
+                    {p.prompts.map((q) => {
+                      const on = keptPrompts.has(q.id);
+                      return (
+                        <li key={q.id} className="flex flex-wrap items-center gap-x-2">
+                          <label className="flex min-w-0 items-center gap-2">
+                            <input type="checkbox" checked={on} disabled={!on && (!kept || projectFull || totalFull)} onChange={() => togglePrompt(q.id)} />
+                            <span className="min-w-0 break-words">{q.text}</span>
+                          </label>
+                          <span className="text-[12px] text-muted">{q.paused_by_downgrade ? COPY.pausedByPlan : q.last_active_at ? COPY.lastActive(fmtChangeDate(q.last_active_at, timeZone) ?? "") : COPY.neverActive}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {saveError && (
         <p role="alert" className="rounded-md bg-surface-2 px-3 py-2 text-fg">
           {saveError}

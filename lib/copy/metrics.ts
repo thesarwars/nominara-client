@@ -215,7 +215,7 @@ export const KEEP_COPY = {
   title: "Choose what to keep",
   loading: "Loading your projects and prompts…",
   intro: (plan: string, date: string | null) =>
-    `${date ? `On ${date}` : "At the end of this billing period"} your workspace moves to ${plan}. Choose the projects and prompts that keep tracking. Everything else is paused, never deleted, and resumes automatically if you upgrade.`,
+    `${date ? `On ${date}` : "At the end of this billing period"} your workspace moves to ${plan}. Choose the projects and prompts that keep tracking. Everything you don’t choose is paused, unless the new plan still has room, which is filled with your most recently active projects and prompts. Nothing is deleted, and paused items resume automatically if you upgrade.`,
   defaultNote: "Showing the default: if you don’t choose, the most recently active projects and prompts are kept.",
   choiceNote: (date: string | null) => `Showing your saved choice${date ? ` from ${date}` : ""}. Anything you create after saving is paused unless there is room.`,
   projectsCount: (n: number, limit: number | null) => (limit === null ? `${n} ${n === 1 ? "project" : "projects"} (no limit)` : `${n} of ${limit} ${limit === 1 ? "project" : "projects"}`),
@@ -225,6 +225,10 @@ export const KEEP_COPY = {
   neverActive: "no capture yet",
   lastActive: (date: string) => `last active ${date}`,
   noPrompts: "No prompts to keep in this project.",
+  noProjects: "No projects are tracking that could be kept. Archived projects and projects you paused stay as they are.",
+  /** Review round 1: archived and person-paused projects hold their slots (`limits.projects_keepable`). */
+  heldSlots: (held: number, limit: number) =>
+    `${held} of the ${limit} project ${limit === 1 ? "slot" : "slots"} on that plan ${held === 1 ? "is" : "are"} held by archived or paused projects. Delete one to keep another project tracking.`,
   reset: "Reset to default",
   save: "Save choice",
   cancel: "Cancel",

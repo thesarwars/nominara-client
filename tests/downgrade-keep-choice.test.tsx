@@ -49,7 +49,7 @@ describe("STORY-077 D2 · choose what to keep", () => {
     expect(box("crm alternatives").checked).toBe(false);
     expect(screen.getByText(/1 of 1 project/)).toBeTruthy();
     expect(screen.getByText(/2 of 2 prompts/)).toBeTruthy();
-    expect(screen.getByText(/most recently active/i)).toBeTruthy();
+    expect(screen.getByText(/showing the default.*most recently active/i), "the default note (the intro names the rule too)").toBeTruthy();
   });
 
   it("starts from the recorded choice when there is one", async () => {

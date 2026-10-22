@@ -7,6 +7,7 @@ import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
 import { promptsOf, uuidFrom } from "../prompts";
 import { state, type DemoWorkspace } from "../state";
+import { accessOf } from "@/lib/permissions/can";
 
 type Ext = WsExt & {
   apiKeys?: ApiKey[];
@@ -136,6 +137,8 @@ export function autoTopupOf(ws: DemoWorkspace): AutoTopup {
 // ---- STORY-184: the in-app plan change. The demo stands in for Stripe: it prices the upgrade itself (the API never does) ----
 
 const canChangePlan = (ws: DemoWorkspace, ctx: Ctx) => ws.members.some((m) => m.userId === ctx.userId && (m.role === "owner" || m.role === "admin"));
+/** The API's gate for a read of billing state (`billing:read`), from the generated permission matrix. */
+const canReadBilling = (ws: DemoWorkspace, ctx: Ctx) => accessOf(ws.members.find((m) => m.userId === ctx.userId)?.role, "billing:read") === "allow";
 const periodEndOf = (wsId: string) => {
   const end = state().wallets.get(wsId)?.cycleEnd;
   return end ? new Date(`${end}T00:00:00.000Z`) : new Date(Date.now() + 30 * DAY);
@@ -213,7 +216,9 @@ function keepViewOf(ws: Ext, target: Tier, effectiveAt: string | null): Downgrad
     const v = planValue(target, key);
     return typeof v === "number" ? v : v === null || v === false ? 0 : null;
   };
-  const limits = { projects: cap("projects.max"), prompts_total: cap("prompts.max_total"), prompts_per_project: cap("prompts.max_per_project") };
+  // The demo has no archived or person-paused project, so none holds a slot: every project slot can be chosen.
+  const projectsMax = cap("projects.max");
+  const limits = { projects: projectsMax, projects_keepable: projectsMax, prompts_total: cap("prompts.max_total"), prompts_per_project: cap("prompts.max_per_project") };
   const projects = [...state().projects.values()]
     .filter((p) => p.workspaceId === ws.id)
     .sort((a, b) => a.createdAt - b.createdAt)
@@ -250,7 +255,7 @@ function keepRefusal(view: DowngradeKeep, body: { project_ids?: unknown; prompt_
   if (projectIds.some((id) => !view.projects.some((p) => p.id === id))) return "Not a project that can be kept.";
   if (promptIds.some((id) => !chosen.has(projectOf.get(id) ?? ""))) return "Every prompt must be in a kept project.";
   const { limits } = view;
-  if (limits.projects !== null && projectIds.length > limits.projects) return `The target plan keeps at most ${limits.projects} projects.`;
+  if (limits.projects_keepable !== null && projectIds.length > limits.projects_keepable) return `The target plan keeps at most ${limits.projects_keepable} projects.`;
   const perProject = limits.prompts_per_project;
   if (perProject !== null && projectIds.some((id) => promptIds.filter((q) => projectOf.get(q) === id).length > perProject)) return `The target plan keeps at most ${perProject} prompts in one project.`;
   if (limits.prompts_total !== null && promptIds.length > limits.prompts_total) return `The target plan keeps at most ${limits.prompts_total} prompts in all.`;
@@ -769,7 +774,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/billing\/subscription\/change\/keep$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      if (!canChangePlan(ws, ctx)) return problem(403, "forbidden", "Reading the keep choice needs billing:read (owner or admin).");
+      if (!canReadBilling(ws, ctx)) return problem(403, "forbidden", "Reading the keep choice needs billing:read (owner or admin).");
       const c = pendingChange(ws);
       if (!c || c.direction !== "downgrade") return problem(409, "conflict", "No downgrade is pending.", { reason: "plan_change_not_pending" });
       return json(keepViewOf(ws, c.target_plan_key as Tier, c.effective_at));
