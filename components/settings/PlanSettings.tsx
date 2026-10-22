@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
+import { DowngradeKeepChoice } from "./DowngradeKeepChoice";
 import { PlanChangeDialog } from "./PlanChangeDialog";
 import { Section } from "./SettingsShell";
 
@@ -78,6 +79,8 @@ export function PlanSettings() {
   const [dialog, setDialog] = useState<{ target: Tier | null; open: boolean }>({ target: null, open: false });
   const [started, setStarted] = useState<{ direction: "upgrade" | "downgrade"; target: Tier; baseline: number } | null>(null);
   const [cancelNote, setCancelNote] = useState<string | null>(null);
+  // STORY-077 D2: the keep choice for the scheduled downgrade.
+  const [keepOpen, setKeepOpen] = useState(false);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: qk.subscription(ws ?? "") });
     qc.invalidateQueries({ queryKey: qk.entitlements(ws ?? "") });
@@ -228,6 +231,9 @@ export function PlanSettings() {
                 </span>{" "}
                 <span className="text-fg-2">{PLAN_CHANGE_COPY.bannerDowngradeNote}</span>
               </span>
+              <Button size="sm" onClick={() => setKeepOpen(true)} disabled={locked || cancelChange.isPending} aria-describedby={reasonRef}>
+                {PLAN_CHANGE_COPY.chooseKeep}
+              </Button>
               <Button size="sm" onClick={() => cancelChange.mutate()} disabled={locked || cancelChange.isPending} aria-describedby={reasonRef}>
                 {PLAN_CHANGE_COPY.cancelScheduled}
               </Button>
@@ -373,6 +379,7 @@ export function PlanSettings() {
         <PermissionReason id="addon-perm-reason" can={canWrite} className="mt-2 block" />
       </Section>
 
+      {downgradePending && <DowngradeKeepChoice open={keepOpen} onOpenChange={setKeepOpen} timeZone={timeZone} />}
       {ws && <PlanChangeDialog ws={ws} open={dialog.open} target={dialog.target} current={current} timeZone={timeZone} onOpenChange={(open) => setDialog((d) => ({ ...d, open }))} onRequested={onChangeRequested} cancellable={downgradePending} onOpenPortal={() => portal.mutate()} />}
     </>
   );

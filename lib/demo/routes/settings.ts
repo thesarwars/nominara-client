@@ -1,11 +1,11 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
+import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain, GscConnection } from "@/lib/api/pending";
 import { json, jsonPage, problem, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
 import { themesOf, type WsExt } from "../reports";
-import { uuidFrom } from "../prompts";
+import { promptsOf, uuidFrom } from "../prompts";
 import { state, type DemoWorkspace } from "../state";
 
 type Ext = WsExt & {
@@ -19,6 +19,8 @@ type Ext = WsExt & {
   transfer?: OwnershipTransfer | null;
   /** A plan change the demo has accepted and not yet applied (STORY-184): a scheduled downgrade, or an upgrade awaiting its (simulated) webhook. */
   planChange?: { direction: "upgrade" | "downgrade"; target: Tier; effectiveAt: string | null } | null;
+  /** STORY-077 D2: the keep choice for the scheduled downgrade; cleared with it. */
+  keepChoice?: { project_ids: string[]; prompt_ids: string[]; chosen_at: string } | null;
 };
 
 const ADDON_MAX_QUANTITY = 100;
@@ -200,6 +202,59 @@ function previewOf(ws: Ext, target: Tier, atSeconds = Math.floor(Date.now() / 10
     // STORY-077: only a must_reduce entry (seats here) blocks; projects are paused at the period end.
     blocked_by: target === "free" ? "cancel_in_portal" : exceeds.some(mustReduce) ? "exceeds_limits" : null,
   };
+}
+
+/**
+ * STORY-077 D2: the keep view for the scheduled downgrade, as GET /billing/subscription/change/keep answers it. The demo has
+ * no capture history to rank by, so every row is "never active" and the default is the API's fallback: the oldest kept.
+ */
+function keepViewOf(ws: Ext, target: Tier, effectiveAt: string | null): DowngradeKeep {
+  const cap = (key: string): number | null => {
+    const v = planValue(target, key);
+    return typeof v === "number" ? v : v === null || v === false ? 0 : null;
+  };
+  const limits = { projects: cap("projects.max"), prompts_total: cap("prompts.max_total"), prompts_per_project: cap("prompts.max_per_project") };
+  const projects = [...state().projects.values()]
+    .filter((p) => p.workspaceId === ws.id)
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map((p) => ({
+      id: uuidFrom(ws.id, "project", p.id),
+      name: p.name,
+      status: p.status,
+      paused_by_downgrade: false,
+      last_active_at: null,
+      prompts: promptsOf(p)
+        .filter((q) => q.status === "active")
+        .map((q) => ({ id: q.id, text: q.text, status: "active" as const, paused_by_downgrade: false, last_active_at: null })),
+    }));
+  const keptProjects = limits.projects === null ? projects : projects.slice(0, limits.projects);
+  const promptIds: string[] = [];
+  for (const p of keptProjects) for (const q of limits.prompts_per_project === null ? p.prompts : p.prompts.slice(0, limits.prompts_per_project)) promptIds.push(q.id);
+  return {
+    target_plan_key: target,
+    effective_at: effectiveAt,
+    limits,
+    projects,
+    default: { project_ids: keptProjects.map((p) => p.id), prompt_ids: limits.prompts_total === null ? promptIds : promptIds.slice(0, limits.prompts_total) },
+    choice: ws.keepChoice ?? null,
+  };
+}
+
+/** The same checks as the API's validateKeepChoice; null when the choice fits. */
+function keepRefusal(view: DowngradeKeep, body: { project_ids?: unknown; prompt_ids?: unknown }): string | null {
+  const projectIds = Array.isArray(body.project_ids) ? (body.project_ids as string[]) : null;
+  const promptIds = Array.isArray(body.prompt_ids) ? (body.prompt_ids as string[]) : null;
+  if (!projectIds || !promptIds) return "project_ids and prompt_ids are required.";
+  const chosen = new Set(projectIds);
+  const projectOf = new Map(view.projects.flatMap((p) => p.prompts.map((q) => [q.id, p.id] as const)));
+  if (projectIds.some((id) => !view.projects.some((p) => p.id === id))) return "Not a project that can be kept.";
+  if (promptIds.some((id) => !chosen.has(projectOf.get(id) ?? ""))) return "Every prompt must be in a kept project.";
+  const { limits } = view;
+  if (limits.projects !== null && projectIds.length > limits.projects) return `The target plan keeps at most ${limits.projects} projects.`;
+  const perProject = limits.prompts_per_project;
+  if (perProject !== null && projectIds.some((id) => promptIds.filter((q) => projectOf.get(q) === id).length > perProject)) return `The target plan keeps at most ${perProject} prompts in one project.`;
+  if (limits.prompts_total !== null && promptIds.length > limits.prompts_total) return `The target plan keeps at most ${limits.prompts_total} prompts in all.`;
+  return null;
 }
 
 /** The refusals every route shares, in the API's order; null when the change may go ahead. */
@@ -687,6 +742,7 @@ export const settingsRoutes: Route[] = [
       if (excess.length > 0) return problem(409, "conflict", "Usage is above the target plan's limits.", { reason: "downgrade_exceeds_limits", excess });
       const effectiveAt = periodEndOf(ws.id).toISOString();
       ws.planChange = { direction: "downgrade", target, effectiveAt };
+      ws.keepChoice = null;
       audit(ws, ctx, "billing.plan_change.requested", target, "billing", "notice");
       return json({ status: "pending", direction: "downgrade", target_plan_key: target, effective: "period_end", effective_at: effectiveAt }, 202);
     },
@@ -702,8 +758,37 @@ export const settingsRoutes: Route[] = [
       // Only a scheduled downgrade can be cancelled; an upgrade that is being charged is not.
       if (c.direction === "upgrade") return problem(409, "conflict", "A plan change is already pending.", { reason: "plan_change_pending" });
       ws.planChange = null;
+      ws.keepChoice = null;
       audit(ws, ctx, "billing.plan_change.cancelled", c.target_plan_key, "billing");
       return json({ status: "cancelled", target_plan_key: c.target_plan_key });
+    },
+  ],
+  // STORY-077 D2: the keep choice for a scheduled downgrade.
+  [
+    "GET",
+    /^\/v1\/billing\/subscription\/change\/keep$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!canChangePlan(ws, ctx)) return problem(403, "forbidden", "Reading the keep choice needs billing:read (owner or admin).");
+      const c = pendingChange(ws);
+      if (!c || c.direction !== "downgrade") return problem(409, "conflict", "No downgrade is pending.", { reason: "plan_change_not_pending" });
+      return json(keepViewOf(ws, c.target_plan_key as Tier, c.effective_at));
+    },
+  ],
+  [
+    "PUT",
+    /^\/v1\/billing\/subscription\/change\/keep$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!canChangePlan(ws, ctx)) return problem(403, "forbidden", "Choosing what to keep needs billing:write (owner or admin).");
+      const c = pendingChange(ws);
+      if (!c || c.direction !== "downgrade") return problem(409, "conflict", "No downgrade is pending.", { reason: "plan_change_not_pending" });
+      const body = (ctx.body ?? {}) as { project_ids?: unknown; prompt_ids?: unknown };
+      const refused = keepRefusal(keepViewOf(ws, c.target_plan_key as Tier, c.effective_at), body);
+      if (refused) return problem(400, "validation_failed", refused);
+      ws.keepChoice = { project_ids: body.project_ids as string[], prompt_ids: body.prompt_ids as string[], chosen_at: new Date().toISOString() };
+      audit(ws, ctx, "billing.plan_change.keep_chosen", c.target_plan_key, "billing");
+      return json(keepViewOf(ws, c.target_plan_key as Tier, c.effective_at));
     },
   ],
   ["POST", /^\/v1\/billing\/portal-session$/, () => json({ portal_url: "https://billing.stripe.com/p/session/demo" })],

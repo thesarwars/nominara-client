@@ -17,12 +17,12 @@ test("STORY-077 scenario 1: a downgrade with more projects than the target allow
   const dialog = page.getByRole("dialog");
   // Accepted, effective at the period end, nothing charged now.
   await expect(dialog.getByText(/takes effect on .+, the end of this billing period\. until then you keep business\. nothing is charged now\./i)).toBeVisible();
-  // The excess is named exactly: which projects, how many over, most recently created first.
+  // The excess is named exactly: which projects, how many over, least recently active first.
   const paused = dialog.getByRole("region", { name: "Paused at the end of the period" });
   await expect(paused).toBeVisible();
   await expect(paused.getByRole("listitem")).toHaveCount(1);
   await expect(paused.getByRole("listitem")).toHaveText(
-    /^Tracked projects: 3 in use, the Starter limit is 1 \(2 over\)\.\s*Paused first, most recently created first: Zendesk Service Hub, Stripe Payments$/,
+    /^Tracked projects: 3 in use, the Starter limit is 1 \(2 over\)\.\s*Paused first, least recently active first: Zendesk Service Hub, Stripe Payments$/,
   );
   await expect(paused.getByText(/are paused/i)).toBeVisible();
   // Projects no longer block (the STORY-184 temporary refusal is gone): no refusal copy, and the confirm is offered.

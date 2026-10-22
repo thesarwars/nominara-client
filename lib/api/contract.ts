@@ -62,6 +62,9 @@ export type PlanChangeResult = DataOf<paths["/v1/billing/subscription/change"]["
 export type PlanChangeCancelled = DataOf<paths["/v1/billing/subscription/change"]["delete"]>;
 export type PlanQuote = NonNullable<PlanChangePreview["quote"]>;
 export type DowngradeExcessItem = PlanChangePreview["exceeds"][number];
+/** STORY-077 D2: what the customer keeps at a pending downgrade's cut-over. */
+export type DowngradeKeep = DataOf<paths["/v1/billing/subscription/change/keep"]["get"]>;
+export type DowngradeKeepBody = BodyOf<paths["/v1/billing/subscription/change/keep"]["put"]>;
 export type Ledger = DataOf<paths["/v1/billing/wallet/ledger"]["get"]>;
 export type LedgerEntry = Ledger[number];
 export type Members = DataOf<paths["/v1/workspaces/{id}/members"]["get"]>;

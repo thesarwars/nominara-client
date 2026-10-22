@@ -10,6 +10,7 @@ export const qk = {
   entitlements: (ws: string) => ["ws", ws, "entitlements"] as const,
   subscription: (ws: string) => ["ws", ws, "subscription"] as const,
   planChangePreview: (ws: string, target: string, attempt: number) => ["ws", ws, "plan-change-preview", target, attempt] as const,
+  downgradeKeep: (ws: string) => ["ws", ws, "downgrade-keep"] as const,
   wallet: (ws: string) => ["ws", ws, "wallet"] as const,
   accessGrants: (ws: string) => ["ws", ws, "access-grants"] as const,
   summary: (ws: string, f?: object) => (f ? (["ws", ws, "summary", f] as const) : (["ws", ws, "summary"] as const)),
