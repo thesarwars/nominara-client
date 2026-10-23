@@ -61,6 +61,22 @@ describe("STORY-147-R: the demo backend honours the contract's target meanings",
   });
 });
 
+describe("STORY-089 Actions AC2: the demo backend's open_playbook carries the domain its playbook route is keyed by", () => {
+  it("every open_playbook row names a domain, and that domain's playbook route answers for the row's project", async () => {
+    const login = await demoFetch(new Request("http://demo.nominara.internal/v1/auth/otp/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: DEMO_EMAIL, code: "12345678" }) }));
+    const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+    const res = async (path: string) => demoFetch(new Request(`http://demo.nominara.internal${path}`, { headers: { cookie } }));
+    const items: ActionItem[] = (await (await res(`/v1/workspaces/${DEMO_WORKSPACE_ID}/action-items?limit=200`)).json()).data;
+    const playbooks = items.filter((i) => i.primary_action.kind === "open_playbook");
+    expect(playbooks.length).toBeGreaterThan(0);
+    for (const i of playbooks) {
+      expect(i.primary_action.domain).toMatch(/\./);
+      expect((await res(`/v1/projects/${i.project_id}/sources/${i.primary_action.domain}/playbook`)).status, i.primary_action.domain ?? "").toBe(200);
+    }
+    for (const i of items.filter((x) => x.primary_action.kind !== "open_playbook")) expect("domain" in i.primary_action).toBe(false);
+  });
+});
+
 describe("STORY-147-R / NFR-UI-05: the four async states", () => {
   it("loading: skeleton rows, no spinner-only screen, no list", () => {
     const { container } = render(<ActionItems {...base} items={undefined} loading />);

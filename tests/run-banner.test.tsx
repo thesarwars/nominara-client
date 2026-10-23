@@ -108,3 +108,22 @@ describe("E2E-B6: the banner shows the credits actually committed", () => {
     expect(await screen.findByText(/included, 0 credits/i)).toBeInTheDocument();
   });
 });
+
+describe("STORY-089 scenario 23 · Modal AC6 (FR-CST-05): after completion, the flat charge AND the live-versus-cached split, as work done", () => {
+  it("states the flat amount charged and how many cells were captured live and how many were already fresh", async () => {
+    t.getRun.mockResolvedValue(ok(run({ planned: 120, captured: 90, charge: { credits: 500, charged: true, reason: "flat" }, forecast: { planned_cells: 120, live_cells: 90, cached_cells: 30, cached_by_layer: { l1: 30, l2: 0 } } })));
+    a.getScorecards.mockResolvedValue(sc(2));
+    mount();
+    const line = await screen.findByText(/deep scan complete/i);
+    expect(line.textContent).toContain("120 cells — 90 captured live, 30 already fresh.");
+    expect(line.textContent).toContain("Charged 500 credits.");
+  });
+
+  it("the split is never billing arithmetic: no per-cell price, no multiplication, no subtraction from the flat charge", async () => {
+    t.getRun.mockResolvedValue(ok(run({ planned: 120, captured: 90, charge: { credits: 500, charged: true, reason: "flat" }, forecast: { planned_cells: 120, live_cells: 90, cached_cells: 30, cached_by_layer: { l1: 30, l2: 0 } } })));
+    a.getScorecards.mockResolvedValue(sc(2));
+    mount();
+    const line = await screen.findByText(/deep scan complete/i);
+    expect(line.textContent).not.toMatch(/×|\bper (cell|answer|prompt)\b|saved|discount|credits? (for|each)/i);
+  });
+});

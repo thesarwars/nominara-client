@@ -106,3 +106,72 @@ test("Client portal: password gate first, then a themed read-only view", async (
   await expect(client.getByText("read-only view")).toBeVisible();
   await expect(client.getByText(/Data through/)).toBeVisible();
 });
+
+test("STORY-089 scenario 3: sort, engine filter, timeframe and view persist and reloading reproduces the exact view", async ({ page }) => {
+  await signInDemo(page);
+  await page.locator("#cc-sort").selectOption("name");
+  await expect(page).toHaveURL(/sort=name/);
+  await page.getByRole("button", { name: /Engines: all/ }).click();
+  const items = page.getByRole("menuitemcheckbox");
+  const total = await items.count();
+  expect(total).toBeGreaterThan(1);
+  // Untick one engine: the filter narrows to every engine but that one.
+  await items.first().click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/engines=/);
+  await page.getByLabel("list view").click();
+  await expect(page).toHaveURL(/view=list/);
+  const before = new URL(page.url()).searchParams;
+  await page.reload();
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("#cc-sort")).toHaveValue("name");
+  await expect(page.locator("#cc-tf")).toHaveValue("30d");
+  await expect(page.getByRole("button", { name: `Engines: ${total - 1}` })).toBeVisible();
+  const after = new URL(page.url()).searchParams;
+  for (const k of ["sort", "engines", "tf", "view"]) expect(after.get(k), k).toBe(before.get(k));
+});
+
+test("STORY-089 scenario 14: the shortcut focuses the command bar on all nine project sections, including from a key-capturing surface", async ({ page }) => {
+  await signInDemo(page);
+  for (const key of ["overview", "prompts", "competitors", "sources", "geo", "aux", "plan", "attribution", "reports"]) {
+    await page.goto(`/p/hubspot-crm/${key}`);
+    await page.waitForLoadState("domcontentloaded");
+    // A surface that captures keys: a focused text field that stops every keydown from reaching its ancestors.
+    await page.evaluate(() => {
+      const el = document.createElement("textarea");
+      el.id = "e2e-key-capture";
+      el.addEventListener("keydown", (e) => e.stopPropagation());
+      const host = document.querySelector("main, [class*='max-w-[1600px]']") ?? document.body;
+      host.prepend(el);
+      el.focus();
+    });
+    await expect(page.locator("#e2e-key-capture")).toBeFocused();
+    await page.keyboard.press("Control+k");
+    const input = page.getByRole("textbox", { name: "Ask or command" });
+    await expect(input, key).toBeVisible({ timeout: 30_000 });
+    await expect(input, key).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(input, key).toBeHidden();
+  }
+});
+
+test("STORY-089 scenario 15: pressing Enter twice on a mutating command shows the confirmation, never starts the scan", async ({ page }) => {
+  await signInDemo(page);
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) posts.push(r.postData() ?? "");
+  });
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("scan hubspot");
+  await expect(page.getByRole("option", { name: /Run deep scan now — HubSpot CRM/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Confirm: Run deep scan now — HubSpot CRM/)).toBeVisible();
+  const seen = posts.length;
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(1500);
+  await expect(page.getByText(/Confirm: Run deep scan now — HubSpot CRM/)).toBeVisible();
+  await expect(page.getByText(/Deep scan started/)).toHaveCount(0);
+  // No request went out after the confirmation appeared: the scan was not triggered.
+  expect(posts.slice(seen)).toEqual([]);
+});
