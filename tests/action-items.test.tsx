@@ -8,11 +8,15 @@ import type { ActionItem } from "@/lib/api/contract";
 
 afterEach(cleanup);
 
-const item = (over: Partial<ActionItem> = {}): ActionItem => ({
-  id: "11111111-1111-4111-8111-111111111111", short_ref: "HUB-140", project_id: "22222222-2222-4222-8222-222222222222", project_name: "HubSpot CRM", project_slug: "hubspot-crm",
-  code: "AUX-R-014", title: "Add JSON-LD Product featureList", severity: "high", source: "aux", kind: "technical", impact: 74, effort: "s",
-  primary_action: { kind: "open_task", target: "11111111-1111-4111-8111-111111111111" }, created_at: "2026-10-01T00:00:00Z", ...over,
-});
+const item = (over: Partial<ActionItem> = {}): ActionItem => {
+  const row = {
+    id: "11111111-1111-4111-8111-111111111111", short_ref: "HUB-140", project_id: "22222222-2222-4222-8222-222222222222", project_name: "HubSpot CRM", project_slug: "hubspot-crm",
+    code: "AUX-R-014", title: "Add JSON-LD Product featureList", severity: "high", source: "aux", kind: "technical", impact: 74, effort: "s",
+    primary_action: { kind: "open_task", target: "11111111-1111-4111-8111-111111111111" }, created_at: "2026-10-01T00:00:00Z", ...over,
+  } as const;
+  // The contract: `projects` names every project the row stands for, the row's own project first; an uncollapsed row is exactly its own.
+  return { project_count: 1, projects: [{ id: row.project_id, name: row.project_name, slug: row.project_slug }], ...row } as ActionItem;
+};
 
 const base = { loading: false, error: null, onRetry: () => undefined } as const;
 const hrefOf = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
@@ -178,3 +182,29 @@ describe("STORY-147 AC4: the three filters narrow, and the list is never re-orde
   });
 });
 
+
+describe("STORY-064: a row collapsed across projects", () => {
+  const acme = { id: "33333333-3333-4333-8333-333333333333", name: "Acme", slug: "acme" };
+  const hub = { id: "22222222-2222-4222-8222-222222222222", name: "HubSpot CRM", slug: "hubspot-crm" };
+  const collapsed = item({ id: "x", title: "Fix robots.txt", project_count: 2, projects: [hub, acme] });
+
+  it("says how many other projects it stands for, naming them on hover", () => {
+    render(<ActionItems {...base} items={[collapsed]} />);
+    const more = screen.getByText("+1 more project");
+    expect(more.getAttribute("title")).toBe("HubSpot CRM, Acme");
+  });
+
+  it("an uncollapsed row shows no count", () => {
+    render(<ActionItems {...base} items={[item()]} />);
+    expect(screen.queryByText(/more project/)).toBeNull();
+  });
+
+  it("the project filter offers and matches every project a collapsed row stands for, not only its own", async () => {
+    render(<ActionItems {...base} items={[collapsed, item({ id: "y", title: "Other task" })]} />);
+    const select = screen.getByRole("combobox", { name: /project/i });
+    expect(within(select).getByRole("option", { name: "Acme" })).toBeTruthy();
+    await userEvent.selectOptions(select, "acme");
+    expect(screen.getByText("Fix robots.txt")).toBeTruthy();
+    expect(screen.queryByText("Other task")).toBeNull();
+  });
+});
