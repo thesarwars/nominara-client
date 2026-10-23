@@ -165,5 +165,8 @@ export function toActionItem(p: DemoProject, t: Task, plan: Tier): ActionItem {
     effort: t.effort ? (t.effort.toLowerCase() as NonNullable<ActionItem["effort"]>) : null,
     primary_action: primary,
     created_at: t.created_at,
+    // STORY-064 AC10 (api contract): the demo never collapses rows across projects, so each row stands for its own project.
+    project_count: 1,
+    projects: [{ id: p.id, name: p.name, slug: p.slug }],
   };
 }
