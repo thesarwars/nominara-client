@@ -57,6 +57,14 @@ export type MatrixRow = Matrix["prompts"][number];
 export type MatrixCell = MatrixRow["cells"][number];
 export type ResultDocument = DataOf<paths["/v1/results/{id}"]["get"]>;
 export type Subscription = DataOf<paths["/v1/billing/subscription"]["get"]>;
+/** STORY-068 — the caller's inbox (api-specification.md "Notifications"). */
+export type NotificationList = DataOf<paths["/v1/workspaces/{id}/notifications"]["get"]>;
+export type Notification = NotificationList["notifications"][number];
+export type NotificationDeepLink = NonNullable<Notification["deep_link"]>;
+export type MarkNotificationReadResult = DataOf<paths["/v1/workspaces/{id}/notifications/{notificationId}/read"]["post"]>;
+export type MarkAllNotificationsReadResult = DataOf<paths["/v1/workspaces/{id}/notifications/read-all"]["post"]>;
+export type NotificationPreferences = DataOf<paths["/v1/workspaces/{id}/notification-preferences"]["get"]>;
+export type UpdateNotificationPreferencesBody = BodyOf<paths["/v1/workspaces/{id}/notification-preferences"]["patch"]>;
 export type PlanChangePreview = DataOf<paths["/v1/billing/subscription/change/preview"]["post"]>;
 export type PlanChangeResult = DataOf<paths["/v1/billing/subscription/change"]["post"]>;
 export type PlanChangeCancelled = DataOf<paths["/v1/billing/subscription/change"]["delete"]>;
