@@ -24,9 +24,9 @@ import { scanRefetchInterval } from "./ScanStatus";
 import { ToolsStrip } from "./ToolsStrip";
 
 /**
- * Command Center — `/` (page-inventory §3, FR-DASH-01..08). The matrix renders from ONE
- * GET /v1/projects (composed in lib/api/summary.ts; the
- * summary endpoint is not called); sparklines come from each row's sparkline_30d.
+ * Command Center — `/` (page-inventory §3, FR-DASH-01..08). The matrix, its engine options and the health
+ * counts render from ONE GET /v1/workspaces/{id}/summary (owner decision 2026-10-23); sparklines come from
+ * each row's denormalised sparkline_30d, never a per-project request.
  * Controls persist per user and mirror to the URL, which wins on load.
  */
 export function CommandCenter() {
@@ -93,7 +93,7 @@ export function CommandCenter() {
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
       {ents.data && wallet.data ? (
-        <HealthStrip ws={ws!} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
+        <HealthStrip ws={ws!} userId={me.data?.user.user_id ?? null} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
       ) : (
         <Skeleton className="h-14 w-full" />
       )}
@@ -142,7 +142,7 @@ export function CommandCenter() {
       </section>
 
       <ActionItems items={items.items} loading={items.loading || tier === "unknown"} error={items.error} onRetry={items.retry} hasMore={items.hasMore} limit={6} />
-      <ToolsStrip available={wallet.data?.available ?? null} />
+      <ToolsStrip available={wallet.data?.available ?? null} ents={ents.data} />
     </div>
   );
 }

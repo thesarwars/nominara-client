@@ -1,7 +1,6 @@
 "use server";
 
-import type { ActionItem, ApiResult, CheckoutSession, CreateInvitationBody, CreateWorkspaceBody, ProjectListItem, Workspace, WorkspaceSummary } from "./contract";
-import { composeSummary } from "./summary";
+import type { ActionItem, ApiResult, CheckoutSession, CreateInvitationBody, CreateWorkspaceBody, Workspace, WorkspaceSummary } from "./contract";
 import type { MemberRow } from "./pending";
 import { client, idempotencyKey, params, settle } from "./transport";
 
@@ -15,25 +14,13 @@ export async function inviteMember(workspaceId: string, body: CreateInvitationBo
   return settle(c.POST("/v1/workspaces/{id}/invitations", { ...params({ id: workspaceId }), body }));
 }
 
-const MAX_PROJECT_PAGES = 20;
-
 /**
- * The Command Center view model, composed from GET /v1/projects (cursor-followed to the end). The
- * workspace summary endpoint is deliberately not called (NEW-A-11); plan limits come from the
- * entitlements the shell already holds.
+ * The Command Center view model from ONE GET /v1/workspaces/{id}/summary (FR-DASH-01: "Renders from one
+ * GET /workspaces/{id}/summary"; owner decision 2026-10-23, STORY-089 Matrix AC2). The route is scope-filtered on the
+ * server (`@ScopedByQuery`), so its rows and counts are already the caller's readable set.
  */
-export async function getWorkspaceSummary(_workspaceId: string): Promise<ApiResult<WorkspaceSummary>> {
-  const c = await client();
-  const rows: ProjectListItem[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_PROJECT_PAGES; page += 1) {
-    const r = await settle<ProjectListItem[]>(c.GET("/v1/projects", params({}, { cursor })));
-    if (!r.ok) return r;
-    rows.push(...r.data);
-    cursor = r.pagination?.cursor_next ?? undefined;
-    if (!cursor) return { ...r, data: composeSummary(rows) };
-  }
-  return { ok: false, status: 502, error: { code: "internal_error", message: "The project list did not end.", request_id: "" }, wallet: null };
+export async function getWorkspaceSummary(workspaceId: string): Promise<ApiResult<WorkspaceSummary>> {
+  return settle((await client()).GET("/v1/workspaces/{id}/summary", params({ id: workspaceId })));
 }
 
 export type ActionItemPage = { items: ActionItem[]; next: string | null };

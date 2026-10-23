@@ -22,9 +22,12 @@ function actionLink(i: ActionItem): { label: string; href: string } {
   const t = encodeURIComponent(i.primary_action.target);
   switch (i.primary_action.kind) {
     case "open_playbook":
-      // `target` is a playbook slug; the playbook endpoint is keyed by domain, so a slug cannot be
-      // resolved to one here. Land on the Sources section rather than pass a slug as a domain.
-      return { label: "Sources & playbook", href: `${base}/sources` };
+      // `target` is a playbook slug; the playbook route is keyed by DOMAIN, which the API carries on the action
+      // (`primary_action.domain`, STORY-089). With it, open that playbook; without one (a task naming no source domain),
+      // land on the Sources section rather than pass a slug where a domain goes.
+      return i.primary_action.domain
+        ? { label: "Open playbook", href: `${base}/sources?playbook=${encodeURIComponent(i.primary_action.domain)}` }
+        : { label: "Sources & playbook", href: `${base}/sources` };
     case "diagnose":
       return { label: "Diagnose", href: `${base}/competitors?displacement=${t}` };
     case "copy_patch":

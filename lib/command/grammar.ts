@@ -1,7 +1,7 @@
 /**
  * Local-first command grammar (FR-CMD-02): resolves navigation and common actions on the client
- * with zero network cost. Only unresolved input is offered to the server parse, which costs 1
- * credit and is shown as such before it is sent.
+ * with zero network cost. Only unresolved input is offered to the server parse, whose price
+ * (COMMAND_PARSE_CREDITS, 0 today) is shown before it is sent.
  */
 export interface CommandContext {
   projects: { id: string; slug: string; name: string }[];

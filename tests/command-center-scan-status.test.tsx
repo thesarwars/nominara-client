@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandCenter } from "@/components/command-center/CommandCenter";
 import { ProjectGrid, ProjectTable, sortRows } from "@/components/command-center/ProjectMatrix";
 import { SCAN_POLL_MS, scanRefetchInterval } from "@/components/command-center/ScanStatus";
-import { composeSummary } from "@/lib/api/summary";
-import type { ProjectListItem } from "@/lib/api/contract";
+import type { ProjectSummaryRow } from "@/lib/api/contract";
+import { summaryOf } from "./helpers/summary";
 import { applyEvent } from "@/lib/query/realtime-map";
 import { qk } from "@/lib/query/keys";
 
-type LastScan = NonNullable<ProjectListItem["last_scan"]>;
+type LastScan = NonNullable<ProjectSummaryRow["last_scan"]>;
 
 const shell = vi.fn();
 vi.mock("@/components/shell/useShell", () => ({ useShell: () => shell() }));
@@ -26,7 +26,7 @@ function scan(over: Partial<LastScan> = {}): LastScan {
     started_at: "2026-10-12T13:00:00Z", completed_at: "2026-10-12T13:08:00Z", rolled_up: true, ...over,
   };
 }
-function project(over: Partial<ProjectListItem> = {}): ProjectListItem {
+function project(over: Partial<ProjectSummaryRow> = {}): ProjectSummaryRow {
   return {
     id: "11111111-1111-4111-8111-111111111111", name: "Acme", slug: "acme", root_domain: "acme.com", kind: "brand", status: "active", paused_by_downgrade_at: null, discovery_status: "completed",
     prompts_active: 10, prompts_cap: 50, open_task_count: 0, open_tasks_by_severity: { critical: 0, high: 0, medium: 0, low: 0 }, domain_verified_at: null, created_at: "2026-10-01T00:00:00Z",
@@ -35,9 +35,9 @@ function project(over: Partial<ProjectListItem> = {}): ProjectListItem {
   };
 }
 const tile = <div />;
-const grid = (r: ProjectListItem, o: { canRun?: boolean; tz?: string } = {}) =>
+const grid = (r: ProjectSummaryRow, o: { canRun?: boolean; tz?: string } = {}) =>
   render(<ProjectGrid rows={[r]} hrefFor={(x) => `/p/${x.slug}/overview`} tile={tile} engines={[]} tz={o.tz ?? "UTC"} canRun={o.canRun ?? true} />);
-const list = (r: ProjectListItem, o: { canRun?: boolean; tz?: string } = {}) =>
+const list = (r: ProjectSummaryRow, o: { canRun?: boolean; tz?: string } = {}) =>
   render(<ProjectTable rows={[r]} hrefFor={(x) => `/p/${x.slug}/overview`} engines={[]} tz={o.tz ?? "UTC"} canRun={o.canRun ?? true} />);
 
 afterEach(() => {
@@ -135,7 +135,7 @@ describe("STORY-175 AC6 #9: recency sort", () => {
 
 describe("STORY-175 AC5 #8: live updates", () => {
   it("scanRefetchInterval polls only while some card is scanning or processing", () => {
-    const s = (...ls: (LastScan | null | undefined)[]) => composeSummary(ls.map((l, i) => project({ id: String(i), last_scan: l })));
+    const s = (...ls: (LastScan | null | undefined)[]) => summaryOf(ls.map((l, i) => project({ id: String(i), last_scan: l })));
     expect(scanRefetchInterval(s(null, scan()))).toBe(false);
     expect(scanRefetchInterval(s(scan({ status: "failed", rolled_up: false })))).toBe(false);
     expect(scanRefetchInterval(s(undefined))).toBe(false);
@@ -162,8 +162,8 @@ describe("STORY-175 AC5 #8: live updates", () => {
 
   it("polls every SCAN_POLL_MS while scanning, moves to the next state, then stops", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const running = composeSummary([project({ last_scan: scan({ status: "running", captured_cells: 11, completed_at: null, rolled_up: false }) })]);
-    const done = composeSummary([project({ last_scan: scan() })]);
+    const running = summaryOf([project({ last_scan: scan({ status: "running", captured_cells: 11, completed_at: null, rolled_up: false }) })]);
+    const done = summaryOf([project({ last_scan: scan() })]);
     summaryFn.mockResolvedValueOnce({ ok: true, data: running, wallet: null }).mockResolvedValue({ ok: true, data: done, wallet: null });
     render(wrap(<CommandCenter />));
     expect(await screen.findByText(/Scanning · 11 of 17 answers/)).toBeInTheDocument();

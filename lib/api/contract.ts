@@ -151,21 +151,15 @@ export function parseWalletHeaders(h: Headers): WalletHeaders | null {
 
 export type Me = DataOf<paths["/v1/me"]["get"]>;
 /**
- * The Command Center view model (NEW-A-11). It is composed client-side from GET /v1/projects: the
- * workspace summary endpoint is not called. `engine_scores[].data_source` is not on the list row, so
- * it is optional here (absent = not stated, no marker); last_run_at and measured_cells are not in the
- * contract and are not part of this model (O7).
+ * The Command Center view model: the wire shape of GET /v1/workspaces/{id}/summary, used as is. OWNER DECISION
+ * 2026-10-23 (STORY-089 Matrix AC2, FR-DASH-01): the matrix renders from that ONE request, replacing the NEW-A-11
+ * composition over paged GET /v1/projects. The health counts are the server's scoped figures (a scoped role's
+ * `projects_used` counts only its projects), and the engines are the scoped set's entitled engines with their capture
+ * provenance; nothing here is recounted or derived client-side.
  */
-/** The wire shape of GET /v1/workspaces/{id}/summary. The app does not call it (NEW-A-11); the demo backend still serves it. */
 export type WorkspaceSummaryWire = DataOf<paths["/v1/workspaces/{id}/summary"]["get"]>;
-export type ProjectSummaryRow = Omit<ProjectListItem, "engine_scores"> & {
-  engine_scores: (NonNullable<ProjectListItem["engine_scores"]>[number] & { data_source?: "live" | "demo" })[] | null;
-};
-export type WorkspaceSummary = {
-  projects: ProjectSummaryRow[];
-  engines: { engine_key: string; data_source?: "live" | "demo" }[];
-  health: { projects_used: number; prompts_used: number };
-};
+export type WorkspaceSummary = WorkspaceSummaryWire;
+export type ProjectSummaryRow = WorkspaceSummaryWire["projects"][number];
 export type GeoDigest = DataOf<paths["/v1/projects/{id}/geo-insights"]["get"]>;
 export type GeoAnalysisSummary = NonNullable<GeoDigest["analyses"]>[number];
 export type GeoSlug = GeoAnalysisSummary["slug"];
