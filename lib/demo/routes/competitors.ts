@@ -25,11 +25,11 @@ function milestone(p: Extra, kind: string, title: string) {
   });
 }
 
-function findDisplacement(ws: string | null, id: string) {
+function findDisplacement(ws: string | null, id: string, includeDismissed = false) {
   for (const p of state().projects.values()) {
     if (p.workspaceId !== ws) continue;
     const plan = state().workspaces.get(p.workspaceId)!.plan;
-    const d = displacementsOf(p, plan).find((x) => x.event_id === id);
+    const d = displacementsOf(p, plan, includeDismissed).find((x) => x.event_id === id);
     if (d) return { p: p as Extra, d };
   }
   return null;
@@ -124,6 +124,18 @@ export const competitorRoutes: Route[] = [
       (hit.p.dismissedDisplacements ??= []).push(hit.d.event_id);
       (hit.p.dismissedAt ??= {})[hit.d.event_id] = at;
       return json({ id: hit.d.event_id, dismissed_at: at });
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/displacements\/([^/]+)\/restore$/,
+    (ctx, m) => {
+      const hit = findDisplacement(ctx.workspaceId, m[1]!, true);
+      if (!hit) return problem(404, "not_found", "Displacement not found.");
+      const id = hit.d.event_id;
+      hit.p.dismissedDisplacements = (hit.p.dismissedDisplacements ?? []).filter((x) => x !== id);
+      delete (hit.p.dismissedAt ??= {})[id];
+      return json({ id, dismissed_at: null });
     },
   ],
 ];

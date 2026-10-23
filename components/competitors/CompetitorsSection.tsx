@@ -5,9 +5,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { Displacement } from "@/lib/api/contract";
 import type { CompetitorRow } from "@/lib/api/contract";
-import { createRecoveryPlan, dismissDisplacement, getCompetitorPanel, trackCompetitor, untrackCompetitor } from "@/lib/api/competitors";
+import { createRecoveryPlan, dismissDisplacement, getCompetitorPanel, getDisplacementFeed, restoreDisplacement, trackCompetitor, untrackCompetitor, type DisplacementKind } from "@/lib/api/competitors";
 import { unwrap } from "@/lib/api/errors";
-import { getDisplacements, listPrompts } from "@/lib/api/prompts";
+import { listPrompts } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
 import { fmtPct, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
@@ -24,6 +24,10 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { DisplacementCard } from "./DisplacementCard";
 import { SideBySide } from "./SideBySide";
+
+const KIND_LABEL: Record<DisplacementKind, string> = { presence_lost: "Presence lost", position_lost: "Position lost", recommendation_lost: "Recommendation lost", render_downgraded: "Render downgraded" };
+
+const NOT_MEASURED = "Not measured: this entity is detected but not tracked, so it has no tracked score.";
 
 type SortKey = "blended" | "sov" | "sentiment" | "citation_share" | "h2h_win_rate" | "label";
 
@@ -46,7 +50,15 @@ export function CompetitorsSection() {
   const q = { timeframe: ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d", engines: filters.engines.join(",") };
 
   const panel = useQuery({ queryKey: qk.competitors(ws ?? "", pid, q), queryFn: async () => unwrap(await getCompetitorPanel(pid, q), sink), enabled, placeholderData: (p) => p });
-  const disp = useQuery({ queryKey: qk.displacements(ws ?? "", pid), queryFn: async () => unwrap(await getDisplacements(pid)), enabled });
+  const [kindF, setKindF] = useState<DisplacementKind | "">("");
+  const [showDismissed, setShowDismissed] = useState(false);
+  // Kind and dismissed are the API's filters, so they are part of the key; engine stays a view filter over the same payload.
+  const disp = useQuery({
+    queryKey: qk.displacements(ws ?? "", pid, { kind: kindF, includeDismissed: showDismissed }),
+    queryFn: async () => unwrap(await getDisplacementFeed(pid, { ...(kindF ? { kind: kindF } : {}), includeDismissed: showDismissed })),
+    enabled,
+    placeholderData: (p) => p,
+  });
   // The served displacement row names its prompt by id only; the words come from the prompt list.
   const promptList = useQuery({ queryKey: qk.prompts(ws ?? "", pid), queryFn: async () => unwrap(await listPrompts(pid)), enabled });
   const promptText = useMemo(() => new Map((promptList.data?.prompts ?? []).map((p) => [p.id, p.text])), [promptList.data]);
@@ -88,6 +100,11 @@ export function CompetitorsSection() {
     },
   });
   const dismiss = useMutation({ mutationFn: async (d: Displacement) => unwrap(await dismissDisplacement(d.id)), onSuccess: () => qc.invalidateQueries({ queryKey: qk.displacements(ws ?? "", pid) }) });
+  const restore = useMutation({
+    mutationFn: async (d: Displacement) => unwrap(await restoreDisplacement(d.id)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.displacements(ws ?? "", pid) }),
+    onError: (e: Error) => push({ title: "Couldn't restore that loss", body: e.message, tone: "critical" }),
+  });
 
   const rows = useMemo(() => {
     const all = panel.data?.rows ?? [];
@@ -102,7 +119,9 @@ export function CompetitorsSection() {
     return [...tracked, ...all.filter((r) => !r.tracked)];
   }, [panel.data, sort]);
 
-  const feed = (disp.data ?? []).filter((d) => (!engineF || d.engine_key === engineF) && (showRecovered || !d.recovered_at)).sort((a, b) => b.impact_score - a.impact_score);
+  // A loss is only defensible as a stored capture: a row with no before or after capture reference is never drawn.
+  const evidenced = (disp.data ?? []).filter((d) => !!d.before_result_id && !!d.after_result_id);
+  const feed = evidenced.filter((d) => (!engineF || d.engine_key === engineF) && (showRecovered || !d.recovered_at)).sort((a, b) => b.impact_score - a.impact_score);
   const shown = showAll || focus ? feed : feed.slice(0, 3);
   const atCap = panel.data ? panel.data.competitors_cap !== null && panel.data.tracked_count >= panel.data.competitors_cap : false;
   const capPlan = minPlanFor("competitors.max_per_project", (v) => typeof v === "number" && v > (panel.data?.competitors_cap ?? 0));
@@ -174,10 +193,12 @@ export function CompetitorsSection() {
                         {r.is_brand && <span className="ml-1 text-muted">(you)</span>}
                         {!r.tracked && <span className="block text-[11px] text-muted">detected, not tracked · {r.appearances} appearances</span>}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-semibold text-fg">{fmtScore(r.blended)}</td>
+                      <td className="px-3 py-2.5 text-right font-semibold text-fg" title={r.tracked ? undefined : NOT_MEASURED}>
+                        {fmtScore(r.blended)}
+                      </td>
                       {view === "engine" &&
                         panel.data!.engines.map((e) => (
-                          <td key={e} className="px-3 py-2.5 text-right">
+                          <td key={e} className="px-3 py-2.5 text-right" title={r.tracked ? undefined : NOT_MEASURED}>
                             {fmtScore(r.per_engine[e])}
                           </td>
                         ))}
@@ -209,18 +230,29 @@ export function CompetitorsSection() {
           <h2 id="df-h" className="inline-flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-fg uppercase">
             <Icon name="flag" size={14} className="text-critical" /> Displacement feed
           </h2>
-          <span className="text-[12px] text-muted">{disp.data ? `${disp.data.filter((d) => !d.recovered_at).length} open losses in the last 30 days, ranked by impact` : ""}</span>
+          <span className="text-[12px] text-muted">{disp.data ? `${evidenced.filter((d) => !d.recovered_at && !d.dismissed_at).length} open losses in the last 30 days, ranked by impact` : ""}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Select aria-label="Engine" value={engineF} onChange={(e) => setEngineF(e.target.value)}>
               <option value="">All engines</option>
-              {[...new Set((disp.data ?? []).map((d) => d.engine_key))].map((e) => (
+              {[...new Set(evidenced.map((d) => d.engine_key))].map((e) => (
                 <option key={e} value={e}>
                   {engineLabel(e)}
                 </option>
               ))}
             </Select>
+            <Select aria-label="Kind" value={kindF} onChange={(e) => setKindF(e.target.value as DisplacementKind | "")}>
+              <option value="">All kinds</option>
+              {(Object.keys(KIND_LABEL) as DisplacementKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABEL[k]}
+                </option>
+              ))}
+            </Select>
             <label className="inline-flex items-center gap-1.5 text-[12px] text-fg-2">
               <input type="checkbox" checked={showRecovered} onChange={(e) => setShowRecovered(e.target.checked)} /> Show recovered
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-[12px] text-fg-2">
+              <input type="checkbox" checked={showDismissed} onChange={(e) => setShowDismissed(e.target.checked)} /> Show dismissed
             </label>
           </div>
         </div>
@@ -242,11 +274,12 @@ export function CompetitorsSection() {
                 slug={slug}
                 highlighted={focus === d.id}
                 planCreated={planned.includes(d.id)}
-                busy={plan.isPending || dismiss.isPending}
+                busy={plan.isPending || dismiss.isPending || restore.isPending}
                 timeZone={tz}
                 onPlan={() => plan.mutate(d)}
                 onCompare={() => setCompare(d)}
                 onDismiss={() => dismiss.mutate(d)}
+                onRestore={() => restore.mutate(d)}
               />
             ))}
             {feed.length > shown.length && (

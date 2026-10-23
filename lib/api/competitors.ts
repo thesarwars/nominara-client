@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, DisplacementDismissal, RecoveryPlan, TrackedCompetitor } from "./contract";
+import type { ApiResult, Displacement, DisplacementDismissal, RecoveryPlan, TrackedCompetitor } from "./contract";
 import type { CompetitorPanel } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
 
@@ -24,4 +24,21 @@ export async function createRecoveryPlan(eventId: string): Promise<ApiResult<Rec
 
 export async function dismissDisplacement(eventId: string): Promise<ApiResult<DisplacementDismissal>> {
   return settle((await client()).POST("/v1/displacements/{id}/dismiss", params({ id: eventId })));
+}
+
+/** Undo a dismissal; the API records who restored it and when. */
+export async function restoreDisplacement(eventId: string): Promise<ApiResult<DisplacementDismissal>> {
+  return settle((await client()).POST("/v1/displacements/{id}/restore", params({ id: eventId })));
+}
+
+export type DisplacementKind = "presence_lost" | "position_lost" | "recommendation_lost" | "render_downgraded";
+
+/** The displacement feed, filtered by kind and optionally including dismissed losses (FR-CO-03a). */
+export async function getDisplacementFeed(projectId: string, f: { kind?: DisplacementKind; includeDismissed?: boolean } = {}): Promise<ApiResult<Displacement[]>> {
+  return settle(
+    (await client()).GET(
+      "/v1/projects/{id}/displacements",
+      params({ id: projectId }, { limit: "200", ...(f.kind ? { kind: f.kind } : {}), ...(f.includeDismissed ? { include_dismissed: "true" } : {}) }),
+    ),
+  );
 }
