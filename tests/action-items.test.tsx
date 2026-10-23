@@ -11,7 +11,8 @@ afterEach(cleanup);
 const item = (over: Partial<ActionItem> = {}): ActionItem => ({
   id: "11111111-1111-4111-8111-111111111111", short_ref: "HUB-140", project_id: "22222222-2222-4222-8222-222222222222", project_name: "HubSpot CRM", project_slug: "hubspot-crm",
   code: "AUX-R-014", title: "Add JSON-LD Product featureList", severity: "high", source: "aux", kind: "technical", impact: 74, effort: "s",
-  primary_action: { kind: "open_task", target: "11111111-1111-4111-8111-111111111111" }, created_at: "2026-10-01T00:00:00Z", ...over,
+  primary_action: { kind: "open_task", target: "11111111-1111-4111-8111-111111111111" }, created_at: "2026-10-01T00:00:00Z",
+  project_count: 1, projects: [{ id: "22222222-2222-4222-8222-222222222222", name: "HubSpot CRM", slug: "hubspot-crm" }], ...over,
 });
 
 const base = { loading: false, error: null, onRetry: () => undefined } as const;
