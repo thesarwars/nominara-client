@@ -17,12 +17,12 @@ test("STORY-077 scenario 1: a downgrade with more projects than the target allow
   const dialog = page.getByRole("dialog");
   // Accepted, effective at the period end, nothing charged now.
   await expect(dialog.getByText(/takes effect on .+, the end of this billing period\. until then you keep business\. nothing is charged now\./i)).toBeVisible();
-  // The excess is named exactly: which projects, how many over, most recently created first.
+  // The excess is named exactly: which projects, how many over, least recently active first.
   const paused = dialog.getByRole("region", { name: "Paused at the end of the period" });
   await expect(paused).toBeVisible();
   await expect(paused.getByRole("listitem")).toHaveCount(1);
   await expect(paused.getByRole("listitem")).toHaveText(
-    /^Tracked projects: 3 in use, the Starter limit is 1 \(2 over\)\.\s*Paused first, most recently created first: Zendesk Service Hub, Stripe Payments$/,
+    /^Tracked projects: 3 in use, the Starter limit is 1 \(2 over\)\.\s*Paused first, least recently active first: Zendesk Service Hub, Stripe Payments$/,
   );
   await expect(paused.getByText(/are paused/i)).toBeVisible();
   // Projects no longer block (the STORY-184 temporary refusal is gone): no refusal copy, and the confirm is offered.
@@ -57,4 +57,32 @@ test("STORY-184: schedule a downgrade, see the banner and the add-on lock, then 
   await page.getByRole("button", { name: "Cancel scheduled change" }).click();
   await expect(banner).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Downgrade to Growth" })).toBeEnabled();
+});
+
+test("STORY-077 D2 scenario 2: with a downgrade scheduled, choose what to keep from the banner, within the target's limits", async ({ page }) => {
+  await signInDemo(page);
+  await page.goto("/settings/plan");
+  await page.getByRole("button", { name: "Downgrade to Starter" }).click();
+  const confirm = page.getByRole("dialog");
+  await confirm.getByRole("button", { name: /schedule downgrade to starter/i }).click();
+  await confirm.getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("button", { name: "Choose what to keep" }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose what to keep" });
+  await expect(dialog.getByText(/showing the default/i)).toBeVisible();
+  // Starter keeps one project: the default keeps one, and no second can be ticked.
+  await expect(dialog.getByText(/^1 of 1 project/)).toBeVisible();
+  const boxes = dialog.getByRole("checkbox", { name: "Stripe Payments", exact: true });
+  await expect(boxes).toBeDisabled();
+  // Swap: untick the kept project, tick another, save.
+  const kept = dialog.locator("li > div input[type=checkbox]:checked").first();
+  await kept.uncheck();
+  await boxes.check();
+  await dialog.getByRole("button", { name: "Save choice" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: "Choose what to keep" }).click();
+  await expect(page.getByRole("dialog", { name: "Choose what to keep" }).getByText(/showing your saved choice/i)).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Choose what to keep" }).getByRole("checkbox", { name: "Stripe Payments", exact: true })).toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Cancel scheduled change" }).click();
 });

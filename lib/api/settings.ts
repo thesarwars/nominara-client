@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain, GscConnection } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -187,6 +187,16 @@ export async function changePlan(planKey: string, quote: PlanQuote | null, idemp
 /** Releases a scheduled downgrade. 409 `downgrade_already_effective` when it has already taken effect. */
 export async function cancelPlanChange(): Promise<ApiResult<PlanChangeCancelled>> {
   return settle((await client()).DELETE("/v1/billing/subscription/change"));
+}
+
+/** STORY-077 D2: what can be kept at the pending downgrade's cut-over, the target's limits, the default and the choice. 409 `plan_change_not_pending` without one. */
+export async function getDowngradeKeep(): Promise<ApiResult<DowngradeKeep>> {
+  return settle((await client()).GET("/v1/billing/subscription/change/keep"));
+}
+
+/** Records the keep choice; 400 `validation_failed` when it does not fit the target's limits. Answers the same view as the GET. */
+export async function setDowngradeKeep(body: DowngradeKeepBody): Promise<ApiResult<DowngradeKeep>> {
+  return settle((await client()).PUT("/v1/billing/subscription/change/keep", { body }));
 }
 
 export async function getUsage(): Promise<ApiResult<BillingUsage>> {

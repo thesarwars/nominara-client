@@ -153,7 +153,7 @@ export const PLAN_CHANGE_COPY = {
   resumeRefusedUnknown: "Your plan has no room to track another prompt. Pause or archive an active prompt to make room, or upgrade your plan.",
   /** A refused "Mark as priority" (scan.priority_subset_size, per project): only removing a priority frees one (review round 4). */
   priorityRefused: (limit: string) => `Your plan allows ${limit} priority prompts in this project. Remove priority from another prompt first, or upgrade your plan.`,
-  pausedProjects: (names: string) => `Paused first, most recently created first: ${names}`,
+  pausedProjects: (names: string) => `Paused first, least recently active first: ${names}`,
   /** STORY-077 review round 3: a named project with the prompts the cut-over pauses WITH it (the server's exact count). */
   pausedProjectWithPrompts: (name: string, n: number, shown: string) => `${name} (and its ${shown} ${n === 1 ? "prompt" : "prompts"})`,
   /** The exact number a prompt row pauses (`paused`), on a workspace row and on a per-project row. */
@@ -163,7 +163,7 @@ export const PLAN_CHANGE_COPY = {
   /** Said only when every figure came back: absence is not zero. */
   pausedPromptsTotal: (n: number, shown: string) => (n === 1 ? "In all, 1 prompt is paused." : `In all, ${shown} prompts are paused.`),
   pausedNote:
-    "At the end of this billing period, the most recently created projects and prompts above the new limits are paused. A paused project's prompts pause with it. They are never deleted and their data is kept; you get an email with the list. They resume automatically if you upgrade again.",
+    "At the end of this billing period, the projects and prompts above the new limits are paused: the ones you don't choose to keep, or if you don't choose, the least recently active. A paused project's prompts pause with it. They are never deleted and their data is kept; you get an email with the list. They resume automatically if you upgrade again.",
   reduceFirst: "Reduce your usage to the limits above first, then come back. Nothing has been changed.",
   lostHeading: "What you lose on that plan",
   lostFeature: (label: string) => `${label} is no longer included.`,
@@ -185,6 +185,8 @@ export const PLAN_CHANGE_COPY = {
   cancelScheduled: "Cancel scheduled change",
   bannerDowngrade: (plan: string, date: string | null) => (date ? `Changes to ${plan} on ${date}` : `Changes to ${plan} at the end of this billing period`),
   bannerDowngradeNote: "Nothing changes until then, and you can cancel it first.",
+  /** STORY-077 D2: opens the keep choice from the pending-downgrade banner. */
+  chooseKeep: "Choose what to keep",
   bannerUpgrade: (plan: string) => `Upgrade to ${plan} is being confirmed by billing. This page checks again by itself for a few minutes.`,
   blockedPending: "Not available while a plan change is scheduled. Cancel the scheduled change first.",
   blockedCancelling: "Your subscription is set to cancel at the end of the period. Resume it in the billing portal before changing plan.",
@@ -206,4 +208,38 @@ export const PLAN_CHANGE_COPY = {
     already_effective: "That change has already taken effect, so there is nothing left to cancel. Your plan is being refreshed.",
     not_pending: "There is no scheduled change any more. The page is being refreshed.",
   },
+} as const;
+
+/** STORY-077 D2: the keep choice for a pending downgrade (contracts/billing/downgrade-keep.schema.ts). */
+export const KEEP_COPY = {
+  title: "Choose what to keep",
+  loading: "Loading your projects and prompts…",
+  intro: (plan: string, date: string | null) =>
+    `${date ? `On ${date}` : "At the end of this billing period"} your workspace moves to ${plan}. Choose the projects and prompts that keep tracking. Everything you don’t choose is paused, unless the new plan still has room, which is filled with your most recently active projects and prompts. Nothing is deleted, and paused items resume automatically if you upgrade.`,
+  defaultNote: "Showing the default: if you don’t choose, the most recently active projects and prompts are kept.",
+  choiceNote: (date: string | null) => `Showing your saved choice${date ? ` from ${date}` : ""}. Anything you create after saving is paused unless there is room.`,
+  projectsCount: (n: number, limit: number | null) => (limit === null ? `${n} ${n === 1 ? "project" : "projects"} (no limit)` : `${n} of ${limit} ${limit === 1 ? "project" : "projects"}`),
+  promptsCount: (n: number, limit: number | null) => (limit === null ? `${n} ${n === 1 ? "prompt" : "prompts"} (no limit)` : `${n} of ${limit} ${limit === 1 ? "prompt" : "prompts"}`),
+  perProject: (limit: number | null) => (limit === null ? "" : `Up to ${limit} per project.`),
+  pausedByPlan: "paused by an earlier plan change",
+  neverActive: "no capture yet",
+  lastActive: (date: string) => `last active ${date}`,
+  noPrompts: "No prompts to keep in this project.",
+  noProjects: "No projects are tracking that could be kept. Archived projects and projects you paused stay as they are.",
+  /** STORY-077, owner decision 2026-10-23: archived and person-paused projects use no slot; leaving that state needs one. */
+  noSlotNote: "Archived and paused projects don’t use a project slot, and resuming one later needs a free slot.",
+  /** Review round 2: the ticked choice (a saved one, after the limits fell) is over a limit; Save stays off until it fits. */
+  overLimit: "This choice doesn’t fit the plan you’re moving to any more. Untick some to save:",
+  overProjects: (n: number, limit: number) => `${n} projects are ticked; the plan keeps ${limit}.`,
+  overTotal: (n: number, limit: number) => `${n} prompts are ticked; the plan keeps ${limit} in all.`,
+  overPerProject: (project: string, n: number, limit: number) => `${project} has ${n} prompts ticked; the plan keeps ${limit} per project.`,
+  reset: "Reset to default",
+  save: "Save choice",
+  cancel: "Cancel",
+  saved: "Your choice is saved. It applies when the downgrade takes effect.",
+  notPending: "No downgrade is scheduled any more, so there is nothing to choose.",
+  doesNotFit: "That choice doesn’t fit the plan you’re moving to. Untick some projects or prompts and save again.",
+  failed: "We couldn’t save your choice. Try again.",
+  loadFailed: "We couldn’t load your projects and prompts. Try again.",
+  retry: "Try again",
 } as const;
