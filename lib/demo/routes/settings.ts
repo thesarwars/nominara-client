@@ -216,7 +216,8 @@ function keepViewOf(ws: Ext, target: Tier, effectiveAt: string | null): Downgrad
     const v = planValue(target, key);
     return typeof v === "number" ? v : v === null || v === false ? 0 : null;
   };
-  // The demo has no archived or person-paused project, so none holds a slot: every project slot can be chosen.
+  // As the API answers it (owner decision 2026-10-23): archived and person-paused projects use no slot, so every project
+  // slot can be chosen.
   const projectsMax = cap("projects.max");
   const limits = { projects: projectsMax, projects_keepable: projectsMax, prompts_total: cap("prompts.max_total"), prompts_per_project: cap("prompts.max_per_project") };
   const projects = [...state().projects.values()]

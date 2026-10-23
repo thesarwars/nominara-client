@@ -18,7 +18,7 @@ import { Modal } from "@/components/ui/Overlay";
  * STORY-077 D2 — the customer chooses which projects and prompts keep tracking when a scheduled downgrade takes effect
  * (GET/PUT /billing/subscription/change/keep). It opens on the recorded choice, or on the server's default (the most
  * recently active, up to the target's limits), and never lets a choice over those limits be ticked: a project past
- * `limits.projects_keepable` (the limit less the slots archived and person-paused projects hold), a prompt past `prompts_per_project` in its project or past `prompts_total` in all, or a prompt whose
+ * `limits.projects_keepable` (the plan's project limit: archived and person-paused projects use no slot, owner decision 2026-10-23), a prompt past `prompts_per_project` in its project or past `prompts_total` in all, or a prompt whose
  * project is not kept (it would pause with its project). What is saved is exactly what is ticked, in the listed order.
  */
 export function DowngradeKeepChoice({ open, onOpenChange, timeZone }: { open: boolean; onOpenChange: (open: boolean) => void; timeZone: string }) {
@@ -113,9 +113,8 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
   });
   const saveError = save.isError ? (save.error instanceof ApiError && save.error.problem.code === "validation_failed" ? COPY.doesNotFit : reasonOf(save.error) === "plan_change_not_pending" ? COPY.notPending : COPY.failed) : null;
   const plan = PLAN_NAME[data.target_plan_key as Tier] ?? data.target_plan_key;
-  // `projects_keepable`: the target's project limit less the slots archived and person-paused projects hold.
+  // `projects_keepable`: the target's project limit (owner 2026-10-23: archived and person-paused projects use no slot).
   const projectsFull = limits.projects_keepable !== null && keptProjects.size >= limits.projects_keepable;
-  const heldSlots = limits.projects !== null && limits.projects_keepable !== null ? limits.projects - limits.projects_keepable : 0;
   const totalFull = limits.prompts_total !== null && promptCount >= limits.prompts_total;
   // Review round 2: a saved choice can be over limits that fell after it was saved. Name each broken limit; no Save.
   const overLimit: string[] = [];
@@ -136,7 +135,7 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
         {COPY.projectsCount(keptProjects.size, limits.projects_keepable)} · {COPY.promptsCount(promptCount, limits.prompts_total)}
         {limits.prompts_per_project !== null && <span className="font-normal text-fg-2"> {COPY.perProject(limits.prompts_per_project)}</span>}
       </p>
-      {heldSlots > 0 && limits.projects !== null && <p className="text-muted">{COPY.heldSlots(heldSlots, limits.projects)}</p>}
+      <p className="text-muted">{COPY.noSlotNote}</p>
       {data.projects.length === 0 ? (
         <p className="rounded-md border border-border p-2">{COPY.noProjects}</p>
       ) : (

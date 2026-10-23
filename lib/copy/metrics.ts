@@ -226,9 +226,8 @@ export const KEEP_COPY = {
   lastActive: (date: string) => `last active ${date}`,
   noPrompts: "No prompts to keep in this project.",
   noProjects: "No projects are tracking that could be kept. Archived projects and projects you paused stay as they are.",
-  /** Review round 1: archived and person-paused projects hold their slots (`limits.projects_keepable`). */
-  heldSlots: (held: number, limit: number) =>
-    `${held} of the ${limit} project ${limit === 1 ? "slot" : "slots"} on that plan ${held === 1 ? "is" : "are"} held by archived or paused projects. Delete one to keep another project tracking.`,
+  /** STORY-077, owner decision 2026-10-23: archived and person-paused projects use no slot; leaving that state needs one. */
+  noSlotNote: "Archived and paused projects don’t use a project slot, and resuming one later needs a free slot.",
   /** Review round 2: the ticked choice (a saved one, after the limits fell) is over a limit; Save stays off until it fits. */
   overLimit: "This choice doesn’t fit the plan you’re moving to any more. Untick some to save:",
   overProjects: (n: number, limit: number) => `${n} projects are ticked; the plan keeps ${limit}.`,
