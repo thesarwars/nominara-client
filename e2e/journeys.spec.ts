@@ -136,16 +136,25 @@ test("STORY-089 scenario 14: the shortcut focuses the command bar on all nine pr
   for (const key of ["overview", "prompts", "competitors", "sources", "geo", "aux", "plan", "attribution", "reports"]) {
     await page.goto(`/p/hubspot-crm/${key}`);
     await page.waitForLoadState("domcontentloaded");
-    // A surface that captures keys: a focused text field that stops every keydown from reaching its ancestors.
-    await page.evaluate(() => {
-      const el = document.createElement("textarea");
-      el.id = "e2e-key-capture";
-      el.addEventListener("keydown", (e) => e.stopPropagation());
-      const host = document.querySelector("main, [class*='max-w-[1600px]']") ?? document.body;
-      host.prepend(el);
-      el.focus();
-    });
-    await expect(page.locator("#e2e-key-capture")).toBeFocused();
+    // A surface that captures keys: a focused text field that stops every keydown from reaching its ancestors. The section's
+    // skeleton is swapped for its content as data lands, which can detach an injected node, so (re)inject until it holds focus.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            let el = document.getElementById("e2e-key-capture") as HTMLTextAreaElement | null;
+            if (!el) {
+              el = document.createElement("textarea");
+              el.id = "e2e-key-capture";
+              el.addEventListener("keydown", (e) => e.stopPropagation());
+              document.body.appendChild(el);
+            }
+            el.focus();
+            return document.activeElement === el;
+          }),
+        { message: key, timeout: 30_000 },
+      )
+      .toBe(true);
     await page.keyboard.press("Control+k");
     const input = page.getByRole("textbox", { name: "Ask or command" });
     await expect(input, key).toBeVisible({ timeout: 30_000 });
