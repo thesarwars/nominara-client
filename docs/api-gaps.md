@@ -74,7 +74,6 @@ The table above predates the regenerated client; most rows are served now. What 
 
 | Gap | Behaviour in the app |
 |---|---|
-| `open_playbook` action item carries a playbook slug; the only playbook route is keyed by domain (`/projects/{id}/sources/{domain}/playbook`) | Lands on the project's Sources section. Needs the domain on `primary_action`, or a slug-keyed route. |
 | The served task row has no measured impact, copy-ready patch, playbook domain, affected engines, or source link | Absent, never invented: no "measured" line, no Apply-patch button, no playbook link; the source reads "AUX finding / Source gap / Displacement / Content" without a link. |
 | `POST /projects/{id}/tasks` takes only `title`, `kind`, `goal_id` | A task created from a GEO action or a Live Answer no longer records where it came from; it reads "Added by hand". |
 | `POST /api-keys` requires `permissions`; the form has no picker | New keys are read-only (workspace, project, tracking, AUX, task read) and the form says so. A permission picker is a product decision. |
@@ -122,4 +121,4 @@ Still not served, so in api mode the control says "not available yet" and makes 
 - `GET /audit-log`, `GET /portal/overview` and `POST /displacements/{id}/recovery-plan` are on the typed client; the stale `AuditEntry` shape is deleted from `pending.ts`. `GET /billing/credit-packs` is a cursor envelope and `listCreditPacks` reads every page.
 - `GET /billing/addons` is the purchasable catalog (a kind not held is listed at quantity 0); `POST /billing/addons` adds, so the Add control sends `quantity: 1`.
 - The installed `@nominara/client` (built from `api-wt-int/client/src`, generated 2026-10-08 19:27) is older than `contracts/openapi.generated.json` (2026-10-09 11:40): it does not yet declare the `Idempotency-Key` header on the recovery-plan POST or the `cursor`/`limit` query and `pagination` member on credit packs. The wrappers send both through the untyped `headers` / `params()` escape hatches; regenerating the client (`pnpm client:generate` in the API repo) makes the types match and needs no change here.
-- `open_playbook` still lands on Sources (the contract's target is a playbook slug, the only playbook route is keyed by domain): API gap, week 2.
+- `open_playbook` opens the playbook: the API carries the domain on `primary_action.domain` (STORY-089, api branch `story/089-primary-action-playbook`). A task naming no source domain has `domain: null` and lands on Sources.
