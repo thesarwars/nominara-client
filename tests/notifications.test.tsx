@@ -52,7 +52,13 @@ const updateNotificationPreferences = vi.fn(async (_ws: string, next: "off" | "d
   cadence = { digest_cadence: next ?? "weekly", is_default: next === null };
   return ok(cadence);
 });
-vi.mock("@/lib/api/notifications", () => ({ listNotifications, markNotificationRead, markAllNotificationsRead, getNotificationPreferences, updateNotificationPreferences }));
+vi.mock("@/lib/api/notifications", () => ({
+  listNotifications: (...a: unknown[]) => listNotifications(...(a as [])),
+  markNotificationRead: (ws: string, id: string) => markNotificationRead(ws, id),
+  markAllNotificationsRead: (...a: unknown[]) => markAllNotificationsRead(...(a as [])),
+  getNotificationPreferences: (...a: unknown[]) => getNotificationPreferences(...(a as [])),
+  updateNotificationPreferences: (ws: string, next: "off" | "daily" | "weekly" | null) => updateNotificationPreferences(ws, next),
+}));
 
 import { NotificationBell } from "@/components/shell/NotificationBell";
 import { notificationHref } from "@/lib/notifications/links";
