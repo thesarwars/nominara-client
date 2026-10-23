@@ -11,8 +11,9 @@ import { fail, ok } from "./helpers/plan-change";
  *   * a choice over the target's limits can be sent (the server refuses it; the customer should never get that far);
  *   * a prompt is sent for a project that is not kept (it would pause with its project);
  *   * what is sent is not exactly what is ticked;
- *   * (review round 1) the project allowance ignores the slots archived and person-paused projects hold
- *     (`limits.projects_keepable`), so a choice the server refuses can be ticked;
+ *   * the project allowance is not `limits.projects_keepable`, so a choice the server refuses can be ticked; and (owner
+ *     decision 2026-10-23, replacing review round 1's "held slots") the dialog still tells the customer that archived or
+ *     paused projects hold slots, which they no longer do;
  *   * the intro promises that everything unticked is paused, though room left is filled with the most recently active;
  *   * no keepable project leaves an empty box with no explanation; a save answered 409 plan_change_not_pending leaves
  *     the pending-downgrade banner on screen.
@@ -80,13 +81,16 @@ describe("STORY-077 D2 · choose what to keep", () => {
     expect(box("crm pricing").disabled, "room again once one is unticked").toBe(false);
   });
 
-  it("review round 1 · the project allowance is limits.projects_keepable: slots held by archived or paused projects cannot be chosen, and the dialog says why", async () => {
-    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, limits: { projects: 2, projects_keepable: 1, prompts_total: 2, prompts_per_project: 2 } }) as never);
+  it("OWNER 2026-10-23 · archived and paused projects use no slot: the allowance is the plan's whole project limit, no slot is said to be held, and the dialog says resuming one needs room", async () => {
+    // Replaces review round 1 (the limit less the slots archived and person-paused projects held, and a "held by" note).
+    s.getDowngradeKeep.mockResolvedValue(ok({ ...KEEP_VIEW, limits: { projects: 2, projects_keepable: 2, prompts_total: 2, prompts_per_project: 2 } }) as never);
     wrap();
     await screen.findByRole("checkbox", { name: "Alpha" });
-    expect(box("Bravo").disabled, "2 project slots, 1 held: Alpha fills the other").toBe(true);
-    expect(screen.getByText(/1 of 1 project/)).toBeTruthy();
-    expect(screen.getByText(/1 of the 2 project slots .* held by archived or paused projects/i)).toBeTruthy();
+    expect(box("Bravo").disabled, "2 project slots, Alpha ticked: Bravo still fits").toBe(false);
+    expect(screen.getByText(/1 of 2 projects/)).toBeTruthy();
+    expect(screen.queryByText(/held by archived or paused projects/i), "no slot is held").toBeNull();
+    expect(screen.getByText(/archived and paused projects don’t use a project slot/i)).toBeTruthy();
+    expect(screen.getByText(/resuming one later needs a free slot/i)).toBeTruthy();
   });
 
   it("review round 1 · the intro says room left by a smaller choice is filled with the most recently active", async () => {
