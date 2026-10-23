@@ -22,6 +22,7 @@ vi.mock("@/lib/session", async (orig) => ({ ...(await orig<object>()), useWorksp
 const row = (id: string, title: string): ActionItem => ({
   id, short_ref: `HUB-${id}`, project_id: "22222222-2222-4222-8222-222222222222", project_name: "HubSpot CRM", project_slug: "hubspot-crm", code: "AUX-R-014", title, severity: "high", source: "aux",
   kind: "technical", impact: 74, effort: "s", primary_action: { kind: "open_task", target: id }, created_at: "2026-10-01T00:00:00Z",
+  project_count: 1, projects: [{ id: "22222222-2222-4222-8222-222222222222", name: "HubSpot CRM", slug: "hubspot-crm" }],
 });
 const served = (items: ActionItem[]) => ({ ok: true as const, status: 200, data: { items, next: null }, wallet: null });
 const wrap = (ui: ReactNode) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>;
