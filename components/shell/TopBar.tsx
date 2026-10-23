@@ -5,9 +5,9 @@ import { creditTone } from "@/lib/credits/escalation";
 import { fmtDate, fmtInt } from "@/lib/format";
 import { entNumber, useActiveGrants, useWorkspaceTimezone } from "@/lib/session";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
-import { Pop } from "@/components/ui/Overlay";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
+import { NotificationBell } from "./NotificationBell";
 import { SupportBanner } from "./SupportBanner";
 import { useShell } from "./useShell";
 
@@ -37,7 +37,7 @@ export function TopBar({ onOpenCommand, onOpenMenu }: { onOpenCommand: () => voi
         {wallet.data && (
           <CreditChip available={wallet.data.available} grant={entNumber(ents.data, "credits.included_per_cycle")} expiring={wallet.data.expiring_soon} />
         )}
-        <Bell />
+        <NotificationBell ws={ws ?? null} tz={workspaceTz} />
         <ConnectionPip />
         {grants.isSuccess && active.length === 0 && <span className="hidden text-[12px] text-muted lg:inline">Support access: none</span>}
       </header>
@@ -60,43 +60,6 @@ function CreditChip({ available, grant, expiring }: { available: number; grant: 
       {fmtInt(available)} credits
       {tone !== "normal" && <span className="sr-only">({tone === "red" ? "below 10%" : "below 25%"} of your grant)</span>}
     </Link>
-  );
-}
-
-function Bell() {
-  const notices = useLiveStore((s) => s.notices);
-  const markAllRead = useLiveStore((s) => s.markAllRead);
-  const unread = notices.filter((n) => !n.read).length;
-  return (
-    <Pop
-      align="end"
-      className="w-80 max-w-[calc(100vw-32px)] p-0"
-      trigger={
-        <button type="button" aria-label={`Notifications, ${unread} unread`} className="relative rounded-md p-2 text-fg-2 hover:bg-surface-2" onClick={() => setTimeout(markAllRead, 1500)}>
-          <Icon name="bell" size={17} />
-          {unread > 0 && <span className="tnum absolute top-0.5 right-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-on-primary">{unread}</span>}
-        </button>
-      }
-    >
-      <p className="border-b border-line px-3 py-2 text-[12px] font-semibold text-fg">Notifications</p>
-      {notices.length === 0 ? (
-        <p className="px-3 py-4 text-[13px] text-muted">Nothing new. Completed scans and new tasks appear here.</p>
-      ) : (
-        <ul className="max-h-80 divide-y divide-line overflow-y-auto">
-          {notices.map((n) => (
-            <li key={n.id} className="px-3 py-2">
-              <p className="text-[13px] font-medium text-fg">{n.title}</p>
-              {n.body && <p className="text-[12px] text-muted">{n.body}</p>}
-              {n.href && (
-                <Link href={n.href} className="text-[12px] text-primary-ink hover:underline">
-                  Open
-                </Link>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Pop>
   );
 }
 

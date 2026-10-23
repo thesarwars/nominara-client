@@ -4,6 +4,7 @@ import { attributionRoutes } from "./routes/attribution";
 import { auxRoutes } from "./routes/aux";
 import { competitorRoutes } from "./routes/competitors";
 import { geoRoutes } from "./routes/geo";
+import { notificationRoutes } from "./routes/notifications";
 import { planRoutes } from "./routes/plan";
 import { portalRoutes } from "./routes/portal";
 import { promptRoutes } from "./routes/prompts";
@@ -13,4 +14,4 @@ import { sourceRoutes } from "./routes/sources";
 import { toolRoutes } from "./routes/tools";
 import { workspaceRoutes } from "./routes/workspace";
 
-export const sectionRoutes: Route[] = [...promptRoutes, ...planRoutes, ...competitorRoutes, ...sourceRoutes, ...geoRoutes, ...auxRoutes, ...workspaceRoutes, ...attributionRoutes, ...reportRoutes, ...toolRoutes, ...settingsRoutes, ...portalRoutes];
+export const sectionRoutes: Route[] = [...promptRoutes, ...planRoutes, ...competitorRoutes, ...sourceRoutes, ...geoRoutes, ...auxRoutes, ...workspaceRoutes, ...attributionRoutes, ...reportRoutes, ...toolRoutes, ...settingsRoutes, ...notificationRoutes, ...portalRoutes];
