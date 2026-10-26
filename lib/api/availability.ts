@@ -14,10 +14,6 @@ export const routeServed = {
   manualAudit: IS_DEMO,
   /** POST /v1/aux-findings/{id}/create-task */
   findingTask: IS_DEMO,
-  /** GET /v1/results/{id}/raw */
-  rawResponse: IS_DEMO,
-  /** POST /v1/results/{id}/reparse */
-  reparse: IS_DEMO,
   /** POST /v1/projects/fingerprint (in no spec: FR-ONB-04 allows it to be absent) */
   urlFingerprint: IS_DEMO,
 } as const;

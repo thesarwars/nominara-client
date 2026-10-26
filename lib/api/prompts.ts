@@ -1,11 +1,9 @@
 "use server";
 
-import type { ActivatePromptsResult, ApiResult, Displacement, CreatePromptResult, GeneratePromptsResult, Matrix, PromptActivationPreview, PromptList, PromptListItem, ResultDocument, Topic, UpdatePromptBody } from "./contract";
-import type { ReparseDiff } from "./pending";
+import type { ActivatePromptsResult, ApiResult, Displacement, CreatePromptResult, GeneratePromptsResult, Matrix, PromptActivationPreview, PromptList, PromptListItem, ReparseDiff, ResultDocument, Topic, UpdatePromptBody } from "./contract";
 
-import { routeServed } from "./availability";
 import { MAX_PAGES } from "./paging";
-import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
+import { client, idempotencyKey, params, settle, settleRedirect } from "./transport";
 
 /**
  * Every prompt of the project (STORY-134): follows `pagination.cursor_next`, bounded by MAX_PAGES, so a project over
@@ -87,12 +85,12 @@ export async function getResult(resultId: string): Promise<ApiResult<ResultDocum
 
 /** 302 to a 60-second pre-signed URL in the API; surfaced here as the URL itself. 0 credits. */
 export async function getRawUrl(resultId: string): Promise<ApiResult<{ url: string }>> {
-  return routeServed.rawResponse ? pending<{ url: string }>("GET", `/results/${resultId}/raw`) : notAvailableYet("The raw response");
+  return settleRedirect((await client()).GET("/v1/results/{id}/raw", { ...params({ id: resultId }), redirect: "manual" }));
 }
 
 /** Re-scores the stored capture — no new capture, 0 credits (FR-PA-08). */
 export async function reparseResult(resultId: string): Promise<ApiResult<ReparseDiff>> {
-  return routeServed.reparse ? pending<ReparseDiff>("POST", `/results/${resultId}/reparse`, {}, { "Idempotency-Key": idempotencyKey("reparse") }) : notAvailableYet("Re-parse");
+  return settle((await client()).POST("/v1/results/{id}/reparse", { ...params({ id: resultId }), headers: { "Idempotency-Key": idempotencyKey("reparse") } }));
 }
 
 export async function getDisplacements(projectId: string): Promise<ApiResult<Displacement[]>> {

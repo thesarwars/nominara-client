@@ -14,6 +14,13 @@ export interface ToolPrice {
   href: string;
   /** Each part renders on the tile; 0 renders "free", never blank (FR-DASH-08). */
   parts: { credits: number; unit?: string; scope?: string }[];
+  /**
+   * The boolean entitlement that gates this tool, when a plan excludes it (FR-DASH-08: "a tool outside the plan renders
+   * disabled, naming the plan that unlocks it"). NONE is set today: plans-and-entitlements.md defines no per-tool key and
+   * every tier carries all six tools (only engine sets and daily caps differ). A key added here gates the tile with no
+   * other change. A daily cap reaching 0 is a quota, not an entitlement, and never disables a tile through this.
+   */
+  entitlement?: string;
 }
 
 export const TOOL_SCHEDULE: readonly ToolPrice[] = [
@@ -48,5 +55,9 @@ export function priceLabel(credits: number): string {
   return credits === 0 ? "free" : `${new Intl.NumberFormat("en-US").format(credits)} ${credits === 1 ? "credit" : "credits"}`;
 }
 
-/** A command-bar parse resolved by the server model; local and cached parses are free (api-specification §10). */
-export const COMMAND_PARSE_CREDITS = 1;
+/**
+ * A command-bar parse sent to the server. 0: the 2026-10-08 lead decision — the server parse is grammar plus cache only
+ * (no model parse is built), and the served contract types `cost.credits` as the literal 0. Local and cached parses are
+ * free too. api-specification §10 still lists a priced model parse; that row needs a docs change (STORY-089 report).
+ */
+export const COMMAND_PARSE_CREDITS = 0;

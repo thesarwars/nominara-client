@@ -142,14 +142,6 @@ export interface GeoPatch {
 }
 
 
-/** Before/after of a re-parse from stored raw text — 0 credits (FR-PA-08). */
-export interface ReparseDiff {
-  scoring_version: string;
-  changed: boolean;
-  before: { brand_present: boolean | null; rank: number | null; share_of_voice: number | null; sentiment_label: string | null };
-  after: { brand_present: boolean | null; rank: number | null; share_of_voice: number | null; sentiment_label: string | null };
-}
-
 export interface ToolRun {
   tool_run_id: string;
   tool_key: string;
@@ -235,7 +227,6 @@ export interface AuxAuditExtras {
 export interface AuxFindingExtras {
   impact_score?: number;
   fix?: string;
-  patch?: Patch | null;
   links?: { label: string; href: string }[];
   /** Human wording of the measured and threshold values (the served ones are numbers). */
   measured_text?: string;

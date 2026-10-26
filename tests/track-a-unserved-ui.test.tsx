@@ -91,7 +91,11 @@ const doc = {
   citations: [],
   flags: [],
 };
-vi.mock("@/lib/api/prompts", async (orig) => ({ ...(await orig<object>()), getResult: async () => ({ ok: true, data: doc, wallet: null }) }));
+vi.mock("@/lib/api/prompts", async (orig) => ({
+  ...(await orig<object>()),
+  getResult: async () => ({ ok: true, data: doc, wallet: null }),
+  reparseResult: async () => ({ ok: false, status: 403, error: { code: "forbidden", message: "forbidden", request_id: "r" }, wallet: null }),
+}));
 
 describe("NEW-A-15: the Live Answer drawer in api mode", () => {
   it("NEW-A-15: renders the stored answer as text with the offset-map highlight only", async () => {
@@ -103,15 +107,18 @@ describe("NEW-A-15: the Live Answer drawer in api mode", () => {
     expect(marks[0]!.getAttribute("data-entity-id")).toBe("e1");
   });
 
-  it("NEW-A-15: Raw and Re-parse are disabled and say why; clicking them asks nothing", async () => {
+  // Wire coverage (the request, the key, the 302, the 403/404) is in tests/story-034-181-result-actions.test.ts (a fetch spy); drawer behaviour is in tests/story-181-drawer.test.tsx.
+  // STORY-034 / STORY-181: POST /results/{id}/reparse and GET /results/{id}/raw are served and go through the typed client, so these
+  // controls are no longer disabled "not available yet": they are live, say they are free, and a 403 is said in words.
+  it("STORY-034-UI: Raw and Re-parse are enabled and labelled free; a non-owner/admin re-parse says who can do it", async () => {
     wrap(<LiveAnswerDrawer ws="w1" projectId="p1" projectSlug="acme" resultId="r1" displacement={null} timeZone="UTC" onClose={() => undefined} />);
     const raw = await screen.findByRole("button", { name: /raw/i });
     const reparse = screen.getByRole("button", { name: /re-parse/i });
     for (const b of [raw, reparse]) {
-      expect((b as HTMLButtonElement).disabled).toBe(true);
-      expect(b.getAttribute("title") ?? b.textContent).toMatch(/not available yet/i);
+      expect((b as HTMLButtonElement).disabled).toBe(false);
+      expect(b.textContent).toMatch(/free/i);
     }
-    await userEvent.click(raw);
-    await waitFor(() => expect(fetchSpy).not.toHaveBeenCalled());
+    await userEvent.click(reparse);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/only a workspace owner or admin/i);
   });
 });

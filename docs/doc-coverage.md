@@ -90,7 +90,7 @@ Source: page-inventory.md §1–§5, ui-ux-guidelines.md, plans-and-entitlements
 | FR-PA-05a losing cell → displacement marker linking to the diagnosis | ✓ | pending `GET /projects/{id}/displacements` |
 | FR-PA-06 verbatim response, highlights only from the stored offset map, no engine HTML | ✓ | tested with adversarial text |
 | FR-PA-07 unstable prompts explain that the engine varies | ✓ | stability < 0.60 |
-| FR-PA-08 Raw ⤓ and Re-parse, both 0 credits | ✓ | pending `GET /results/{id}/raw`, `POST /results/{id}/reparse` |
+| FR-PA-08 Raw ⤓ and Re-parse, both 0 credits | ✓ | `GET /results/{id}/raw` (302, `redirect: manual`), `POST /results/{id}/reparse` (contract) |
 | Filters: presence, sentiment, intent, stability, topic, sort — mirrored to the URL | ✓ | position class ◐: the matrix cell has no position class yet (api-gaps) |
 | Live Answer drawer (ui-ux §9): entities with evidence spans, citations, render form, position class, flags; Raw, Re-parse, Diagnose displacement, Create task — all free | ✓ | `GET /results/{id}` (contract) |
 

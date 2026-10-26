@@ -4,29 +4,16 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectGrid, ProjectTable, MISSING } from "@/components/command-center/ProjectMatrix";
 import { CommandCenter } from "@/components/command-center/CommandCenter";
-import { composeSummary } from "@/lib/api/summary";
-import type { ProjectListItem } from "@/lib/api/contract";
+import type { ProjectSummaryRow } from "@/lib/api/contract";
+import { summaryOf } from "./helpers/summary";
 
-const calls: string[] = [];
-const getMock = vi.fn(async (path: string, init?: { params?: { query?: { cursor?: string } } }) => {
-  calls.push(path);
-  const cursor = init?.params?.query?.cursor;
-  const row = (id: string): ProjectListItem => project({ id, name: `P ${id}`, slug: `p-${id}` });
-  const body = cursor ? { data: [row("2")], pagination: { cursor_next: null, has_more: false, limit: 1 } } : { data: [row("1")], pagination: { cursor_next: "c2", has_more: true, limit: 1 } };
-  return { data: body, response: new Response(null, { status: 200 }) };
-});
-vi.mock("@/lib/api/transport", async (orig) => ({
-  ...(await orig<object>()),
-  client: async () => ({ GET: getMock }),
-  params: (path: object, query?: object) => ({ params: { path, query } }),
-}));
 const shell = vi.fn();
 vi.mock("@/components/shell/useShell", () => ({ useShell: () => shell() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 const summaryFn = vi.fn();
 vi.mock("@/lib/api/workspaces", () => ({ getWorkspaceSummary: (...a: unknown[]) => summaryFn(...a), getActionItems: async () => ({ ok: true, data: { items: [], next: null }, wallet: null }) }));
 
-function project(over: Partial<ProjectListItem> = {}): ProjectListItem {
+function project(over: Partial<ProjectSummaryRow> = {}): ProjectSummaryRow {
   return {
     id: "11111111-1111-4111-8111-111111111111", name: "Acme", slug: "acme", root_domain: "acme.com", kind: "brand", status: "active", paused_by_downgrade_at: null, discovery_status: "completed",
     prompts_active: 10, prompts_cap: 50, open_task_count: 0, open_tasks_by_severity: { critical: 0, high: 0, medium: 0, low: 0 }, domain_verified_at: null, created_at: "2026-10-01T00:00:00Z",
@@ -37,30 +24,12 @@ function project(over: Partial<ProjectListItem> = {}): ProjectListItem {
 
 afterEach(() => {
   cleanup();
-  calls.length = 0;
   vi.clearAllMocks();
 });
 
-describe("NEW-A-11: the summary is composed from GET /v1/projects, never fetched from /summary", () => {
-  it("composeSummary: usage is counted from the rows, engines are the measured ones, nothing is invented", () => {
-    const s = composeSummary([
-      project({ prompts_active: 10, engine_scores: [{ engine_key: "gemini", score: 30, delta_30d: null }, { engine_key: "chatgpt", score: 50, delta_30d: 1 }] }),
-      project({ id: "2", prompts_active: 5, engine_scores: null }),
-    ]);
-    expect(s.health).toEqual({ projects_used: 2, prompts_used: 15 });
-    expect(s.engines.map((e) => e.engine_key)).toEqual(["chatgpt", "gemini"]);
-    expect(s.engines.every((e) => !("data_source" in e) || e.data_source === undefined)).toBe(true);
-    expect(composeSummary([])).toEqual({ projects: [], engines: [], health: { projects_used: 0, prompts_used: 0 } });
-  });
-
-  it("getWorkspaceSummary follows the project cursor to the end and never calls /summary", async () => {
-    const { getWorkspaceSummary } = await vi.importActual<typeof import("@/lib/api/workspaces")>("@/lib/api/workspaces");
-    const r = await getWorkspaceSummary("ws-1");
-    expect(r.ok && r.data.projects.map((p) => p.id)).toEqual(["1", "2"]);
-    expect(calls).toEqual(["/v1/projects", "/v1/projects"]);
-    expect(calls.some((c) => c.includes("summary"))).toBe(false);
-  });
-});
+// The NEW-A-11 composition over paged GET /v1/projects (and its "never calls /summary" test) is retired by the owner's
+// 2026-10-23 decision: the matrix renders from ONE GET /v1/workspaces/{id}/summary — pinned in
+// tests/story-089-command-center.test.tsx (STORY-089 scenario 1).
 
 describe("NEW-A-11: demo_seeded marker, best/worst derived, absence is a dash", () => {
   const tile = <div />;
@@ -75,7 +44,7 @@ describe("NEW-A-11: demo_seeded marker, best/worst derived, absence is a dash", 
   });
 
   it("best and worst are derived from engine_scores whatever order the API returns them in", () => {
-    const rows = [project({ engine_scores: [{ engine_key: "gemini", score: 20, delta_30d: null }, { engine_key: "claude", score: 80, delta_30d: null }, { engine_key: "chatgpt", score: 50, delta_30d: null }] })];
+    const rows = [project({ engine_scores: [{ engine_key: "gemini", score: 20, delta_30d: null, data_source: null }, { engine_key: "claude", score: 80, delta_30d: null, data_source: null }, { engine_key: "chatgpt", score: 50, delta_30d: null, data_source: null }] })];
     render(<ProjectGrid rows={rows} hrefFor={() => "/"} tile={tile} engines={[]} />);
     expect(screen.getByText("Best").nextElementSibling!.textContent).toContain("Claude");
     expect(screen.getByText("Worst").nextElementSibling!.textContent).toContain("Gemini");
@@ -98,7 +67,7 @@ describe("NEW-A-11: the Command Center async states", () => {
   });
 
   it("empty: no projects -> the next action", async () => {
-    summaryFn.mockResolvedValue({ ok: true, data: composeSummary([]), wallet: null });
+    summaryFn.mockResolvedValue({ ok: true, data: summaryOf([]), wallet: null });
     render(wrap(<CommandCenter />));
     expect(await screen.findByText("Track your first brand")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /new project/i })).toBeInTheDocument();
@@ -118,7 +87,7 @@ describe("NEW-A-11: the Command Center async states", () => {
   });
 
   it("ready: seeded and real projects both render", async () => {
-    summaryFn.mockResolvedValue({ ok: true, data: composeSummary([project({ id: "a", name: "Seeded Co", slug: "seeded", demo_seeded: true }), project({ id: "b", name: "Real Co", slug: "real" })]), wallet: null });
+    summaryFn.mockResolvedValue({ ok: true, data: summaryOf([project({ id: "a", name: "Seeded Co", slug: "seeded", demo_seeded: true }), project({ id: "b", name: "Real Co", slug: "real" })]), wallet: null });
     render(wrap(<CommandCenter />));
     await waitFor(() => expect(screen.getAllByText(/Seeded Co|Real Co/)).toHaveLength(2));
   });

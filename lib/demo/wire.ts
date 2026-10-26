@@ -5,8 +5,8 @@
  * does not serve are carried as the optional `*Extras` members (lib/api/pending.ts), and only the
  * demo ever fills them.
  */
-import type { AuxAudit, AuxFinding, Displacement } from "@/lib/api/contract";
-import type { AuxAuditExtras, AuxFindingExtras } from "@/lib/api/pending";
+import type { AuxAudit, AuxFinding, AuxPatch, Displacement } from "@/lib/api/contract";
+import type { AuxAuditExtras, AuxFindingExtras, Patch } from "@/lib/api/pending";
 import type { DemoAuxAudit, DemoAuxFinding, DemoDisplacement } from "./models";
 import type { DemoProject } from "./state";
 
@@ -103,6 +103,37 @@ const num = (s: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+const REVERSAL: Record<AuxPatch["kind"], NonNullable<AuxPatch["reversal"]>["operation"]> = { robots: "replace_file", jsonld: "remove_jsonld", markdown: "remove_block", html_fragment: "remove_fragment" };
+
+/** The demo's patch as the API serves it (STORY-053): the Patch schema, free and 0 credits. */
+export function toWirePatch(patch: Patch, f: DemoAuxFinding, p: DemoProject): AuxPatch {
+  const kind: AuxPatch["kind"] = patch.kind === "llms_txt" ? "markdown" : patch.kind;
+  return {
+    patch_id: patch.patch_id,
+    finding_id: f.finding_id,
+    project_id: p.id,
+    rule_code: f.rule_code,
+    kind,
+    target_url: patch.target,
+    content_before_hash: patch.content_before_hash,
+    content_after: patch.content,
+    unified_diff: null,
+    jsonld_blocks: kind === "jsonld" ? [JSON.parse(patch.content) as Record<string, unknown>] : null,
+    reversal: { operation: REVERSAL[kind], content: null },
+    preconditions: [{ kind: kind === "robots" ? "file_hash" : "page_hash", value: patch.content_before_hash }],
+    explanation: patch.explanation,
+    derivation: null,
+    requires_human_review: patch.requires_human_review,
+    review_reason: patch.review_reason,
+    risk_flags: patch.requires_human_review ? ["verifiable_claim"] : [],
+    page_matches: patch.page_matches,
+    earlier_patch_ids: [],
+    free: true,
+    credits_charged: 0,
+    created_at: f.first_detected_at,
+  };
+}
+
 export function toWireFinding(f: DemoAuxFinding, p: DemoProject, auditId: string, ruleVersion: string): AuxFinding & AuxFindingExtras {
   const siteFile = f.rule_code === "AUX-R-001" ? "robots.txt" : f.rule_code === "AUX-R-004" ? "llms.txt" : null;
   return {
@@ -130,10 +161,10 @@ export function toWireFinding(f: DemoAuxFinding, p: DemoProject, auditId: string
     occurrence_count: 1,
     rule_version: ruleVersion,
     task_id: f.task_id,
+    patch: f.patch ? toWirePatch(f.patch, f, p) : null,
     // Not served by the API (AuxFindingExtras).
     impact_score: f.impact_score,
     fix: f.fix,
-    patch: f.patch,
     links: f.links,
     measured_text: f.measured,
     threshold_text: f.threshold,

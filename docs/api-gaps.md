@@ -23,8 +23,6 @@ The demo backend implements them; against a real API the affected panel shows it
 | `POST /billing/checkout-session` (returning `{ url }`) | Onboarding step 3 paid plan choice | §3 Billing |
 | `GET /projects/{id}/displacements` | Prompts markers, Competitors feed | §3 Analytics |
 | `PATCH /topics/{id}` (rename) and per-topic `visibility_score` / `owner` on `GET /projects/{id}/topics` | Prompts topic chips | §3 Analytics |
-| `GET /results/{id}/raw` (the frontend needs the URL, not a browser redirect) | Live Answer "Raw" | §3 Tracking |
-| `POST /results/{id}/reparse` → before/after | Live Answer "Re-parse" | page-inventory FR-PA-08 (not in the registry) |
 | `GET /projects/{id}/competitors/panel`, `POST/DELETE /projects/{id}/competitors` | Competitors table, `+track` | §3 Projects, Analytics |
 | `POST /displacements/{id}/recovery-plan`, `POST /displacements/{id}/dismiss` | Displacement cards | page-inventory FR-CO-04b (not in the registry) |
 | `GET/POST /projects/{id}/tasks`, `PATCH /tasks/{id}`, `POST /tasks/{id}/complete`, `GET/POST /projects/{id}/goals` | Action Plan, Live Answer "Create task" | §3 Tasks, Analytics |
@@ -74,7 +72,6 @@ The table above predates the regenerated client; most rows are served now. What 
 
 | Gap | Behaviour in the app |
 |---|---|
-| `open_playbook` action item carries a playbook slug; the only playbook route is keyed by domain (`/projects/{id}/sources/{domain}/playbook`) | Lands on the project's Sources section. Needs the domain on `primary_action`, or a slug-keyed route. |
 | The served task row has no measured impact, copy-ready patch, playbook domain, affected engines, or source link | Absent, never invented: no "measured" line, no Apply-patch button, no playbook link; the source reads "AUX finding / Source gap / Displacement / Content" without a link. |
 | `POST /projects/{id}/tasks` takes only `title`, `kind`, `goal_id` | A task created from a GEO action or a Live Answer no longer records where it came from; it reads "Added by hand". |
 | `POST /api-keys` requires `permissions`; the form has no picker | New keys are read-only (workspace, project, tracking, AUX, task read) and the form says so. A permission picker is a product decision. |
@@ -92,7 +89,6 @@ Routes the Track A screens use that nominara-api does not serve. In api mode eac
 |---|---|---|
 | `GET /projects/{id}/rendering-quality` | Overview, rendering card | "Per-attribute detail isn't available yet" |
 | `GET /projects/{id}/displacements` | Prompts markers, Competitors feed | Prompts: a note, no cell marked lost. Competitors: a not-available state (no Retry that cannot succeed) |
-| `GET /results/{id}/raw`, `POST /results/{id}/reparse` | Live Answer drawer | Both buttons disabled, title names the reason |
 | `POST /projects/fingerprint` (in no spec) | Onboarding URL blur | Silently skipped (FR-ONB-04) |
 
 `GET /projects/{id}/topics` and `PATCH /topics/{id}` ARE served (controller in `src/modules/prompts/topics.controller.ts`); the plan's "getTopics is unserved" was stale.
@@ -108,7 +104,7 @@ Still not served, so in api mode the control says "not available yet" and makes 
 | Gap | What the UI does |
 |---|---|
 | The generated OpenAPI describes the paginated lists (`aux-audits`, `aux-findings`, `displacements`) with `data` as one row object; the runtime envelope's `data` is the array of rows (`Page` in `src/api/pagination/page.ts`). `listOf: true` is the cause. | `contract.ts` takes the row type from either form (`RowOf`). The API document needs `data: array` for `listOf` routes; a client generated from it types these three as single objects. |
-| The audit has no `manual_price`, `credits_charged`, `passed`, `uncapped_score` or `next_scheduled_at`; the finding has no `fix`, `patch`, `links`, `impact_score`, human `measured`/`threshold` wording or a wont-fix review date | The screen draws only what is served. The re-audit control is disabled ("not available yet") without a price, so no cost is invented. The optional members are `AuxAuditExtras` / `AuxFindingExtras` in `pending.ts`; only the demo fills them. |
+| The audit has no `manual_price`, `credits_charged`, `passed`, `uncapped_score` or `next_scheduled_at`; the finding has no `fix`, `links`, `impact_score`, human `measured`/`threshold` wording or a wont-fix review date | The screen draws only what is served. The re-audit control is disabled ("not available yet") without a price, so no cost is invented. The optional members are `AuxAuditExtras` / `AuxFindingExtras` in `pending.ts`; only the demo fills them. |
 | The displacement row names the prompt by id only; it has no `previous_at`, citation `note` or concept `absent_from` | The prompt words come from the prompt list; the other three are not shown. |
 | `send-now` answers with the delivery, not the schedule; delivery status can be `logged` (email is only logged) | The card says "logged for N, not emailed yet", never "delivered". |
 | `GET /audit-log`, `GET /billing/usage|invoices|addons`, `PUT /billing/wallet/auto-topup`, goals, `rendering-quality` are served by the client but still wrapped in `pending()` | Lane A's contract-derivation entries; unchanged here. |
@@ -122,4 +118,9 @@ Still not served, so in api mode the control says "not available yet" and makes 
 - `GET /audit-log`, `GET /portal/overview` and `POST /displacements/{id}/recovery-plan` are on the typed client; the stale `AuditEntry` shape is deleted from `pending.ts`. `GET /billing/credit-packs` is a cursor envelope and `listCreditPacks` reads every page.
 - `GET /billing/addons` is the purchasable catalog (a kind not held is listed at quantity 0); `POST /billing/addons` adds, so the Add control sends `quantity: 1`.
 - The installed `@nominara/client` (built from `api-wt-int/client/src`, generated 2026-10-08 19:27) is older than `contracts/openapi.generated.json` (2026-10-09 11:40): it does not yet declare the `Idempotency-Key` header on the recovery-plan POST or the `cursor`/`limit` query and `pagination` member on credit packs. The wrappers send both through the untyped `headers` / `params()` escape hatches; regenerating the client (`pnpm client:generate` in the API repo) makes the types match and needs no change here.
-- `open_playbook` still lands on Sources (the contract's target is a playbook slug, the only playbook route is keyed by domain): API gap, week 2.
+- `open_playbook` opens the playbook: the API carries the domain on `primary_action.domain` (STORY-089, api branch `story/089-primary-action-playbook`). A task naming no source domain has `domain: null` and lands on Sources.
+
+## Wave 4 (2026-10-26): STORY-034, STORY-181 and STORY-053 served
+
+- `POST /results/{id}/reparse` (STORY-034) and `GET /results/{id}/raw` (STORY-181) are served and called through the typed client; their `routeServed` flags and `pending()` wrappers are gone. The raw route answers 302 with the pre-signed URL in `Location`: the wrapper calls it with `redirect: "manual"` and returns the `Location` (`settleRedirect` in `lib/api/transport.ts`); a 404 (a legacy row with no raw object) and a 403 (re-parse by a non-owner/admin) stay the API's problem and are said in words in the drawer.
+- An AUX finding serves `patch` (STORY-053: the `Patch` schema: `patch_id`, `kind` jsonld|markdown|robots|html_fragment, `target_url`, `content_after`, `preconditions`, `free`, `credits_charged: 0`, ...). It is no longer an extra: `AuxFindingExtras.patch` is deleted, the demo serves a conforming value (`toWirePatch`), and the AUX row reads it through `patchView` (`lib/api/patch-view.ts`). The task and tool surfaces still carry the older `Patch` shape from `pending.ts`.

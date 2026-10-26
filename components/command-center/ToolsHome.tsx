@@ -25,7 +25,7 @@ import { ToolsStrip } from "./ToolsStrip";
  * route, with one panel explaining what a paid plan unlocks (FR-DASH-07) — no empty grid.
  */
 export function ToolsHome() {
-  const { ws, wallet, zeroProjectTier } = useShell();
+  const { ws, wallet, ents, zeroProjectTier } = useShell();
   const workspaceTz = useWorkspaceTimezone();
   const sink = useWalletSink(ws);
   const qc = useQueryClient();
@@ -44,7 +44,7 @@ export function ToolsHome() {
         <h1 className="text-xl font-semibold tracking-tight text-fg">Tools</h1>
         <DemoDataBadge data={runs.data} listed={["GET", "/v1/tools/runs"]} />
       </div>
-      <ToolsStrip available={wallet.data?.available ?? null} />
+      <ToolsStrip available={wallet.data?.available ?? null} ents={ents.data} />
       <div className={zeroProjectTier ? "grid gap-4 lg:grid-cols-[1fr_360px]" : "grid gap-4"}>
         <Card title="History" subtitle="Every tool run you’ve made, in one timeline. Reopening one is always free." icon="calendar">
           <div className="mb-3 flex flex-wrap items-center gap-2">

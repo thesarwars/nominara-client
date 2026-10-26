@@ -9,7 +9,7 @@ import { engineLabel } from "@/lib/engines";
 import { fmtInt, fmtScore } from "@/lib/format";
 import { PLAN_NAME, type Tier } from "@/lib/plans/snapshot";
 import type { ProjectSort } from "@/lib/stores/useWorkspaceStore";
-import { ConfidenceTag, DataSourceTag, Delta, MetricLabel, SentimentPill } from "@/components/metrics";
+import { ConfidenceTag, DataSourceTag, Delta, MetricLabel, SentimentPill, type DataSource } from "@/components/metrics";
 import { Sparkline } from "@/components/metrics/Sparkline";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
@@ -70,12 +70,13 @@ export function sortRows(rows: ProjectSummaryRow[], sort: ProjectSort): ProjectS
   );
 }
 
+/** FR-DASH-01: task counts BY SEVERITY — every severity named with its count, a zero included, so none reads as absent. */
 function taskLine(t: Record<Severity, number>) {
   const total = t.critical + t.high + t.medium + t.low;
-  return `${total} task${total === 1 ? "" : "s"}${t.critical ? ` · ${t.critical} critical` : ""}`;
+  return `${total} task${total === 1 ? "" : "s"} · ${t.critical} critical · ${t.high} high · ${t.medium} medium · ${t.low} low`;
 }
 
-export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; set: (p: Partial<MatrixControls>) => void; engineOptions: { engine_key: string; data_source?: "live" | "demo" }[] }) {
+export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; set: (p: Partial<MatrixControls>) => void; engineOptions: { engine_key: string; data_source?: DataSource }[] }) {
   const trigger = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface pl-3 pr-2.5 text-[12px] text-fg-2 hover:border-line-strong";
   return (
     <div className="flex flex-wrap items-center gap-2">
