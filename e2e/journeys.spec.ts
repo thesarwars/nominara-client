@@ -113,6 +113,8 @@ test("STORY-089 scenario 3: sort, engine filter, timeframe and view persist and 
   await expect(page).toHaveURL(/sort=name/);
   await page.getByRole("button", { name: /Engines: all/ }).click();
   const items = page.getByRole("menuitemcheckbox");
+  // The options come from the summary query, so the menu can open before they have rendered; count() does not wait.
+  await expect(items.first()).toBeVisible();
   const total = await items.count();
   expect(total).toBeGreaterThan(1);
   // Untick one engine: the filter narrows to every engine but that one.
