@@ -13,15 +13,21 @@ export interface Notice {
   read: boolean;
 }
 
+/** One realtime `engine.degraded` push: the event's `since`, and when this client received it (a newer status read outranks it). */
+export interface DegradedPush {
+  since: string;
+  receivedAt: number;
+}
+
 /** Client-only live state: connection pip, notification centre, degraded engines. Run progress lives in the query cache (lib/realtime/live-runs.ts). */
 interface LiveState {
   connection: Connection;
   notices: Notice[];
-  degradedEngines: Record<string, string>;
+  degradedEngines: Record<string, DegradedPush>;
   setConnection: (c: Connection) => void;
   notify: (n: Omit<Notice, "id" | "at" | "read">) => void;
   markAllRead: () => void;
-  setEngineDegraded: (engine: string, since: string | null) => void;
+  setEngineDegraded: (engine: string, since: string | null, receivedAt?: number) => void;
   reset: () => void;
 }
 
@@ -35,10 +41,10 @@ export const useLiveStore = create<LiveState>()((set) => ({
       notices: [{ ...n, id: `${Date.now()}-${s.notices.length}`, at: new Date().toISOString(), read: false }, ...s.notices].slice(0, 50),
     })),
   markAllRead: () => set((s) => ({ notices: s.notices.map((n) => ({ ...n, read: true })) })),
-  setEngineDegraded: (engine, since) =>
+  setEngineDegraded: (engine, since, receivedAt = Date.now()) =>
     set((s) => {
       const next = { ...s.degradedEngines };
-      if (since) next[engine] = since;
+      if (since) next[engine] = { since, receivedAt };
       else delete next[engine];
       return { degradedEngines: next };
     }),

@@ -36,7 +36,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
   const search = useSearchParams();
   const { slug, project, loading, ents, projects, ws } = useProject();
   const { filters, set } = useProjectFilters(slug);
-  const degraded = useDegradedEngines(ws);
+  const availability = useDegradedEngines(ws);
   // The plan's engine set (filter options) — the default Command Center summary, shared from cache.
   const planEngines = useQuery({
     queryKey: qk.summary(ws ?? ""),
@@ -54,7 +54,8 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
       </div>
     );
 
-  const degradedHere = Object.keys(degraded);
+  const degradedHere = Object.keys(availability.degraded);
+  const delayedHere = Object.keys(availability.delayed);
   const status: { label: string; tone: string } =
     project.discovery_status === "running" || project.discovery_status === "pending"
       ? { label: "discovering", tone: "bg-info" }
@@ -62,7 +63,9 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
         ? { label: pauseLabel(project) ?? PLAN_CHANGE_COPY.pausedByPersonLabel, tone: "bg-subtle" }
         : degradedHere.length
           ? { label: `degraded — ${degradedHere.map((e) => engineLabel(e)).join(", ")}`, tone: "bg-warn" }
-          : { label: "tracking", tone: "bg-positive" };
+          : delayedHere.length
+            ? { label: `delayed — ${delayedHere.map((e) => engineLabel(e)).join(", ")}`, tone: "bg-warn" }
+            : { label: "tracking", tone: "bg-positive" };
   const runId = search.get("run");
   const qs = new URLSearchParams({ tf: filters.timeframe, ...(filters.engines.length ? { engines: filters.engines.join(",") } : {}), ...(filters.topics.length ? { topics: filters.topics.join(",") } : {}) });
 
@@ -128,7 +131,8 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
         timeframe={filters.timeframe}
         engines={filters.engines}
         engineOptions={planEngines.data}
-        degraded={degraded}
+        degraded={availability.degraded}
+        delayed={availability.delayed}
         retentionDays={typeof ent(ents.data, "retention.rollups_days") === "number" ? (ent(ents.data, "retention.rollups_days") as number) : null}
         onChange={set}
       />
@@ -151,6 +155,7 @@ export function FilterBar({
   engines,
   engineOptions,
   degraded,
+  delayed = {},
   retentionDays,
   onChange,
 }: {
@@ -158,6 +163,8 @@ export function FilterBar({
   engines: string[];
   engineOptions?: string[];
   degraded: Record<string, string>;
+  /** EC-06 stage 4: the breaker is open while the catalog still says `active` (useDegradedEngines). */
+  delayed?: Record<string, string>;
   retentionDays: number | null;
   onChange: (p: { timeframe?: Timeframe; engines?: string[] }) => void;
 }) {
@@ -215,9 +222,9 @@ export function FilterBar({
                   </Menu.ItemIndicator>
                 </span>
                 <span className="flex-1">{engineLabel(e)}</span>
-                <span className={cx("inline-flex items-center gap-1 text-[11px]", degraded[e] ? "text-warn" : "text-ok")}>
-                  <Icon name={degraded[e] ? "alert" : "check"} size={11} />
-                  {degraded[e] ? "degraded" : "healthy"}
+                <span className={cx("inline-flex items-center gap-1 text-[11px]", degraded[e] || delayed[e] ? "text-warn" : "text-ok")}>
+                  <Icon name={degraded[e] || delayed[e] ? "alert" : "check"} size={11} />
+                  {degraded[e] ? "degraded" : delayed[e] ? "delayed" : "healthy"}
                 </span>
               </Menu.CheckboxItem>
             ))}
