@@ -37,6 +37,19 @@ export type ScorecardEntry = Scorecards["blended"];
 export type GrowthMap = DataOf<paths["/v1/projects/{id}/growth-map"]["get"]>;
 export type GrowthSeries = GrowthMap["series"][number];
 export type Milestone = GrowthMap["milestones"][number];
+export type GrowthMapGranularity = GrowthMap["granularity"];
+type GrowthMapQuery = NonNullable<paths["/v1/projects/{id}/growth-map"]["get"]["parameters"]["query"]>;
+/**
+ * STORY-066 — the growth-map query's timeframes, READ FROM THE PUBLISHED CONTRACT (`getProjectGrowthMap`'s `timeframe`
+ * query parameter, generated from the API's zod enum). The granularity is never sent — the server auto-selects it
+ * (24h → hour, ≤90d → day, >90d → week) and a mismatched one is a 400.
+ */
+export type GrowthMapTimeframe = NonNullable<GrowthMapQuery["timeframe"]>;
+/** Every published timeframe exactly once, in the switch's order: a timeframe added or dropped upstream fails `satisfies`. */
+const TIMEFRAME_ORDER = { "24h": 0, "7d": 1, "30d": 2, "90d": 3, "180d": 4, "365d": 5 } as const satisfies Record<GrowthMapTimeframe, number>;
+export const GROWTH_MAP_TIMEFRAMES: readonly GrowthMapTimeframe[] = (Object.keys(TIMEFRAME_ORDER) as GrowthMapTimeframe[]).sort(
+  (a, b) => TIMEFRAME_ORDER[a] - TIMEFRAME_ORDER[b],
+);
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;
 export type Run = DataOf<paths["/v1/runs/{id}"]["get"]>;
 export type UndoRunResult = DataOf<paths["/v1/runs/{id}/undo"]["post"]>;
