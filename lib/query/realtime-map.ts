@@ -138,8 +138,10 @@ export const REALTIME_EVENT_HANDLERS = {
   "quota.threshold": none,
   // report.ready: the reports list is fetched on demand and is not cached with a realtime-driven key.
   "report.ready": none,
-  // engine.degraded: lives in useLiveStore (the engine pip), which RealtimeBridge writes; no query holds it.
-  "engine.degraded": none,
+  // engine.degraded: RealtimeBridge writes the push into useLiveStore (the engine pip shows it at once), and the per-engine status
+  // read the pip merges it with (STORY-031, first paint) is re-read. The API sends no recovery event (only `circuit_state: open`,
+  // when a cell is skipped), so the warning clears when a status read fetched after the push reports the engine healthy.
+  "engine.degraded": (qc, ws) => inv(qc, qk.engineStatus(ws)),
   // server.draining: the gateway is about to close the socket. connect.ts has no handler for it: the server's close
   // triggers socket.io's own reconnect with backoff, and the rooms are re-joined on the next `connect`. Nothing is stale.
   "server.draining": none,

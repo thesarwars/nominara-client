@@ -87,8 +87,9 @@ describe("STORY-086 State AC5 (scenario 10): server data never enters a client s
  * Why the two useLiveStore fields count as client UI state and are allowed:
  *  - `notices`: the notification centre's own entries, composed client-side from copy constants when an event arrives (title/body/href/read).
  *    They are a UI log of "what the operator was told", not a cached copy of a server resource; no screen reads them as data.
- *  - `degradedEngines`: the engine pip's engine-key -> "since" timestamp, written by RealtimeBridge from engine.degraded. No query holds
- *    this signal (the event handler is deliberately a no-op in realtime-map.ts). It is ephemeral, never rendered as a metric.
+ *  - `degradedEngines`: the engine pip's engine-key -> { since, observedAt }, written by RealtimeBridge from engine.degraded: the PUSH only.
+ *    The server's per-engine status (GET /v1/engines/status, STORY-031) lives in the query cache under qk.engineStatus and is never
+ *    copied into this store; useDegradedEngines merges the two at render. It is ephemeral, never rendered as a metric.
  *  Both are cleared by `reset()` on a workspace switch, so nothing survives into another tenant.
  */
 const STORE_DATA_FIELDS: Record<string, string[]> = {

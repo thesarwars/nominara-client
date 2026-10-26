@@ -3,6 +3,7 @@ import type { Route } from "./http";
 import { attributionRoutes } from "./routes/attribution";
 import { auxRoutes } from "./routes/aux";
 import { competitorRoutes } from "./routes/competitors";
+import { engineRoutes } from "./routes/engines";
 import { geoRoutes } from "./routes/geo";
 import { notificationRoutes } from "./routes/notifications";
 import { planRoutes } from "./routes/plan";
@@ -14,4 +15,4 @@ import { sourceRoutes } from "./routes/sources";
 import { toolRoutes } from "./routes/tools";
 import { workspaceRoutes } from "./routes/workspace";
 
-export const sectionRoutes: Route[] = [...promptRoutes, ...planRoutes, ...competitorRoutes, ...sourceRoutes, ...geoRoutes, ...auxRoutes, ...workspaceRoutes, ...attributionRoutes, ...reportRoutes, ...toolRoutes, ...settingsRoutes, ...notificationRoutes, ...portalRoutes];
+export const sectionRoutes: Route[] = [...promptRoutes, ...planRoutes, ...competitorRoutes, ...sourceRoutes, ...geoRoutes, ...auxRoutes, ...workspaceRoutes, ...attributionRoutes, ...reportRoutes, ...toolRoutes, ...settingsRoutes, ...notificationRoutes, ...portalRoutes, ...engineRoutes];

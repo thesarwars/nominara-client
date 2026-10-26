@@ -13,11 +13,25 @@ export interface Notice {
   read: boolean;
 }
 
+/**
+ * A strictly increasing observation counter shared by the realtime push and the engine-status read (STORY-031, review round 3).
+ * The two used to be ordered by two Date.now() reads, which land in the same millisecond, so the push's own re-read could never
+ * be "newer" than the push. A counter cannot tie.
+ */
+let observations = 0;
+export const nextObservation = (): number => ++observations;
+
+/** One realtime `engine.degraded` push: the event's `since`, and its place in the observation order (a later status read outranks it). */
+export interface DegradedPush {
+  since: string;
+  observedAt: number;
+}
+
 /** Client-only live state: connection pip, notification centre, degraded engines. Run progress lives in the query cache (lib/realtime/live-runs.ts). */
 interface LiveState {
   connection: Connection;
   notices: Notice[];
-  degradedEngines: Record<string, string>;
+  degradedEngines: Record<string, DegradedPush>;
   setConnection: (c: Connection) => void;
   notify: (n: Omit<Notice, "id" | "at" | "read">) => void;
   markAllRead: () => void;
@@ -38,7 +52,7 @@ export const useLiveStore = create<LiveState>()((set) => ({
   setEngineDegraded: (engine, since) =>
     set((s) => {
       const next = { ...s.degradedEngines };
-      if (since) next[engine] = since;
+      if (since) next[engine] = { since, observedAt: nextObservation() };
       else delete next[engine];
       return { degradedEngines: next };
     }),
