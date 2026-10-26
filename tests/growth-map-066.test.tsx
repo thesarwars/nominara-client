@@ -24,7 +24,7 @@ vi.mock("@/lib/charts/GrowthMapChart", () => ({ GrowthMapChart: () => <div data-
 
 import { getGrowthMap } from "@/lib/api/analytics";
 import { GROWTH_MAP_TIMEFRAMES } from "@/lib/api/contract";
-import { CONFIG_MILESTONE_KINDS, gapBand, milestoneMark, pointSeconds } from "@/lib/charts/growth-map-marks";
+import { CONFIG_MILESTONE_KINDS, gapBand, milestoneMark, pointLabel, pointSeconds } from "@/lib/charts/growth-map-marks";
 import { MilestonePin } from "@/lib/charts/MilestonePin";
 import { GrowthMapPanel } from "@/components/overview/GrowthMapPanel";
 
@@ -154,6 +154,30 @@ describe("STORY-066 AC9 · the three configuration kinds are distinct low-emphas
     const impact = { visibility_before: 60, visibility_after_14d: 64, delta: 4, window_days: 14, confidence: "medium" as const, method: "pre_post_mean_diff", caveat: "Observational; concurrent changes are not controlled for." };
     render(<MilestonePin m={milestone("task_completed", { measured_impact: impact })} left={0} timeZone="UTC" open onToggle={() => undefined} />);
     expect(screen.getByRole("dialog").textContent).toContain("Observational; concurrent changes are not controlled for.");
+  });
+});
+
+describe("STORY-066 review round 1 · the chart's labels say the bucket's own date, and an hourly pin says its hour", () => {
+  it("labels a day or a week by its own date in every timezone — a workspace west of UTC never sees the previous day", () => {
+    for (const tz of ["UTC", "America/Los_Angeles", "Pacific/Honolulu", "Asia/Tokyo"]) {
+      expect(pointLabel("2026-10-20", "day", tz), tz).toBe("Oct 20");
+      expect(pointLabel("2026-10-14", "week", tz), tz).toBe("Oct 14");
+    }
+  });
+
+  it("labels an hour by its instant in the workspace timezone, with the time", () => {
+    expect(pointLabel("2026-10-20T09:00:00Z", "hour", "UTC")).toBe("Oct 20, 09:00");
+    expect(pointLabel("2026-10-20T09:00:00Z", "hour", "Asia/Tokyo")).toBe("Oct 20, 18:00");
+  });
+
+  it("an open pin on the 24h chart shows the hour it happened; on a day chart, its date only", () => {
+    const m = milestone("task_completed", { occurred_at: "2026-10-20T09:00:00Z" });
+    render(<MilestonePin m={m} left={0} timeZone="UTC" granularity="hour" open onToggle={() => undefined} />);
+    expect(screen.getByRole("dialog").textContent).toContain("Oct 20, 09:00");
+    cleanup();
+    render(<MilestonePin m={m} left={0} timeZone="UTC" granularity="day" open onToggle={() => undefined} />);
+    expect(screen.getByRole("dialog").textContent).toContain("Oct 20");
+    expect(screen.getByRole("dialog").textContent).not.toContain("09:00");
   });
 });
 
