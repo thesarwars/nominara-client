@@ -24,7 +24,10 @@ vi.mock("@/lib/charts/GrowthMapChart", () => ({ GrowthMapChart: () => <div data-
 
 import { getGrowthMap } from "@/lib/api/analytics";
 import { GROWTH_MAP_TIMEFRAMES } from "@/lib/api/contract";
-import { CONFIG_MILESTONE_KINDS, gapBand, milestoneMark, pointLabel, pointSeconds } from "@/lib/charts/growth-map-marks";
+import { CONFIG_MILESTONE_KINDS, gapBand, milestoneMark, pinSeconds, pointLabel, pointSeconds } from "@/lib/charts/growth-map-marks";
+import { GROWTH_MAP_COPY } from "@/lib/copy/metrics";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { MilestonePin } from "@/lib/charts/MilestonePin";
 import { GrowthMapPanel } from "@/components/overview/GrowthMapPanel";
 
@@ -204,5 +207,56 @@ describe("STORY-066 AC5/AC12 · the annotation layers and the timeframe switch",
     panel(gm({ granularity: "week" }));
     fireEvent.click(screen.getByRole("button", { name: /Table/ }));
     expect(screen.getByText("Growth Map values by week")).toBeTruthy();
+  });
+});
+
+describe("STORY-066 review round 3 · a pin sits on the point of the workspace-local day (or week) it happened in", () => {
+  const day = (d: string) => Date.parse(`${d}T00:00:00Z`) / 1000;
+
+  it("a pin at 20:00 local in a zone west of UTC sits on its own local day, not the next one (AC9, scenario 10)", () => {
+    // 2026-10-20 20:00 America/Los_Angeles (PDT, UTC-7) is 2026-10-21T03:00Z: the raw instant is half a day past Oct 21's point.
+    expect(pinSeconds("2026-10-21T03:00:00Z", "day", "America/Los_Angeles", [])).toBe(day("2026-10-20"));
+    // 08:00 New York (EDT) is 12:00Z — exactly the Oct 20 point, not half way to Oct 21.
+    expect(pinSeconds("2026-10-20T12:00:00Z", "day", "America/New_York", [])).toBe(day("2026-10-20"));
+    // East of UTC the local date can be the day after the UTC date.
+    expect(pinSeconds("2026-10-20T20:00:00Z", "day", "Asia/Tokyo", [])).toBe(day("2026-10-21"));
+  });
+
+  it("a pin from today lands on the window's last point, inside the plot, not past its right edge", () => {
+    const to = "2026-10-26";
+    const x = pinSeconds("2026-10-26T15:30:00Z", "day", "UTC", []);
+    expect(x).toBe(day(to));
+    expect(x).toBeLessThanOrEqual(pointSeconds(to, "day"));
+  });
+
+  it("at week granularity a pin sits on the first day of the bucket holding its local date", () => {
+    const buckets = ["2026-10-07", "2026-10-14", "2026-10-21"];
+    expect(pinSeconds("2026-10-19T03:00:00Z", "week", "America/Los_Angeles", buckets)).toBe(day("2026-10-14"));
+    expect(pinSeconds("2026-10-21T03:00:00Z", "week", "America/Los_Angeles", buckets)).toBe(day("2026-10-14"));
+    expect(pinSeconds("2026-10-21T08:00:00Z", "week", "America/Los_Angeles", buckets)).toBe(day("2026-10-21"));
+  });
+
+  it("an hourly pin keeps its instant", () => {
+    expect(pinSeconds("2026-10-20T09:17:00Z", "hour", "America/Los_Angeles", [])).toBe(Date.parse("2026-10-20T09:17:00Z") / 1000);
+  });
+
+  it("the chart places pins through pinSeconds, never the raw instant", () => {
+    const src = readFileSync(join(__dirname, "..", "lib/charts/GrowthMapChart.tsx"), "utf8");
+    expect(src).not.toMatch(/Date\.parse\(m\.occurred_at\)/);
+    expect(src).toMatch(/pinSeconds\(/);
+  });
+});
+
+describe("STORY-066 review round 3 · the cadence and scoring-version notes are copy constants under the NFR-ANL-05 guard", () => {
+  it("the notes come from GROWTH_MAP_COPY, and the panel holds no inline note template", () => {
+    expect(GROWTH_MAP_COPY.cadenceChange("weekly", "daily", "Oct 20")).toBe(
+      "Capture cadence changed from weekly to daily on Oct 20. More or fewer points from here is a change in how often we measure, not a trend.",
+    );
+    expect(GROWTH_MAP_COPY.scoringVersionChange("v0", "v1", "Oct 20")).toBe(
+      "Scoring version changed from v0 to v1 on Oct 20. Values either side of the line were scored by different versions.",
+    );
+    const panelSrc = readFileSync(join(__dirname, "..", "components/overview/GrowthMapPanel.tsx"), "utf8");
+    expect(panelSrc).not.toContain("Capture cadence changed");
+    expect(panelSrc).not.toContain("Scoring version changed");
   });
 });
