@@ -15,7 +15,7 @@ export default function GrowthMapVisualFixture() {
   return (
     <main className="bg-canvas p-6">
       <div data-testid="growth-map-visual" className="w-[960px] rounded-lg border border-line bg-surface p-4">
-        <GrowthMapChart data={GROWTH_MAP_VISUAL_FIXTURE} describedBy="gm-visual-desc" timeZone="UTC" />
+        <GrowthMapChart data={GROWTH_MAP_VISUAL_FIXTURE} describedBy="gm-visual-desc" timeZone={GROWTH_MAP_VISUAL_FIXTURE.timeframe.timezone} />
         <p id="gm-visual-desc" className="sr-only">
           Fixture: thirty days with a two-day gap.
         </p>

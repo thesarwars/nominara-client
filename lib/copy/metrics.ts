@@ -246,3 +246,11 @@ export const KEEP_COPY = {
   loadFailed: "We couldn’t load your projects and prompts. Try again.",
   retry: "Try again",
 } as const;
+
+/** STORY-066 AC5/AC12: the Growth Map's annotation notes, beside the rules the chart draws (NFR-ANL-05: never causal). */
+export const GROWTH_MAP_COPY = {
+  cadenceChange: (from: string, to: string, date: string) =>
+    `Capture cadence changed from ${from} to ${to} on ${date}. More or fewer points from here is a change in how often we measure, not a trend.`,
+  scoringVersionChange: (from: string, to: string, date: string) =>
+    `Scoring version changed from ${from} to ${to} on ${date}. Values either side of the line were scored by different versions.`,
+} as const;

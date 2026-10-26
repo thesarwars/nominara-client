@@ -34,6 +34,31 @@ export function pointSeconds(d: string, granularity: GrowthMapGranularity): numb
   return granularity === "hour" ? Date.parse(d) / 1000 : Date.parse(`${d}T00:00:00Z`) / 1000;
 }
 
+/** The calendar date (`YYYY-MM-DD`) an instant falls on in `timeZone`. */
+function localDate(iso: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
+  const get = (t: string) => parts.find((p) => p.type === t)!.value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/**
+ * A milestone pin's x position. On the 24h chart a pin keeps its instant. On a day or week chart the points are the
+ * workspace-local DATE placed at its midnight UTC (`pointSeconds`), so the pin is placed the same way: at the
+ * workspace-local date it happened on, or for a week at the first day of the bucket holding that date (`bucketStarts`,
+ * the series' own `d` labels, ascending). Placing the raw instant would push a pin up to a day past its point in a
+ * zone west of UTC, and a pin from today past the right edge of the plot.
+ */
+export function pinSeconds(occurredAt: string, granularity: GrowthMapGranularity, timeZone: string, bucketStarts: readonly string[]): number {
+  if (granularity === "hour") return Date.parse(occurredAt) / 1000;
+  const date = localDate(occurredAt, timeZone);
+  if (granularity === "week") {
+    let start: string | undefined;
+    for (const b of bucketStarts) if (b <= date) start = b;
+    return pointSeconds(start ?? date, "week");
+  }
+  return pointSeconds(date, "day");
+}
+
 /**
  * The x extent to shade for a gap. A day or an hour gap is centred on its points (half a bucket either side); a WEEKLY
  * gap's `to` is the last DAY of its last bucket (the server extends it), so the band runs to the end of that day.

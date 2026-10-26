@@ -3,7 +3,9 @@ import type { GrowthMap, Milestone } from "@/lib/api/contract";
 /**
  * A fixed thirty-day payload for the visual baseline: a two-day brand gap (null, annotated, never bridged), two
  * competitors and their median, a work pin with a measured impact, the three configuration pins, a cadence change
- * and a scoring-version boundary. Every value is literal — nothing here reads a clock.
+ * and a scoring-version boundary. Every value is literal — nothing here reads a clock. The workspace is west of UTC
+ * (America/New_York) and the pins are at 23:30 local — 03:30Z the NEXT UTC day — so the baseline shows each pin on its
+ * own local day's point (review round 3), where placing the raw instant drew it most of a day to the right.
  */
 const DAYS = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 8, 27 + i)).toISOString().slice(0, 10));
 const GAP = new Set([DAYS[10]!, DAYS[11]!]);
@@ -23,7 +25,7 @@ const median = DAYS.map((d, i) => ({ d, visibility_score: Math.round(((rivalA[i]
 
 const pin = (id: number, day: number, kind: string, title: string, severity: Milestone["severity"], over: Partial<Milestone> = {}): Milestone => ({
   milestone_id: `00000000-0000-4000-8000-0000000000${String(id).padStart(2, "0")}`,
-  occurred_at: `${DAYS[day]!}T12:00:00.000Z`,
+  occurred_at: `${DAYS[day + 1]!}T03:30:00.000Z`,
   kind,
   title,
   detail: null,
@@ -37,7 +39,7 @@ const pin = (id: number, day: number, kind: string, title: string, severity: Mil
 
 export const GROWTH_MAP_VISUAL_FIXTURE: GrowthMap = {
   granularity: "day",
-  timeframe: { from: DAYS[0]!, to: DAYS[29]!, timezone: "UTC" },
+  timeframe: { from: DAYS[0]!, to: DAYS[29]!, timezone: "America/New_York" },
   series: [
     { series_id: "brand", label: "Acme Analytics", entity_type: "brand", color_role: "primary", points: brand, data_source: "demo" },
     { series_id: "competitor:a", label: "Globex", entity_type: "competitor", color_role: "comparison", points: rivalA, data_source: "demo" },

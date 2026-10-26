@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { GROWTH_MAP_TIMEFRAMES, type GrowthMap, type GrowthMapTimeframe } from "@/lib/api/contract";
 import { GrowthMapChart } from "@/lib/charts/GrowthMapChart";
-import { METRIC_COPY } from "@/lib/copy/metrics";
+import { GROWTH_MAP_COPY, METRIC_COPY } from "@/lib/copy/metrics";
 import { DataSourceTag } from "@/components/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtDateTime, fmtScore, fmtSigned } from "@/lib/format";
@@ -153,12 +153,12 @@ export function GrowthMapPanel({
             {/* STORY-066 AC5/AC12 — the two annotation layers, in words, beside the rules the chart draws. */}
             {gm.annotations.cadence_changes.map((c) => (
               <p key={`cadence-${c.at}`} role="note" className="text-[12px] text-fg-2">
-                Capture cadence changed from {c.from.replace("_", " ")} to {c.to.replace("_", " ")} on {fmtBucket(c.at)}. More or fewer points from here is a change in how often we measure, not a trend.
+                {GROWTH_MAP_COPY.cadenceChange(c.from.replace("_", " "), c.to.replace("_", " "), fmtBucket(c.at))}
               </p>
             ))}
             {gm.annotations.scoring_version_changes.map((v) => (
               <p key={`version-${v.at}`} role="note" className="text-[12px] text-fg-2">
-                Scoring version changed from {v.from} to {v.to} on {fmtBucket(v.at)}. Values either side of the line were scored by different versions.
+                {GROWTH_MAP_COPY.scoringVersionChange(v.from, v.to, fmtBucket(v.at))}
               </p>
             ))}
             <p id="gm-desc" className="sr-only">

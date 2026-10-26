@@ -7,7 +7,7 @@ import type { GrowthMap, Milestone } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { cssVar, rampColor } from "@/lib/design/ramp";
 import { fmtDate, fmtDateTime, fmtScore } from "@/lib/format";
-import { gapBand, pointLabel, pointSeconds } from "./growth-map-marks";
+import { gapBand, pinSeconds, pointLabel, pointSeconds } from "./growth-map-marks";
 import { MilestonePin } from "./MilestonePin";
 
 /**
@@ -43,6 +43,12 @@ export function GrowthMapChart({ data, describedBy, timeZone }: { data: GrowthMa
       // Dates in the workspace timezone, never the browser locale; an hourly chart shows the time as well.
       // A day or week tick is a calendar date, never shifted by the zone (`pointLabel`).
       const fmtX = (seconds: number) => (g === "hour" ? fmtDateTime(new Date(seconds * 1000).toISOString(), timeZone) : fmtDate(new Date(seconds * 1000).toISOString(), "UTC"));
+      // A pin sits on the point of the workspace-local day (or week bucket) it happened in; an hourly pin at its instant.
+      const buckets = data.series[0]?.points.map((p) => p.d) ?? [];
+      const placePins = (u: uPlot) =>
+        data.milestones
+          .map((m) => ({ m, left: u.valToPos(pinSeconds(m.occurred_at, g, timeZone, buckets), "x") + u.over.offsetLeft }))
+          .filter((p) => Number.isFinite(p.left));
       let comp = 0;
       const series: uPlot.Series[] = [
         { value: (_u, v) => (v === null || v === undefined ? "—" : fmtX(v)) },
@@ -133,14 +139,7 @@ export function GrowthMapChart({ data, describedBy, timeZone }: { data: GrowthMa
             },
           ],
           setCursor: [(u) => setHover(u.cursor.idx ?? null)],
-          ready: [
-            (u) =>
-              setPins(
-                data.milestones
-                  .map((m) => ({ m, left: u.valToPos(Date.parse(m.occurred_at) / 1000, "x") + u.over.offsetLeft }))
-                  .filter((p) => Number.isFinite(p.left)),
-              ),
-          ],
+          ready: [(u) => setPins(placePins(u))],
         },
       };
       plot.current = new UPlot(opts, [xs, ...ys] as uPlot.AlignedData, host.current);
@@ -148,7 +147,7 @@ export function GrowthMapChart({ data, describedBy, timeZone }: { data: GrowthMa
         if (host.current && plot.current) {
           plot.current.setSize({ width: host.current.clientWidth, height: 300 });
           const u = plot.current;
-          setPins(data.milestones.map((m) => ({ m, left: u.valToPos(Date.parse(m.occurred_at) / 1000, "x") + u.over.offsetLeft })));
+          setPins(placePins(u));
         }
       });
       ro.observe(host.current);
