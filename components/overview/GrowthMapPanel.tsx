@@ -116,7 +116,7 @@ export function GrowthMapPanel({
                 type="button"
                 aria-pressed={t === timeframe}
                 onClick={() => onTimeframe(t)}
-                className={`h-7 px-2 text-[12px] font-medium ${t === timeframe ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface-2"}`}
+                className={`h-7 px-2 text-xs font-medium ${t === timeframe ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface-2"}`}
               >
                 {t}
               </button>
@@ -152,12 +152,12 @@ export function GrowthMapPanel({
             ))}
             {/* STORY-066 AC5/AC12 — the two annotation layers, in words, beside the rules the chart draws. */}
             {gm.annotations.cadence_changes.map((c) => (
-              <p key={`cadence-${c.at}`} role="note" className="text-[12px] text-fg-2">
+              <p key={`cadence-${c.at}`} role="note" className="text-xs text-fg-2">
                 {GROWTH_MAP_COPY.cadenceChange(c.from.replace("_", " "), c.to.replace("_", " "), fmtBucket(c.at))}
               </p>
             ))}
             {gm.annotations.scoring_version_changes.map((v) => (
-              <p key={`version-${v.at}`} role="note" className="text-[12px] text-fg-2">
+              <p key={`version-${v.at}`} role="note" className="text-xs text-fg-2">
                 {GROWTH_MAP_COPY.scoringVersionChange(v.from, v.to, fmtBucket(v.at))}
               </p>
             ))}

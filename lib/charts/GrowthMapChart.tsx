@@ -6,7 +6,7 @@ import "uplot/dist/uPlot.min.css";
 import type { GrowthMap, Milestone } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { cssVar, rampColor } from "@/lib/design/ramp";
-import { fmtDate, fmtDateTime, fmtScore, fmtSigned } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtScore } from "@/lib/format";
 import { gapBand, pinSeconds, pointLabel, pointSeconds } from "./growth-map-marks";
 import { MilestonePin } from "./MilestonePin";
 import { seriesStyle } from "./seriesStyle";

@@ -3,7 +3,14 @@
  * tests/design-a11y-routes.test.ts fails when a page.tsx exists that no entry here (or EXEMPT) covers,
  * so a new route cannot ship outside the accessibility pass.
  */
-export const PUBLIC_ROUTES = ["/sign-in", "/sign-up", "/onboarding/auth?mode=sign_in", "/onboarding/auth?mode=sign_up"];
+export const PUBLIC_ROUTES = [
+  "/sign-in",
+  "/sign-up",
+  "/onboarding/auth?mode=sign_in",
+  "/onboarding/auth?mode=sign_up",
+  // Demo-only fixture page for the STORY-066 screenshot test; the e2e server runs in demo mode.
+  "/demo-visual/growth-map",
+];
 
 export const AUTHED_ROUTES = [
   "/",

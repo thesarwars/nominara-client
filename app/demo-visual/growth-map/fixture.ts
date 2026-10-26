@@ -1,4 +1,5 @@
 import type { GrowthMap, Milestone } from "@/lib/api/contract";
+import { METRIC_COPY } from "@/lib/copy/metrics";
 
 /**
  * A fixed thirty-day payload for the visual baseline: a two-day brand gap (null, annotated, never bridged), two
@@ -50,7 +51,7 @@ export const GROWTH_MAP_VISUAL_FIXTURE: GrowthMap = {
   milestones: [
     pin(1, 5, "competitor_added", "Added competitor Initech", "info"),
     pin(2, 8, "task_completed", "Product schema applied", "positive", {
-      measured_impact: { visibility_before: 50.1, visibility_after_14d: 55.3, delta: 5.2, window_days: 14, confidence: "medium", method: "pre_post_mean_diff", caveat: "Observational; concurrent changes are not controlled for." },
+      measured_impact: { visibility_before: 50.1, visibility_after_14d: 55.3, delta: 5.2, window_days: 14, confidence: "medium", method: "pre_post_mean_diff", caveat: METRIC_COPY.milestone_caveat },
     }),
     pin(3, 17, "engine_model_change", "Gemini model fingerprint changed", "warning", { detail: "gemini-2.5-flash-001 to gemini-2.5-flash-002", affected_engines: ["gemini"], visible_in_portal: false }),
     pin(4, 24, "prompt_set_change", "Prompt set changed", "info", { detail: "3 added, 0 removed of 25" }),
