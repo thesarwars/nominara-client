@@ -105,7 +105,7 @@ export function Delta({
   const dir = value > 0 ? "up" : value < 0 ? "down" : "flat";
   const tone = dir === "up" ? "text-positive" : dir === "down" ? "text-negative" : "text-muted";
   return (
-    <span className={cx("tnum inline-flex items-center gap-1 text-[12px] font-medium", tone, className)}>
+    <span className={cx("tnum inline-flex items-center gap-1 text-xs font-medium", tone, className)}>
       <Icon name={dir} size={9} />
       <span>{fmtSigned(value, digits, suffix)}</span>
     </span>
@@ -114,7 +114,7 @@ export function Delta({
 
 export function ConfidenceTag({ confidence, n }: { confidence: "low" | "medium" | "high"; n?: number }) {
   return (
-    <span className={cx("text-[12px]", confidence === "low" ? "text-warn" : "text-muted")}>
+    <span className={cx("text-xs", confidence === "low" ? "text-warn" : "text-muted")}>
       <MetricLabel k="confidence" className="lowercase" />: {confidence}
       {n !== undefined && <span className="tnum"> · n = {new Intl.NumberFormat("en-US").format(n)}</span>}
     </span>
@@ -133,7 +133,7 @@ export function SentimentPill({ score, showScore = true }: { score: number | nul
   if (!band || score === null || score === undefined) return <span className="text-muted">{DASH}</span>;
   const s = SENT[band];
   return (
-    <span className={cx("tnum inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[12px] font-medium", s.cls)}>
+    <span className={cx("tnum inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-medium", s.cls)}>
       {showScore && <span>{Math.round(score)}</span>}
       <Icon name={s.glyph} size={9} />
       <span>{s.label}</span>
@@ -146,7 +146,7 @@ export function SentimentLabel({ label }: { label: string | null | undefined }) 
   if (label !== "positive" && label !== "neutral" && label !== "negative") return <span className="text-muted">{DASH}</span>;
   const s = SENT[label];
   return (
-    <span className={cx("inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[12px] font-medium", s.cls)}>
+    <span className={cx("inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-medium", s.cls)}>
       <Icon name={s.glyph} size={9} />
       <span>{s.label}</span>
     </span>
@@ -164,7 +164,7 @@ export function StatusPill({ tone, children }: { tone: "ok" | "warn" | "critical
   } as const;
   const glyph = tone === "ok" ? "check" : tone === "warn" || tone === "critical" ? "alert" : "info";
   return (
-    <span className={cx("inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-medium", map[tone])}>
+    <span className={cx("inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-2xs font-medium", map[tone])}>
       <Icon name={glyph} size={11} />
       {children}
     </span>
@@ -184,7 +184,7 @@ export function DataSourceTag({ source, className }: { source: DataSource | unde
     <span
       title={source === "demo" ? METRIC_COPY.data_source_demo : METRIC_COPY.data_source_mixed}
       data-data-source={source}
-      className={cx("inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase", className)}
+      className={cx("inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-3xs font-semibold tracking-wide text-accent uppercase", className)}
     >
       <Icon name="dot" size={6} />
       {word}
@@ -197,7 +197,7 @@ export function BlendDisclosure({ blend }: { blend: { live_engines: number; demo
   const n = blend.demo_engines + blend.mixed_engines;
   if (n === 0) return null;
   return (
-    <p className="text-[12px] text-accent" data-blend-disclosure>
+    <p className="text-xs text-accent" data-blend-disclosure>
       {METRIC_COPY.blend_includes_demo} ({blend.demo_engines} demo, {blend.mixed_engines} mixed, {blend.live_engines} live)
     </p>
   );
@@ -225,15 +225,15 @@ export function BlendedScore({
 }) {
   return (
     <div data-testid="blended-score" className="rounded-md border border-line p-4">
-      <p className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-muted uppercase">
+      <p className="flex items-center gap-2 text-2xs font-semibold tracking-wide text-muted uppercase">
         Blended <DataSourceTag source={b.data_source} />
       </p>
       <p className={cx("tnum mt-2 text-4xl font-semibold tracking-tight", b.confidence === "low" ? "text-muted" : "text-fg")}>{fmtScore(b.visibility_score)}</p>
       <div className="mt-1 flex items-center gap-1.5">
         <Delta value={b.visibility_delta} confidence={b.confidence} />
-        {b.visibility_delta !== null && b.confidence !== "low" && <span className="text-[12px] text-muted">({timeframe})</span>}
+        {b.visibility_delta !== null && b.confidence !== "low" && <span className="text-xs text-muted">({timeframe})</span>}
       </div>
-      <ul aria-label="Per engine scores behind the blend" className="mt-3 space-y-0.5 border-t border-line pt-2 text-[12px]">
+      <ul aria-label="Per engine scores behind the blend" className="mt-3 space-y-0.5 border-t border-line pt-2 text-xs">
         {engines.map((e) => (
           <li key={e.engine_key} className="flex items-baseline justify-between gap-2 text-fg-2">
             <span>{engineLabel(e.engine_key, e.display_name)}</span>
@@ -244,9 +244,9 @@ export function BlendedScore({
       <div className="mt-3 space-y-0.5">
         <ConfidenceTag confidence={b.confidence} />
         {blend ? <BlendDisclosure blend={blend} /> : null}
-        <p className="tnum text-[12px] text-muted">n = {fmtInt(b.measured_cells)} cells</p>
+        <p className="tnum text-xs text-muted">n = {fmtInt(b.measured_cells)} cells</p>
         {b.confidence === "low" && promptsHref && (
-          <Link href={promptsHref} className="text-[12px] font-medium text-primary-ink hover:underline">
+          <Link href={promptsHref} className="text-xs font-medium text-primary-ink hover:underline">
             Needs more answers — add prompts
           </Link>
         )}

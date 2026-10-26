@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -46,6 +47,35 @@ export function shrink(current: Record<string, number>, committed: Record<string
   );
 }
 
+/** Baseline entries that exceed the count at the merge base: a baseline generated from this branch's own HEAD would let the branch's literals through. */
+export function loosened(baselineEntries: Record<string, number>, atBase: Record<string, number>): string[] {
+  return Object.entries(baselineEntries)
+    .filter(([f, n]) => n > (atBase[f] ?? 0))
+    .map(([f, n]) => `${f}: baseline ${n}, merge base ${atBase[f] ?? 0}${f in atBase ? "" : " (file absent or literal-free at the base)"}`);
+}
+
+function git(...args: string[]): string {
+  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+}
+/** The literal count of every baseline-eligible file at the merge base with origin/main, or null when HEAD is the base (nothing to compare on main itself). */
+function countsAtMergeBase(): Record<string, number> | null {
+  const base = git("merge-base", "HEAD", "origin/main").trim();
+  if (base === git("rev-parse", "HEAD").trim()) return null;
+  const names = git("ls-tree", "-r", "--name-only", base, "components", "app").split("\n").filter((f) => /\.tsx?$/.test(f));
+  // one `git cat-file --batch` for every file: a process per file takes long enough to flirt with the test timeout
+  const raw = execFileSync("git", ["cat-file", "--batch"], { cwd: ROOT, input: names.map((f) => `${base}:${f}`).join("\n") + "\n", maxBuffer: 256 * 1024 * 1024 });
+  const out: Record<string, number> = {};
+  let at = 0;
+  for (const f of names) {
+    const eol = raw.indexOf(10, at);
+    const size = Number(raw.subarray(at, eol).toString().split(" ")[2]);
+    const n = literalsIn(raw.subarray(eol + 1, eol + 1 + size).toString("utf8"));
+    if (n > 0) out[f] = n;
+    at = eol + 1 + size + 1;
+  }
+  return out;
+}
+
 const committed: Record<string, number> = JSON.parse(readFileSync(BASELINE_FILE, "utf8"));
 if (process.env.UPDATE_LITERAL_BASELINE) writeFileSync(BASELINE_FILE, JSON.stringify(shrink(counts, committed), null, 2) + "\n");
 const baseline: Record<string, number> = JSON.parse(readFileSync(BASELINE_FILE, "utf8"));
@@ -75,5 +105,16 @@ describe("STORY-087 scenario 2: no new hardcoded spacing or font size (ratchet u
   it("STORY-087 scenario 2: the current total never exceeds the baseline total, and reaching zero literals is allowed", () => {
     const total = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
     expect(total(counts)).toBeLessThanOrEqual(total(baseline));
+  });
+
+  it("STORY-087 scenario 2: no baseline entry exceeds the count at the merge base, and no file absent at the base has an entry", () => {
+    const atBase = countsAtMergeBase();
+    if (atBase === null) return; // HEAD is the base (main itself): the committed baseline is the reference
+    expect(loosened(baseline, atBase)).toEqual([]);
+  });
+
+  it("STORY-087 scenario 2 (control): a baseline above the merge-base count, or naming a file the base did not have, is flagged", () => {
+    expect(loosened({ "a.tsx": 5, "new.tsx": 1, "ok.tsx": 2 }, { "a.tsx": 4, "ok.tsx": 2 })).toHaveLength(2);
+    expect(loosened({ "a.tsx": 3 }, { "a.tsx": 4 })).toEqual([]);
   });
 });

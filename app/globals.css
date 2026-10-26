@@ -71,6 +71,8 @@
 }
 
 @theme inline {
+  --text-2xs: 0.6875rem;
+  --text-3xs: 0.625rem;
   --color-primary: var(--n-primary);
   --color-primary-hover: var(--n-primary-hover);
   --color-primary-soft: var(--n-primary-soft);
