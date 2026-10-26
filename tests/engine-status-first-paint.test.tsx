@@ -116,30 +116,5 @@ describe("STORY-031 AC7/AC11 · the degraded warning is there on first paint, wi
   });
 });
 
-/**
- * Recovery (review round 2). The API publishes no recovery event: `engine.degraded` is only sent when a cell is skipped, always with
- * `circuit_state: "open"`, and nothing sends `closed`. So the realtime push may not outlive a status read fetched AFTER it: once a
- * newer read reports the engine healthy, the warning goes. A read from before the push still loses to it (test above).
- */
-describe("STORY-031 AC11 · the warning clears when the engine recovers, without a reload", () => {
-  it("push received, then a newer status read reports the engine healthy: the warning disappears", async () => {
-    entries = [{ engine_key: "gemini", status: "degraded", circuit_state: "open", unavailable_since: "2026-10-26T08:00:00.000Z" }, healthy("chatgpt")];
-    render(wrap(<ProjectChrome><p>content</p></ProjectChrome>));
-    await waitFor(async () => expect(await statusPip()).toHaveTextContent("degraded — Gemini"));
-    act(() => useLiveStore.getState().setEngineDegraded("gemini", "2026-10-26T08:00:00.000Z", Date.now() - 1));
-
-    // The breaker closes and the ladder sets the engine back to `active`; the next read (here, the event's own re-read) says so.
-    entries = [healthy("gemini"), healthy("chatgpt")];
-    await act(() => qc.invalidateQueries({ queryKey: ["ws", "w1", "engine-status"] }));
-
-    await waitFor(async () => expect(await statusPip()).toHaveTextContent("tracking"));
-  });
-
-  it("control: a push received AFTER the latest read still shows, even though that read said healthy", async () => {
-    render(wrap(<ProjectChrome><p>content</p></ProjectChrome>));
-    await waitFor(() => expect(getEngineStatus).toHaveBeenCalled());
-    const readAt = qc.getQueryState(["ws", "w1", "engine-status"])!.dataUpdatedAt;
-    act(() => useLiveStore.getState().setEngineDegraded("gemini", "2026-10-26T09:01:00.000Z", readAt + 1));
-    await waitFor(async () => expect(await statusPip()).toHaveTextContent("degraded — Gemini"));
-  });
-});
+// Recovery, and the frame's own re-read, are driven through the real RealtimeBridge in tests/engine-status-recovery.test.tsx
+// (review round 3: the round-2 tests here back-dated the push and invalidated by hand, a read production never makes).
