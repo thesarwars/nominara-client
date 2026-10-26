@@ -43,7 +43,7 @@ export function PatchBlock({ patch }: { patch: Patch }) {
         </div>
       )}
       <pre className="max-h-64 overflow-auto rounded border border-line bg-surface p-2 font-mono text-[12px] leading-relaxed text-fg">{patch.content}</pre>
-      <p className="text-[12px] text-fg-2">{patch.explanation}</p>
+      {patch.explanation && <p className="text-[12px] text-fg-2">{patch.explanation}</p>}
       <p className="text-[11px] text-muted">
         Produced against <code className="font-mono">{patch.content_before_hash}</code>
         {patch.page_matches === false ? " — your page has changed since; rebuild before applying." : patch.page_matches ? " — your page still matches." : "."} Apply it on your site; Nominara never deploys.

@@ -92,6 +92,8 @@ export type VerificationMethod = VerificationState["method"];
 type RowOf<D> = D extends readonly (infer I)[] ? I : D;
 export type AuxAudit = RowOf<DataOf<paths["/v1/projects/{id}/aux-audits"]["get"]>>;
 export type AuxFinding = RowOf<DataOf<paths["/v1/projects/{id}/aux-findings"]["get"]>>;
+/** The copy-ready patch an AUX finding carries (STORY-053): served as `patch` on the finding and by GET /v1/patches/{id}. */
+export type AuxPatch = NonNullable<AuxFinding["patch"]>;
 /** The before/after of re-scoring a stored capture (STORY-034): POST /v1/results/{id}/reparse. Free. */
 export type ReparseDiff = DataOf<paths["/v1/results/{id}/reparse"]["post"]>;
 export type UpdateAuxFindingBody = BodyOf<paths["/v1/aux-findings/{id}"]["patch"]>;

@@ -227,7 +227,6 @@ export interface AuxAuditExtras {
 export interface AuxFindingExtras {
   impact_score?: number;
   fix?: string;
-  patch?: Patch | null;
   links?: { label: string; href: string }[];
   /** Human wording of the measured and threshold values (the served ones are numbers). */
   measured_text?: string;

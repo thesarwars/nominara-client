@@ -14,6 +14,7 @@ import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { useWallet, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { MetricLabel } from "@/components/metrics";
+import { patchView } from "@/lib/api/patch-view";
 import { PatchBlock } from "@/components/patch/PatchBlock";
 import { useProject } from "@/components/project/useProject";
 import { useToasts } from "@/components/feedback/toast";
@@ -350,7 +351,7 @@ export function AuxSection() {
                       ))}
                       <span className="ml-auto text-[11px] text-muted">first seen {fmtDate(f.first_detected_at, tz)}</span>
                     </div>
-                    {showPatch && f.patch && <PatchBlock patch={f.patch} />}
+                    {showPatch && f.patch && <PatchBlock patch={patchView(f.patch)} />}
                   </li>
                 );
               })}
