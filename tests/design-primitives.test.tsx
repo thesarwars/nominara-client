@@ -7,7 +7,8 @@ import { ActionItems } from "@/components/command-center/ActionItems";
 import { CostButton } from "@/components/cost/CostButton";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { ShortfallPanel } from "@/components/cost/ShortfallPanel";
-import { BlendedScore, MetricLabel } from "@/components/metrics";
+import { BlendedInline, BlendedScore, MetricLabel, ProjectBlend } from "@/components/metrics";
+import { PortalFrame, PortalKpis } from "@/components/portal/PortalFrame";
 import { Sparkline } from "@/components/metrics/Sparkline";
 import { MatrixCell } from "@/components/prompts/MatrixCell";
 import { DensityToggle } from "@/components/ui/DensityToggle";
@@ -127,6 +128,18 @@ describe("STORY-087 Honesty AC7: share_of_voice and category_share define themse
     await user.keyboard("{Enter}");
     expect(await screen.findByText(METRIC_COPY.category_share.definition)).toBeInTheDocument();
   });
+  it("STORY-087 Honesty AC7: clicking the label after hovering it keeps the definition open (a mouse user's click is not a dismissal)", async () => {
+    const user = userEvent.setup();
+    render(<MetricLabel k="share_of_voice" />);
+    const label = screen.getByRole("button", { name: METRIC_COPY.share_of_voice.label });
+    await user.hover(label);
+    await screen.findByText(METRIC_COPY.share_of_voice.definition);
+    await user.click(label);
+    expect(screen.getByText(METRIC_COPY.share_of_voice.definition)).toBeInTheDocument();
+    // once it is open by click, a second click dismisses it as usual
+    await user.click(label);
+    expect(screen.queryByText(METRIC_COPY.share_of_voice.definition)).toBeNull();
+  });
   it("STORY-087 Honesty AC7: the other labels still open on click", async () => {
     const user = userEvent.setup();
     render(<MetricLabel k="presence" />);
@@ -182,25 +195,34 @@ describe("STORY-087 scenario 5 / Tokens AC5: density", () => {
   });
 });
 
-describe("STORY-087 scenario 18 / Charts AC7: the sparkline has a table equivalent", () => {
-  it("STORY-087 scenario 18: the chart is described by a real table, and a gap is a dash rather than 0", () => {
+describe("STORY-087 scenario 18 / Charts AC7: the sparkline has a keyboard-reachable table equivalent", () => {
+  it("STORY-087 scenario 18: tabbing to the Values control opens a real table, and a gap is a dash rather than 0", async () => {
+    const user = userEvent.setup();
     render(<Sparkline label="Visibility, 30 days" values={[10, null, 12.5]} />);
-    const img = screen.getByRole("img", { name: /Visibility, 30 days/ });
-    const id = img.getAttribute("aria-describedby")!;
-    expect(id).toBeTruthy();
-    const table = document.getElementById(id)!;
-    expect(table.tagName).toBe("TABLE");
-    expect(img).toHaveAccessibleDescription(/Day 2\s*—/);
-    expect(within(table as HTMLElement).getAllByRole("row", { hidden: true })).toHaveLength(4); // header + 3 days
-    const cells = within(table as HTMLElement).getAllByRole("cell", { hidden: true }).map((c) => c.textContent);
-    expect(cells).toEqual(["Day 1", "10.0", "Day 2", "—", "Day 3", "12.5"]);
-  });
-  it("STORY-087 scenario 18: the values reach assistive technology as the chart's description, without a table landmark per sparkline", () => {
-    render(<Sparkline label="x" values={[1, 2]} />);
-    // hidden from the accessibility tree as a navigable table, but its text is the img's accessible description
     expect(screen.queryByRole("table")).toBeNull();
+    await user.tab();
+    const trigger = screen.getByRole("button", { name: /values/i });
+    expect(trigger).toHaveFocus();
+    await user.keyboard("{Enter}");
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("row")).toHaveLength(4); // header + 3 days
+    expect(within(table).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Day 1", "10.0", "Day 2", "—", "Day 3", "12.5"]);
+  });
+  it("STORY-087 scenario 18: the chart is also described by its values through aria-describedby (a gap is a dash)", () => {
+    render(<Sparkline label="x" values={[1, null, 2]} />);
     const img = screen.getByRole("img", { name: /x/ });
-    expect(img).toHaveAccessibleDescription(/Day 1\s*1\.0\s*Day 2\s*2\.0/);
+    expect(img.getAttribute("aria-describedby")).toBeTruthy();
+    expect(img).toHaveAccessibleDescription(/Day 1\D+1\.0.*Day 2\D+—.*Day 3\D+2\.0/);
+  });
+  it("STORY-087 scenario 18: Escape closes the table and returns focus to the control", async () => {
+    const user = userEvent.setup();
+    render(<Sparkline label="x" values={[1, 2]} />);
+    await user.tab();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("table");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("button", { name: /values/i })).toHaveFocus();
   });
 });
 
@@ -273,5 +295,66 @@ describe("STORY-087 Baseline AC4: numbers are locale-formatted; timestamps are w
   });
   it("STORY-087 Baseline AC4: the Visibility panel puts the UTC value in the title of the timestamp", () => {
     expect(src("components/overview/VisibilityPanel.tsx")).toMatch(/title=\{fmtUtc\(latest\)\}/);
+  });
+});
+
+describe("STORY-087 Honesty AC3: an inline blend carries the per-engine set too", () => {
+  const set = [
+    { key: "gemini", name: "Gemini", score: 61.2 },
+    { key: "perplexity", name: "Perplexity", score: null },
+  ] as const;
+  it("STORY-087 scenario 9: the inline blend renders beside every engine's score, an absent one as a dash", () => {
+    render(<BlendedInline score={58.4} engines={set} />);
+    const el = screen.getByTestId("blended-inline");
+    expect(el).toHaveTextContent("58.4");
+    expect(el).toHaveTextContent(/Gemini\s*61\.2/);
+    expect(el.textContent).toMatch(/Perplexity\s*—/);
+    expect(el.textContent).not.toMatch(/\b0\.0\b/);
+  });
+  it("STORY-087 scenario 9: a null inline blend is a dash", () => {
+    render(<BlendedInline score={null} engines={set} />);
+    expect(screen.getByTestId("blended-inline").textContent).not.toMatch(/\b0\.0\b/);
+  });
+  it("STORY-087 scenario 9: omitting the per-engine set, or passing an empty one, is a type error", () => {
+    // @ts-expect-error the inline blend requires the per-engine set
+    const missing = <BlendedInline score={1} />;
+    // @ts-expect-error an empty set is not a set
+    const empty = <BlendedInline score={1} engines={[]} />;
+    expect([missing, empty]).toHaveLength(2);
+  });
+});
+
+describe("STORY-087 Honesty AC3: the portal KPI carries the per-engine set", () => {
+  it("STORY-087 scenario 9: a bare blended number is not accepted as the portal Visibility figure", () => {
+    // @ts-expect-error the portal KPI takes a blend with its engines, not a bare number
+    const bare = <PortalKpis visibility={61} delta={null} sentiment={null} citations={null} timeframe="30d" />;
+    expect(bare).toBeTruthy();
+  });
+  it("STORY-087 scenario 9: with no per-engine set the portal Visibility is a dash, never a lone blend", () => {
+    render(<PortalKpis visibility={{ score: 61, engines: null }} delta={null} sentiment={null} citations={null} timeframe="30d" />);
+    expect(screen.queryByText(/61/)).toBeNull();
+  });
+  it("STORY-087 scenario 9: a project row without engine scores shows a dash, not its blend", () => {
+    render(<ProjectBlend row={{ visibility_blended: 40, engine_scores: [] }} />);
+    expect(screen.queryByText(/40/)).toBeNull();
+  });
+});
+
+describe("NFR-UI-01: the portal preview does not nest a second main landmark", () => {
+  const theme = { color_primary: null, color_accent: null, color_bg: null, color_fg: null, logo_url: null, hide_nominara_brand: false } as never;
+  it("a portal frame is the page's main landmark by default", () => {
+    render(<PortalFrame theme={theme} agency="A" title="T" subtitle="S" footer={null} tz="UTC">x</PortalFrame>);
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+  });
+  it("embedded as a preview (landmark={false}) it renders no main landmark of its own", () => {
+    render(
+      <main>
+        <PortalFrame landmark={false} theme={theme} agency="A" title="T" subtitle="S" footer={null} tz="UTC">x</PortalFrame>
+      </main>,
+    );
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+  });
+  it("the white-label settings preview embeds the frame without a landmark", () => {
+    expect(src("components/settings/WhitelabelSettings.tsx")).toMatch(/<PortalFrame\s+landmark=\{false\}/);
   });
 });

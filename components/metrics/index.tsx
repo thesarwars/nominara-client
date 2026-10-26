@@ -19,6 +19,7 @@ export function MetricLabel({ k, className }: { k: MetricKey; className?: string
   const hover = HOVER_DEFINED.includes(k);
   const [open, setOpen] = useState(false);
   const byHover = useRef(false);
+  const clickedTrigger = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const enter = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -38,6 +39,8 @@ export function MetricLabel({ k, className }: { k: MetricKey; className?: string
       type="button"
       onPointerEnter={hover ? (e) => e.pointerType === "mouse" && enter() : undefined}
       onPointerLeave={hover ? leave : undefined}
+      onPointerDown={hover ? () => (clickedTrigger.current = true) : undefined}
+      onKeyDown={hover ? () => (clickedTrigger.current = false) : undefined}
       className={cx("inline-flex items-center gap-1 text-left underline decoration-line-strong decoration-dotted underline-offset-4 hover:decoration-muted", className)}
     >
       {c.label}
@@ -60,6 +63,12 @@ export function MetricLabel({ k, className }: { k: MetricKey; className?: string
       trigger={trigger}
       open={open}
       onOpenChange={(o) => {
+        // Opened by hover, then clicked: Radix toggles it shut. A mouse user's click is not a dismissal, so it pins the popover open.
+        if (!o && byHover.current && open && clickedTrigger.current) {
+          clickedTrigger.current = false;
+          byHover.current = false;
+          return;
+        }
         if (!o) byHover.current = false;
         setOpen(o);
       }}
@@ -244,4 +253,60 @@ export function BlendedScore({
       </div>
     </div>
   );
+}
+
+export type BlendEngine = { key: string; name: string; score: number | null };
+
+/**
+ * The blend inline (cards, rows, KPIs). Like BlendedScore it can NEVER appear alone: the per-engine set is a required, non-empty
+ * prop, so a bare blended number is a type error (ui-ux §4). An absent score on either side is a dash, never 0.
+ */
+export function BlendedInline({ score, engines, className }: { score: number | null; engines: NonEmpty<BlendEngine>; className?: string }) {
+  // No blend was measured, so there is nothing to qualify: a dash, not a dash with a list of engines.
+  if (score === null) return <span data-testid="blended-inline" className={className}>{DASH}</span>;
+  return (
+    <span data-testid="blended-inline" className={className}>
+      <span className="tnum font-semibold">{fmtScore(score)}</span>{" "}
+      <span className="tnum text-xs font-normal text-muted">
+        ({engines.map((e, i) => (
+          <span key={e.key}>
+            {i > 0 && " · "}
+            {e.name} {fmtScore(e.score)}
+          </span>
+        ))})
+      </span>
+    </span>
+  );
+}
+
+/** A blend and the per-engine set behind it; `engines` is null when the source carries none, in which case no blend renders. */
+export type BlendOf = { score: number | null; engines: NonEmpty<BlendEngine> | null };
+
+type SummaryBlendRow = { visibility_blended: number | null; engine_scores?: readonly { engine_key: string; score: number | null }[] | null };
+
+/** The blend of a workspace-summary row with its per-engine scores. The one place the summary's blended field is read for display. */
+export function blendOfProject(row: SummaryBlendRow | undefined): BlendOf {
+  const [first, ...rest] = (row?.engine_scores ?? []).map((e) => ({ key: e.engine_key, name: engineLabel(e.engine_key), score: e.score }));
+  return { score: row?.visibility_blended ?? null, engines: first ? [first, ...rest] : null };
+}
+
+/** A scorecards payload's blend with its per-engine set (the overview, reports). */
+export function blendOfScorecards(sc: Pick<Scorecards, "blended" | "engines">): BlendOf {
+  const [first, ...rest] = sc.engines.map((e) => ({ key: e.engine_key, name: engineLabel(e.engine_key, e.display_name), score: e.visibility_score }));
+  return { score: sc.blended.visibility_score, engines: first ? [first, ...rest] : null };
+}
+
+/** A project's blend beside the engines that produced it; a row with no per-engine scores shows a dash rather than a blend with nothing behind it. */
+export function ProjectBlend({ row, className }: { row: SummaryBlendRow; className?: string }) {
+  const b = blendOfProject(row);
+  if (!b.engines) {
+    // Nothing measured is a dash. A blend with no engine scores behind it is withheld, and says so rather than printing a bare dash.
+    if (b.score === null) return <span className={className}>{DASH}</span>;
+    return (
+      <span className={cx("text-xs font-normal text-muted", className)} title="The blend is shown only beside the per-engine scores it blends, and this row carries none.">
+        no engine scores
+      </span>
+    );
+  }
+  return <BlendedInline score={b.score} engines={b.engines} className={className} />;
 }

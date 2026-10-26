@@ -128,3 +128,25 @@ describe("STORY-086 Query AC2 (scenario 11): no blanket invalidation anywhere in
     expect(blanket.test("qc.invalidateQueries({ queryKey: qk.tasks(ws, p) })")).toBe(false);
   });
 });
+
+// STORY-087 Honesty AC3 (ui-ux §4): the blend is never rendered alone, anywhere. Only the metrics primitives may read the blended score
+// for display; there is no allow-list, so a new screen that prints it directly fails here.
+const BLEND_READS = [/visibility_blended/, /blended\??\.visibility_score/, /fmtScore\([^)]*blend/i];
+export function blendReads(src: string): string[] {
+  return BLEND_READS.filter((re) => re.test(src)).map(String);
+}
+
+describe("STORY-087 scenario 9 / Honesty AC3: the blend renders only through the per-engine primitives", () => {
+  it("STORY-087 scenario 9: no component or route outside components/metrics/index.tsx reads a blended score for display", () => {
+    const offenders = [...files("components"), ...files("app")]
+      .filter((f) => f !== join("components", "metrics", "index.tsx"))
+      .flatMap((f) => blendReads(read(f)).map((r) => `${f}: ${r}`));
+    expect(offenders).toEqual([]);
+  });
+  it("STORY-087 scenario 9 (control): the detector reports each way a screen could print a bare blend", () => {
+    expect(blendReads("fmtScore(r.visibility_blended)")).not.toEqual([]);
+    expect(blendReads("fmtScore(sc.blended.visibility_score)")).not.toEqual([]);
+    expect(blendReads("fmtScore(r.blended)")).not.toEqual([]);
+    expect(blendReads("<BlendedInline score={x} engines={e} />")).toEqual([]);
+  });
+});

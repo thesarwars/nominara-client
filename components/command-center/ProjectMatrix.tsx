@@ -6,10 +6,10 @@ import type { Severity } from "@/lib/api/pending";
 import type { ProjectSummaryRow } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
-import { fmtInt, fmtScore } from "@/lib/format";
+import { blendRank, fmtInt, fmtScore } from "@/lib/format";
 import { PLAN_NAME, type Tier } from "@/lib/plans/snapshot";
 import type { ProjectSort } from "@/lib/stores/useWorkspaceStore";
-import { ConfidenceTag, DataSourceTag, Delta, MetricLabel, SentimentPill, type DataSource } from "@/components/metrics";
+import { ConfidenceTag, DataSourceTag, Delta, MetricLabel, ProjectBlend, SentimentPill, type DataSource } from "@/components/metrics";
 import { Sparkline } from "@/components/metrics/Sparkline";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
@@ -66,7 +66,7 @@ export function sortRows(rows: ProjectSummaryRow[], sort: ProjectSort): ProjectS
         ? (scanRecency(b) ?? -Infinity) - (scanRecency(a) ?? -Infinity) || b.created_at.localeCompare(a.created_at)
         : sort === "tasks"
           ? tasks(b) - tasks(a)
-          : (b.visibility_blended ?? -1) - (a.visibility_blended ?? -1),
+          : blendRank(b) - blendRank(a),
   );
 }
 
@@ -170,7 +170,7 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
         <span className="text-[13px] text-fg-2">
           <MetricLabel k="visibility_score" className="text-[13px]" />
         </span>
-        <span className="tnum text-xl font-semibold text-fg">{fmtScore(r.visibility_blended)}</span>
+        <ProjectBlend row={r} className="text-xl text-fg" />
         <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} />
       </div>
       <ConfidenceTag confidence={confidenceOf(r)} />
@@ -271,7 +271,7 @@ export function ProjectTable({ rows, hrefFor, engines, tz = "UTC", canRun = fals
                 <ProjectDemoBadge r={r} />
               </td>
               <td className="tnum px-3 py-2.5">
-                {fmtScore(r.visibility_blended)} <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} />
+                <ProjectBlend row={r} /> <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} />
               </td>
               <td className="px-3 py-2.5 text-muted">{r.confidence}</td>
               <td className="w-28 px-3 py-2.5">

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useToasts } from "@/components/feedback/toast";
 import { useActionItems } from "@/components/command-center/useActionItems";
-import { fmtScore } from "@/lib/format";
+import { blendRank } from "@/lib/format";
+import { ProjectBlend } from "@/components/metrics";
 import { personaDefaults } from "@/lib/persona";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { useWorkspaces } from "@/lib/session";
@@ -36,7 +37,7 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
         ? b.created_at.localeCompare(a.created_at)
         : sort === "tasks"
           ? b.open_task_count - a.open_task_count
-          : (b.visibility_blended ?? -1) - (a.visibility_blended ?? -1),
+          : blendRank(b) - blendRank(a),
   );
   const atLimit = projectsMax !== null && (projects.data?.length ?? 0) >= projectsMax;
 
@@ -95,14 +96,16 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
                     href={`/p/${p.slug}/${defaults.projectLandingTab}`}
                     onClick={onNavigate}
                     title={rail ? p.name : undefined}
-                    className={cx("flex h-9 items-center gap-2 rounded-md px-2.5 text-[13px]", active ? "bg-primary-soft text-primary-ink" : "text-fg-2 hover:bg-surface-2", rail && "justify-center")}
+                    className={cx("flex min-h-9 items-center gap-2 rounded-md px-2.5 py-1 text-[13px]", active ? "bg-primary-soft text-primary-ink" : "text-fg-2 hover:bg-surface-2", rail && "justify-center")}
                   >
                     <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded bg-surface-2 text-[10px] font-semibold text-fg-2">
                       {p.name.slice(0, 1)}
                     </span>
-                    <span className={cx("min-w-0 flex-1 truncate", label)}>{p.name}</span>
+                    <span className={cx("min-w-0 flex-1", label)}>
+                      <span className="block truncate">{p.name}</span>
+                      {!rail && <ProjectBlend row={p} className="block text-xs text-fg" />}
+                    </span>
                     {!rail && <MicroSpark values={spark} />}
-                    {!rail && <span className="tnum w-9 text-right text-[12px] font-medium text-fg">{fmtScore(p.visibility_blended)}</span>}
                   </Link>
                 </li>
               );

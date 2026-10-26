@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { AgencyTheme, PortalFooter } from "@/lib/api/contract";
 import { MethodologyFooterView } from "@/components/reports/MethodologyFooterView";
-import { fmtInt, fmtScore } from "@/lib/format";
+import { DASH, fmtInt } from "@/lib/format";
+import { BlendedInline, type BlendOf } from "@/components/metrics";
 import { Icon } from "@/components/ui/Icon";
 
 /** Theme tokens for the portal tree — the same CSS custom properties the stored theme drives (§2). */
@@ -18,7 +19,8 @@ export function themeStyle(t: Pick<AgencyTheme, "color_primary" | "color_accent"
 }
 
 /** The client portal frame: agency header, read-only body, the methodology footer. Used by /r/{token} and the theme preview. */
-export function PortalFrame({ theme, agency, title, subtitle, footer, tz, children }: { theme: AgencyTheme; agency: string; title: string; subtitle: string; footer: PortalFooter | null; tz: string; children: ReactNode }) {
+export function PortalFrame({ theme, agency, title, subtitle, footer, tz, children, landmark = true }: { theme: AgencyTheme; agency: string; title: string; subtitle: string; footer: PortalFooter | null; tz: string; children: ReactNode; /** False when the frame is embedded in a page that already has a main landmark (the theme preview). */ landmark?: boolean }) {
+  const Body = landmark ? "main" : "div";
   return (
     <div className="min-h-full" style={themeStyle(theme)}>
       <header className="border-b py-4" style={{ borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" }}>
@@ -33,7 +35,7 @@ export function PortalFrame({ theme, agency, title, subtitle, footer, tz, childr
           <p className="text-[13px] opacity-70">{subtitle}</p>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl space-y-6 px-6 py-6">{children}</main>
+      <Body className="mx-auto max-w-5xl space-y-6 px-6 py-6">{children}</Body>
       <footer className="mx-auto max-w-5xl px-6 pb-8 text-[11px] leading-relaxed opacity-70">
         <MethodologyFooterView footer={footer} tz={tz} />
         {!theme.hide_nominara_brand && <p className="mt-1">Measured by Nominara</p>}
@@ -42,7 +44,7 @@ export function PortalFrame({ theme, agency, title, subtitle, footer, tz, childr
   );
 }
 
-export function PortalKpis({ visibility, delta, sentiment, citations, timeframe }: { visibility: number | null; delta: number | null; sentiment: number | null; citations: number | null; timeframe: string }) {
+export function PortalKpis({ visibility, delta, sentiment, citations, timeframe }: { visibility: BlendOf; delta: number | null; sentiment: number | null; citations: number | null; timeframe: string }) {
   const card = "rounded-lg border p-4";
   const border = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
   return (
@@ -50,7 +52,7 @@ export function PortalKpis({ visibility, delta, sentiment, citations, timeframe 
       <div className={card} style={border}>
         <p className="text-[11px] tracking-wide uppercase opacity-60">Visibility</p>
         <p className="tnum text-[26px] font-semibold" style={{ color: "var(--pt-primary)" }}>
-          {fmtScore(visibility)}
+          {visibility.engines ? <BlendedInline score={visibility.score} engines={visibility.engines} /> : DASH}
           {delta !== null && (
             <span className="ml-2 text-[13px] font-medium">
               {delta > 0 ? "▲ +" : delta < 0 ? "▼ −" : "▬ "}

@@ -6,8 +6,8 @@ import type { AuxAudit } from "@/lib/api/contract";
 import type { Task } from "@/lib/api/pending";
 import type { AgencyTheme, MethodologyFooter, ReportSection, SourceIndex } from "@/lib/api/contract";
 import { MethodologyFooterView } from "./MethodologyFooterView";
-import { engineLabel } from "@/lib/engines";
-import { fmtPct, fmtScore } from "@/lib/format";
+import { DASH, fmtPct, fmtScore } from "@/lib/format";
+import { BlendedInline, blendOfScorecards } from "@/components/metrics";
 import { Skeleton } from "@/components/ui/States";
 
 export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibility overview", growth_map: "Growth Map", matrix: "Prompt matrix", competitors: "Competitors", sources: "Sources", tasks: "Action plan", aux: "AUX health" };
@@ -78,9 +78,12 @@ export function ReportPreview({
             <section>
               <H>{SECTION_LABEL.overview}</H>
               <p>
-                <span className="tnum text-[22px] font-semibold">{fmtScore(sc.blended.visibility_score)}</span> <span className="opacity-70">blended Visibility Score</span>
+                {(() => {
+                  const b = blendOfScorecards(sc);
+                  return b.engines ? <BlendedInline className="text-2xl" score={b.score} engines={b.engines} /> : <span className="tnum text-2xl font-semibold">{DASH}</span>;
+                })()}{" "}
+                <span className="opacity-70">blended Visibility Score</span>
               </p>
-              <p className="tnum mt-1 opacity-80">{sc.engines.map((e) => `${engineLabel(e.engine_key)} ${fmtScore(e.visibility_score)}`).join(" · ")}</p>
             </section>
           ) : (
             <Skeleton className="h-12 w-full" />

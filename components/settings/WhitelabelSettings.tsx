@@ -13,6 +13,7 @@ import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { ent, useWorkspaces, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
+import { blendOfProject } from "@/components/metrics";
 import { PortalFrame, PortalKpis } from "@/components/portal/PortalFrame";
 import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
@@ -138,8 +139,8 @@ export function WhitelabelSettings() {
               </div>
             </form>
             <div className="overflow-hidden rounded-lg border border-line" aria-label="Portal preview">
-              <PortalFrame theme={theme} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} title={`${first?.name ?? "Your client"} — AI visibility`} subtitle="Preview of the client portal" footer={null} tz={tz}>
-                <PortalKpis visibility={first?.visibility_blended ?? null} delta={null} sentiment={null} citations={null} timeframe="90d" />
+              <PortalFrame landmark={false} theme={theme} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} title={`${first?.name ?? "Your client"} — AI visibility`} subtitle="Preview of the client portal" footer={null} tz={tz}>
+                <PortalKpis visibility={blendOfProject(first)} delta={null} sentiment={null} citations={null} timeframe="90d" />
               </PortalFrame>
             </div>
           </div>
