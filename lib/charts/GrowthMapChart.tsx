@@ -7,6 +7,7 @@ import type { GrowthMap, Milestone } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { cssVar, rampColor } from "@/lib/design/ramp";
 import { fmtDate, fmtScore, fmtSigned } from "@/lib/format";
+import { seriesStyle } from "./seriesStyle";
 
 /**
  * The ONLY place uPlot is called (ui-ux §7). Enforces the conventions: brand solid, competitors
@@ -37,12 +38,13 @@ export function GrowthMapChart({ data, describedBy, timeZone }: { data: GrowthMa
         { value: (_u, v) => (v === null || v === undefined ? "—" : fmtDate(new Date(v * 1000).toISOString(), timeZone)) },
         ...data.series.map((s): uPlot.Series => {
           const color = s.color_role === "primary" ? rampColor(0) : s.color_role === "baseline" ? rampColor(7) : rampColor(1 + (comp++ % 6));
+          const style = seriesStyle(s.color_role);
           return {
             label: s.label,
             stroke: color,
-            width: s.color_role === "primary" ? 2.2 : 1.4,
-            dash: s.color_role === "comparison" ? [6, 4] : s.color_role === "baseline" ? [2, 3] : undefined,
-            spanGaps: false,
+            width: style.width,
+            dash: style.dash,
+            spanGaps: style.spanGaps,
             points: { show: sparse, size: 6 },
             value: (_u, v) => (v === null || v === undefined ? "—" : fmtScore(v)),
           };

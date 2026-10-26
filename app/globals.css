@@ -47,15 +47,18 @@
   --n-info: #0369a1;
   --n-info-bg: #f0f9ff;
 
-  /* fixed 8-hue categorical ramp — colour-blind-safe, distinct in greyscale (ui-ux §7) */
-  --n-ramp-1: #4f46e5;
-  --n-ramp-2: #e69f00;
-  --n-ramp-3: #009e73;
-  --n-ramp-4: #cc79a7;
-  --n-ramp-5: #0072b2;
-  --n-ramp-6: #d55e00;
-  --n-ramp-7: #56b4e9;
-  --n-ramp-8: #1f2937;
+  /*
+   * fixed 8-hue categorical ramp (ui-ux §7). Each slot is >= 3:1 on the surface, >= 6 L* from every other slot when printed in
+   * greyscale, and >= 15 delta-E from every other under deuteranopia and protanopia (tests/design-tokens.test.ts).
+   */
+  --n-ramp-1: #3d35e2;
+  --n-ramp-2: #322400;
+  --n-ramp-3: #004f38;
+  --n-ramp-4: #c9448d;
+  --n-ramp-5: #008ee6;
+  --n-ramp-6: #ab4700;
+  --n-ramp-7: #08394a;
+  --n-ramp-8: #15181c;
 
   --n-radius-sm: 6px;
   --n-radius: 8px;
