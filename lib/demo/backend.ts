@@ -651,7 +651,8 @@ const coreRoutes: Route[] = [
       const timeframe = ctx.url.searchParams.get("timeframe") ?? "90d";
       // STORY-066 — as the API: granularity is auto-selected, and one the timeframe does not select is refused.
       const granularity = ctx.url.searchParams.get("granularity");
-      if (granularity !== null && granularity !== GROWTH_MAP_GRANULARITY[timeframe]) return problem(400, "validation_failed", `timeframe ${timeframe} is served at ${GROWTH_MAP_GRANULARITY[timeframe] ?? "no"} granularity`);
+      const served = Object.hasOwn(GROWTH_MAP_GRANULARITY, timeframe) ? GROWTH_MAP_GRANULARITY[timeframe as keyof typeof GROWTH_MAP_GRANULARITY] : undefined;
+      if (granularity !== null && granularity !== served) return problem(400, "validation_failed", `timeframe ${timeframe} is served at ${served ?? "no"} granularity`);
       return p ? json(growthMap(p, ws.plan, { ...filters(ctx.url), timeframe }, ws.timezone)) : problem(404, "not_found", "Project not found.");
     },
   ],

@@ -2,7 +2,7 @@
  * DEMO ONLY. Derives every analytics payload from a project's Profile, applying the same rules
  * the API applies: deltas are null below n=30, unmeasured values are null, gaps are null points.
  */
-import type { GrowthMap, Scorecards, ScorecardEntry, Topic } from "@/lib/api/contract";
+import type { GrowthMap, GrowthMapTimeframe, Scorecards, ScorecardEntry, Topic } from "@/lib/api/contract";
 import type { Severity } from "@/lib/api/pending";
 import type { WorkspaceSummaryWire } from "@/lib/api/contract";
 import { ENGINE_LABEL, type EngineKey } from "@/lib/engines";
@@ -192,7 +192,7 @@ export function scorecards(p: DemoProject, plan: Tier, f: Filters, timezone: str
 }
 
 /** STORY-066 — the API's §13 auto-selection (nominara-api contracts/analytics/growth-map-response.schema.ts GROWTH_MAP_GRANULARITY). */
-export const GROWTH_MAP_GRANULARITY: Record<string, GrowthMap["granularity"]> = { "24h": "hour", "7d": "day", "30d": "day", "90d": "day", "180d": "week", "365d": "week" };
+export const GROWTH_MAP_GRANULARITY = { "24h": "hour", "7d": "day", "30d": "day", "90d": "day", "180d": "week", "365d": "week" } as const satisfies Record<GrowthMapTimeframe, GrowthMap["granularity"]>;
 const LONG_DAYS: Record<string, number> = { "180d": 180, "365d": 365 };
 const HOUR = 3_600_000;
 
