@@ -69,6 +69,19 @@ describe("STORY-100 AC10 FE: the theme editor holds the email identity", () => {
     expect(s.saveTheme).toHaveBeenCalledWith({ theme_id: "t1", email_reply_to: null });
   });
 
+  it("a pasted Reply-To with surrounding spaces is sent trimmed (the server does not trim an email)", async () => {
+    r.listThemes.mockResolvedValue(ok([theme()]));
+    s.saveTheme.mockResolvedValue(ok(theme({ email_reply_to: "x@y.test" })));
+    mount();
+    const reply = await screen.findByLabelText("Email reply-to");
+    await userEvent.clear(reply);
+    await userEvent.click(reply);
+    await userEvent.paste("  x@y.test  ");
+    await userEvent.click(screen.getByRole("button", { name: "Save theme" }));
+    await waitFor(() => expect(s.saveTheme).toHaveBeenCalledTimes(1));
+    expect(s.saveTheme).toHaveBeenCalledWith({ theme_id: "t1", email_reply_to: "x@y.test" });
+  });
+
   it("the server's validation message is shown, not swallowed", async () => {
     r.listThemes.mockResolvedValue(ok([theme()]));
     s.saveTheme.mockResolvedValue({ ok: false, status: 400, error: { code: "validation_failed", message: "email_reply_to must be a valid email address", request_id: "r" }, wallet: null } as unknown as ApiResult<never>);
