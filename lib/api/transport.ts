@@ -13,6 +13,7 @@ import { parseWalletHeaders, type ApiResult, type Pagination, type Problem, type
 
 import { DATA_SOURCE } from "@/lib/env";
 import { NOT_AVAILABLE_REASON } from "./availability";
+import { isSafeRawUrl } from "./safe-url";
 import { DEMO_SOURCE_HEADER, isDemoServed } from "./demo-served";
 import { FORWARDED_FOR_HEADER, relayableChain, relayForwardedFor } from "./forwarded-for";
 import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
@@ -148,6 +149,7 @@ export async function settleRedirect(call: Promise<{ data?: unknown; error?: unk
     const { response } = result;
     if (response.status >= 300 && response.status < 400) {
       const url = response.headers.get("location");
+      if (url && !isSafeRawUrl(url, DATA_SOURCE === "demo")) return { ok: false, status: 502, error: { code: "internal_error", message: "The redirect pointed somewhere unsafe.", request_id: "" }, wallet: parseWalletHeaders(response.headers) };
       if (url) return { ok: true, data: { url }, wallet: parseWalletHeaders(response.headers), ...(response.headers.get(DEMO_SOURCE_HEADER) === "demo" ? { demo: true as const } : {}) };
       return { ok: false, status: 502, error: { code: "internal_error", message: "The redirect had no destination.", request_id: "" }, wallet: parseWalletHeaders(response.headers) };
     }

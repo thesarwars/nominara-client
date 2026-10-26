@@ -107,6 +107,7 @@ describe("NEW-A-15: the Live Answer drawer in api mode", () => {
     expect(marks[0]!.getAttribute("data-entity-id")).toBe("e1");
   });
 
+  // Wire coverage (the request, the key, the 302, the 403/404) is in tests/story-034-181-result-actions.test.ts (a fetch spy); drawer behaviour is in tests/story-181-drawer.test.tsx.
   // STORY-034 / STORY-181: POST /results/{id}/reparse and GET /results/{id}/raw are served and go through the typed client, so these
   // controls are no longer disabled "not available yet": they are live, say they are free, and a 403 is said in words.
   it("STORY-034-UI: Raw and Re-parse are enabled and labelled free; a non-owner/admin re-parse says who can do it", async () => {

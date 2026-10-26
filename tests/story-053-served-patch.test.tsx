@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AuxFinding } from "@/lib/api/contract";
+import type { AuxFinding, AuxPatch } from "@/lib/api/contract";
 import { patchView } from "@/lib/api/patch-view";
 import { PATCHES } from "@/lib/demo/aux";
 import type { DemoAuxFinding } from "@/lib/demo/models";
@@ -34,16 +34,18 @@ const demoFinding = (rule: "AUX-R-001" | "AUX-R-014"): DemoAuxFinding =>
     resolved_at: null, wont_fix: null, task_id: null,
   }) as unknown as DemoAuxFinding;
 
-const SERVED_PATCH_KEYS = [
+// The members of the generated Patch schema (@nominara/client dist/types.d.ts, `getAuxPatch` 200 `data`, and `patch` on an AUX finding),
+// copied by hand: when the API adds or drops a member, this list and `toWirePatch` change together, and the `(keyof AuxPatch)[]` annotation fails typecheck on a name the schema no longer has.
+const SERVED_PATCH_KEYS: (keyof AuxPatch)[] = [
   "patch_id", "finding_id", "project_id", "rule_code", "kind", "target_url", "content_before_hash", "content_after", "unified_diff", "jsonld_blocks", "reversal", "preconditions",
   "explanation", "derivation", "requires_human_review", "review_reason", "risk_flags", "page_matches", "earlier_patch_ids", "free", "credits_charged", "created_at",
-].sort();
+];
 
 describe("STORY-053: the demo serves a conforming patch on an AUX finding", () => {
   it("STORY-053-A: the wire finding's patch has exactly the served Patch members, free and 0 credits", () => {
     const wire = toWireFinding(demoFinding("AUX-R-001"), demoProject, "a1", "aux-rules@1");
     const patch = wire.patch!;
-    expect(Object.keys(patch).sort()).toEqual(SERVED_PATCH_KEYS);
+    expect(Object.keys(patch).sort()).toEqual([...SERVED_PATCH_KEYS].sort());
     expect(patch).toMatchObject({ kind: "robots", free: true, credits_charged: 0, finding_id: "f1", project_id: "p1", rule_code: "AUX-R-001", target_url: "https://acme.test/robots.txt" });
     expect(patch.content_after).toContain("User-agent: GPTBot");
     expect(patch.preconditions.length).toBeGreaterThan(0);

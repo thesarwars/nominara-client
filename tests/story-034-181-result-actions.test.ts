@@ -75,3 +75,35 @@ describe("STORY-181: the raw response download", () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe("STORY-034/181: transport failures and the idempotency key", () => {
+  it("STORY-034-C: a fetch that throws is 503 degraded for re-parse", async () => {
+    reply = () => {
+      throw new Error("network down");
+    };
+    const { reparseResult } = await import("@/lib/api/prompts");
+    const r = await reparseResult("r1");
+    expect(!r.ok && r.status).toBe(503);
+    expect(!r.ok && r.error.code).toBe("degraded");
+  });
+
+  it("STORY-181-D: a fetch that throws is 503 degraded for raw", async () => {
+    reply = () => {
+      throw new Error("network down");
+    };
+    const { getRawUrl } = await import("@/lib/api/prompts");
+    const r = await getRawUrl("r1");
+    expect(!r.ok && r.status).toBe(503);
+    expect(!r.ok && r.error.code).toBe("degraded");
+  });
+
+  it("STORY-034-D: two re-parse calls send two different Idempotency-Keys", async () => {
+    reply = () => new Response(JSON.stringify({ data: { result_id: "r1", scoring_version: "v2", changed: false, credits_charged: 0, before: snap, after: snap }, meta }), { status: 200, headers: { "content-type": "application/json" } });
+    const { reparseResult } = await import("@/lib/api/prompts");
+    await reparseResult("r1");
+    await reparseResult("r1");
+    const keys = seen.map((s) => s.headers.get("idempotency-key"));
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+});

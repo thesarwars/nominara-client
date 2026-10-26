@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Displacement, ReparseDiff } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
+import { isSafeRawUrl } from "@/lib/api/safe-url";
+import { IS_DEMO } from "@/lib/env";
 import { getRawUrl, getResult, reparseResult } from "@/lib/api/prompts";
 import { createTask } from "@/lib/api/tasks";
 import { engineLabel } from "@/lib/engines";
@@ -56,10 +58,25 @@ export function LiveAnswerDrawer({
       push({ title: `Task created — ${t.short_ref}`, body: t.title, href: `/p/${projectSlug}/plan?task=${t.task_id}` });
     },
   });
+  const [rawBusy, setRawBusy] = useState(false);
+  const rawFailed = (title: string, body?: string) => push({ title, body, tone: "critical" });
   const raw = async () => {
-    const r = await getRawUrl(resultId!);
-    if (r.ok) window.open(r.data.url, "_blank", "noopener");
-    else push({ title: r.status === 404 ? "No raw response is stored for this answer" : "The raw response could not be opened", body: r.error.message, tone: "critical" });
+    if (rawBusy) return;
+    setRawBusy(true);
+    try {
+      const r = await getRawUrl(resultId!);
+      if (!r.ok) return rawFailed(r.status === 404 ? "No raw response is stored for this answer" : "The raw response could not be opened", r.error.message);
+      const url = r.data.url;
+      if (!isSafeRawUrl(url, IS_DEMO)) return rawFailed("The raw response could not be opened", "The link was not a safe address.");
+      const w = window.open(url, "_blank");
+      if (w) w.opener = null;
+      // Popup blocking after the round trip: a click on the toast is a fresh gesture, so the retry is allowed.
+      else push({ title: "Your browser blocked the new tab", action: { label: "Open raw response", run: () => void window.open(url, "_blank") } }, 15000);
+    } catch {
+      rawFailed("The raw response could not be opened");
+    } finally {
+      setRawBusy(false);
+    }
   };
 
   const d = doc.data;
@@ -81,7 +98,7 @@ export function LiveAnswerDrawer({
       footer={
         d && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={raw}>
+            <Button size="sm" onClick={raw} disabled={rawBusy}>
               <Icon name="download" size={13} /> Raw — free
             </Button>
             <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending}>
@@ -125,7 +142,7 @@ export function LiveAnswerDrawer({
 
           {reparse.isError && (
             <p role="alert" className="flex items-start gap-1.5 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-critical">
-              <Icon name="alert" size={13} className="mt-0.5" /> {reparse.error instanceof ApiError && reparse.error.status === 403 ? "Only a workspace owner or admin can re-parse a stored answer." : reparse.error.message}
+              <Icon name="alert" size={13} className="mt-0.5" /> {reparse.error instanceof ApiError && reparse.error.problem.code === "forbidden" ? "Only a workspace owner or admin can re-parse a stored answer." : reparse.error.message}
             </p>
           )}
           {diff && (
