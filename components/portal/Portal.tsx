@@ -151,7 +151,9 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
 function KpiRow({ projectId, timeframe, shared, visibility, delta, sentiment, citations, label }: { projectId: string; timeframe: string; shared: boolean; visibility: number | null; delta: number | null; sentiment: number | null; citations: number | null; label: string }) {
   const matrix = useQuery({ queryKey: ["portal", "matrix", projectId, timeframe], queryFn: async () => unwrap(await getPortalMatrix(projectId, timeframe)), enabled: shared });
   const [first, ...rest] = (matrix.data?.engines ?? []).map((e) => ({ key: e.engine_key, name: engineLabel(e.engine_key), score: e.visibility_score }));
-  return <PortalKpis visibility={{ score: visibility, engines: first ? [first, ...rest] : null }} delta={delta} sentiment={sentiment} citations={citations} timeframe={label} />;
+  // Not shared, still loading, failed and empty are four different reasons the blend has no engines beside it; none of them is "not measured".
+  const withheld = !shared ? "not_shared" : matrix.isError ? "error" : matrix.isPending ? "loading" : "none";
+  return <PortalKpis visibility={{ score: visibility, engines: first ? [first, ...rest] : null }} withheld={withheld} delta={delta} sentiment={sentiment} citations={citations} timeframe={label} />;
 }
 
 function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTab; projectId: string; timeframe: string; hideCompetitors: boolean }) {

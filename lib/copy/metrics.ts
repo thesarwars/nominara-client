@@ -72,6 +72,15 @@ export const METRIC_COPY = {
 } as const;
 
 /** Deep-scan refusals and outcomes (NEW-A-9). Each reason has its own remedy; none is a purchase prompt. */
+/** Why a blended Visibility Score is withheld: it is never shown without the per-engine scores it blends. A withheld score is not an absent one (that is a dash). */
+export const BLEND_WITHHELD_COPY = {
+  not_shared: "Shown with the By-engine tab, which isn't part of this report",
+  loading: "Loading the engine scores…",
+  none: "No engine scores in this period",
+  error: "Engine scores couldn't be loaded",
+} as const;
+export type BlendWithheldReason = keyof typeof BLEND_WITHHELD_COPY;
+
 export const RUN_COPY = {
   not_capturable:
     "Nothing capturable is in scope: this project has no active prompt on an engine that can capture right now. Nothing was reserved or charged.",

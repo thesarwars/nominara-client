@@ -3,6 +3,7 @@ import type { AgencyTheme, PortalFooter } from "@/lib/api/contract";
 import { MethodologyFooterView } from "@/components/reports/MethodologyFooterView";
 import { DASH, fmtInt } from "@/lib/format";
 import { BlendedInline, type BlendOf } from "@/components/metrics";
+import { BLEND_WITHHELD_COPY, type BlendWithheldReason } from "@/lib/copy/metrics";
 import { Icon } from "@/components/ui/Icon";
 
 /** Theme tokens for the portal tree — the same CSS custom properties the stored theme drives (§2). */
@@ -44,7 +45,11 @@ export function PortalFrame({ theme, agency, title, subtitle, footer, tz, childr
   );
 }
 
-export function PortalKpis({ visibility, delta, sentiment, citations, timeframe }: { visibility: BlendOf; delta: number | null; sentiment: number | null; citations: number | null; timeframe: string }) {
+/**
+ * `withheld` says why the blend has no per-engine set behind it. A withheld blend renders that reason and no delta: a movement of a
+ * number that is not shown would still be a claim about it. A dash is reserved for a score that was not measured.
+ */
+export function PortalKpis({ visibility, withheld = "not_shared", delta, sentiment, citations, timeframe }: { visibility: BlendOf; withheld?: BlendWithheldReason; delta: number | null; sentiment: number | null; citations: number | null; timeframe: string }) {
   const card = "rounded-lg border p-4";
   const border = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
   return (
@@ -52,8 +57,8 @@ export function PortalKpis({ visibility, delta, sentiment, citations, timeframe 
       <div className={card} style={border}>
         <p className="text-[11px] tracking-wide uppercase opacity-60">Visibility</p>
         <p className="tnum text-[26px] font-semibold" style={{ color: "var(--pt-primary)" }}>
-          {visibility.engines ? <BlendedInline score={visibility.score} engines={visibility.engines} /> : DASH}
-          {delta !== null && (
+          {visibility.engines ? <BlendedInline score={visibility.score} engines={visibility.engines} /> : visibility.score === null ? DASH : <span className="text-xs font-normal opacity-70" data-blend-withheld={withheld}>{BLEND_WITHHELD_COPY[withheld]}</span>}
+          {delta !== null && visibility.engines && (
             <span className="ml-2 text-[13px] font-medium">
               {delta > 0 ? "▲ +" : delta < 0 ? "▼ −" : "▬ "}
               {Math.abs(delta).toFixed(1)} ({timeframe})

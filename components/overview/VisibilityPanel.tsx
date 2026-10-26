@@ -10,7 +10,6 @@ import { cx } from "@/components/ui/cx";
  * `cadence_runs_per_cycle`, plus its own last scan (FR-OVW-07).
  */
 export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards; timeZone: string; promptsHref: string }) {
-  const b = sc.blended;
   const [first, ...rest] = sc.engines;
   const latest = sc.engines.map((e) => e.last_captured_at).filter((x): x is string => !!x).sort().at(-1) ?? null;
   return (
@@ -25,7 +24,7 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
       </header>
       <div className="grid gap-4 p-4 md:grid-cols-[220px_1fr]">
         {first ? (
-          <BlendedScore blended={b} engines={[first, ...rest]} timeframe={sc.timeframe} blend={sc.blend} promptsHref={promptsHref} />
+          <BlendedScore blended={sc.blended} engines={[first, ...rest]} timeframe={sc.timeframe} blend={sc.blend} promptsHref={promptsHref} />
         ) : (
           // No engine has produced a score, so there is nothing to blend: the blend is not shown on its own.
           <p className="rounded-md border border-line p-4 text-[13px] text-muted">No engine has been measured yet, so there is no blended score.</p>

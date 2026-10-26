@@ -330,9 +330,26 @@ describe("STORY-087 Honesty AC3: the portal KPI carries the per-engine set", () 
     const bare = <PortalKpis visibility={61} delta={null} sentiment={null} citations={null} timeframe="30d" />;
     expect(bare).toBeTruthy();
   });
-  it("STORY-087 scenario 9: with no per-engine set the portal Visibility is a dash, never a lone blend", () => {
-    render(<PortalKpis visibility={{ score: 61, engines: null }} delta={null} sentiment={null} citations={null} timeframe="30d" />);
+  it("STORY-087 scenario 9: with no per-engine set the portal blend is withheld with its reason, not a dash, and its delta is suppressed", () => {
+    render(<PortalKpis visibility={{ score: 61, engines: null }} delta={4.2} sentiment={null} citations={null} timeframe="30d" />);
     expect(screen.queryByText(/61/)).toBeNull();
+    expect(screen.queryByText(/4\.2/)).toBeNull();
+    expect(screen.queryByText(/▲/)).toBeNull();
+    expect(screen.getByText(/By-engine tab, which isn't part of this report/)).toBeTruthy();
+  });
+  it("STORY-087 scenario 9: a loading or failed engine read says so (a dash means not measured)", () => {
+    const { rerender } = render(<PortalKpis visibility={{ score: 61, engines: null }} withheld="loading" delta={4.2} sentiment={null} citations={null} timeframe="30d" />);
+    expect(screen.getByText(/Loading the engine scores/)).toBeTruthy();
+    rerender(<PortalKpis visibility={{ score: 61, engines: null }} withheld="error" delta={4.2} sentiment={null} citations={null} timeframe="30d" />);
+    expect(screen.getByText(/Engine scores couldn't be loaded/)).toBeTruthy();
+    expect(screen.queryByText(/4\.2/)).toBeNull();
+  });
+  it("STORY-087 scenario 9: an unmeasured portal score is a dash, and the delta follows only when the blend is shown beside its engines", () => {
+    const { container, rerender } = render(<PortalKpis visibility={{ score: null, engines: null }} delta={4.2} sentiment={null} citations={null} timeframe="30d" />);
+    expect(container.textContent).toContain("—");
+    expect(screen.queryByText(/4\.2/)).toBeNull();
+    rerender(<PortalKpis visibility={{ score: 61, engines: [{ key: "gemini", name: "Gemini", score: 58 }] }} delta={4.2} sentiment={null} citations={null} timeframe="30d" />);
+    expect(screen.getByText(/4\.2/)).toBeTruthy();
   });
   it("STORY-087 scenario 9: a project row without engine scores shows a dash, not its blend", () => {
     render(<ProjectBlend row={{ visibility_blended: 40, engine_scores: [] }} />);
