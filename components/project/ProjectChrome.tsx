@@ -13,13 +13,13 @@ import { minPlanFor, PLAN_NAME, type Tier } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { ent } from "@/lib/session";
 import type { Timeframe } from "@/lib/stores/useFilterStore";
-import { useLiveStore } from "@/lib/stores/useLiveStore";
 import { Icon } from "@/components/ui/Icon";
 import { Pop } from "@/components/ui/Overlay";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { pauseLabel, pausedByDowngrade } from "@/lib/billing/plan-change";
 import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
+import { useDegradedEngines } from "./useDegradedEngines";
 import { useProject, useProjectFilters } from "./useProject";
 
 /**
@@ -36,7 +36,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
   const search = useSearchParams();
   const { slug, project, loading, ents, projects, ws } = useProject();
   const { filters, set } = useProjectFilters(slug);
-  const degraded = useLiveStore((s) => s.degradedEngines);
+  const degraded = useDegradedEngines(ws);
   // The plan's engine set (filter options) — the default Command Center summary, shared from cache.
   const planEngines = useQuery({
     queryKey: qk.summary(ws ?? ""),
