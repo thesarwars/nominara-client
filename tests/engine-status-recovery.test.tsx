@@ -134,6 +134,23 @@ describe("STORY-031 AC7/AC11 · an engine.degraded frame, handled in the bridge'
     expect(await statusPip()).toHaveTextContent("tracking");
   });
 
+  it("once the warning has cleared, the re-reading stops: a recovered engine's stale push does not keep the page polling", async () => {
+    render(page(<ProjectChrome><p>content</p></ProjectChrome>));
+    await waitFor(() => expect(getEngineStatus).toHaveBeenCalledTimes(1));
+    entries = [{ engine_key: "gemini", status: "degraded", circuit_state: "open", unavailable_since: "2026-10-26T08:00:00.000Z" }, healthy("chatgpt")];
+    act(() => emit(degradedFrame("gemini")));
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("degraded — Gemini"));
+    entries = [healthy("gemini"), healthy("chatgpt")];
+    await pastOneInterval();
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("tracking"));
+    const reads = getEngineStatus.mock.calls.length;
+
+    await pastOneInterval();
+    await pastOneInterval();
+
+    expect(getEngineStatus).toHaveBeenCalledTimes(reads);
+  });
+
   it("control: when the frame's re-read fails, the push still shows the warning", async () => {
     render(page(<ProjectChrome><p>content</p></ProjectChrome>));
     await waitFor(() => expect(getEngineStatus).toHaveBeenCalledTimes(1));
