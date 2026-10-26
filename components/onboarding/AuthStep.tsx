@@ -158,7 +158,7 @@ export function AuthStep() {
       <div className="rounded-lg border border-line bg-surface p-5">
         <div role="tablist" aria-label="Account" className="mb-5 grid grid-cols-2 rounded-md bg-surface-2 p-1 text-[13px] font-medium">
           {(["sign_in", "sign_up"] as const).map((m) => (
-            <button key={m} role="tab" aria-selected={mode === m} onClick={() => (setMode(m), setError(null))} className={cx("h-8 rounded", mode === m ? "bg-surface text-fg shadow-sm" : "text-muted")}>
+            <button key={m} role="tab" aria-selected={mode === m} onClick={() => (setMode(m), setError(null))} className={cx("h-8 rounded", mode === m ? "bg-surface text-fg shadow-sm" : "text-fg-2")}>
               {m === "sign_in" ? "Sign in" : "Sign up"}
             </button>
           ))}
@@ -166,7 +166,7 @@ export function AuthStep() {
 
         {signUp ? otpBlock : passkeyFirst ? passkeyBlock : otpBlock}
 
-        <div className="my-5 flex items-center gap-3 text-[12px] text-subtle">
+        <div className="my-5 flex items-center gap-3 text-[12px] text-muted">
           <span className="h-px flex-1 bg-line" /> or continue with <span className="h-px flex-1 bg-line" />
         </div>
         <div className="grid grid-cols-3 gap-2">

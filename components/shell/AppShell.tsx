@@ -78,14 +78,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onOpenCommand={() => setCmd(true)} onOpenMenu={() => setDrawer(true)} />
         {ws && <RealtimeBridge ws={ws} />}
-        {me.isLoading ? (
-          <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
-            <Skeleton className="h-8 w-64" />
-            <Skeleton className="h-40 w-full" />
-          </div>
-        ) : (
-          children
-        )}
+        <main className="flex min-w-0 flex-1 flex-col">
+          {me.isLoading ? (
+            <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+              <Skeleton className="h-8 w-64" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </div>
       <CommandBar open={cmd} onOpenChange={setCmd} />
     </div>

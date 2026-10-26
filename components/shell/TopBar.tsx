@@ -27,7 +27,7 @@ export function TopBar({ onOpenCommand, onOpenMenu }: { onOpenCommand: () => voi
         <button
           type="button"
           onClick={onOpenCommand}
-          className="flex h-9 max-w-md flex-1 items-center gap-2 rounded-md border border-line bg-surface-2 px-3 text-left text-[13px] text-muted hover:border-line-strong"
+          className="flex h-9 max-w-md flex-1 items-center gap-2 rounded-md border border-line bg-surface-2 px-3 text-left text-[13px] text-fg-2 hover:border-line-strong"
         >
           <Icon name="search" size={15} />
           <span className="flex-1 truncate">Ask or command…</span>
