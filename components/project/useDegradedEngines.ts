@@ -6,7 +6,7 @@ import type { EngineStatus } from "@/lib/api/contract";
 import { getEngineStatus } from "@/lib/api/engines";
 import { unwrap } from "@/lib/api/errors";
 import { qk, STALE } from "@/lib/query/keys";
-import { nextObservation, useLiveStore } from "@/lib/stores/useLiveStore";
+import { type DegradedPush, nextObservation, useLiveStore } from "@/lib/stores/useLiveStore";
 
 /**
  * STORY-031 AC7/AC11 — the engines to render with a warning on the engine pip, engine-key -> "since".
@@ -60,16 +60,23 @@ export function availabilityFromStatus(status: EngineStatus, requestedAt = 0): S
 
 const selectAvailability = (read: StatusRead): StatusView => availabilityFromStatus(read.status, read.requestedAt);
 
-/** True when the read itself reports any engine the pip would warn about. */
-const readWarns = (read: StatusRead | undefined): boolean => {
-  if (!read) return false;
-  const v = availabilityFromStatus(read.status);
-  return Object.keys(v.degraded).length > 0 || Object.keys(v.delayed).length > 0;
-};
+/** The read merged with the realtime pushes: a read requested after a push, which reported that engine, has the last word on it. */
+function merge(view: StatusView | undefined, live: Record<string, DegradedPush>): EngineAvailability {
+  const degraded = { ...(view?.degraded ?? {}) };
+  const delayed = { ...(view?.delayed ?? {}) };
+  for (const [engine, push] of Object.entries(live)) {
+    if (view && view.requestedAt > push.observedAt && view.reported.includes(engine)) continue;
+    degraded[engine] = push.since;
+    delete delayed[engine];
+  }
+  return { degraded, delayed };
+}
+
+/** True while the merged view shows any warning: only then is the status re-read (a push the read has overruled does not count). */
+const showsWarning = (v: EngineAvailability): boolean => Object.keys(v.degraded).length > 0 || Object.keys(v.delayed).length > 0;
 
 export function useDegradedEngines(ws: string | null | undefined): EngineAvailability {
   const live = useLiveStore((s) => s.degradedEngines);
-  const pushed = Object.keys(live).length > 0;
   const server = useQuery({
     queryKey: qk.engineStatus(ws ?? ""),
     queryFn: async (): Promise<StatusRead> => {
@@ -78,19 +85,12 @@ export function useDegradedEngines(ws: string | null | undefined): EngineAvailab
     },
     enabled: !!ws,
     staleTime: STALE.engineStatus,
-    refetchInterval: (query) => (pushed || readWarns(query.state.data) ? STALE.engineStatus : false),
+    refetchInterval: (query) => {
+      const read = query.state.data;
+      return showsWarning(merge(read && selectAvailability(read), live)) ? STALE.engineStatus : false;
+    },
     select: selectAvailability,
   });
   const data = server.data;
-  return useMemo(() => {
-    const degraded = { ...(data?.degraded ?? {}) };
-    const delayed = { ...(data?.delayed ?? {}) };
-    for (const [engine, push] of Object.entries(live)) {
-      // A read fetched after the push, which reported this engine, has the last word on it.
-      if (data && data.requestedAt > push.observedAt && data.reported.includes(engine)) continue;
-      degraded[engine] = push.since;
-      delete delayed[engine];
-    }
-    return { degraded, delayed };
-  }, [data, live]);
+  return useMemo(() => merge(data, live), [data, live]);
 }
