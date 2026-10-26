@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GrowthMap, Milestone } from "@/lib/api/contract";
 
 /**
@@ -31,6 +31,7 @@ import { GrowthMapPanel } from "@/components/overview/GrowthMapPanel";
 beforeEach(() => {
   calls.length = 0;
 });
+afterEach(cleanup);
 
 const milestone = (kind: string, over: Partial<Milestone> = {}): Milestone => ({
   milestone_id: `m-${kind}`,
@@ -101,7 +102,8 @@ describe("STORY-066 AC1/AC2 · the request", () => {
     await getGrowthMap("p1", { timeframe: "24h", engines: "" });
     await getGrowthMap("p1", { timeframe: "365d", engines: "gemini" });
     expect(calls.map((c) => c.init!.params!.query)).toEqual([
-      { timeframe: "24h", engines: "", entities: "brand,competitors" },
+      // `params` drops an empty value (lib/api/transport.ts), so an unfiltered request carries no `engines` at all.
+      { timeframe: "24h", entities: "brand,competitors" },
       { timeframe: "365d", engines: "gemini", entities: "brand,competitors" },
     ]);
   });

@@ -23,7 +23,8 @@ export async function getGrowthMap(projectId: string, q: AnalyticsQuery): Promis
   return settle(
     c.GET(
       "/v1/projects/{id}/growth-map",
-      params({ id: projectId }, { timeframe: q.timeframe, engines: q.engines, entities: "brand,competitors", granularity: "day" }),
+      // STORY-066 — no `granularity`: the server auto-selects it from the timeframe, and a mismatched one is a 400.
+      params({ id: projectId }, { timeframe: q.timeframe, engines: q.engines, entities: "brand,competitors" }),
     ),
   );
 }

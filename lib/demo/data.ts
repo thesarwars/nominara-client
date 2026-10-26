@@ -191,8 +191,123 @@ export function scorecards(p: DemoProject, plan: Tier, f: Filters, timezone: str
   return { project_id: p.id, timeframe: f.timeframe as Scorecards["timeframe"], window, engines: list, blended, blend: { policy: "all_measured_engines", live_engines: 0, demo_engines: list.filter((x) => x.data_source === "demo").length, mixed_engines: 0 } };
 }
 
+/** STORY-066 — the API's §13 auto-selection (nominara-api contracts/analytics/growth-map-response.schema.ts GROWTH_MAP_GRANULARITY). */
+export const GROWTH_MAP_GRANULARITY: Record<string, GrowthMap["granularity"]> = { "24h": "hour", "7d": "day", "30d": "day", "90d": "day", "180d": "week", "365d": "week" };
+const LONG_DAYS: Record<string, number> = { "180d": 180, "365d": 365 };
+const HOUR = 3_600_000;
+
+/**
+ * The growth map as nominara-api serves it (growth-map.service.ts): `24h` by the hour, `7d/30d/90d` by the day, and
+ * `180d/365d` by the week, each week the MEAN of its measured daily values (never a resampled last value) and a week
+ * with no measured day null.
+ */
 export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: string, now = Date.now()): GrowthMap {
-  const days = TF_DAYS[f.timeframe] ?? 90;
+  if (f.timeframe === "24h") return hourlyGrowthMap(p, plan, f, timezone, now);
+  const longDays = LONG_DAYS[f.timeframe];
+  if (longDays === undefined) return dailyGrowthMap(p, plan, f, timezone, now);
+  // The daily curve ends at the latest (7d) score, so a week and the 7d chart plot the same days identically.
+  return weeklyGrowthMap(dailyGrowthMap(p, plan, { ...f, timeframe: "7d" }, timezone, now, longDays));
+}
+
+const meanOf = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const medianOf = (values: number[]): number | null => {
+  const xs = [...values].sort((a, b) => a - b);
+  return xs.length ? (xs.length % 2 ? xs[(xs.length - 1) / 2]! : (xs[xs.length / 2 - 1]! + xs[xs.length / 2]!) / 2) : null;
+};
+
+/** Contiguous null runs of the brand series as `no_capture` gaps, over whatever the bucket labels are. */
+function nullRuns(points: GrowthMap["series"][number]["points"], endOf: (label: string) => string = (l) => l): GrowthMap["annotations"]["data_gaps"] {
+  const gaps: GrowthMap["annotations"]["data_gaps"] = [];
+  for (const pt of points) {
+    if (pt.visibility_score !== null) continue;
+    const last = gaps.at(-1);
+    const prevIdx = points.indexOf(pt) - 1;
+    if (last && prevIdx >= 0 && points[prevIdx]!.visibility_score === null) last.to = endOf(pt.d);
+    else gaps.push({ from: pt.d, to: endOf(pt.d), reason: "no_capture", engines: [] });
+  }
+  return gaps;
+}
+
+function weeklyGrowthMap(daily: GrowthMap): GrowthMap {
+  const labels = daily.series[0]?.points.map((pt) => pt.d) ?? [];
+  const buckets: { start: number; end: number }[] = [];
+  for (let end = labels.length; end > 0; end -= 7) buckets.unshift({ start: Math.max(0, end - 7), end });
+  const series = daily.series.map((s) => ({
+    ...s,
+    points: buckets.map(({ start, end }) => {
+      const days = s.points.slice(start, end).filter((pt) => pt.visibility_score !== null);
+      if (!days.length) return { d: labels[start]!, visibility_score: null, sov: null, cells: 0, live_ratio: null };
+      return {
+        d: labels[start]!,
+        visibility_score: meanOf(days.map((pt) => pt.visibility_score!)),
+        sov: meanOf(days.map((pt) => pt.sov).filter((v): v is number => v !== null)),
+        cells: days.reduce((a, pt) => a + pt.cells, 0),
+        live_ratio: meanOf(days.map((pt) => pt.live_ratio).filter((v): v is number => v !== null)),
+      };
+    }),
+  }));
+  const endOf = (label: string) => labels[(buckets.find((b) => labels[b.start] === label)?.end ?? 1) - 1] ?? label;
+  return {
+    ...daily,
+    granularity: "week",
+    series,
+    annotations: { ...daily.annotations, data_gaps: nullRuns(series[0]?.points ?? [], endOf) },
+    point_count: series.reduce((a, s) => a + s.points.length, 0),
+  };
+}
+
+function hourlyGrowthMap(p: DemoProject, plan: Tier, f: Filters, timezone: string, now: number): GrowthMap {
+  const today = dailyGrowthMap(p, plan, { ...f, timeframe: "7d" }, timezone, now);
+  const current = Math.floor(now / HOUR) * HOUR;
+  const hours = Array.from({ length: 24 }, (_, i) => current - (23 - i) * HOUR);
+  const label = (t: number) => new Date(t).toISOString().replace(".000Z", "Z");
+  const measured = (t: number) => p.profile !== null && p.lastRunAt !== null && t <= p.lastRunAt;
+  const series = today.series
+    .filter((s) => s.entity_type !== "derived")
+    .map((s) => {
+      const base = [...s.points].reverse().find((pt) => pt.visibility_score !== null)?.visibility_score ?? null;
+      return {
+        ...s,
+        points: hours.map((t) => {
+          if (base === null || !measured(t)) return { d: label(t), visibility_score: null, sov: null, cells: 0, live_ratio: null };
+          const v = round1(clamp(base + (rng(hash(`${s.series_id}|${p.id}|${t}`))() - 0.5) * 1.6, 0, 100));
+          return { d: label(t), visibility_score: v, sov: s.entity_type === "brand" ? round1(v / 2.2) / 100 : null, cells: 4, live_ratio: s.entity_type === "brand" ? 0.7 : null };
+        }),
+      };
+    });
+  const competitors = series.filter((s) => s.entity_type === "competitor");
+  if (competitors.length) {
+    series.push({
+      series_id: "competitor_baseline",
+      label: "Competitor Baseline (median)",
+      entity_type: "derived",
+      color_role: "baseline",
+      data_source: competitors[0]!.data_source,
+      points: hours.map((t, i) => {
+        const m = medianOf(competitors.map((c) => c.points[i]!.visibility_score).filter((v): v is number => v !== null));
+        return { d: label(t), visibility_score: m === null ? null : round1(m), sov: null, cells: m === null ? 0 : 4 * competitors.length, live_ratio: null };
+      }),
+    });
+  }
+  const brand = series[0]?.points ?? [];
+  const scored = brand.filter((pt) => pt.visibility_score !== null);
+  const start = scored[0]?.visibility_score ?? null;
+  const end = scored.at(-1)?.visibility_score ?? null;
+  const windowEnd = current + HOUR;
+  return {
+    ...today,
+    granularity: "hour",
+    timeframe: { from: label(hours[0]!), to: label(hours[23]!), timezone },
+    series,
+    milestones: today.milestones.filter((m) => Date.parse(m.occurred_at) >= hours[0]! && Date.parse(m.occurred_at) < windowEnd),
+    annotations: { data_gaps: nullRuns(brand), cadence_changes: [], scoring_version_changes: [] },
+    summary: { ...today.summary, visibility_start: start, visibility_end: end, visibility_delta: start !== null && end !== null ? round1(end - start) : null, competitor_gap_start: null, competitor_gap_end: null },
+    point_count: series.reduce((a, s) => a + s.points.length, 0),
+  };
+}
+
+function dailyGrowthMap(p: DemoProject, plan: Tier, f: Filters, timezone: string, now = Date.now(), windowDays?: number): GrowthMap {
+  const days = windowDays ?? TF_DAYS[f.timeframe] ?? 90;
   const today = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
   const start = Math.max(today - (days - 1) * DAY, Date.UTC(new Date(p.createdAt).getUTCFullYear(), new Date(p.createdAt).getUTCMonth(), new Date(p.createdAt).getUTCDate()));
   const sc = scorecards(p, plan, f, timezone, now);

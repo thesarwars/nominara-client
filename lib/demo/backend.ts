@@ -12,7 +12,7 @@ import type { Fingerprint } from "@/lib/api/pending";
 import type { Me, Persona, WorkspaceSummaryWire } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
 import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
-import { growthMap, scorecards, summaryRow, topicWire } from "./data";
+import { GROWTH_MAP_GRANULARITY, growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
 import { hash, rng, round1 } from "./random";
@@ -648,7 +648,11 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       const ws = workspaceOf(ctx)!;
-      return p ? json(growthMap(p, ws.plan, { ...filters(ctx.url), timeframe: ctx.url.searchParams.get("timeframe") ?? "90d" }, ws.timezone)) : problem(404, "not_found", "Project not found.");
+      const timeframe = ctx.url.searchParams.get("timeframe") ?? "90d";
+      // STORY-066 — as the API: granularity is auto-selected, and one the timeframe does not select is refused.
+      const granularity = ctx.url.searchParams.get("granularity");
+      if (granularity !== null && granularity !== GROWTH_MAP_GRANULARITY[timeframe]) return problem(400, "validation_failed", `timeframe ${timeframe} is served at ${GROWTH_MAP_GRANULARITY[timeframe] ?? "no"} granularity`);
+      return p ? json(growthMap(p, ws.plan, { ...filters(ctx.url), timeframe }, ws.timezone)) : problem(404, "not_found", "Project not found.");
     },
   ],
   // tracking

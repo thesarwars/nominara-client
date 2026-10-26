@@ -37,6 +37,15 @@ export type ScorecardEntry = Scorecards["blended"];
 export type GrowthMap = DataOf<paths["/v1/projects/{id}/growth-map"]["get"]>;
 export type GrowthSeries = GrowthMap["series"][number];
 export type Milestone = GrowthMap["milestones"][number];
+export type GrowthMapGranularity = GrowthMap["granularity"];
+/**
+ * STORY-066 — the growth-map query's timeframes. The OpenAPI document carries no query parameters, so this list is
+ * read from `nominara-api` `contracts/analytics/growth-map-response.schema.ts` (`growthMapTimeframeSchema`); the
+ * granularity is never sent — the server auto-selects it (24h → hour, ≤90d → day, >90d → week) and a mismatched one
+ * is a 400.
+ */
+export const GROWTH_MAP_TIMEFRAMES = ["24h", "7d", "30d", "90d", "180d", "365d"] as const;
+export type GrowthMapTimeframe = (typeof GROWTH_MAP_TIMEFRAMES)[number];
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;
 export type Run = DataOf<paths["/v1/runs/{id}"]["get"]>;
 export type UndoRunResult = DataOf<paths["/v1/runs/{id}/undo"]["post"]>;
