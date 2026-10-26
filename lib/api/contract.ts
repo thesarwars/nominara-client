@@ -238,3 +238,6 @@ export type Goal = DataOf<paths["/v1/projects/{id}/goals"]["get"]>[number];
 export type CreateGoalBody = BodyOf<paths["/v1/projects/{id}/goals"]["post"]>;
 export type RenderingQuality = DataOf<paths["/v1/projects/{id}/rendering-quality"]["get"]>;
 export type RenderingAttribute = RenderingQuality["blended"]["attributes"][number];
+/** STORY-031 AC7/AC11 — GET /v1/engines/status: per-engine catalog status + live breaker state (global data, any member). */
+export type EngineStatus = DataOf<paths["/v1/engines/status"]["get"]>;
+export type EngineStatusEntry = EngineStatus["engines"][number];
