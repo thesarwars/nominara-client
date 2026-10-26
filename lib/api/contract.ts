@@ -186,7 +186,10 @@ export type CompetitorPanel = DataOf<paths["/v1/projects/{id}/competitors/panel"
 export type SourceIndex = DataOf<paths["/v1/projects/{id}/sources"]["get"]>;
 export type Playbook = DataOf<paths["/v1/projects/{id}/sources/{domain}/playbook"]["get"]>;
 export type AgencyThemes = DataOf<paths["/v1/agency/theme"]["get"]>;
-export type AgencyTheme = AgencyThemes[number];
+/** What the agency's editor reads and writes: the portal theme plus the two email fields (STORY-100 AC10). */
+export type AgencyThemeAdmin = AgencyThemes[number];
+/** What a portal viewer is sent: the editor's theme WITHOUT the agency's mail configuration. */
+export type AgencyTheme = Omit<AgencyThemeAdmin, "email_from_name" | "email_reply_to">;
 export type CheckoutSessionBody = BodyOf<paths["/v1/billing/checkout-session"]["post"]>;
 export type CheckoutSession = DataOf<paths["/v1/billing/checkout-session"]["post"]>;
 export type ShareToken = DataOf<paths["/v1/share-tokens"]["get"]>[number];
