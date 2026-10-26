@@ -57,9 +57,21 @@ export function loosened(baselineEntries: Record<string, number>, atBase: Record
 function git(...args: string[]): string {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 }
+/** The ref the branch is compared with: origin/main, or LITERAL_BASE_REF when a CI checkout names it differently. */
+export function baseRef(env: Record<string, string | undefined> = process.env): string {
+  return env.LITERAL_BASE_REF?.trim() || "origin/main";
+}
+/** The merge base with `ref`. An unresolvable ref THROWS, never skips: a silent skip would switch the anti-loosening check off exactly in the shallow CI clone where it matters. */
+export function mergeBaseWith(ref: string, run: (...args: string[]) => string): string {
+  try {
+    return run("merge-base", "HEAD", ref).trim();
+  } catch (e) {
+    throw new Error(`The literal ratchet cannot resolve a merge base with ${ref} (${e instanceof Error ? e.message.split("\n")[0] : String(e)}). Fetch full history (actions/checkout fetch-depth: 0) or set LITERAL_BASE_REF to a ref that exists; this check is never skipped.`, { cause: e });
+  }
+}
 /** The literal count of every baseline-eligible file at the merge base with origin/main, or null when HEAD is the base (nothing to compare on main itself). */
 function countsAtMergeBase(): Record<string, number> | null {
-  const base = git("merge-base", "HEAD", "origin/main").trim();
+  const base = mergeBaseWith(baseRef(), git);
   if (base === git("rev-parse", "HEAD").trim()) return null;
   const names = git("ls-tree", "-r", "--name-only", base, "components", "app").split("\n").filter((f) => /\.tsx?$/.test(f));
   // one `git cat-file --batch` for every file: a process per file takes long enough to flirt with the test timeout
@@ -111,6 +123,20 @@ describe("STORY-087 scenario 2: no new hardcoded spacing or font size (ratchet u
     const atBase = countsAtMergeBase();
     if (atBase === null) return; // HEAD is the base (main itself): the committed baseline is the reference
     expect(loosened(baseline, atBase)).toEqual([]);
+  });
+
+  it("STORY-087 scenario 2: an unresolvable base ref fails loudly instead of skipping the loosening check", () => {
+    const shallow = () => { throw new Error("fatal: Not a valid object name origin/main"); };
+    expect(() => mergeBaseWith("origin/main", shallow)).toThrow(/cannot resolve a merge base with origin\/main.*never skipped/s);
+    expect(mergeBaseWith("origin/main", () => "abc123\n")).toBe("abc123");
+    expect(baseRef({})).toBe("origin/main");
+    expect(baseRef({ LITERAL_BASE_REF: "upstream/main" })).toBe("upstream/main");
+  });
+
+  it("STORY-087 scenario 2: the CI checkout of the app has the history the merge base needs", () => {
+    const wf = readFileSync(join(ROOT, ".github/workflows/gates.yml"), "utf8");
+    const app = wf.split("- name: Check out the app")[1]!.split("- name:")[0]!;
+    expect(app).toMatch(/fetch-depth:\s*0\b/);
   });
 
   it("STORY-087 scenario 2 (control): a baseline above the merge-base count, or naming a file the base did not have, is flagged", () => {

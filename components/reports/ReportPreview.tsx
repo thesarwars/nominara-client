@@ -6,6 +6,7 @@ import type { AuxAudit } from "@/lib/api/contract";
 import type { Task } from "@/lib/api/pending";
 import type { AgencyTheme, MethodologyFooter, ReportSection, SourceIndex } from "@/lib/api/contract";
 import { MethodologyFooterView } from "./MethodologyFooterView";
+import { BLEND_WITHHELD_COPY } from "@/lib/copy/metrics";
 import { DASH, fmtPct, fmtScore } from "@/lib/format";
 import { BlendedInline, blendOfScorecards } from "@/components/metrics";
 import { Skeleton } from "@/components/ui/States";
@@ -80,7 +81,7 @@ export function ReportPreview({
               <p>
                 {(() => {
                   const b = blendOfScorecards(sc);
-                  return b.engines ? <BlendedInline className="text-2xl" score={b.score} engines={b.engines} /> : <span className="tnum text-2xl font-semibold">{DASH}</span>;
+                  return b.engines ? <BlendedInline className="text-2xl" score={b.score} engines={b.engines} /> : b.score === null ? <span className="tnum text-2xl font-semibold">{DASH}</span> : <span className="text-sm opacity-70" data-blend-withheld="none">{BLEND_WITHHELD_COPY.none}</span>;
                 })()}{" "}
                 <span className="opacity-70">blended Visibility Score</span>
               </p>

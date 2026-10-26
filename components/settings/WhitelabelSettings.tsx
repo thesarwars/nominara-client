@@ -140,7 +140,7 @@ export function WhitelabelSettings() {
             </form>
             <div className="overflow-hidden rounded-lg border border-line" aria-label="Portal preview">
               <PortalFrame landmark={false} theme={theme} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} title={`${first?.name ?? "Your client"} — AI visibility`} subtitle="Preview of the client portal" footer={null} tz={tz}>
-                <PortalKpis visibility={blendOfProject(first)} delta={null} sentiment={null} citations={null} timeframe="90d" />
+                <PortalKpis visibility={blendOfProject(first)} withheld="none" delta={null} sentiment={null} citations={null} timeframe="90d" />
               </PortalFrame>
             </div>
           </div>

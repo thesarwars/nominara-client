@@ -8,6 +8,7 @@ import { CostButton } from "@/components/cost/CostButton";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { ShortfallPanel } from "@/components/cost/ShortfallPanel";
 import { BlendedInline, BlendedScore, MetricLabel, ProjectBlend } from "@/components/metrics";
+import { ReportPreview } from "@/components/reports/ReportPreview";
 import { PortalFrame, PortalKpis } from "@/components/portal/PortalFrame";
 import { Sparkline } from "@/components/metrics/Sparkline";
 import { MatrixCell } from "@/components/prompts/MatrixCell";
@@ -15,7 +16,7 @@ import { DensityToggle } from "@/components/ui/DensityToggle";
 import { EngineRow } from "@/components/tools/RunResult";
 import type { ActionItem, MatrixCell as Cell, Scorecards } from "@/lib/api/contract";
 import type { ScanEngineResult } from "@/lib/api/pending";
-import { METRIC_COPY } from "@/lib/copy/metrics";
+import { BLEND_WITHHELD_COPY, METRIC_COPY } from "@/lib/copy/metrics";
 import { effectiveDensity } from "@/lib/design/density";
 import { fmtDateTime, fmtInt, fmtScore, fmtUtc } from "@/lib/format";
 import { useWorkspaceStore } from "@/lib/stores/useWorkspaceStore";
@@ -115,7 +116,7 @@ describe("STORY-087 scenario 12 / Honesty AC6: a metric definition lives only in
 });
 
 describe("STORY-087 Honesty AC7: share_of_voice and category_share define themselves on hover", () => {
-  it.each(["share_of_voice", "category_share"] as const)("STORY-087 scenario 12: hovering %s opens its definition from the copy constants", async (k) => {
+  it.each(["share_of_voice", "category_share"] as const)("STORY-087 Honesty AC7: hovering %s opens its definition from the copy constants", async (k) => {
     const user = userEvent.setup();
     render(<MetricLabel k={k} />);
     await user.hover(screen.getByRole("button", { name: METRIC_COPY[k].label }));
@@ -325,6 +326,18 @@ describe("STORY-087 Honesty AC3: an inline blend carries the per-engine set too"
 });
 
 describe("STORY-087 Honesty AC3: the portal KPI carries the per-engine set", () => {
+  const preview = (b: Scorecards["blended"]) =>
+    render(<ReportPreview projectName="Acme" timeframe="30d" sections={["overview"]} hideCompetitors={false} theme={null} footer={undefined} sc={{ blended: b, engines: [] } as unknown as Scorecards} gm={undefined} tasks={undefined} sources={undefined} audit={undefined} competitors={[]} tz="UTC" />);
+  it("STORY-087 Honesty AC3: the report preview says a blend with no engine scores is withheld, and a dash only when nothing was measured", () => {
+    const { unmount } = preview(blended({ visibility_score: 58.4 }));
+    expect(screen.getByText(BLEND_WITHHELD_COPY.none)).toBeInTheDocument();
+    unmount();
+    preview(blended({ visibility_score: null }));
+    expect(screen.queryByText(BLEND_WITHHELD_COPY.none)).not.toBeInTheDocument();
+  });
+  it("STORY-087 Honesty AC3: the operator's white-label preview does not blame a tab the operator can see", () => {
+    expect(src("components/settings/WhitelabelSettings.tsx")).toMatch(/<PortalKpis[^>]*withheld="none"/);
+  });
   it("STORY-087 scenario 9: a bare blended number is not accepted as the portal Visibility figure", () => {
     // @ts-expect-error the portal KPI takes a blend with its engines, not a bare number
     const bare = <PortalKpis visibility={61} delta={null} sentiment={null} citations={null} timeframe="30d" />;

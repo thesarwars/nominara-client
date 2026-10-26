@@ -7,7 +7,7 @@ import { AUTHED_ROUTES, PORTAL_ROUTES, PUBLIC_ROUTES } from "./a11y-routes";
  * STORY-087 scenario 20 / NFR-UI-01: the automated accessibility pass over every route. Serious and critical
  * violations (and any landmark violation) fail the build; nothing is excluded to make a route pass.
  *
- * Severity policy (pending an owner decision; the AC says "blocks the build" without naming a level): serious and critical block,
+ * Severity policy (default adopted, not yet confirmed by the owner: decisions item 4 covers the dependency and the every-route run, not the level): serious and critical block,
  * moderate and minor are recorded as test annotations so they are visible in every report instead of passing unseen. CI blocking
  * itself stays open until a working CI exists (STORY-087 status table).
  */
