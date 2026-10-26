@@ -2,12 +2,12 @@
 
 import type { ApiResult, MethodologyFooter, ScheduleDelivery, ScheduledReport, ScheduledReportBody, MintShareTokenBody, ReportExport, ReportExportBody } from "./contract";
 import type { MintedShareToken, ShareToken, ShareTokenView } from "./contract";
-import type { AgencyTheme } from "./contract";
+import type { AgencyThemeAdmin } from "./contract";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, settle } from "./transport";
 
-export async function listThemes(): Promise<ApiResult<AgencyTheme[]>> {
-  return readAllPages<AgencyTheme>((cursor) => settle<AgencyTheme[]>(client().then((c) => c.GET("/v1/agency/theme", params({}, { cursor })))), "The theme list did not end.");
+export async function listThemes(): Promise<ApiResult<AgencyThemeAdmin[]>> {
+  return readAllPages<AgencyThemeAdmin>((cursor) => settle<AgencyThemeAdmin[]>(client().then((c) => c.GET("/v1/agency/theme", params({}, { cursor })))), "The theme list did not end.");
 }
 
 /** The non-removable footer, generated server-side for this project and timeframe (NFR-AGY-05). */

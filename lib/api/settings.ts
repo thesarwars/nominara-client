@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyTheme, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeAdmin, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain, GscConnection } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -134,7 +134,7 @@ export async function disconnectGsc(): Promise<ApiResult<null>> {
   return pending<null>("DELETE", "/integrations/gsc");
 }
 
-export async function saveTheme(body: AgencyThemeBody): Promise<ApiResult<AgencyTheme>> {
+export async function saveTheme(body: AgencyThemeBody): Promise<ApiResult<AgencyThemeAdmin>> {
   return settle((await client()).PUT("/v1/agency/theme", { body }));
 }
 

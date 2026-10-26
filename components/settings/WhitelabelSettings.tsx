@@ -4,7 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import Link from "next/link";
 import { useState } from "react";
 import { PICKER_FALLBACK } from "@/lib/design/theme-defaults";
-import type { AgencyTheme } from "@/lib/api/contract";
+import type { AgencyThemeAdmin } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { getShareTokenViews, listSchedules, listShareTokens, listThemes, revokeShareToken } from "@/lib/api/reports";
 import { saveTheme } from "@/lib/api/settings";
@@ -42,7 +42,7 @@ export function WhitelabelSettings() {
   const themes = useQuery({ queryKey: qk.themes(ws ?? ""), queryFn: async () => unwrap(await listThemes()), enabled: !!ws });
   const tokens = useQuery({ queryKey: qk.shareTokens(ws ?? ""), queryFn: async () => unwrap(await listShareTokens()), enabled: !!ws });
   const schedules = useQuery({ queryKey: qk.schedules(ws ?? ""), queryFn: async () => unwrap(await listSchedules()), enabled: !!ws });
-  const [draft, setDraft] = useState<Partial<AgencyTheme>>({});
+  const [draft, setDraft] = useState<Partial<AgencyThemeAdmin>>({});
   const [contrastError, setContrastError] = useState<{ message: string; suggestion?: string } | null>(null);
   const [viewsOf, setViewsOf] = useState<string | null>(null);
   // The access log can outgrow any page: one page at a time, "Load more" follows the cursor.
@@ -106,6 +106,27 @@ export function WhitelabelSettings() {
               <label className="block">
                 <span className="mb-1 block text-fg-2">Logo URL</span>
                 <input value={theme.logo_url ?? ""} onChange={(e) => setDraft({ ...draft, logo_url: e.target.value || null })} placeholder="https:// — PNG, SVG or WebP, up to 2 MB" className={field} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-fg-2">Email sender name</span>
+                <input
+                  value={theme.email_from_name ?? ""}
+                  onChange={(e) => setDraft({ ...draft, email_from_name: e.target.value.trim() === "" ? null : e.target.value })}
+                  placeholder="Your agency's name — shown as the sender of scheduled reports"
+                  maxLength={80}
+                  className={field}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-fg-2">Email reply-to</span>
+                <input
+                  type="email"
+                  value={theme.email_reply_to ?? ""}
+                  onChange={(e) => setDraft({ ...draft, email_reply_to: e.target.value.trim() === "" ? null : e.target.value })}
+                  placeholder="Replies go here; left empty, no Reply-To is set"
+                  maxLength={254}
+                  className={field}
+                />
               </label>
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={theme.hide_nominara_brand} disabled={!canHide} onChange={(e) => setDraft({ ...draft, hide_nominara_brand: e.target.checked })} className="size-4 accent-[var(--n-primary)]" />
