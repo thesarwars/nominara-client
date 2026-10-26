@@ -15,6 +15,12 @@ import { expect, test, type Page } from "@playwright/test";
  *
  * The fixture carries a two-day brand gap, competitors and the median, a work pin, the three configuration pins,
  * a cadence change and a scoring-version boundary, so one baseline guards every mark this story draws.
+ *
+ * ⚠ THE BASELINE IS DARWIN-ONLY (`*-chromium-darwin.png`). Font rasterisation differs per platform, so a Linux run
+ * would find no baseline, and a tolerance wide enough to share one across platforms would hide a thin dashed segment —
+ * the very thing this spec guards. CI does not run Playwright today (`.github/workflows/gates.yml`: "Not run here:
+ * Playwright e2e"), so this is a local gate on the owner's machines. Adding e2e to CI must commit a Linux baseline
+ * generated in the CI image in the same change.
  */
 async function signInDemo(page: Page) {
   await page.goto("/onboarding/auth?mode=sign_in");
