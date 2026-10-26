@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { ActionItem } from "@/lib/api/contract";
 import type { Severity } from "@/lib/api/pending";
+import { ROW_PAD, useDensity } from "@/lib/design/density";
+import { DensityToggle } from "@/components/ui/DensityToggle";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { EmptyState, ErrorState, PartialBanner, Skeleton } from "@/components/ui/States";
@@ -58,6 +60,7 @@ export function ActionItems({
   loadingMore?: boolean;
   onLoadMore?: () => void;
 }) {
+  const density = useDensity("tasks");
   const [sev, setSev] = useState<string>("");
   const [kind, setKind] = useState<string>("");
   const [project, setProject] = useState<string>("");
@@ -110,6 +113,7 @@ export function ActionItems({
             </option>
           ))}
         </Select>
+        <DensityToggle surface="tasks" />
         {limit && (
           <Link href="/action-items" className="inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
             All items <Icon name="arrowRight" size={12} />
@@ -137,12 +141,12 @@ export function ActionItems({
               </PartialBanner>
             </div>
           )}
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-line" data-density={density}>
             {shown.map((i) => {
               const act = actionLink(i);
               const sv = i.severity ? SEV[i.severity] : null;
               return (
-                <li key={i.id} className="flex flex-wrap items-center gap-3 py-3">
+                <li key={i.id} className={cx("flex flex-wrap items-center gap-3", ROW_PAD[density])}>
                   {/* Absence is not a severity: an unrated task says so, it is never shown as "low". */}
                   <span className={cx("inline-flex w-20 shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold uppercase", sv?.cls ?? "bg-surface-2 text-muted")}>
                     <Icon name={i.severity === "critical" || i.severity === "high" ? "alert" : "flag"} size={11} />

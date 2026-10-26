@@ -9,6 +9,7 @@ import { ApiError, unwrap } from "@/lib/api/errors";
 import { rowRefusalText } from "@/lib/billing/plan-change";
 import { getTopics } from "@/lib/api/projects";
 import { createPrompt, getDisplacements, getMatrix, listPrompts, renameTopic, updatePrompt } from "@/lib/api/prompts";
+import { ROW_PAD, useDensity } from "@/lib/design/density";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
@@ -19,6 +20,7 @@ import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { inputCls } from "@/components/onboarding/Frame";
 import { PauseBadge } from "@/components/billing/PauseBadge";
 import { Button } from "@/components/ui/Button";
+import { DensityToggle } from "@/components/ui/DensityToggle";
 import { Icon } from "@/components/ui/Icon";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { RowMenu } from "@/components/ui/RowMenu";
@@ -44,6 +46,7 @@ function rowPresence(r: MatrixRow): number | null {
  * One matrix payload for the grid; the prompt list adds topic and stability per row.
  */
 export function PromptsSection() {
+  const density = useDensity("matrix");
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -308,6 +311,7 @@ export function PromptsSection() {
             <option value="priority">Sort: priority first</option>
             <option value="alpha">Sort: A–Z</option>
           </Select>
+          <DensityToggle surface="matrix" />
         </div>
 
         {matrix.isLoading ? (
@@ -322,7 +326,7 @@ export function PromptsSection() {
           <EmptyState title={matrix.data?.prompts.length ? "No prompts match these filters" : "No prompts yet"} body={matrix.data?.prompts.length ? "Clear a filter to see more." : "Generate a batch or add one by hand."} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-[13px]" aria-label="Prompt matrix">
+            <table className="w-full min-w-[920px] text-[13px]" aria-label="Prompt matrix" data-density={density}>
               <thead className="border-b border-line text-left text-[11px] text-muted">
                 <tr>
                   <th className="px-4 py-2 font-medium">Prompt</th>
@@ -347,7 +351,7 @@ export function PromptsSection() {
                   const gate = write.allowed ? {} : { disabled: true, reason: write.reason };
                   return (
                     <tr key={r.prompt_id} className={cx(meta?.status === "paused" && "opacity-60")}>
-                      <td className="max-w-[460px] px-4 py-2.5 align-top">
+                      <td className={cx("max-w-[460px] px-4 align-top", ROW_PAD[density])}>
                         <p className="text-fg">“{r.text}”</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
                           <span>{r.intent_archetype.replace(/_/g, " ")}</span>·<span>{r.funnel_stage}</span>
@@ -371,12 +375,12 @@ export function PromptsSection() {
                         </p>
                       </td>
                       {r.cells.map((c) => (
-                        <td key={c.engine_key} className="px-1 py-2 align-top">
+                        <td key={c.engine_key} className={cx("px-1 align-top", ROW_PAD[density])}>
                           <MatrixCell cell={c} timeZone={tz} onOpen={() => openCellUrl(r.prompt_id, c.engine_key)} />
                         </td>
                       ))}
-                      <td className="tnum px-2 py-2.5 text-right align-top text-fg-2">{presence === null ? "—" : presence.toFixed(2)}</td>
-                      <td className="px-2 py-2 align-top">
+                      <td className={cx("tnum px-2 text-right align-top text-fg-2", ROW_PAD[density])}>{presence === null ? "—" : presence.toFixed(2)}</td>
+                      <td className={cx("px-2 align-top", ROW_PAD[density])}>
                         <RowMenu
                           label={`Actions for ${r.text}`}
                           actions={[
