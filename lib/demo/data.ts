@@ -320,7 +320,7 @@ export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: stri
     series,
     engines: sc.engines.map((e) => ({ engine_key: e.engine_key, data_source: e.data_source ?? null })),
     milestones,
-    annotations: { data_gaps: gaps, cadence_changes: [] },
+    annotations: { data_gaps: gaps, cadence_changes: [], scoring_version_changes: [] },
     summary: {
       visibility_start: firstVal,
       visibility_end: lastVal,

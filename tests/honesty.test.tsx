@@ -106,7 +106,7 @@ describe("methodology travels with the number (ui-ux §4)", () => {
         series: [{ series_id: "brand", label: "HubSpot CRM", entity_type: "brand", color_role: "primary", points: [{ d: "2026-10-06", visibility_score: 72.7, sov: 0.33, cells: 40, live_ratio: 0.7 }], data_source: "demo" }],
         engines: [{ engine_key: "perplexity", data_source: "demo" }],
         milestones: [],
-        annotations: { data_gaps: [], cadence_changes: [] },
+        annotations: { data_gaps: [], cadence_changes: [], scoring_version_changes: [] },
         summary: { visibility_start: null, visibility_end: null, visibility_delta: null, best_engine: null, worst_engine: null, competitor_gap_start: null, competitor_gap_end: null },
         point_count: 1,
       },
