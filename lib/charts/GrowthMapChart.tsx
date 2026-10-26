@@ -7,7 +7,7 @@ import type { GrowthMap, Milestone } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { cssVar, rampColor } from "@/lib/design/ramp";
 import { fmtDate, fmtDateTime, fmtScore } from "@/lib/format";
-import { gapBand, pointSeconds } from "./growth-map-marks";
+import { gapBand, pointLabel, pointSeconds } from "./growth-map-marks";
 import { MilestonePin } from "./MilestonePin";
 
 /**
@@ -41,7 +41,8 @@ export function GrowthMapChart({ data, describedBy, timeZone }: { data: GrowthMa
       const xRange: [number, number] = g === "hour" ? [from - 1800, to + 1800] : to - from < 86400 ? [from - 3 * 86400, to + 86400] : [from, to];
       const sparse = (ys[0] ?? []).filter((v) => v !== null).length < 3;
       // Dates in the workspace timezone, never the browser locale; an hourly chart shows the time as well.
-      const fmtX = (seconds: number) => (g === "hour" ? fmtDateTime : fmtDate)(new Date(seconds * 1000).toISOString(), timeZone);
+      // A day or week tick is a calendar date, never shifted by the zone (`pointLabel`).
+      const fmtX = (seconds: number) => (g === "hour" ? fmtDateTime(new Date(seconds * 1000).toISOString(), timeZone) : fmtDate(new Date(seconds * 1000).toISOString(), "UTC"));
       let comp = 0;
       const series: uPlot.Series[] = [
         { value: (_u, v) => (v === null || v === undefined ? "—" : fmtX(v)) },
@@ -164,12 +165,12 @@ export function GrowthMapChart({ data, describedBy, timeZone }: { data: GrowthMa
     <div className="relative">
       <div ref={host} aria-describedby={describedBy} role="img" aria-label="Growth Map: Visibility Score over time for your brand, each tracked competitor and the competitor median" />
       {pins.map(({ m, left }) => (
-        <MilestonePin key={m.milestone_id} m={m} left={left} timeZone={timeZone} open={openPin === m.milestone_id} onToggle={() => setOpenPin((o) => (o === m.milestone_id ? null : m.milestone_id))} />
+        <MilestonePin key={m.milestone_id} m={m} left={left} timeZone={timeZone} granularity={data.granularity} open={openPin === m.milestone_id} onToggle={() => setOpenPin((o) => (o === m.milestone_id ? null : m.milestone_id))} />
       ))}
       <p className="tnum min-h-5 text-[12px] text-fg-2" aria-hidden>
         {hover !== null && data.series[0]?.points[hover] ? (
           <>
-            <span className="font-medium text-fg">{data.granularity === "hour" ? fmtDateTime(data.series[0].points[hover]!.d, timeZone) : fmtDate(data.series[0].points[hover]!.d, timeZone)}</span>
+            <span className="font-medium text-fg">{pointLabel(data.series[0].points[hover]!.d, data.granularity, timeZone)}</span>
             {data.series.map((s) => (
               <span key={s.series_id}>
                 {" · "}

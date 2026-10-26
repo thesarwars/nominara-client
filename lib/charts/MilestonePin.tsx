@@ -1,7 +1,7 @@
 "use client";
 
-import type { Milestone } from "@/lib/api/contract";
-import { fmtDate, fmtScore, fmtSigned } from "@/lib/format";
+import type { GrowthMapGranularity, Milestone } from "@/lib/api/contract";
+import { fmtDate, fmtDateTime, fmtScore, fmtSigned } from "@/lib/format";
 import { milestoneMark } from "./growth-map-marks";
 
 /**
@@ -9,7 +9,22 @@ import { milestoneMark } from "./growth-map-marks";
  * (STORY-066 AC9) is a smaller hollow diamond in the muted ink — present and openable, but visibly not an
  * achievement. Every impact shown carries its caveat (NFR-ANL-05).
  */
-export function MilestonePin({ m, left, timeZone, open, onToggle }: { m: Milestone; left: number; timeZone: string; open: boolean; onToggle: () => void }) {
+export function MilestonePin({
+  m,
+  left,
+  timeZone,
+  granularity = "day",
+  open,
+  onToggle,
+}: {
+  m: Milestone;
+  left: number;
+  timeZone: string;
+  /** The chart's granularity: on the 24h (hourly) chart a pin says the hour it happened, not only its date. */
+  granularity?: GrowthMapGranularity;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const mark = milestoneMark(m);
   const shape =
     mark.emphasis === "low"
@@ -23,7 +38,7 @@ export function MilestonePin({ m, left, timeZone, open, onToggle }: { m: Milesto
           {mark.emphasis === "low" && <p className="text-[11px] font-medium tracking-wide text-muted uppercase">Configuration change</p>}
           <p className="font-semibold text-fg">{m.title}</p>
           <p className="text-muted">
-            {fmtDate(m.occurred_at, timeZone)}
+            {(granularity === "hour" ? fmtDateTime : fmtDate)(m.occurred_at, timeZone)}
             {m.detail ? ` · ${m.detail}` : ""}
           </p>
           {m.measured_impact ? (

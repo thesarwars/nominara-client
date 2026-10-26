@@ -1,4 +1,5 @@
 import type { GrowthMapGranularity, Milestone } from "@/lib/api/contract";
+import { fmtDate, fmtDateTime } from "@/lib/format";
 
 /**
  * STORY-066 — the pure halves of the Growth Map's marks, so the rules are testable without a canvas.
@@ -41,4 +42,14 @@ export function gapBand(gap: { from: string; to: string }, granularity: GrowthMa
   if (granularity === "week") return [pointSeconds(gap.from, "week"), pointSeconds(gap.to, "week") + DAY_S];
   const half = granularity === "hour" ? HOUR_S / 2 : DAY_S / 2;
   return [pointSeconds(gap.from, granularity) - half, pointSeconds(gap.to, granularity) + half];
+}
+
+/**
+ * A point's label. An `hour` is an instant, shown in the workspace timezone with its time. A `day` or `week` label is
+ * ALREADY the workspace-local date (the server resolved it), so it is printed as that date: formatting its UTC midnight
+ * in a zone west of UTC would print the day before — the panel's table and the gap banners print it as-is, and the
+ * chart must agree with them.
+ */
+export function pointLabel(d: string, granularity: GrowthMapGranularity, timeZone: string): string {
+  return granularity === "hour" ? fmtDateTime(d, timeZone) : fmtDate(new Date(pointSeconds(d, granularity) * 1000).toISOString(), "UTC");
 }
