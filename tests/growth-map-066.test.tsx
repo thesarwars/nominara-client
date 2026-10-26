@@ -1,0 +1,182 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { GrowthMap, Milestone } from "@/lib/api/contract";
+
+/**
+ * STORY-066 (client half): the Growth Map consumes the regenerated series contract — six timeframes with the
+ * server's auto-selected granularity, the three configuration kinds as distinct LOW-EMPHASIS markers (AC9), and the
+ * cadence-change (AC5) and scoring-version (AC12) annotations shown so neither reads as a trend break.
+ */
+
+type Call = { method: string; path: string; init?: { params?: { path?: Record<string, string>; query?: Record<string, string> } } };
+const calls: Call[] = [];
+vi.mock("@/lib/api/transport", async (orig) => {
+  const real = await orig<typeof import("@/lib/api/transport")>();
+  const rec = (method: string) => async (path: string, init?: Call["init"]) => {
+    calls.push({ method, path, init });
+    return { data: { data: null }, response: new Response(null, { status: 200 }) };
+  };
+  return { ...real, client: async () => ({ GET: rec("GET"), POST: rec("POST"), PUT: rec("PUT"), PATCH: rec("PATCH"), DELETE: rec("DELETE") }) };
+});
+// uPlot draws on a canvas jsdom does not have; the chart's own logic is covered by the pure functions below and by
+// the screenshot baseline in e2e/growth-map-visual.spec.ts.
+vi.mock("@/lib/charts/GrowthMapChart", () => ({ GrowthMapChart: () => <div data-testid="chart" /> }));
+
+import { getGrowthMap } from "@/lib/api/analytics";
+import { GROWTH_MAP_TIMEFRAMES } from "@/lib/api/contract";
+import { CONFIG_MILESTONE_KINDS, gapBand, milestoneMark, pointSeconds } from "@/lib/charts/growth-map-marks";
+import { MilestonePin } from "@/lib/charts/MilestonePin";
+import { GrowthMapPanel } from "@/components/overview/GrowthMapPanel";
+
+beforeEach(() => {
+  calls.length = 0;
+});
+
+const milestone = (kind: string, over: Partial<Milestone> = {}): Milestone => ({
+  milestone_id: `m-${kind}`,
+  occurred_at: "2026-10-20T09:00:00Z",
+  kind,
+  title: `${kind} title`,
+  detail: null,
+  severity: "info",
+  source: null,
+  affected_engines: [],
+  measured_impact: null,
+  visible_in_portal: true,
+  ...over,
+});
+
+const gm = (over: Partial<GrowthMap> = {}): GrowthMap => ({
+  granularity: "day",
+  timeframe: { from: "2026-10-20", to: "2026-10-22", timezone: "UTC" },
+  series: [
+    {
+      series_id: "brand",
+      label: "Acme",
+      entity_type: "brand",
+      color_role: "primary",
+      points: [
+        { d: "2026-10-20", visibility_score: 50, sov: 0.2, cells: 10, live_ratio: 1 },
+        { d: "2026-10-21", visibility_score: null, sov: null, cells: 0, live_ratio: null },
+        { d: "2026-10-22", visibility_score: 52, sov: 0.2, cells: 10, live_ratio: 1 },
+      ],
+      data_source: "live",
+    },
+  ],
+  engines: [],
+  milestones: [],
+  annotations: {
+    data_gaps: [{ from: "2026-10-21", to: "2026-10-21", reason: "no_capture", engines: [] }],
+    cadence_changes: [{ at: "2026-10-21", from: "weekly", to: "daily" }],
+    scoring_version_changes: [{ at: "2026-10-22", from: "v0", to: "v1" }],
+  },
+  summary: { visibility_start: 50, visibility_end: 52, visibility_delta: 2, best_engine: null, worst_engine: null, competitor_gap_start: null, competitor_gap_end: null },
+  point_count: 3,
+  ...over,
+});
+
+const panel = (data: GrowthMap, onTimeframe = vi.fn(), timeframe: (typeof GROWTH_MAP_TIMEFRAMES)[number] = "30d") =>
+  render(
+    <GrowthMapPanel
+      gm={data}
+      loading={false}
+      error={null}
+      onRetry={() => undefined}
+      timeZone="UTC"
+      canExport={false}
+      exportPlan={null}
+      footer={null}
+      fileName="x.csv"
+      timeframe={timeframe}
+      onTimeframe={onTimeframe}
+    />,
+  );
+
+describe("STORY-066 AC1/AC2 · the request", () => {
+  it("serves the contract's six timeframes, in order", () => {
+    expect(GROWTH_MAP_TIMEFRAMES).toEqual(["24h", "7d", "30d", "90d", "180d", "365d"]);
+  });
+
+  it("never sends a granularity: the server auto-selects it, and a mismatched one is a 400", async () => {
+    await getGrowthMap("p1", { timeframe: "24h", engines: "" });
+    await getGrowthMap("p1", { timeframe: "365d", engines: "gemini" });
+    expect(calls.map((c) => c.init!.params!.query)).toEqual([
+      { timeframe: "24h", engines: "", entities: "brand,competitors" },
+      { timeframe: "365d", engines: "gemini", entities: "brand,competitors" },
+    ]);
+  });
+});
+
+describe("STORY-066 scenario 5 · gaps stay gaps at every granularity", () => {
+  it("places an hour at its instant and a day or a week at its first midnight UTC", () => {
+    expect(pointSeconds("2026-10-26T13:00:00Z", "hour")).toBe(Date.parse("2026-10-26T13:00:00Z") / 1000);
+    expect(pointSeconds("2026-10-26", "day")).toBe(Date.parse("2026-10-26T00:00:00Z") / 1000);
+    expect(pointSeconds("2026-10-19", "week")).toBe(Date.parse("2026-10-19T00:00:00Z") / 1000);
+  });
+
+  it("shades a gap across exactly the buckets it covers", () => {
+    const day = Date.parse("2026-10-21T00:00:00Z") / 1000;
+    expect(gapBand({ from: "2026-10-21", to: "2026-10-21" }, "day")).toEqual([day - 43_200, day + 43_200]);
+    const hour = Date.parse("2026-10-26T13:00:00Z") / 1000;
+    expect(gapBand({ from: "2026-10-26T13:00:00Z", to: "2026-10-26T13:00:00Z" }, "hour")).toEqual([hour - 1_800, hour + 1_800]);
+    // A weekly gap runs from its first bucket's first day to the end of its last day.
+    expect(gapBand({ from: "2026-10-07", to: "2026-10-13" }, "week")).toEqual([Date.parse("2026-10-07T00:00:00Z") / 1000, Date.parse("2026-10-14T00:00:00Z") / 1000]);
+  });
+});
+
+describe("STORY-066 AC9 · the three configuration kinds are distinct low-emphasis markers", () => {
+  it("names exactly the three kinds", () => {
+    expect([...CONFIG_MILESTONE_KINDS].sort()).toEqual(["competitor_added", "engine_model_change", "prompt_set_change"]);
+  });
+
+  it("marks a configuration pin low-emphasis and every other kind normal", () => {
+    for (const kind of CONFIG_MILESTONE_KINDS) expect(milestoneMark(milestone(kind)).emphasis, kind).toBe("low");
+    for (const kind of ["task_completed", "aux_status_change", "schema_fixed", "source_seeded", "annotation"]) expect(milestoneMark(milestone(kind)).emphasis, kind).toBe("normal");
+  });
+
+  it("renders a configuration pin with its own label and emphasis, distinct from a work pin", () => {
+    render(
+      <div>
+        <MilestonePin m={milestone("engine_model_change", { severity: "warning", title: "Gemini model fingerprint changed" })} left={10} timeZone="UTC" open={false} onToggle={() => undefined} />
+        <MilestonePin m={milestone("task_completed", { severity: "positive", title: "Schema applied" })} left={20} timeZone="UTC" open={false} onToggle={() => undefined} />
+      </div>,
+    );
+    const config = screen.getByRole("button", { name: "Configuration change: Gemini model fingerprint changed" });
+    const work = screen.getByRole("button", { name: "Milestone: Schema applied" });
+    expect(config.dataset.emphasis).toBe("low");
+    expect(work.dataset.emphasis).toBe("normal");
+    expect(config.className).not.toBe(work.className);
+  });
+
+  it("an open pin with a computed impact shows the caveat (scenario 12)", () => {
+    const impact = { visibility_before: 60, visibility_after_14d: 64, delta: 4, window_days: 14, confidence: "medium" as const, method: "pre_post_mean_diff", caveat: "Observational; concurrent changes are not controlled for." };
+    render(<MilestonePin m={milestone("task_completed", { measured_impact: impact })} left={0} timeZone="UTC" open onToggle={() => undefined} />);
+    expect(screen.getByRole("dialog").textContent).toContain("Observational; concurrent changes are not controlled for.");
+  });
+});
+
+describe("STORY-066 AC5/AC12 · the annotation layers and the timeframe switch", () => {
+  it("announces a cadence change and a scoring-version boundary beside the chart", () => {
+    panel(gm());
+    const notes = screen.getAllByRole("note").map((n) => n.textContent ?? "");
+    expect(notes.some((n) => /cadence/i.test(n) && n.includes("weekly") && n.includes("daily"))).toBe(true);
+    expect(notes.some((n) => /scoring version/i.test(n) && n.includes("v0") && n.includes("v1"))).toBe(true);
+  });
+
+  it("offers the six timeframes and asks for the one picked", () => {
+    const onTimeframe = vi.fn();
+    panel(gm(), onTimeframe, "30d");
+    const group = screen.getByRole("group", { name: "Growth Map timeframe" });
+    const buttons = [...group.querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["24h", "7d", "30d", "90d", "180d", "365d"]);
+    expect(buttons.find((b) => b.textContent === "30d")!.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(buttons.find((b) => b.textContent === "24h")!);
+    expect(onTimeframe).toHaveBeenCalledWith("24h");
+  });
+
+  it("labels the table by the payload's granularity", () => {
+    panel(gm({ granularity: "week" }));
+    fireEvent.click(screen.getByRole("button", { name: /Table/ }));
+    expect(screen.getByText("Growth Map values by week")).toBeTruthy();
+  });
+});
