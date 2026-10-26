@@ -135,7 +135,7 @@ export function goalsOf(p: WithPlan): Goal[] {
 /** Open tasks in the wire shape of the cross-project queue (contract ActionItem). */
 /**
  * `primary_action.target` carries the contract's meaning per kind (actionItemPrimaryActionSchema):
- * open_playbook -> playbook slug (plus `domain`, the playbook route's key), diagnose -> displacements.id, copy_patch -> aux_findings.id,
+ * open_playbook -> playbook slug, diagnose -> displacements.id, copy_patch -> aux_findings.id,
  * open_task -> tasks.id. When the evidence row a kind points at does not exist, the action falls
  * back to open_task rather than naming an id that resolves to nothing.
  */
@@ -143,7 +143,7 @@ export function toActionItem(p: DemoProject, t: Task, plan: Tier): ActionItem {
   const displacement = t.source.type === "displacement" ? displacementsOf(p, plan, true)[0] : undefined;
   const finding = t.patch || t.rule_code === "AUX-R-001" ? findingsOf(p).find((f) => f.rule_code === t.rule_code) : undefined;
   const primary: ActionItem["primary_action"] = t.playbook_domain
-    ? { kind: "open_playbook", target: `seed-${t.playbook_domain.replace(/\./g, "-")}`, domain: t.playbook_domain }
+    ? { kind: "open_playbook", target: `seed-${t.playbook_domain.replace(/\./g, "-")}` }
     : displacement
       ? { kind: "diagnose", target: displacement.event_id }
       : finding
@@ -165,7 +165,7 @@ export function toActionItem(p: DemoProject, t: Task, plan: Tier): ActionItem {
     effort: t.effort ? (t.effort.toLowerCase() as NonNullable<ActionItem["effort"]>) : null,
     primary_action: primary,
     created_at: t.created_at,
-    // STORY-064 dedupe: the demo queue never collapses across projects, so every row stands for its own project only.
+    // The demo queue never collapses across projects: every row stands for its own project only.
     project_count: 1,
     projects: [{ id: p.id, name: p.name, slug: p.slug }],
   };

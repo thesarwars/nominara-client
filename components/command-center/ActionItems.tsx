@@ -61,8 +61,9 @@ export function ActionItems({
   const [sev, setSev] = useState<string>("");
   const [kind, setKind] = useState<string>("");
   const [project, setProject] = useState<string>("");
-  const projects = useMemo(() => [...new Map((items ?? []).map((i) => [i.project_slug, i.project_name])).entries()], [items]);
-  const filtered = (items ?? []).filter((i) => (!sev || i.severity === sev) && (!kind || i.kind === kind) && (!project || i.project_slug === project));
+  // A row collapsed across projects (STORY-064) stands for every project in `projects`, so the project filter and its options use them all.
+  const projects = useMemo(() => [...new Map((items ?? []).flatMap((i) => i.projects.map((p) => [p.slug, p.name] as const))).entries()], [items]);
+  const filtered = (items ?? []).filter((i) => (!sev || i.severity === sev) && (!kind || i.kind === kind) && (!project || i.projects.some((p) => p.slug === project)));
   const shown = limit ? filtered.slice(0, limit) : filtered;
 
   return (
@@ -150,6 +151,11 @@ export function ActionItems({
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] text-fg">
                       <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-fg-2 uppercase">{i.project_name}</span>
+                      {i.project_count > 1 && (
+                        <span className="mr-2 text-[11px] text-muted" title={i.projects.map((p) => p.name).join(", ")}>
+                          +{i.project_count - 1} more {i.project_count === 2 ? "project" : "projects"}
+                        </span>
+                      )}
                       {i.title}
                     </p>
                     <p className="tnum mt-0.5 text-[12px] text-muted">
