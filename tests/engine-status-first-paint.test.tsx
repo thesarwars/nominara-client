@@ -71,10 +71,13 @@ describe("STORY-031 AC7/AC11 · the degraded warning is there on first paint, wi
     expect(useLiveStore.getState().degradedEngines).toEqual({});
   });
 
-  it("an engine whose breaker is open (still `active` in the catalog) renders the warning too", async () => {
+  // EC-06: the warning belongs to stage 5 (`degraded`). At stage 4 the breaker is open and cells are re-queued with a delay, not
+  // lost, so an open breaker on an engine the catalog still calls `active` reads "delayed", never "degraded" (review round 2).
+  it("an engine whose breaker is open (still `active` in the catalog) reads `delayed`, not `degraded` (EC-06 stage 4)", async () => {
     entries = [{ engine_key: "gemini", status: "active", circuit_state: "open", unavailable_since: "2026-10-26T08:50:00.000Z" }, healthy("chatgpt")];
     render(wrap(<ProjectChrome><p>content</p></ProjectChrome>));
-    await waitFor(async () => expect(await statusPip()).toHaveTextContent("degraded — Gemini"));
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("delayed — Gemini"));
+    expect(await statusPip()).not.toHaveTextContent("degraded");
   });
 
   it("all engines healthy: no warning (control)", async () => {
@@ -90,8 +93,53 @@ describe("STORY-031 AC7/AC11 · the degraded warning is there on first paint, wi
     await waitFor(async () => expect(await statusPip()).toHaveTextContent("degraded — ChatGPT"));
   });
 
-  it("the read is cached under the workspace-scoped key, so a workspace switch (which clears the cache) reads it again", async () => {
+  it("a workspace switch (store reset + cache clear, as the shell does) reads the status again and no stale warning survives", async () => {
+    entries = [{ engine_key: "gemini", status: "degraded", circuit_state: "open", unavailable_since: "2026-10-26T08:00:00.000Z" }, healthy("chatgpt")];
+    const view = render(wrap(<ProjectChrome><p>content</p></ProjectChrome>));
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("degraded — Gemini"));
+    act(() => useLiveStore.getState().setEngineDegraded("chatgpt", "2026-10-26T09:01:00.000Z"));
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("ChatGPT"));
+    const readsBefore = getEngineStatus.mock.calls.length;
+
+    // The switch: useSwitchWorkspace clears the whole cache and navigates; RealtimeBridge resets the live store on the new ws.
+    entries = [healthy("gemini"), healthy("chatgpt")];
+    view.unmount();
+    act(() => {
+      useLiveStore.getState().reset();
+      qc.clear();
+    });
     render(wrap(<ProjectChrome><p>content</p></ProjectChrome>));
-    await waitFor(() => expect(qc.getQueryData(["ws", "w1", "engine-status"])).toBeDefined());
+
+    await waitFor(() => expect(getEngineStatus.mock.calls.length).toBeGreaterThan(readsBefore));
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("tracking"));
+    expect(await statusPip()).not.toHaveTextContent("degraded");
+  });
+});
+
+/**
+ * Recovery (review round 2). The API publishes no recovery event: `engine.degraded` is only sent when a cell is skipped, always with
+ * `circuit_state: "open"`, and nothing sends `closed`. So the realtime push may not outlive a status read fetched AFTER it: once a
+ * newer read reports the engine healthy, the warning goes. A read from before the push still loses to it (test above).
+ */
+describe("STORY-031 AC11 · the warning clears when the engine recovers, without a reload", () => {
+  it("push received, then a newer status read reports the engine healthy: the warning disappears", async () => {
+    entries = [{ engine_key: "gemini", status: "degraded", circuit_state: "open", unavailable_since: "2026-10-26T08:00:00.000Z" }, healthy("chatgpt")];
+    render(wrap(<ProjectChrome><p>content</p></ProjectChrome>));
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("degraded — Gemini"));
+    act(() => useLiveStore.getState().setEngineDegraded("gemini", "2026-10-26T08:00:00.000Z", Date.now() - 1));
+
+    // The breaker closes and the ladder sets the engine back to `active`; the next read (here, the event's own re-read) says so.
+    entries = [healthy("gemini"), healthy("chatgpt")];
+    await act(() => qc.invalidateQueries({ queryKey: ["ws", "w1", "engine-status"] }));
+
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("tracking"));
+  });
+
+  it("control: a push received AFTER the latest read still shows, even though that read said healthy", async () => {
+    render(wrap(<ProjectChrome><p>content</p></ProjectChrome>));
+    await waitFor(() => expect(getEngineStatus).toHaveBeenCalled());
+    const readAt = qc.getQueryState(["ws", "w1", "engine-status"])!.dataUpdatedAt;
+    act(() => useLiveStore.getState().setEngineDegraded("gemini", "2026-10-26T09:01:00.000Z", readAt + 1));
+    await waitFor(async () => expect(await statusPip()).toHaveTextContent("degraded — Gemini"));
   });
 });
