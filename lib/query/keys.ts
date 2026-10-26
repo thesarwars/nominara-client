@@ -33,6 +33,8 @@ export const qk = {
   rendering: (ws: string, id: string) => ["ws", ws, "project", id, "rendering"] as const,
   discovery: (ws: string, id: string) => ["ws", ws, "project", id, "discovery"] as const,
   liveRuns: (ws: string) => ["ws", ws, "live-runs"] as const,
+  /** STORY-031: GET /v1/engines/status. The body is global, but the key is workspace-scoped like every other, so a switch re-reads it. */
+  engineStatus: (ws: string) => ["ws", ws, "engine-status"] as const,
   run: (ws: string, runId: string) => ["ws", ws, "run", runId] as const,
   prompts: (ws: string, id: string) => ["ws", ws, "project", id, "prompts"] as const,
   activationQuote: (ws: string, id: string, ids: readonly string[]) => ["ws", ws, "project", id, "activation-quote", [...ids].sort().join(",")] as const,
@@ -64,6 +66,7 @@ export const STALE = {
   session: 300_000,
   tasks: 0, // the task list is kept current by realtime event invalidation, never by age
   wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
+  engineStatus: 30_000, // STORY-031: the API's own `Cache-Control: private, max-age=30`; engine.degraded re-reads it sooner
 } as const;
 
 /** While the socket is down (connection === "polling") active stale queries are refetched at this cadence (STORY-086 Query AC5).

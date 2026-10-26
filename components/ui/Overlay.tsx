@@ -2,16 +2,33 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { cx } from "./cx";
 import { Icon } from "./Icon";
 
-export function Pop({ trigger, children, align = "start", className }: { trigger: ReactNode; children: ReactNode; align?: "start" | "center" | "end"; className?: string }) {
+export function Pop({
+  trigger,
+  children,
+  align = "start",
+  className,
+  open,
+  onOpenChange,
+  contentProps,
+}: {
+  trigger: ReactNode;
+  children: ReactNode;
+  align?: "start" | "center" | "end";
+  className?: string;
+  /** Controlled mode, for popovers that also open on hover (the content stays reachable: WCAG 1.4.13). */
+  open?: boolean;
+  onOpenChange?: (o: boolean) => void;
+  contentProps?: ComponentProps<typeof Popover.Content>;
+}) {
   return (
-    <Popover.Root>
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align={align} sideOffset={6} className={cx("z-50 max-w-xs rounded-lg border border-line bg-surface p-3 text-[13px] text-fg-2 shadow-pop", className)}>
+        <Popover.Content align={align} sideOffset={6} className={cx("z-50 max-w-xs rounded-lg border border-line bg-surface p-3 text-[13px] text-fg-2 shadow-pop", className)} {...contentProps}>
           {children}
         </Popover.Content>
       </Popover.Portal>

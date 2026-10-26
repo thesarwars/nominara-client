@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { getGeoDigest, getGrowthMap, getScorecards } from "@/lib/api/analytics";
+import { GROWTH_MAP_TIMEFRAMES, type GrowthMapTimeframe } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getRenderingQuality } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
@@ -38,11 +39,19 @@ export function Overview() {
   const enabled = !!ws && !!project;
   const tz = useWorkspaceTimezone();
 
+  // STORY-066 — the Growth Map serves six timeframes (24h … 365d) while the shared filter, which every other widget's
+  // 7d/30d/90d endpoint reads, does not; the panel keeps its own pick, which follows the shared filter until the user
+  // picks another and resets when the shared filter changes.
+  const [gmPick, setGmPick] = useState<{ base: string; tf: GrowthMapTimeframe } | null>(null);
+  const shared = (GROWTH_MAP_TIMEFRAMES as readonly string[]).includes(filters.timeframe) ? (filters.timeframe as GrowthMapTimeframe) : "90d";
+  const gmTimeframe: GrowthMapTimeframe = gmPick !== null && gmPick.base === filters.timeframe ? gmPick.tf : shared;
+  const gq = { timeframe: gmTimeframe, engines: q.engines };
+
   const sc = useQuery({ queryKey: qk.scorecards(ws ?? "", pid, q), queryFn: async () => unwrap(await getScorecards(pid, q), sink), enabled, staleTime: STALE.scorecards, placeholderData: (p) => p });
   const gm = useQuery({
-    queryKey: qk.growthMap(ws ?? "", pid, q),
+    queryKey: qk.growthMap(ws ?? "", pid, gq),
     queryFn: async () => {
-      const r = await getGrowthMap(pid, q);
+      const r = await getGrowthMap(pid, gq);
       return { data: unwrap(r, sink), version: r.ok ? (r.meta?.scoring_version ?? "v1") : "v1" };
     },
     enabled,
@@ -105,14 +114,17 @@ export function Overview() {
         timeZone={tz}
         canExport={csv}
         exportPlan={minPlanFor("exports.csv", (v) => v === true)}
-        fileName={`${project.slug}-growth-map-${filters.timeframe}.csv`}
+        fileName={`${project.slug}-growth-map-${gmTimeframe}.csv`}
+        timeframe={gmTimeframe}
+        onTimeframe={(tf) => setGmPick({ base: filters.timeframe, tf })}
         footer={
           gm.data && sc.data
             ? {
                 dataThrough: gm.data.data.timeframe.to,
                 engines: sc.data.engines.map((e) => engineLabel(e.engine_key, e.display_name)).join("; "),
-                timeframe: `${gm.data.data.timeframe.from} to ${gm.data.data.timeframe.to} (${filters.timeframe})`,
-                sampleSize: sc.data.blended.measured_cells,
+                timeframe: `${gm.data.data.timeframe.from} to ${gm.data.data.timeframe.to} (${gmTimeframe}, by ${gm.data.data.granularity})`,
+                // The exported window's own answers: the Growth Map's timeframe may differ from the scorecards'.
+                sampleSize: (gm.data.data.series.find((s) => s.entity_type === "brand")?.points ?? []).reduce((a, p) => a + p.cells, 0),
                 liveRatio: ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : null,
                 scoringVersion: gm.data.version,
               }

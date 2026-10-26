@@ -87,8 +87,9 @@ describe("STORY-086 State AC5 (scenario 10): server data never enters a client s
  * Why the two useLiveStore fields count as client UI state and are allowed:
  *  - `notices`: the notification centre's own entries, composed client-side from copy constants when an event arrives (title/body/href/read).
  *    They are a UI log of "what the operator was told", not a cached copy of a server resource; no screen reads them as data.
- *  - `degradedEngines`: the engine pip's engine-key -> "since" timestamp, written by RealtimeBridge from engine.degraded. No query holds
- *    this signal (the event handler is deliberately a no-op in realtime-map.ts). It is ephemeral, never rendered as a metric.
+ *  - `degradedEngines`: the engine pip's engine-key -> { since, observedAt }, written by RealtimeBridge from engine.degraded: the PUSH only.
+ *    The server's per-engine status (GET /v1/engines/status, STORY-031) lives in the query cache under qk.engineStatus and is never
+ *    copied into this store; useDegradedEngines merges the two at render. It is ephemeral, never rendered as a metric.
  *  Both are cleared by `reset()` on a workspace switch, so nothing survives into another tenant.
  */
 const STORE_DATA_FIELDS: Record<string, string[]> = {
@@ -126,5 +127,39 @@ describe("STORY-086 Query AC2 (scenario 11): no blanket invalidation anywhere in
     expect(blanket.test("qc.invalidateQueries({})")).toBe(true);
     expect(blanket.test("qc.refetchQueries( )")).toBe(true);
     expect(blanket.test("qc.invalidateQueries({ queryKey: qk.tasks(ws, p) })")).toBe(false);
+  });
+});
+
+// STORY-087 Honesty AC3 (ui-ux §4): the blend is never rendered alone, anywhere. Only the metrics primitives may read the blended score
+// for display; there is no allow-list, so a new screen that prints it directly fails here.
+// Any property access to a `blended` field is a read, however it is then printed ({r.blended}, .toFixed, a template string). Type
+// positions (`blended:` in an object type, `["blended"]`) are not property accesses and pass. The default is to report: only the
+// named non-score sub-objects (metrics, confidence, ...) pass, so a new score field on `blended` is reported without anyone touching this list.
+// A line that hands the value straight to a Blended* primitive is the sanctioned path.
+const BLEND_READS = [/visibility_blended/, /blended\??\.visibility_score/, /fmtScore\([^)]*blend/i, /\w\??\.blended\b(?!\??\.(?:metrics|metrics_delta|confidence|measured_cells|attributes)\b)/];
+export function blendReads(src: string): string[] {
+  const lines = src.split("\n").filter((l) => !/<Blended\w*[\s/>]/.test(l)).join("\n");
+  return BLEND_READS.filter((re) => re.test(lines)).map(String);
+}
+
+describe("STORY-087 scenario 9 / Honesty AC3: the blend renders only through the per-engine primitives", () => {
+  it("STORY-087 scenario 9: no component or route outside components/metrics/index.tsx reads a blended score for display", () => {
+    const offenders = [...files("components"), ...files("app")]
+      .filter((f) => f !== join("components", "metrics", "index.tsx"))
+      .flatMap((f) => blendReads(read(f)).map((r) => `${f}: ${r}`));
+    expect(offenders).toEqual([]);
+  });
+  it("STORY-087 scenario 9 (control): the detector reports each way a screen could print a bare blend", () => {
+    expect(blendReads("fmtScore(r.visibility_blended)")).not.toEqual([]);
+    expect(blendReads("fmtScore(sc.blended.visibility_score)")).not.toEqual([]);
+    expect(blendReads("fmtScore(r.blended)")).not.toEqual([]);
+    expect(blendReads("<td>{r.blended}</td>")).not.toEqual([]);
+    expect(blendReads("{s.blended.toFixed(1)}")).not.toEqual([]);
+    expect(blendReads("`${sc?.blended}`")).not.toEqual([]);
+    expect(blendReads("const n = sc.blended.metrics.cells_total")).toEqual([]);
+    expect(blendReads("{sc.blended.some_new_score}")).not.toEqual([]);
+    expect(blendReads("<BlendedInline score={r.blended} engines={set} />")).toEqual([]);
+    expect(blendReads("type X = { blended: number | null }")).toEqual([]);
+    expect(blendReads("<BlendedInline score={x} engines={e} />")).toEqual([]);
   });
 });

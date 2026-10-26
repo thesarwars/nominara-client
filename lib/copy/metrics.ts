@@ -72,6 +72,15 @@ export const METRIC_COPY = {
 } as const;
 
 /** Deep-scan refusals and outcomes (NEW-A-9). Each reason has its own remedy; none is a purchase prompt. */
+/** Why a blended Visibility Score is withheld: it is never shown without the per-engine scores it blends. A withheld score is not an absent one (that is a dash). */
+export const BLEND_WITHHELD_COPY = {
+  not_shared: "Shown with the By-engine tab, which isn't part of this report",
+  loading: "Loading the engine scores…",
+  none: "No engine scores in this period",
+  error: "Engine scores couldn't be loaded",
+} as const;
+export type BlendWithheldReason = keyof typeof BLEND_WITHHELD_COPY;
+
 export const RUN_COPY = {
   not_capturable:
     "Nothing capturable is in scope: this project has no active prompt on an engine that can capture right now. Nothing was reserved or charged.",
@@ -245,4 +254,12 @@ export const KEEP_COPY = {
   failed: "We couldn’t save your choice. Try again.",
   loadFailed: "We couldn’t load your projects and prompts. Try again.",
   retry: "Try again",
+} as const;
+
+/** STORY-066 AC5/AC12: the Growth Map's annotation notes, beside the rules the chart draws (NFR-ANL-05: never causal). */
+export const GROWTH_MAP_COPY = {
+  cadenceChange: (from: string, to: string, date: string) =>
+    `Capture cadence changed from ${from} to ${to} on ${date}. More or fewer points from here is a change in how often we measure, not a trend.`,
+  scoringVersionChange: (from: string, to: string, date: string) =>
+    `Scoring version changed from ${from} to ${to} on ${date}. Values either side of the line were scored by different versions.`,
 } as const;

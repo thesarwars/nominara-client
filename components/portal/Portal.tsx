@@ -131,7 +131,7 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
           </Select>
         )}
       </div>
-      <PortalKpis visibility={p.visibility} delta={p.confidence === "low" ? null : p.delta} sentiment={p.sentiment} citations={p.citations} timeframe={o.timeframe} />
+      <KpiRow projectId={p.id} timeframe={tf ?? o.timeframe} shared={tabs.includes("matrix")} visibility={p.visibility} delta={p.confidence === "low" ? null : p.delta} sentiment={p.sentiment} citations={p.citations} label={o.timeframe} />
       <nav className="flex gap-1 border-b" style={{ borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" }}>
         {tabs.map((t) => (
           <button key={t} type="button" onClick={() => setTab(t)} aria-current={t === active ? "page" : undefined} className="h-9 px-3 text-[13px]" style={t === active ? { borderBottom: "2px solid var(--pt-primary)", fontWeight: 600 } : { opacity: 0.7 }}>
@@ -142,6 +142,18 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
       <TabBody tab={active} projectId={p.id} timeframe={tf ?? o.timeframe} hideCompetitors={o.hide_competitors} />
     </PortalFrame>
   );
+}
+
+/**
+ * The KPI row. The blend renders only beside the engines it blends (the portal matrix read, shared with the By-engine tab). When the
+ * agency has not shared that tab there is no per-engine set to show, so the Visibility figure is a dash rather than a bare blend.
+ */
+function KpiRow({ projectId, timeframe, shared, visibility, delta, sentiment, citations, label }: { projectId: string; timeframe: string; shared: boolean; visibility: number | null; delta: number | null; sentiment: number | null; citations: number | null; label: string }) {
+  const matrix = useQuery({ queryKey: ["portal", "matrix", projectId, timeframe], queryFn: async () => unwrap(await getPortalMatrix(projectId, timeframe)), enabled: shared });
+  const [first, ...rest] = (matrix.data?.engines ?? []).map((e) => ({ key: e.engine_key, name: engineLabel(e.engine_key), score: e.visibility_score }));
+  // Not shared, still loading, failed and empty are four different reasons the blend has no engines beside it; none of them is "not measured".
+  const withheld = !shared ? "not_shared" : matrix.isError ? "error" : matrix.isPending ? "loading" : "none";
+  return <PortalKpis visibility={{ score: visibility, engines: first ? [first, ...rest] : null }} withheld={withheld} delta={delta} sentiment={sentiment} citations={citations} timeframe={label} />;
 }
 
 function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTab; projectId: string; timeframe: string; hideCompetitors: boolean }) {

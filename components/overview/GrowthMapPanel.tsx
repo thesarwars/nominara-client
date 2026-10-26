@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import type { GrowthMap } from "@/lib/api/contract";
+import { GROWTH_MAP_TIMEFRAMES, type GrowthMap, type GrowthMapTimeframe } from "@/lib/api/contract";
 import { GrowthMapChart } from "@/lib/charts/GrowthMapChart";
-import { METRIC_COPY } from "@/lib/copy/metrics";
+import { GROWTH_MAP_COPY, METRIC_COPY } from "@/lib/copy/metrics";
 import { DataSourceTag } from "@/components/metrics";
 import { engineLabel } from "@/lib/engines";
-import { fmtDate, fmtScore, fmtSigned } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtScore, fmtSigned } from "@/lib/format";
 import type { Tier } from "@/lib/plans/snapshot";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { Button } from "@/components/ui/Button";
@@ -55,6 +55,8 @@ export function GrowthMapPanel({
   exportPlan,
   footer,
   fileName,
+  timeframe,
+  onTimeframe,
 }: {
   gm: GrowthMap | undefined;
   loading: boolean;
@@ -65,7 +67,16 @@ export function GrowthMapPanel({
   exportPlan: Tier | null;
   footer: ExportFooter | null;
   fileName: string;
+  /** STORY-066 — the Growth Map's own window: the contract's six timeframes, granularity chosen by the server. */
+  timeframe: GrowthMapTimeframe;
+  onTimeframe: (timeframe: GrowthMapTimeframe) => void;
 }) {
+  const hourly = gm?.granularity === "hour";
+  /**
+   * A bucket label. An hour is an instant, shown in the workspace timezone; a day or week label is already a
+   * workspace-local CALENDAR date, so it is printed as-is (formatting it in a zone west of UTC would show the day before).
+   */
+  const fmtBucket = (d: string) => (hourly ? fmtDateTime(d, timeZone) : fmtDate(d));
   const [table, setTable] = useState(false);
   const hasData = gm?.series[0]?.points.some((p) => p.visibility_score !== null) ?? false;
 
@@ -97,7 +108,20 @@ export function GrowthMapPanel({
             </Pop>
           </div>
         </div>
-        <div className="flex items-start gap-2">
+        <div className="flex flex-wrap items-start gap-2">
+          <div role="group" aria-label="Growth Map timeframe" className="inline-flex overflow-hidden rounded-md border border-line">
+            {GROWTH_MAP_TIMEFRAMES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={t === timeframe}
+                onClick={() => onTimeframe(t)}
+                className={`h-7 px-2 text-xs font-medium ${t === timeframe ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface-2"}`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
           <Button size="sm" aria-pressed={table} onClick={() => setTable((t) => !t)} disabled={!hasData}>
             <Icon name="table" size={13} /> {table ? "Chart" : "Table"}
           </Button>
@@ -123,8 +147,19 @@ export function GrowthMapPanel({
           <>
             {gm.annotations.data_gaps.map((g) => (
               <PartialBanner key={`${g.from}-${g.to}`}>
-                Gap {fmtDate(g.from, timeZone)}–{fmtDate(g.to, timeZone)}: {g.engines.map((e) => engineLabel(e)).join(", ")} {g.reason === "engine_unavailable" ? "unavailable" : "not captured"}. Shown as a gap, not filled in.
+                Gap {fmtBucket(g.from)}–{fmtBucket(g.to)}: {g.engines.map((e) => engineLabel(e)).join(", ")} {g.reason === "engine_unavailable" ? "unavailable" : "not captured"}. Shown as a gap, not filled in.
               </PartialBanner>
+            ))}
+            {/* STORY-066 AC5/AC12 — the two annotation layers, in words, beside the rules the chart draws. */}
+            {gm.annotations.cadence_changes.map((c) => (
+              <p key={`cadence-${c.at}`} role="note" className="text-xs text-fg-2">
+                {GROWTH_MAP_COPY.cadenceChange(c.from.replace("_", " "), c.to.replace("_", " "), fmtBucket(c.at))}
+              </p>
+            ))}
+            {gm.annotations.scoring_version_changes.map((v) => (
+              <p key={`version-${v.at}`} role="note" className="text-xs text-fg-2">
+                {GROWTH_MAP_COPY.scoringVersionChange(v.from, v.to, fmtBucket(v.at))}
+              </p>
             ))}
             <p id="gm-desc" className="sr-only">
               {gm.series[0]?.label}: {fmtScore(gm.summary.visibility_start)} to {fmtScore(gm.summary.visibility_end)}
@@ -133,7 +168,7 @@ export function GrowthMapPanel({
             {table ? (
               <div className="max-h-[340px] overflow-auto rounded-md border border-line">
                 <table className="w-full text-[12px]" aria-describedby="gm-desc">
-                  <caption className="sr-only">Growth Map values by day</caption>
+                  <caption className="sr-only">Growth Map values by {gm.granularity}</caption>
                   <thead className="sticky top-0 bg-surface text-left text-muted">
                     <tr>
                       <th className="px-3 py-1.5 font-medium">Date</th>
@@ -147,7 +182,7 @@ export function GrowthMapPanel({
                   <tbody className="tnum divide-y divide-line">
                     {gm.series[0]!.points.map((p, i) => (
                       <tr key={p.d}>
-                        <td className="px-3 py-1">{fmtDate(p.d)}</td>
+                        <td className="px-3 py-1">{fmtBucket(p.d)}</td>
                         {gm.series.map((s) => (
                           <td key={s.series_id} className="px-3 py-1">
                             {fmtScore(s.points[i]?.visibility_score)}

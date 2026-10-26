@@ -39,9 +39,13 @@ export function RealtimeBridge({ ws }: { ws: string }) {
     const h = connectRealtime(
       ws,
       (e) => {
+        const d = e.data;
+        // STORY-031 (review round 3): the push is recorded BEFORE applyEvent, whose engine.degraded handler re-reads the engine
+        // status. That re-read must be ordered after the push so it can overrule it (useDegradedEngines): the read is the
+        // authority once it is newer, and only it can say "delayed" (stage 4) or "recovered".
+        if (e.event === "engine.degraded" && typeof d.engine_key === "string") live.setEngineDegraded(d.engine_key, d.circuit_state === "closed" ? null : String(d.since ?? new Date().toISOString()));
         // "Joined" is what the gateway accepted, not what the URL says.
         applyEvent(qc, ws, e, { joinedProjects: h.joinedProjects() });
-        const d = e.data;
         // A resync means frames were dropped, possibly this project's run.completed: stop trusting the live entry
         // so the run view falls back to polling the run itself.
         if (e.event === "resync" && d.scope === "project" && typeof d.project_id === "string" && h.joinedProjects().has(d.project_id)) clearLiveRun(qc, ws, d.project_id);
@@ -66,7 +70,6 @@ export function RealtimeBridge({ ws }: { ws: string }) {
         if (e.event === "run.completed") live.notify({ title: "Scan complete", body: `${d.captured ?? 0} answers captured.` });
         if (e.event === "credits.depleted") live.notify({ title: "Credits used up for this cycle", body: METRIC_COPY.scheduled_tracking_continues, href: "/settings/billing" });
         if (e.event === "task.created") live.notify({ title: "New task", body: String(d.title ?? "") });
-        if (e.event === "engine.degraded" && typeof d.engine_key === "string") live.setEngineDegraded(d.engine_key, d.circuit_state === "closed" ? null : String(d.since ?? new Date().toISOString()));
       },
       (s) => useLiveStore.getState().setConnection(s),
     );

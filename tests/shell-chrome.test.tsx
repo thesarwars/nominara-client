@@ -42,7 +42,7 @@ import { useLiveStore } from "@/lib/stores/useLiveStore";
 import { useWorkspaceStore } from "@/lib/stores/useWorkspaceStore";
 
 const project = (id: string, name: string, score: number | null, tasks = 0, created = "2026-01-01T00:00:00Z", spark: (number | null)[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) => ({
-  id, slug: id, name, status: "active", discovery_status: "done", root_domain: `${id}.com`, visibility_blended: score, open_task_count: tasks, created_at: created, sparkline_30d: spark,
+  id, slug: id, name, status: "active", discovery_status: "done", root_domain: `${id}.com`, visibility_blended: score, engine_scores: score === null ? null : [{ engine_key: "gemini", score, delta_30d: null, data_source: null }], open_task_count: tasks, created_at: created, sparkline_30d: spark,
 });
 const wrap = (ui: ReactNode) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>;
 

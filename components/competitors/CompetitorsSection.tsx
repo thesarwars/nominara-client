@@ -13,7 +13,7 @@ import { fmtPct, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
-import { DataSourceTag, MetricLabel } from "@/components/metrics";
+import { BlendedInline, DataSourceTag, MetricLabel, type BlendEngine, type NonEmpty } from "@/components/metrics";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { useToasts } from "@/components/feedback/toast";
 import { Button } from "@/components/ui/Button";
@@ -28,6 +28,12 @@ import { SideBySide } from "./SideBySide";
 const KIND_LABEL: Record<DisplacementKind, string> = { presence_lost: "Presence lost", position_lost: "Position lost", recommendation_lost: "Recommendation lost", render_downgraded: "Render downgraded" };
 
 const NOT_MEASURED = "Not measured: this entity is detected but not tracked, so it has no tracked score.";
+
+/** The per-engine set behind a blend; null when the panel has no engines, in which case no blend is shown. */
+function blendEngines(engines: string[], per: Record<string, number | null | undefined>): NonEmpty<BlendEngine> | null {
+  const [first, ...rest] = engines.map((e) => ({ key: e, name: engineLabel(e), score: per[e] ?? null }));
+  return first ? [first, ...rest] : null;
+}
 
 type SortKey = "blended" | "sov" | "sentiment" | "citation_share" | "h2h_win_rate" | "label";
 
@@ -194,7 +200,10 @@ export function CompetitorsSection() {
                         {!r.tracked && <span className="block text-[11px] text-muted">detected, not tracked · {r.appearances} appearances</span>}
                       </td>
                       <td className="px-3 py-2.5 text-right font-semibold text-fg" title={r.tracked ? undefined : NOT_MEASURED}>
-                        {fmtScore(r.blended)}
+                        {(() => {
+                          const set = blendEngines(panel.data!.engines, r.per_engine);
+                          return set ? <BlendedInline score={r.blended} engines={set} /> : "—";
+                        })()}
                       </td>
                       {view === "engine" &&
                         panel.data!.engines.map((e) => (

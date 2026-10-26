@@ -1,8 +1,7 @@
-import Link from "next/link";
 import type { Scorecards } from "@/lib/api/contract";
 import { cadenceLabel, engineLabel } from "@/lib/engines";
-import { fmtDateTime, fmtInt, fmtScore, fmtUtc } from "@/lib/format";
-import { BlendDisclosure, ConfidenceTag, DataSourceTag, Delta, MetricLabel } from "@/components/metrics";
+import { fmtDateTime, fmtScore, fmtUtc } from "@/lib/format";
+import { BlendedScore, DataSourceTag, Delta, MetricLabel } from "@/components/metrics";
 import { cx } from "@/components/ui/cx";
 
 /**
@@ -11,7 +10,7 @@ import { cx } from "@/components/ui/cx";
  * `cadence_runs_per_cycle`, plus its own last scan (FR-OVW-07).
  */
 export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards; timeZone: string; promptsHref: string }) {
-  const b = sc.blended;
+  const [first, ...rest] = sc.engines;
   const latest = sc.engines.map((e) => e.last_captured_at).filter((x): x is string => !!x).sort().at(-1) ?? null;
   return (
     <section id="visibility" aria-labelledby="vis-h" className="rounded-lg border border-line bg-surface">
@@ -24,26 +23,12 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
         </p>
       </header>
       <div className="grid gap-4 p-4 md:grid-cols-[220px_1fr]">
-        <div className="rounded-md border border-line p-4">
-          <p className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-muted uppercase">
-            Blended <DataSourceTag source={b.data_source} />
-          </p>
-          <p className={cx("tnum mt-2 text-4xl font-semibold tracking-tight", b.confidence === "low" ? "text-subtle" : "text-fg")}>{fmtScore(b.visibility_score)}</p>
-          <div className="mt-1 flex items-center gap-1.5">
-            <Delta value={b.visibility_delta} confidence={b.confidence} />
-            {b.visibility_delta !== null && b.confidence !== "low" && <span className="text-[12px] text-muted">({sc.timeframe})</span>}
-          </div>
-          <div className="mt-3 space-y-0.5">
-            <ConfidenceTag confidence={b.confidence} />
-            {sc.blend ? <BlendDisclosure blend={sc.blend} /> : null}
-            <p className="tnum text-[12px] text-muted">n = {fmtInt(b.measured_cells)} cells</p>
-            {b.confidence === "low" && (
-              <Link href={promptsHref} className="text-[12px] font-medium text-primary-ink hover:underline">
-                Needs more answers — add prompts
-              </Link>
-            )}
-          </div>
-        </div>
+        {first ? (
+          <BlendedScore blended={sc.blended} engines={[first, ...rest]} timeframe={sc.timeframe} blend={sc.blend} promptsHref={promptsHref} />
+        ) : (
+          // No engine has produced a score, so there is nothing to blend: the blend is not shown on its own.
+          <p className="rounded-md border border-line p-4 text-[13px] text-muted">No engine has been measured yet, so there is no blended score.</p>
+        )}
         <div className="overflow-x-auto">
           <p className="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Per engine</p>
           <table className="w-full min-w-[560px] text-[13px]" aria-label="Per engine Visibility Score">
@@ -65,13 +50,13 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
                   <td className="py-2 font-medium text-fg"><span className="mr-2">{engineLabel(e.engine_key, e.display_name)}</span>
                     <DataSourceTag source={e.data_source} />
                   </td>
-                  <td className={cx("tnum py-2 text-right font-semibold", e.confidence === "low" ? "text-subtle" : "text-fg")}>{fmtScore(e.visibility_score)}</td>
+                  <td className={cx("tnum py-2 text-right font-semibold", e.confidence === "low" ? "text-muted" : "text-fg")}>{fmtScore(e.visibility_score)}</td>
                   <td className="py-2 pl-3">
                     <Delta value={e.visibility_delta} confidence={e.confidence} />
                   </td>
                   <td className="w-32 py-2 pr-3">
                     <div className="h-1.5 rounded-full bg-surface-2" aria-hidden>
-                      <div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.max(0, Math.min(100, e.visibility_score ?? 0))}%` }} />
+                      {e.visibility_score !== null && <div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.max(0, Math.min(100, e.visibility_score))}%` }} />}
                     </div>
                   </td>
                   <td className={cx("py-2", e.confidence === "low" ? "text-warn" : "text-fg-2")}>{e.confidence}</td>

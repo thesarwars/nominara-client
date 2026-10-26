@@ -62,3 +62,8 @@ export function slugify(s: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 48);
 }
+
+/** Sort key for ordering projects by their blended score; absent sorts last. Never displayed (the blend renders only with its engines). */
+export function blendRank(row: { visibility_blended: number | null }): number {
+  return row.visibility_blended ?? -1;
+}

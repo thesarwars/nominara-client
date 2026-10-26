@@ -40,6 +40,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.61.1",
     "@tailwindcss/postcss": "4.3.3",
@@ -60,6 +61,6 @@
   },
   "nominara": {
     "clientPin": "0.0.0",
-    "clientDistSha256": "8a3e44eaef83f77e3360a6ea0ec9dc57918f70512bf4c59dea5e118deda50334"
+    "clientDistSha256": "bad6a3499ae1f2c22d12dabf33164d5a225b40a734ae49e07d4a13637404b0c0"
   }
 }

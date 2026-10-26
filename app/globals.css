@@ -47,15 +47,19 @@
   --n-info: #0369a1;
   --n-info-bg: #f0f9ff;
 
-  /* fixed 8-hue categorical ramp — colour-blind-safe, distinct in greyscale (ui-ux §7) */
-  --n-ramp-1: #4f46e5;
-  --n-ramp-2: #e69f00;
-  --n-ramp-3: #009e73;
-  --n-ramp-4: #cc79a7;
-  --n-ramp-5: #0072b2;
-  --n-ramp-6: #d55e00;
-  --n-ramp-7: #56b4e9;
-  --n-ramp-8: #1f2937;
+  /*
+   * fixed 8-hue categorical ramp (ui-ux §7). Each slot is >= 3:1 on the surface, >= 7 L* from every other slot when printed in
+   * greyscale (8 slots inside the 3:1 ceiling leave at most ~8.8), and >= 15 delta-E from every other in normal vision and under
+   * deuteranopia, protanopia and tritanopia (tests/design-tokens.test.ts). Role is carried by the dash pattern, not by hue alone.
+   */
+  --n-ramp-1: #3951fa;
+  --n-ramp-2: #08160d;
+  --n-ramp-3: #3d0749;
+  --n-ramp-4: #201b94;
+  --n-ramp-5: #024e36;
+  --n-ramp-6: #5c560a;
+  --n-ramp-7: #1d878d;
+  --n-ramp-8: #e44bd5;
 
   --n-radius-sm: 6px;
   --n-radius: 8px;
@@ -63,10 +67,14 @@
   --n-shadow-pop: 0 12px 32px -8px rgb(15 23 42 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06);
 
   --n-font-sans: var(--font-geist), ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --n-text-2xs: 0.6875rem;
+  --n-text-3xs: 0.625rem;
   --n-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @theme inline {
+  --text-2xs: var(--n-text-2xs);
+  --text-3xs: var(--n-text-3xs);
   --color-primary: var(--n-primary);
   --color-primary-hover: var(--n-primary-hover);
   --color-primary-soft: var(--n-primary-soft);
