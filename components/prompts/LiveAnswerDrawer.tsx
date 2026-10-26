@@ -3,10 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import type { Displacement } from "@/lib/api/contract";
-import type { ReparseDiff } from "@/lib/api/pending";
-import { unwrap } from "@/lib/api/errors";
-import { routeServed } from "@/lib/api/availability";
+import type { Displacement, ReparseDiff } from "@/lib/api/contract";
+import { ApiError, unwrap } from "@/lib/api/errors";
 import { getRawUrl, getResult, reparseResult } from "@/lib/api/prompts";
 import { createTask } from "@/lib/api/tasks";
 import { engineLabel } from "@/lib/engines";
@@ -61,6 +59,7 @@ export function LiveAnswerDrawer({
   const raw = async () => {
     const r = await getRawUrl(resultId!);
     if (r.ok) window.open(r.data.url, "_blank", "noopener");
+    else push({ title: r.status === 404 ? "No raw response is stored for this answer" : "The raw response could not be opened", body: r.error.message, tone: "critical" });
   };
 
   const d = doc.data;
@@ -82,10 +81,10 @@ export function LiveAnswerDrawer({
       footer={
         d && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={raw} disabled={!routeServed.rawResponse} title={routeServed.rawResponse ? undefined : "Not available yet: the API does not serve the raw response"}>
+            <Button size="sm" onClick={raw}>
               <Icon name="download" size={13} /> Raw — free
             </Button>
-            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending || !routeServed.reparse} title={routeServed.reparse ? undefined : "Not available yet: the API does not serve re-parse"}>
+            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending}>
               <Icon name="refresh" size={13} /> Re-parse — free
             </Button>
             {displacement && (
@@ -124,6 +123,11 @@ export function LiveAnswerDrawer({
             ))}
           </dl>
 
+          {reparse.isError && (
+            <p role="alert" className="flex items-start gap-1.5 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-critical">
+              <Icon name="alert" size={13} className="mt-0.5" /> {reparse.error instanceof ApiError && reparse.error.status === 403 ? "Only a workspace owner or admin can re-parse a stored answer." : reparse.error.message}
+            </p>
+          )}
           {diff && (
             <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
               Re-parsed from the stored capture with scoring {diff.scoring_version}: {diff.changed ? "the result changed — see the values above." : "no change."}

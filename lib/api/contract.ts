@@ -92,6 +92,8 @@ export type VerificationMethod = VerificationState["method"];
 type RowOf<D> = D extends readonly (infer I)[] ? I : D;
 export type AuxAudit = RowOf<DataOf<paths["/v1/projects/{id}/aux-audits"]["get"]>>;
 export type AuxFinding = RowOf<DataOf<paths["/v1/projects/{id}/aux-findings"]["get"]>>;
+/** The before/after of re-scoring a stored capture (STORY-034): POST /v1/results/{id}/reparse. Free. */
+export type ReparseDiff = DataOf<paths["/v1/results/{id}/reparse"]["post"]>;
 export type UpdateAuxFindingBody = BodyOf<paths["/v1/aux-findings/{id}"]["patch"]>;
 export type Displacement = RowOf<DataOf<paths["/v1/projects/{id}/displacements"]["get"]>>;
 export type RecoveryPlan = DataOf<paths["/v1/displacements/{id}/recovery-plan"]["post"]>;

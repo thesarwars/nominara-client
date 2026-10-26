@@ -137,6 +137,26 @@ export async function settle<T>(call: Promise<{ data?: { data: T } | unknown; er
   }
 }
 
+/**
+ * An endpoint that answers with a redirect (GET /v1/results/{id}/raw: 302 to a 60-second pre-signed URL). The call
+ * must be made with `redirect: "manual"`; the `Location` is the result. Anything else is settled as usual, so a 403
+ * or a 404 stays the API's problem. A 302 with no `Location` is a failure, never an empty URL.
+ */
+export async function settleRedirect(call: Promise<{ data?: unknown; error?: unknown; response: Response }>): Promise<ApiResult<{ url: string }>> {
+  try {
+    const result = await call;
+    const { response } = result;
+    if (response.status >= 300 && response.status < 400) {
+      const url = response.headers.get("location");
+      if (url) return { ok: true, data: { url }, wallet: parseWalletHeaders(response.headers), ...(response.headers.get(DEMO_SOURCE_HEADER) === "demo" ? { demo: true as const } : {}) };
+      return { ok: false, status: 502, error: { code: "internal_error", message: "The redirect had no destination.", request_id: "" }, wallet: parseWalletHeaders(response.headers) };
+    }
+    return settle<{ url: string }>(Promise.resolve(result));
+  } catch {
+    return { ok: false, status: 503, error: { code: "degraded", message: "The service could not be reached.", request_id: "" }, wallet: null };
+  }
+}
+
 /** A documented endpoint not yet in @nominara/client (see pending.ts). Same transport, same envelope. */
 export async function pending<T>(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown, extra?: Record<string, string>): Promise<ApiResult<T>> {
   try {

@@ -1,6 +1,6 @@
 /** DEMO ONLY. Prompts, matrix, results (api-specification §3 Prompts, Tracking; §6). */
 import type { ActivatePromptsResult, GeneratePromptsResult, PromptActivationPreview, PromptList } from "@/lib/api/contract";
-import type { ReparseDiff } from "@/lib/api/pending";
+import type { ReparseDiff } from "@/lib/api/contract";
 import type { Topic } from "@/lib/api/contract";
 import { displacementsOf } from "../competitive";
 import { toWireDisplacement } from "../wire";
@@ -261,7 +261,7 @@ export const promptRoutes: Route[] = [
         const hit = locateResult(p, m[1]!);
         if (hit) {
           const doc = resultDocument(p, hit.prompt, hit.engine, hit.timeframe);
-          return json({ url: `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(doc, null, 2))}`, expires_in_s: 60 });
+          return json(null, 302, { location: `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(doc, null, 2))}` });
         }
       }
       return problem(404, "not_found", "Result not found.");
@@ -275,9 +275,21 @@ export const promptRoutes: Route[] = [
         if (p.workspaceId !== ctx.workspaceId) continue;
         const hit = locateResult(p, m[1]!);
         if (!hit) continue;
-        const d = resultDocument(p, hit.prompt, hit.engine, hit.timeframe).metrics;
-        const snap = { brand_present: d.brand_present, rank: d.brand_rank_position, share_of_voice: d.share_of_voice, sentiment_label: d.sentiment_label };
-        const body: ReparseDiff = { scoring_version: "v1", changed: false, before: snap, after: snap };
+        const doc = resultDocument(p, hit.prompt, hit.engine, hit.timeframe);
+        const d = doc.metrics;
+        const snap: ReparseDiff["before"] = {
+          normalizer_version: doc.capture.normalizer_version,
+          scoring_version: d.scoring_version,
+          brand_present: d.brand_present,
+          brand_rank_position: d.brand_rank_position,
+          share_of_voice: d.share_of_voice,
+          sentiment_label: d.sentiment_label,
+          sentiment_score: d.sentiment_score,
+          citation_count: d.citation_count,
+          owned_citation_count: d.owned_citation_count,
+          entities: [],
+        };
+        const body: ReparseDiff = { result_id: m[1]!, scoring_version: d.scoring_version, changed: false, credits_charged: 0, before: snap, after: snap };
         return json(body);
       }
       return problem(404, "not_found", "Result not found.");
