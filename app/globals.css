@@ -67,12 +67,14 @@
   --n-shadow-pop: 0 12px 32px -8px rgb(15 23 42 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06);
 
   --n-font-sans: var(--font-geist), ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --n-text-2xs: 0.6875rem;
+  --n-text-3xs: 0.625rem;
   --n-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @theme inline {
-  --text-2xs: 0.6875rem;
-  --text-3xs: 0.625rem;
+  --text-2xs: var(--n-text-2xs);
+  --text-3xs: var(--n-text-3xs);
   --color-primary: var(--n-primary);
   --color-primary-hover: var(--n-primary-hover);
   --color-primary-soft: var(--n-primary-soft);
