@@ -37,7 +37,17 @@ const counts = Object.fromEntries(
     .sort(([a], [b]) => a.localeCompare(b)),
 );
 
-if (process.env.UPDATE_LITERAL_BASELINE) writeFileSync(BASELINE_FILE, JSON.stringify(counts, null, 2) + "\n");
+/** The refreshed baseline: each file's count can only fall (a file's entry is dropped when it reaches zero), never rise or appear. */
+export function shrink(current: Record<string, number>, committed: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(committed)
+      .map(([f, n]) => [f, Math.min(n, current[f] ?? 0)] as const)
+      .filter(([, n]) => n > 0),
+  );
+}
+
+const committed: Record<string, number> = JSON.parse(readFileSync(BASELINE_FILE, "utf8"));
+if (process.env.UPDATE_LITERAL_BASELINE) writeFileSync(BASELINE_FILE, JSON.stringify(shrink(counts, committed), null, 2) + "\n");
 const baseline: Record<string, number> = JSON.parse(readFileSync(BASELINE_FILE, "utf8"));
 
 describe("STORY-087 scenario 2: no new hardcoded spacing or font size (ratchet until STORY-087b)", () => {
@@ -57,8 +67,13 @@ describe("STORY-087 scenario 2: no new hardcoded spacing or font size (ratchet u
     expect(literalsIn('<div className="px-4 text-sm gap-2 w-full grid-cols-[72px_1fr] bg-surface" />')).toBe(0);
   });
 
-  it("STORY-087 scenario 2: the baseline is the 087b worklist (it only ever shrinks)", () => {
-    const total = Object.values(baseline).reduce((a, b) => a + b, 0);
-    expect(total).toBeGreaterThan(0);
+  it("STORY-087 scenario 2: the baseline is the 087b worklist, and it only ever shrinks (refreshing it can never raise a count or add a file)", () => {
+    expect(shrink({ "a.tsx": 5, "b.tsx": 0, "new.tsx": 9 }, { "a.tsx": 8, "b.tsx": 2, "gone.tsx": 3 })).toEqual({ "a.tsx": 5 });
+    expect(shrink({ "a.tsx": 12 }, { "a.tsx": 8 })).toEqual({ "a.tsx": 8 });
+  });
+
+  it("STORY-087 scenario 2: the current total never exceeds the baseline total, and reaching zero literals is allowed", () => {
+    const total = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
+    expect(total(counts)).toBeLessThanOrEqual(total(baseline));
   });
 });

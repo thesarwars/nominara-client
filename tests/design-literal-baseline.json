@@ -70,7 +70,7 @@
   "components/shell/BrandMark.tsx": 1,
   "components/shell/CommandBar.tsx": 7,
   "components/shell/NotificationBell.tsx": 13,
-  "components/shell/Sidebar.tsx": 18,
+  "components/shell/Sidebar.tsx": 17,
   "components/shell/SupportBanner.tsx": 1,
   "components/shell/TopBar.tsx": 5,
   "components/sources/SourcesSection.tsx": 17,
