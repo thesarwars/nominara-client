@@ -18,6 +18,7 @@ import { Pop } from "@/components/ui/Overlay";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { pauseLabel, pausedByDowngrade } from "@/lib/billing/plan-change";
+import { ENGINE_AVAILABILITY_LABEL, engineAvailabilityPipLabel } from "@/lib/copy/engine-status";
 import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
 import { useDegradedEngines } from "./useDegradedEngines";
 import { useProject, useProjectFilters } from "./useProject";
@@ -62,9 +63,9 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
       : project.status === "paused"
         ? { label: pauseLabel(project) ?? PLAN_CHANGE_COPY.pausedByPersonLabel, tone: "bg-subtle" }
         : degradedHere.length
-          ? { label: `degraded — ${degradedHere.map((e) => engineLabel(e)).join(", ")}`, tone: "bg-warn" }
+          ? { label: engineAvailabilityPipLabel("degraded", degradedHere.map((e) => engineLabel(e))), tone: "bg-warn" }
           : delayedHere.length
-            ? { label: `delayed — ${delayedHere.map((e) => engineLabel(e)).join(", ")}`, tone: "bg-warn" }
+            ? { label: engineAvailabilityPipLabel("delayed", delayedHere.map((e) => engineLabel(e))), tone: "bg-warn" }
             : { label: "tracking", tone: "bg-positive" };
   const runId = search.get("run");
   const qs = new URLSearchParams({ tf: filters.timeframe, ...(filters.engines.length ? { engines: filters.engines.join(",") } : {}), ...(filters.topics.length ? { topics: filters.topics.join(",") } : {}) });
@@ -224,7 +225,7 @@ export function FilterBar({
                 <span className="flex-1">{engineLabel(e)}</span>
                 <span className={cx("inline-flex items-center gap-1 text-[11px]", degraded[e] || delayed[e] ? "text-warn" : "text-ok")}>
                   <Icon name={degraded[e] || delayed[e] ? "alert" : "check"} size={11} />
-                  {degraded[e] ? "degraded" : delayed[e] ? "delayed" : "healthy"}
+                  {ENGINE_AVAILABILITY_LABEL[degraded[e] ? "degraded" : delayed[e] ? "delayed" : "healthy"]}
                 </span>
               </Menu.CheckboxItem>
             ))}
