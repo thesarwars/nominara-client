@@ -51,8 +51,12 @@ describe("STORY-087 scenario 15 / Charts AC3: the categorical ramp", () => {
   it("STORY-087 scenario 15: every series stroke is at least 3:1 against the chart surface (NFR-UI-01)", () => {
     for (const s of slots) expect({ s, r: ratio(s, "--n-surface") >= 3 }).toEqual({ s, r: true });
   });
-  it("STORY-087 scenario 15: printed in greyscale, no two slots are within 6 L* of each other", () => {
-    const close = pairs.filter(([a, b]) => Math.abs(greyLightness(rgb(a)) - greyLightness(rgb(b))) < 6);
+  it("STORY-087 scenario 15: printed in greyscale, no two slots are within 7 L* of each other", () => {
+    const close = pairs.filter(([a, b]) => Math.abs(greyLightness(rgb(a)) - greyLightness(rgb(b))) < 7);
+    expect(close).toEqual([]);
+  });
+  it("STORY-087 scenario 15: in normal colour vision no two slots are within a delta-E of 15", () => {
+    const close = pairs.filter(([a, b]) => deltaE(rgb(a), rgb(b)) < 15);
     expect(close).toEqual([]);
   });
   it.each(CVD_KINDS)("STORY-087 scenario 15: under %s no two slots are within a delta-E of 15", (kind) => {
@@ -60,7 +64,7 @@ describe("STORY-087 scenario 15 / Charts AC3: the categorical ramp", () => {
     expect(close).toEqual([]);
   });
   it("STORY-087 scenario 15 (control): the detector reports two near-identical colours", () => {
-    expect(Math.abs(greyLightness(hexToRgb("#e69f00")) - greyLightness(hexToRgb("#56b4e9")))).toBeLessThan(6);
+    expect(Math.abs(greyLightness(hexToRgb("#e69f00")) - greyLightness(hexToRgb("#56b4e9")))).toBeLessThan(7);
   });
 });
 

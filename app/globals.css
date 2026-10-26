@@ -48,17 +48,18 @@
   --n-info-bg: #f0f9ff;
 
   /*
-   * fixed 8-hue categorical ramp (ui-ux §7). Each slot is >= 3:1 on the surface, >= 6 L* from every other slot when printed in
-   * greyscale, and >= 15 delta-E from every other under deuteranopia and protanopia (tests/design-tokens.test.ts).
+   * fixed 8-hue categorical ramp (ui-ux §7). Each slot is >= 3:1 on the surface, >= 7 L* from every other slot when printed in
+   * greyscale (8 slots inside the 3:1 ceiling leave at most ~8.8), and >= 15 delta-E from every other in normal vision and under
+   * deuteranopia, protanopia and tritanopia (tests/design-tokens.test.ts). Role is carried by the dash pattern, not by hue alone.
    */
-  --n-ramp-1: #3d35e2;
-  --n-ramp-2: #322400;
-  --n-ramp-3: #004f38;
-  --n-ramp-4: #c9448d;
-  --n-ramp-5: #008ee6;
-  --n-ramp-6: #ab4700;
-  --n-ramp-7: #08394a;
-  --n-ramp-8: #15181c;
+  --n-ramp-1: #3951fa;
+  --n-ramp-2: #08160d;
+  --n-ramp-3: #3d0749;
+  --n-ramp-4: #201b94;
+  --n-ramp-5: #024e36;
+  --n-ramp-6: #5c560a;
+  --n-ramp-7: #1d878d;
+  --n-ramp-8: #e44bd5;
 
   --n-radius-sm: 6px;
   --n-radius: 8px;
