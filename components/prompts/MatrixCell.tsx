@@ -67,7 +67,7 @@ export function MatrixLegend() {
   return (
     <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs/inherit text-muted">
       <span className="inline-flex items-center gap-1">
-        <span className="grid size-4 place-items-center rounded-full border border-line-strong text-[9px] font-semibold text-fg">1</span> rank
+        <span className="grid size-4 place-items-center rounded-full border border-line-strong text-3xs font-semibold text-fg">1</span> rank
       </span>
       <span>% share of voice</span>
       <span className="inline-flex items-center gap-1">

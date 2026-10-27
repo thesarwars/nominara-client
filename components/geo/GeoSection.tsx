@@ -81,7 +81,7 @@ function SummaryCard({ s, base, promoted = false }: { s: GeoAnalysisSummary; bas
       ) : (
         <>
           {sc && <p className="tnum mt-2 text-2xl font-semibold text-fg">{sc}</p>}
-          <p className={cx("mt-1 text-fg", promoted ? "text-[15px]" : "text-ui")}>{s.headline}</p>
+          <p className={cx("mt-1 text-fg", promoted ? "text-title" : "text-ui")}>{s.headline}</p>
         </>
       )}
       <div className="mt-auto flex items-center justify-between pt-3 text-xs/inherit text-muted">
@@ -200,7 +200,7 @@ function Detail({ a, pid, ws, base }: { a: GeoAnalysis; pid: string; ws: string;
         <span className="ml-auto text-xs/inherit text-muted">{evidenceLine(s)}</span>
       </header>
       <div className="space-y-5 p-4">
-        {s.headline && !withheld && <p className="text-[15px] text-fg">{s.headline}</p>}
+        {s.headline && !withheld && <p className="text-title text-fg">{s.headline}</p>}
         {withheld || !d ? (
           <Withheld s={s} />
         ) : d.slug === "alignment" ? (

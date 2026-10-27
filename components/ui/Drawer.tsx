@@ -13,7 +13,7 @@ export function Drawer({ open, onOpenChange, title, subtitle, children, footer }
         <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-180 flex-col border-l border-line bg-surface shadow-pop">
           <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
             <div className="min-w-0">
-              <Dialog.Title className="text-[15px] font-semibold text-fg">{title}</Dialog.Title>
+              <Dialog.Title className="text-title font-semibold text-fg">{title}</Dialog.Title>
               <Dialog.Description className="mt-0.5 text-xs/inherit text-muted">{subtitle ?? ""}</Dialog.Description>
             </div>
             <Dialog.Close className="rounded-md p-1 text-muted hover:bg-surface-2" aria-label="Close">

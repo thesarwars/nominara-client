@@ -26,7 +26,7 @@ export function PortalFrame({ theme, agency, title, subtitle, footer, tz, childr
     <div className="min-h-full" style={themeStyle(theme)}>
       <header className="border-b py-4" style={{ borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" }}>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-6">
-          {theme.logo_url ? <img src={theme.logo_url} alt={agency} className="h-8" /> : <span className="text-[15px] font-semibold" style={{ color: "var(--pt-primary)" }}>{agency}</span>}
+          {theme.logo_url ? <img src={theme.logo_url} alt={agency} className="h-8" /> : <span className="text-title font-semibold" style={{ color: "var(--pt-primary)" }}>{agency}</span>}
           <span className="ml-auto inline-flex items-center gap-1 text-xs/inherit opacity-70">
             <Icon name="shield" size={12} /> read-only view
           </span>
@@ -56,7 +56,7 @@ export function PortalKpis({ visibility, withheld = "not_shared", delta, sentime
     <div className="grid gap-3 sm:grid-cols-3">
       <div className={card} style={border}>
         <p className="text-2xs tracking-wide uppercase opacity-60">Visibility</p>
-        <p className="tnum text-[26px] font-semibold" style={{ color: "var(--pt-primary)" }}>
+        <p className="tnum text-figure font-semibold" style={{ color: "var(--pt-primary)" }}>
           {visibility.engines ? <BlendedInline score={visibility.score} engines={visibility.engines} /> : visibility.score === null ? DASH : <span className="text-xs font-normal opacity-70" data-blend-withheld={withheld}>{BLEND_WITHHELD_COPY[withheld]}</span>}
           {delta !== null && visibility.engines && (
             <span className="ml-2 text-ui font-medium">
@@ -68,13 +68,13 @@ export function PortalKpis({ visibility, withheld = "not_shared", delta, sentime
       </div>
       <div className={card} style={border}>
         <p className="text-2xs tracking-wide uppercase opacity-60">Sentiment</p>
-        <p className="tnum text-[26px] font-semibold">
+        <p className="tnum text-figure font-semibold">
           {sentiment === null ? "—" : Math.round(sentiment)} <span className="text-ui font-medium">{sentiment === null ? "" : sentiment >= 70 ? "Positive" : sentiment >= 45 ? "Neutral" : "Negative"}</span>
         </p>
       </div>
       <div className={card} style={border}>
         <p className="text-2xs tracking-wide uppercase opacity-60">Citations</p>
-        <p className="tnum text-[26px] font-semibold">{citations === null ? "—" : fmtInt(citations)}</p>
+        <p className="tnum text-figure font-semibold">{citations === null ? "—" : fmtInt(citations)}</p>
       </div>
     </div>
   );

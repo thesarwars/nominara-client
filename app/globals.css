@@ -70,6 +70,9 @@
   --n-text-ui: 0.8125rem;
   --n-text-2xs: 0.6875rem;
   --n-text-3xs: 0.625rem;
+  --n-text-title: 0.9375rem;
+  --n-text-heading: 1.0625rem;
+  --n-text-figure: 1.625rem;
   --n-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -87,10 +90,13 @@
 }
 
 @theme inline {
-  /* 13px, the product's body-control size. Font-size only, like 2xs and 3xs (no paired line-height). */
+  /* 13px, the product's body-control size. Font-size only, like 2xs, 3xs, title (15px), heading (17px) and figure (26px) (no paired line-height). */
   --text-ui: var(--n-text-ui);
   --text-2xs: var(--n-text-2xs);
   --text-3xs: var(--n-text-3xs);
+  --text-title: var(--n-text-title);
+  --text-heading: var(--n-text-heading);
+  --text-figure: var(--n-text-figure);
   --color-primary: var(--n-primary);
   --color-primary-hover: var(--n-primary-hover);
   --color-primary-soft: var(--n-primary-soft);

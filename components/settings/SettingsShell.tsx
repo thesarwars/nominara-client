@@ -23,7 +23,7 @@ export function SettingsShell({ section, children }: { section: string; children
       <div className="min-w-0 space-y-4">
         {current && (
           <header>
-            <h2 className="text-[17px] font-semibold text-fg">{current.label}</h2>
+            <h2 className="text-heading font-semibold text-fg">{current.label}</h2>
             <p className="text-ui text-muted">{current.blurb}</p>
           </header>
         )}

@@ -83,7 +83,7 @@ export function Modal({
         >
           <div className="mb-3 flex items-start justify-between gap-4">
             <div>
-              <Dialog.Title className="text-[15px] font-semibold text-fg">{title}</Dialog.Title>
+              <Dialog.Title className="text-title font-semibold text-fg">{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-0.5 text-ui text-muted">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}
             </div>
             <Dialog.Close className="rounded-md p-1 text-muted hover:bg-surface-2" aria-label="Close">

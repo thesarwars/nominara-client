@@ -56,7 +56,7 @@ export function Portal({ secret }: { secret: string }) {
   if (state === "gone")
     return (
       <div className="grid min-h-screen place-items-center bg-canvas px-6">
-        <p className="text-[15px] text-fg-2">This link has expired.</p>
+        <p className="text-title text-fg-2">This link has expired.</p>
       </div>
     );
   if (state === "gate")
@@ -69,7 +69,7 @@ export function Portal({ secret }: { secret: string }) {
             void submit();
           }}
         >
-          <h1 className="text-[17px] font-semibold text-fg">A report has been shared with you</h1>
+          <h1 className="text-heading font-semibold text-fg">A report has been shared with you</h1>
           <p className="text-ui text-muted">Enter the password you were given.</p>
           {needEmail && (
             <label className="block text-ui">

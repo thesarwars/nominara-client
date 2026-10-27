@@ -52,7 +52,7 @@ export function HealthStrip({ ws, userId, ents, wallet, projectsUsed, promptsUse
     return (
       <div className="flex items-baseline gap-1.5">
         <span className="text-xs/inherit text-muted">{label}</span>
-        <span className={cx("tnum text-[15px] font-semibold", t === "amber" ? "text-warn" : "text-fg")}>
+        <span className={cx("tnum text-title font-semibold", t === "amber" ? "text-warn" : "text-fg")}>
           {fmtInt(used)} <span className="font-normal text-muted">of {max === null ? "unlimited" : fmtInt(max)}</span>
         </span>
         {t === "amber" && (
