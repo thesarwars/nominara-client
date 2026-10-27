@@ -65,7 +65,7 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
 
   if (view.isPending) {
     return (
-      <p role="status" className="py-2 text-[13px] text-fg-2">
+      <p role="status" className="py-2 text-ui text-fg-2">
         {COPY.loading}
       </p>
     );
@@ -73,7 +73,7 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
   if (view.isError || !view.data || !picked) {
     const notPending = reasonOf(view.error) === "plan_change_not_pending";
     return (
-      <div className="space-y-3 text-[13px] text-fg-2">
+      <div className="space-y-3 text-ui text-fg-2">
         <p role="status">{notPending ? COPY.notPending : COPY.loadFailed}</p>
         <div className="flex justify-end gap-2">
           {!notPending && <Button onClick={() => void view.refetch()}>{COPY.retry}</Button>}
@@ -128,7 +128,7 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
   if (limits.prompts_total !== null && promptCount > limits.prompts_total) overLimit.push(COPY.overTotal(promptCount, limits.prompts_total));
 
   return (
-    <div className="space-y-3 text-[13px] text-fg-2">
+    <div className="space-y-3 text-ui text-fg-2">
       <p>{COPY.intro(plan, fmtChangeDate(data.effective_at, timeZone))}</p>
       <p className="text-muted">{data.choice ? COPY.choiceNote(fmtChangeDate(data.choice.chosen_at, timeZone)) : COPY.defaultNote}</p>
       <p className="font-medium text-fg" aria-live="polite">
@@ -150,13 +150,13 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
                     <input type="checkbox" checked={kept} disabled={!kept && projectsFull} onChange={() => toggleProject(p.id)} />
                     {p.name}
                   </label>
-                  <span className="text-[12px] text-muted">
+                  <span className="text-xs/inherit text-muted">
                     {p.paused_by_downgrade ? `${COPY.pausedByPlan} · ` : ""}
                     {p.last_active_at ? COPY.lastActive(fmtChangeDate(p.last_active_at, timeZone) ?? "") : COPY.neverActive}
                   </span>
                 </div>
                 {p.prompts.length === 0 ? (
-                  <p className="ml-6 text-[12px] text-muted">{COPY.noPrompts}</p>
+                  <p className="ml-6 text-xs/inherit text-muted">{COPY.noPrompts}</p>
                 ) : (
                   <ul className="ml-6 mt-1 space-y-0.5">
                     {p.prompts.map((q) => {
@@ -167,7 +167,7 @@ function Body({ timeZone, close }: { timeZone: string; close: () => void }) {
                             <input type="checkbox" checked={on} disabled={!on && (!kept || projectFull || totalFull)} onChange={() => togglePrompt(q.id)} />
                             <span className="min-w-0 break-words">{q.text}</span>
                           </label>
-                          <span className="text-[12px] text-muted">{q.paused_by_downgrade ? COPY.pausedByPlan : q.last_active_at ? COPY.lastActive(fmtChangeDate(q.last_active_at, timeZone) ?? "") : COPY.neverActive}</span>
+                          <span className="text-xs/inherit text-muted">{q.paused_by_downgrade ? COPY.pausedByPlan : q.last_active_at ? COPY.lastActive(fmtChangeDate(q.last_active_at, timeZone) ?? "") : COPY.neverActive}</span>
                         </li>
                       );
                     })}

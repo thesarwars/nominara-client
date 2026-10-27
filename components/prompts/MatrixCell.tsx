@@ -21,10 +21,10 @@ function age(ms: number): string {
 export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: string; onOpen: () => void }) {
   // `skipped` is a cache layer ANSWERING the cell (matrix-response.schema.ts): it has a row and an answer.
   if (cell.status === "pending" || cell.status === "captured")
-    return <span className="text-[12px] text-subtle" title="Waiting for the first capture">…</span>;
+    return <span className="text-xs/inherit text-subtle" title="Waiting for the first capture">…</span>;
   if (cell.status === "failed" || cell.status === "blocked")
     return (
-      <span className="inline-flex items-center gap-1 text-[12px] text-critical" title={`Capture failed (${cell.error_code ?? cell.status})${cell.last_success_at ? ` · last success ${fmtDateTime(cell.last_success_at, timeZone)}` : ""}`}>
+      <span className="inline-flex items-center gap-1 text-xs/inherit text-critical" title={`Capture failed (${cell.error_code ?? cell.status})${cell.last_success_at ? ` · last success ${fmtDateTime(cell.last_success_at, timeZone)}` : ""}`}>
         <Icon name="ban" size={13} />
         <span className="sr-only">capture failed</span>
       </span>
@@ -47,11 +47,11 @@ export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: s
       onClick={onOpen}
       aria-label={label}
       title={cell.captured_at ? `Captured ${fmtDateTime(cell.captured_at, timeZone)}` : undefined}
-      className="tnum inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[12px] hover:bg-surface-2"
+      className="tnum inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs/inherit hover:bg-surface-2"
     >
       {cell.brand_present ? (
         <>
-          <span className="grid size-[18px] place-items-center rounded-full border border-line-strong text-[10px] font-semibold text-fg">{cell.brand_rank_position ?? DASH}</span>
+          <span className="grid size-4.5 place-items-center rounded-full border border-line-strong text-3xs font-semibold text-fg">{cell.brand_rank_position ?? DASH}</span>
           <span className="text-fg-2">{sov ?? DASH}</span>
           {s && <Icon name={s.glyph} size={8} className={s.cls} />}
         </>
@@ -65,9 +65,9 @@ export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: s
 
 export function MatrixLegend() {
   return (
-    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs/inherit text-muted">
       <span className="inline-flex items-center gap-1">
-        <span className="grid size-[16px] place-items-center rounded-full border border-line-strong text-[9px] font-semibold text-fg">1</span> rank
+        <span className="grid size-4 place-items-center rounded-full border border-line-strong text-[9px] font-semibold text-fg">1</span> rank
       </span>
       <span>% share of voice</span>
       <span className="inline-flex items-center gap-1">

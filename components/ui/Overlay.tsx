@@ -28,7 +28,7 @@ export function Pop({
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align={align} sideOffset={6} className={cx("z-50 max-w-xs rounded-lg border border-line bg-surface p-3 text-[13px] text-fg-2 shadow-pop", className)} {...contentProps}>
+        <Popover.Content align={align} sideOffset={6} className={cx("z-50 max-w-xs rounded-lg border border-line bg-surface p-3 text-ui text-fg-2 shadow-pop", className)} {...contentProps}>
           {children}
         </Popover.Content>
       </Popover.Portal>
@@ -84,7 +84,7 @@ export function Modal({
           <div className="mb-3 flex items-start justify-between gap-4">
             <div>
               <Dialog.Title className="text-[15px] font-semibold text-fg">{title}</Dialog.Title>
-              {description ? <Dialog.Description className="mt-0.5 text-[13px] text-muted">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}
+              {description ? <Dialog.Description className="mt-0.5 text-ui text-muted">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}
             </div>
             <Dialog.Close className="rounded-md p-1 text-muted hover:bg-surface-2" aria-label="Close">
               <Icon name="x" size={16} />

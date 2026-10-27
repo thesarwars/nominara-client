@@ -81,24 +81,24 @@ export function BillingSettings() {
         {w && (
           <div className="grid gap-4 sm:grid-cols-4">
             <div>
-              <p className="text-[12px] text-muted">Available</p>
+              <p className="text-xs/inherit text-muted">Available</p>
               <p className="tnum text-2xl font-semibold text-fg">{fmtInt(w.available)}</p>
             </div>
             <div>
-              <p className="text-[12px] text-muted">Reserved by running actions</p>
+              <p className="text-xs/inherit text-muted">Reserved by running actions</p>
               <p className="tnum text-lg font-semibold text-fg">{fmtInt(w.reserved)}</p>
             </div>
             <div>
-              <p className="text-[12px] text-muted">Expiring soon</p>
+              <p className="text-xs/inherit text-muted">Expiring soon</p>
               <p className="tnum text-lg font-semibold text-fg">{w.expiring_soon ? `${fmtInt(w.expiring_soon.credits)} on ${fmtDate(w.expiring_soon.expires_at, tz)}` : "—"}</p>
             </div>
             <div>
-              <p className="text-[12px] text-muted">Cycle ends</p>
+              <p className="text-xs/inherit text-muted">Cycle ends</p>
               <p className="tnum text-lg font-semibold text-fg">{fmtDate(w.cycle_end, tz)}</p>
             </div>
           </div>
         )}
-        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-fg-2">
+        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs/inherit text-fg-2">
           {daily && (
             <span>
               Tool runs today: {daily.used} of {daily.limit} — a separate daily limit, not lifted by buying credits
@@ -113,7 +113,7 @@ export function BillingSettings() {
 
       <Section title="Auto top-up" subtitle="Off by default. Hard-capped per cycle, and the billing contact is emailed every time it fires.">
         {topup && !tu && (
-          <div className="flex flex-wrap items-center gap-3 text-[13px]">
+          <div className="flex flex-wrap items-center gap-3 text-ui">
             {topup.enabled ? (
               <span className="text-fg">
                 On — buys {topup.pack_key} when the balance drops below {fmtInt(topup.threshold ?? 0)}, at most {topup.max_per_cycle} times a cycle ({topup.used_this_cycle} used)
@@ -140,7 +140,7 @@ export function BillingSettings() {
               saveTopup.mutate(true);
             }}
           >
-            <label className="block text-[13px]">
+            <label className="block text-ui">
               <span className="mb-1 block text-fg-2">Pack</span>
               <Select value={tu.pack_key} onChange={(e) => setTu({ ...tu, pack_key: e.target.value })} className="w-full">
                 {(packs.data ?? []).map((p) => (
@@ -150,11 +150,11 @@ export function BillingSettings() {
                 ))}
               </Select>
             </label>
-            <label className="block text-[13px]">
+            <label className="block text-ui">
               <span className="mb-1 block text-fg-2">When balance is below</span>
               <input type="number" min={1} value={tu.threshold} onChange={(e) => setTu({ ...tu, threshold: e.target.value })} className={field} />
             </label>
-            <label className="block text-[13px]">
+            <label className="block text-ui">
               <span className="mb-1 block text-fg-2">At most per cycle</span>
               <input type="number" min={AUTO_TOPUP_MAX_PER_CYCLE.min} max={AUTO_TOPUP_MAX_PER_CYCLE.max} value={tu.max_per_cycle} onChange={(e) => setTu({ ...tu, max_per_cycle: e.target.value })} className={field} />
             </label>
@@ -172,8 +172,8 @@ export function BillingSettings() {
 
       <Section title="What things cost" subtitle="The same schedule every price in the product comes from">
         <div className="grid gap-4 md:grid-cols-2">
-          <table className="w-full text-[13px]">
-            <caption className="mb-1 text-left text-[12px] font-semibold text-fg-2">In a project</caption>
+          <table className="w-full text-ui">
+            <caption className="mb-1 text-left text-xs/inherit font-semibold text-fg-2">In a project</caption>
             <tbody className="divide-y divide-line">
               <tr>
                 <td className="py-1.5 text-fg">Scheduled scans</td>
@@ -197,8 +197,8 @@ export function BillingSettings() {
               </tr>
             </tbody>
           </table>
-          <table className="w-full text-[13px]">
-            <caption className="mb-1 text-left text-[12px] font-semibold text-fg-2">Tools</caption>
+          <table className="w-full text-ui">
+            <caption className="mb-1 text-left text-xs/inherit font-semibold text-fg-2">Tools</caption>
             <tbody className="divide-y divide-line">
               {TOOL_SCHEDULE.map((t) => (
                 <tr key={t.key}>
@@ -241,11 +241,11 @@ export function BillingSettings() {
               </option>
             ))}
           </Select>
-          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="From" className="h-7 rounded-md border border-line px-2 text-[12px]" />
-          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} aria-label="To" className="h-7 rounded-md border border-line px-2 text-[12px]" />
+          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="From" className="h-7 rounded-md border border-line px-2 text-xs/inherit" />
+          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} aria-label="To" className="h-7 rounded-md border border-line px-2 text-xs/inherit" />
         </div>
-        <table className="w-full text-[13px]">
-          <thead className="border-b border-line text-left text-[11px] text-muted">
+        <table className="w-full text-ui">
+          <thead className="border-b border-line text-left text-2xs text-muted">
             <tr>
               <th className="py-1.5 font-medium">When</th>
               <th className="py-1.5 font-medium">What</th>
@@ -261,11 +261,11 @@ export function BillingSettings() {
                 <td className="py-1.5 text-fg">
                   {e.action_code ? ACTION_LABEL[e.action_code] : e.entry_type} <Badge className="ml-1">{e.entry_type}</Badge>
                   {e.unit_detail && (
-                    <span className="block text-[11px] text-muted">
+                    <span className="block text-2xs text-muted">
                       {e.unit_detail.cells_charged + e.unit_detail.cells_cached} answers — {e.unit_detail.cells_charged} live, {e.unit_detail.cells_cached} already fresh
                     </span>
                   )}
-                  {e.reason && !e.unit_detail && <span className="block text-[11px] text-muted">{e.reason.replace(/_/g, " ")}</span>}
+                  {e.reason && !e.unit_detail && <span className="block text-2xs text-muted">{e.reason.replace(/_/g, " ")}</span>}
                 </td>
                 <td className="py-1.5 text-fg-2">{name(e.project_id)}</td>
                 <td className="py-1.5 text-fg-2">{e.actor_pseudonym ?? e.actor_type}</td>
@@ -281,7 +281,7 @@ export function BillingSettings() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Section title="Spend by project" subtitle="Committed debits">
-          <ul className="space-y-1 text-[13px]">
+          <ul className="space-y-1 text-ui">
             {perProject.map(([pid, n]) => (
               <li key={pid} className="flex justify-between">
                 <span className="text-fg">{name(pid || null)}</span>
@@ -302,7 +302,7 @@ export function BillingSettings() {
           ) : invoices.data.length === 0 ? (
             <EmptyState title="No invoices yet" body="Invoices appear here after your first billing period closes." />
           ) : (
-            <ul className="space-y-1 text-[13px]">
+            <ul className="space-y-1 text-ui">
               {invoices.data.map((i) => (
                 <li key={i.id} className="flex items-center justify-between gap-3">
                   <span className="text-fg">{i.hosted_invoice_url ? <a href={i.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-primary-ink hover:underline">{i.number ?? "Draft invoice"}</a> : (i.number ?? "Draft invoice")}</span>

@@ -21,13 +21,13 @@ export function ToolHeader({ title, question, children }: { title: string; quest
   return (
     <header className="flex flex-wrap items-start gap-3">
       <div className="min-w-0">
-        <Link href="/tools" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-fg">
+        <Link href="/tools" className="inline-flex items-center gap-1 text-xs/inherit text-muted hover:text-fg">
           Tools
         </Link>
         <h1 className="text-xl font-semibold tracking-tight text-fg">{title}</h1>
-        <p className="text-[13px] text-fg-2">{question}</p>
+        <p className="text-ui text-fg-2">{question}</p>
       </div>
-      <p className="ml-auto text-[12px] text-muted">Results are not scored into projects · {METRIC_COPY.scheduled_tracking_continues}</p>
+      <p className="ml-auto text-xs/inherit text-muted">Results are not scored into projects · {METRIC_COPY.scheduled_tracking_continues}</p>
       {children}
     </header>
   );
@@ -36,7 +36,7 @@ export function ToolHeader({ title, question, children }: { title: string; quest
 /** Verbatim notes from the stored snapshot: what was done and what was not checked. */
 export function Notes({ notes }: { notes: string[] }) {
   return (
-    <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-[12px] text-fg-2">
+    <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
       {notes.map((n) => (
         <li key={n} className="flex gap-1.5">
           <Icon name="info" size={12} className="mt-0.5 text-muted" />
@@ -73,27 +73,27 @@ export function Refusal({ problem, tz }: { problem: Problem; tz: string }) {
   const d = (problem.details ?? {}) as { required?: number; available?: number; packs?: { key: string; credits: number; price_usd: string }[]; resets_at?: string; recomputed?: number };
   if (problem.code === "insufficient_credits")
     return (
-      <div role="alert" className="space-y-2 rounded-md border border-line p-3 text-[13px]">
+      <div role="alert" className="space-y-2 rounded-md border border-line p-3 text-ui">
         <p className="font-medium text-fg">
           Short by {fmtCredits((d.required ?? 0) - (d.available ?? 0))} — this needs {fmtCredits(d.required ?? 0)}, you have {fmtInt(d.available ?? 0)}.
         </p>
         <ul className="flex flex-wrap gap-2">
           {(d.packs ?? []).map((p) => (
             <li key={p.key}>
-              <Link href={`/settings/billing?pack=${p.key}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-3 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+              <Link href={`/settings/billing?pack=${p.key}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-3 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
                 {fmtCredits(p.credits)} · ${p.price_usd} <Icon name="arrowRight" size={12} />
               </Link>
             </li>
           ))}
         </ul>
-        <p className="text-[12px] text-muted">{METRIC_COPY.scheduled_tracking_continues}</p>
+        <p className="text-xs/inherit text-muted">{METRIC_COPY.scheduled_tracking_continues}</p>
       </div>
     );
   if (problem.code === "daily_limit_reached")
     return (
-      <div role="alert" className="space-y-1 rounded-md border border-line p-3 text-[13px]">
+      <div role="alert" className="space-y-1 rounded-md border border-line p-3 text-ui">
         <p className="font-medium text-fg">{problem.message}</p>
-        <p className="text-[12px] text-fg-2">
+        <p className="text-xs/inherit text-fg-2">
           Resets {fmtDateTime(d.resets_at ?? null, tz)}. The daily limit is shared by every capture-backed tool, and buying credits does not lift it.{" "}
           <Link href="/settings/plan" className="text-primary-ink hover:underline">
             Compare plans
@@ -102,7 +102,7 @@ export function Refusal({ problem, tz }: { problem: Problem; tz: string }) {
       </div>
     );
   return (
-    <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-[13px] text-critical">
+    <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-ui text-critical">
       {problem.message}
     </p>
   );

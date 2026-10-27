@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className={cx("sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-surface min-[900px]:block", collapsed ? "w-16" : "w-16 xl:w-[248px]")}>
+      <aside className={cx("sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-surface shell:block", collapsed ? "w-16" : "w-16 xl:w-62")}>
         <div className={cx("h-full", !collapsed && "xl:hidden")}>
           <Sidebar rail />
         </div>
@@ -67,8 +67,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
       <Dialog.Root open={drawer} onOpenChange={setDrawer}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim min-[900px]:hidden" />
-          <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-[280px] bg-surface shadow-pop min-[900px]:hidden">
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim shell:hidden" />
+          <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-70 bg-surface shadow-pop shell:hidden">
             <Dialog.Title className="sr-only">Navigation</Dialog.Title>
             <Dialog.Description className="sr-only">Workspace navigation</Dialog.Description>
             <Sidebar onNavigate={() => setDrawer(false)} />
@@ -80,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {ws && <RealtimeBridge ws={ws} />}
         <main className="flex min-w-0 flex-1 flex-col">
           {me.isLoading ? (
-            <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+            <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
               <Skeleton className="h-8 w-64" />
               <Skeleton className="h-40 w-full" />
             </div>

@@ -174,14 +174,14 @@ export function PlanSettings() {
     return (
       <Section title="Your plan">
         {ents.isError ? (
-          <div className="flex items-center gap-3 text-[13px] text-fg-2">
+          <div className="flex items-center gap-3 text-ui text-fg-2">
             <span>We couldn’t load your plan.</span>
             <Button size="sm" onClick={() => ents.refetch()}>
               Try again
             </Button>
           </div>
         ) : (
-          <p role="status" className="text-[13px] text-fg-2">
+          <p role="status" className="text-ui text-fg-2">
             Loading your plan…
           </p>
         )}
@@ -200,7 +200,7 @@ export function PlanSettings() {
           Upgrade
         </Button>
       );
-    if (c.kind === "talk") return <a href="mailto:sales@nominara.com" className="text-[12px] font-medium text-primary-ink hover:underline">Talk to us</a>;
+    if (c.kind === "talk") return <a href="mailto:sales@nominara.com" className="text-xs/inherit font-medium text-primary-ink hover:underline">Talk to us</a>;
     if (c.kind === "portal_cancel")
       return (
         <Button size="sm" onClick={() => portal.mutate()} disabled={locked || portal.isPending} aria-describedby={reasonRef}>
@@ -221,7 +221,7 @@ export function PlanSettings() {
   return (
     <>
       {pending && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-3 py-2 text-[13px]">
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-3 py-2 text-ui">
           <Icon name="info" size={14} className="shrink-0" />
           {pending.direction === "downgrade" ? (
             <>
@@ -244,13 +244,13 @@ export function PlanSettings() {
         </div>
       )}
       {cancelNote && (
-        <p role="alert" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg">
+        <p role="alert" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg">
           <Icon name="info" size={14} className="shrink-0" />
           {cancelNote}
         </p>
       )}
       {started && confirm && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
           <Icon name={confirm === "landed" ? "check" : "info"} size={14} className="shrink-0" />
           {confirm === "confirming"
             ? PLAN_CHANGE_COPY.confirming
@@ -262,13 +262,13 @@ export function PlanSettings() {
         </p>
       )}
       {(checkout || checkoutReturn === "cancel") && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
           <Icon name={checkout === "landed" ? "check" : "info"} size={14} className="shrink-0" />
           {checkout ? CHECKOUT_RETURN_COPY[checkout] : CHECKOUT_RETURN_COPY.cancel}
         </p>
       )}
       {returned && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
           <Icon name="info" size={14} className="shrink-0" />
           {returned === "success" ? PACK_RETURN_COPY.success : PACK_RETURN_COPY.cancel}
         </p>
@@ -283,15 +283,15 @@ export function PlanSettings() {
         }
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-[13px]">
-            <thead className="border-b border-line text-left text-[12px]">
+          <table className="w-full min-w-205 text-ui">
+            <thead className="border-b border-line text-left text-xs/inherit">
               <tr>
                 <th className="py-2 font-medium text-muted" />
                 <th className="bg-primary-soft/50 px-3 py-2 font-semibold text-primary-ink">Yours</th>
                 {TIERS.map((t) => (
                   <th key={t} className={cx("px-3 py-2 font-semibold", t === current ? "text-primary-ink" : "text-fg")}>
                     {PLAN_NAME[t]}
-                    {t === current && <span className="ml-1 text-[11px] font-normal">(current)</span>}
+                    {t === current && <span className="ml-1 text-2xs font-normal">(current)</span>}
                   </th>
                 ))}
               </tr>
@@ -322,17 +322,17 @@ export function PlanSettings() {
         </div>
         <PermissionReason id="plan-change-reason" can={gate} className="mt-2 block" />
         {noAccess && (
-          <span id="plan-change-reason" className="mt-2 block text-[11px] text-muted">
+          <span id="plan-change-reason" className="mt-2 block text-2xs text-muted">
             {PLAN_CHANGE_COPY.noBillingAccess}
           </span>
         )}
         {blocked && (
-          <p id="plan-change-blocked" className="mt-2 text-[12px] text-muted">
+          <p id="plan-change-blocked" className="mt-2 text-xs/inherit text-muted">
             {blocked === "plan_change_pending" ? PLAN_CHANGE_COPY.blockedPending : PLAN_CHANGE_COPY.blockedCancelling}
           </p>
         )}
         {mode === "unknown" && !canRead.pending && (
-          <p role="status" className="mt-2 flex items-center gap-3 text-[12px] text-muted">
+          <p role="status" className="mt-2 flex items-center gap-3 text-xs/inherit text-muted">
             {sub.isError ? PLAN_CHANGE_COPY.checkFailed : PLAN_CHANGE_COPY.checking}
             {sub.isError && (
               <Button size="sm" onClick={() => sub.refetch()}>
@@ -341,7 +341,7 @@ export function PlanSettings() {
             )}
           </p>
         )}
-        <p className="mt-2 text-[12px] text-muted">{PLAN_CHANGE_COPY.footnote}</p>
+        <p className="mt-2 text-xs/inherit text-muted">{PLAN_CHANGE_COPY.footnote}</p>
       </Section>
 
       <Section title="Add-ons" subtitle="Billed monthly and pro-rated on your next invoice">
@@ -353,14 +353,14 @@ export function PlanSettings() {
             const req = requested[kind];
             const waiting = req && (req.quantity_requested === 0 ? qty > 0 : req.quantity_requested > qty);
             return (
-              <div key={kind} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-[13px]">
+              <div key={kind} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-ui">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium text-fg">{a?.display_name ?? (kind === "extra_project" ? "Extra project" : "Extra seat")}</p>
-                  <p className="text-[12px] text-fg-2">{a ? `${a.grant.statement} · $${a.unit_price_usd}/month` : addons.isError ? "The price couldn’t be loaded." : "Loading the price…"}</p>
-                  {a && !allowed && <p className="text-[12px] text-muted">Not available on {PLAN_NAME[current]}.</p>}
-                  {downgradePending && <p className="text-[12px] text-muted">{PLAN_CHANGE_COPY.blockedPending}</p>}
+                  <p className="text-xs/inherit text-fg-2">{a ? `${a.grant.statement} · $${a.unit_price_usd}/month` : addons.isError ? "The price couldn’t be loaded." : "Loading the price…"}</p>
+                  {a && !allowed && <p className="text-xs/inherit text-muted">Not available on {PLAN_NAME[current]}.</p>}
+                  {downgradePending && <p className="text-xs/inherit text-muted">{PLAN_CHANGE_COPY.blockedPending}</p>}
                   {waiting && (
-                    <p role="status" className="text-[12px] text-muted">
+                    <p role="status" className="text-xs/inherit text-muted">
                       {req.quantity_requested === 0 ? "Removal scheduled for the end of this billing period." : "Change requested. It shows here once billing confirms it."}
                     </p>
                   )}

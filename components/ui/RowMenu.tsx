@@ -23,17 +23,17 @@ export function RowMenu({ label, actions }: { label: string; actions: RowAction[
         </svg>
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" sideOffset={4} className="z-50 min-w-[180px] rounded-lg border border-line bg-surface p-1 shadow-pop">
+        <Menu.Content align="end" sideOffset={4} className="z-50 min-w-45 rounded-lg border border-line bg-surface p-1 shadow-pop">
           {actions.map((a) => (
             <Menu.Item
               key={a.label}
               disabled={a.disabled}
               onSelect={a.onSelect}
-              className={`flex cursor-pointer items-center rounded-md px-2 py-1.5 text-[13px] outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-subtle data-[highlighted]:bg-surface-2 ${a.tone === "critical" ? "text-critical" : "text-fg"}`}
+              className={`flex cursor-pointer items-center rounded-md px-2 py-1.5 text-ui outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-subtle data-[highlighted]:bg-surface-2 ${a.tone === "critical" ? "text-critical" : "text-fg"}`}
             >
               <span className="flex flex-col">
                 {a.label}
-                {a.disabled && a.reason && <span className="text-[11px] font-normal text-muted">{a.reason}</span>}
+                {a.disabled && a.reason && <span className="text-2xs font-normal text-muted">{a.reason}</span>}
               </span>
             </Menu.Item>
           ))}

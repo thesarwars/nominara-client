@@ -79,7 +79,7 @@ export function ReactivateDialog({ ws, projectId, prompt, onClose }: { ws: strin
       {shortfall ? (
         <ShortfallPanel shortfall={shortfall} onClose={close} />
       ) : (
-        <div className="space-y-3 text-[13px]">
+        <div className="space-y-3 text-ui">
           {priceChanged && (
             <p role="alert" className="rounded-md bg-warn-bg px-3 py-2 text-warn">
               The price changed{priceChanged.recomputed !== null ? ` from ${priceLabel(priceChanged.shown)} to ${priceLabel(priceChanged.recomputed)}` : ""}. Review it before confirming.

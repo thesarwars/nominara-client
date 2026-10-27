@@ -27,17 +27,17 @@ export function PortalFrame({ theme, agency, title, subtitle, footer, tz, childr
       <header className="border-b py-4" style={{ borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" }}>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-6">
           {theme.logo_url ? <img src={theme.logo_url} alt={agency} className="h-8" /> : <span className="text-[15px] font-semibold" style={{ color: "var(--pt-primary)" }}>{agency}</span>}
-          <span className="ml-auto inline-flex items-center gap-1 text-[12px] opacity-70">
+          <span className="ml-auto inline-flex items-center gap-1 text-xs/inherit opacity-70">
             <Icon name="shield" size={12} /> read-only view
           </span>
         </div>
         <div className="mx-auto mt-3 max-w-5xl px-6">
-          <h1 className="text-[20px] font-semibold">{title}</h1>
-          <p className="text-[13px] opacity-70">{subtitle}</p>
+          <h1 className="text-xl/inherit font-semibold">{title}</h1>
+          <p className="text-ui opacity-70">{subtitle}</p>
         </div>
       </header>
       <Body className="mx-auto max-w-5xl space-y-6 px-6 py-6">{children}</Body>
-      <footer className="mx-auto max-w-5xl px-6 pb-8 text-[11px] leading-relaxed opacity-70">
+      <footer className="mx-auto max-w-5xl px-6 pb-8 text-2xs leading-relaxed opacity-70">
         <MethodologyFooterView footer={footer} tz={tz} />
         {!theme.hide_nominara_brand && <p className="mt-1">Measured by Nominara</p>}
       </footer>
@@ -55,11 +55,11 @@ export function PortalKpis({ visibility, withheld = "not_shared", delta, sentime
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <div className={card} style={border}>
-        <p className="text-[11px] tracking-wide uppercase opacity-60">Visibility</p>
+        <p className="text-2xs tracking-wide uppercase opacity-60">Visibility</p>
         <p className="tnum text-[26px] font-semibold" style={{ color: "var(--pt-primary)" }}>
           {visibility.engines ? <BlendedInline score={visibility.score} engines={visibility.engines} /> : visibility.score === null ? DASH : <span className="text-xs font-normal opacity-70" data-blend-withheld={withheld}>{BLEND_WITHHELD_COPY[withheld]}</span>}
           {delta !== null && visibility.engines && (
-            <span className="ml-2 text-[13px] font-medium">
+            <span className="ml-2 text-ui font-medium">
               {delta > 0 ? "▲ +" : delta < 0 ? "▼ −" : "▬ "}
               {Math.abs(delta).toFixed(1)} ({timeframe})
             </span>
@@ -67,13 +67,13 @@ export function PortalKpis({ visibility, withheld = "not_shared", delta, sentime
         </p>
       </div>
       <div className={card} style={border}>
-        <p className="text-[11px] tracking-wide uppercase opacity-60">Sentiment</p>
+        <p className="text-2xs tracking-wide uppercase opacity-60">Sentiment</p>
         <p className="tnum text-[26px] font-semibold">
-          {sentiment === null ? "—" : Math.round(sentiment)} <span className="text-[13px] font-medium">{sentiment === null ? "" : sentiment >= 70 ? "Positive" : sentiment >= 45 ? "Neutral" : "Negative"}</span>
+          {sentiment === null ? "—" : Math.round(sentiment)} <span className="text-ui font-medium">{sentiment === null ? "" : sentiment >= 70 ? "Positive" : sentiment >= 45 ? "Neutral" : "Negative"}</span>
         </p>
       </div>
       <div className={card} style={border}>
-        <p className="text-[11px] tracking-wide uppercase opacity-60">Citations</p>
+        <p className="text-2xs tracking-wide uppercase opacity-60">Citations</p>
         <p className="tnum text-[26px] font-semibold">{citations === null ? "—" : fmtInt(citations)}</p>
       </div>
     </div>

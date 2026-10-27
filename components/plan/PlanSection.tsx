@@ -124,11 +124,11 @@ export function PlanSection() {
   const goalTasks = goal ? all.filter((t) => t.goal_id === goal.id && OPEN.includes(t.status)).sort((x, y) => y.impact_score - x.impact_score) : [];
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <section aria-labelledby="plan-h" className="rounded-lg border border-line bg-surface">
         <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
           <div>
-            <h1 id="plan-h" className="text-[13px] font-semibold tracking-wide text-fg uppercase">
+            <h1 id="plan-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
               Action plan
             </h1>
             <p className="text-xs text-muted">Ordered by impact. Every generated task links to the evidence that created it.</p>
@@ -146,12 +146,12 @@ export function PlanSection() {
           {goals.isLoading ? (
             <Skeleton className="h-16 w-full" />
           ) : !goal ? (
-            <p className="text-[13px] text-muted">No goal yet. Set one to group and order tasks by what they contribute to it.</p>
+            <p className="text-ui text-muted">No goal yet. Set one to group and order tasks by what they contribute to it.</p>
           ) : (
             <div className="rounded-md border border-line px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
                 <Icon name="target" size={15} className="text-primary" />
-                <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Goal</span>
+                <span className="text-2xs font-semibold tracking-wide text-muted uppercase">Goal</span>
                 {goals.data!.length > 1 ? (
                   <Select value={goal.id} onChange={(e) => setParam("goal", e.target.value)} aria-label="Goal" className="max-w-sm">
                     {goals.data!.map((g) => (
@@ -161,23 +161,23 @@ export function PlanSection() {
                     ))}
                   </Select>
                 ) : (
-                  <span className="text-[14px] font-medium text-fg">“{goal.title}”</span>
+                  <span className="text-sm/inherit font-medium text-fg">“{goal.title}”</span>
                 )}
-                <span className="ml-auto text-[12px] text-muted">{goal.target_date ? `target ${fmtDate(goal.target_date, tz)}` : "no target date"}</span>
+                <span className="ml-auto text-xs/inherit text-muted">{goal.target_date ? `target ${fmtDate(goal.target_date, tz)}` : "no target date"}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="block h-2 w-56 overflow-hidden rounded-full bg-surface-2" aria-hidden>
                   <span className="block h-full rounded-full bg-primary" style={{ width: `${progress ?? 0}%` }} />
                 </span>
-                <span className="tnum text-[13px] font-medium text-fg">{progress === null ? "—" : `${Math.round(progress)}%`}</span>
-                <span className="tnum text-[13px] text-fg-2">
+                <span className="tnum text-ui font-medium text-fg">{progress === null ? "—" : `${Math.round(progress)}%`}</span>
+                <span className="tnum text-ui text-fg-2">
                   {goal.kind === "topic_authority" ? "Visibility on this topic" : "Visibility Score"} {goal.baseline?.value ?? "—"} → {goal.current?.value ?? "—"} (target {goal.target.target_value}) · {goal.tasks_done} of {goal.tasks_total} tasks done{goal.sample_state === "insufficient" ? " · not enough answers yet to show progress" : ""}
                 </span>
               </div>
               {goalTasks.length > 0 && (
                 <ol className="mt-3 space-y-1 border-t border-line pt-2">
                   {goalTasks.map((t) => (
-                    <li key={t.task_id} className="flex items-center gap-3 text-[13px]">
+                    <li key={t.task_id} className="flex items-center gap-3 text-ui">
                       <span className="tnum w-6 text-right font-semibold text-fg">{t.impact_score}</span>
                       <button type="button" onClick={() => setParam("task", t.task_id)} className="min-w-0 flex-1 truncate text-left text-fg-2 hover:text-fg hover:underline">
                         {t.title}
@@ -218,7 +218,7 @@ export function PlanSection() {
               </option>
             ))}
           </Select>
-          <span className="ml-auto text-[12px] text-muted">
+          <span className="ml-auto text-xs/inherit text-muted">
             {openCount} open · {doneCount} done
           </span>
           <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
@@ -243,21 +243,21 @@ export function PlanSection() {
             {list.map((t) => (
               <li key={t.task_id} className={cx("px-4 py-3", t.status === "dismissed" && "opacity-70")}>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="w-[6.5rem]">
+                  <span className="w-26">
                     <StatusChip status={t.status} />
                   </span>
-                  <span className="tnum w-6 text-right text-[13px] font-semibold text-fg">{t.impact_score}</span>
-                  <span className="w-[4.75rem]">
+                  <span className="tnum w-6 text-right text-ui font-semibold text-fg">{t.impact_score}</span>
+                  <span className="w-19">
                     <SeverityBadge severity={t.severity} />
                   </span>
-                  <span className="w-20 text-[12px] text-fg-2">{t.kind}</span>
-                  <button type="button" onClick={() => setParam("task", t.task_id)} className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-fg hover:underline">
+                  <span className="w-20 text-xs/inherit text-fg-2">{t.kind}</span>
+                  <button type="button" onClick={() => setParam("task", t.task_id)} className="min-w-0 flex-1 truncate text-left text-ui font-medium text-fg hover:underline">
                     {t.title}
                   </button>
-                  <span className="tnum text-[12px] text-muted">{t.effort ?? "—"}</span>
-                  <span className="w-24 truncate text-right text-[12px] text-fg-2">{t.assignee ? (members.data?.find((m) => m.user_id === t.assignee)?.name ?? "Unknown member") : "—"}</span>
+                  <span className="tnum text-xs/inherit text-muted">{t.effort ?? "—"}</span>
+                  <span className="w-24 truncate text-right text-xs/inherit text-fg-2">{t.assignee ? (members.data?.find((m) => m.user_id === t.assignee)?.name ?? "Unknown member") : "—"}</span>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted sm:pl-[20.75rem]">
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs/inherit text-muted sm:pl-83">
                   {t.source.href ? (
                     <Link href={t.source.href} className="hover:text-fg hover:underline">
                       {t.source.label}
@@ -285,27 +285,27 @@ export function PlanSection() {
                   {t.status === "dismissed" && t.dismissed && <span>dismissed · {t.dismissed.resurfaces_at ? `back for review ${fmtDate(t.dismissed.resurfaces_at, tz)}` : "not scheduled to resurface"}</span>}
                   <span className="ml-auto flex gap-1.5">
                     {t.patch && OPEN.includes(t.status) && (
-                      <Button size="sm" className="h-7 px-2.5 text-[12px]" onClick={() => setParam("task", t.task_id)}>
+                      <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => setParam("task", t.task_id)}>
                         <Icon name="copy" size={12} /> Copy patch
                       </Button>
                     )}
                     {t.playbook_domain && OPEN.includes(t.status) && (
-                      <Link href={`${base}/sources?playbook=${t.playbook_domain}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+                      <Link href={`${base}/sources?playbook=${t.playbook_domain}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
                         Playbook
                       </Link>
                     )}
                     {t.status === "todo" && (
-                      <Button size="sm" className="h-7 px-2.5 text-[12px]" onClick={() => start.mutate(t)} disabled={start.isPending}>
+                      <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => start.mutate(t)} disabled={start.isPending}>
                         Start
                       </Button>
                     )}
                     {t.status === "in_progress" && (
-                      <Button size="sm" variant="primary" className="h-7 px-2.5 text-[12px]" onClick={() => done.mutate(t)} disabled={done.isPending}>
+                      <Button size="sm" variant="primary" className="h-7 px-2.5 text-xs/inherit" onClick={() => done.mutate(t)} disabled={done.isPending}>
                         Mark done
                       </Button>
                     )}
                     {t.status === "done" && (
-                      <Link href={`${base}/overview#growth-map`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+                      <Link href={`${base}/overview#growth-map`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
                         View on map
                       </Link>
                     )}
@@ -315,14 +315,14 @@ export function PlanSection() {
             ))}
           </ul>
         )}
-        <p className="border-t border-line px-4 py-2 text-[11px] text-muted">There is no manual ordering and no deploy control: copy a patch and apply it on your site. Completing a task pins a milestone and re-measures at +48 h and +14 d.</p>
+        <p className="border-t border-line px-4 py-2 text-2xs text-muted">There is no manual ordering and no deploy control: copy a patch and apply it on your site. Completing a task pins a milestone and re-measures at +48 h and +14 d.</p>
       </section>
 
       <TaskDrawer task={drawerTask} goals={goals.data ?? []} members={members.data ?? []} ws={ws} projectId={pid} base={base} tz={tz} onClose={() => setParam("task", null)} />
 
       <Modal open={newTask} onOpenChange={setNewTask} title="New task" description={goal ? `Added to “${goal.title}”.` : "A task you write yourself."}>
         <form
-          className="space-y-3 text-[13px]"
+          className="space-y-3 text-ui"
           onSubmit={(e) => {
             e.preventDefault();
             if (title.trim()) addTask.mutate();
@@ -343,7 +343,7 @@ export function PlanSection() {
 
       <Modal open={newGoal} onOpenChange={setNewGoal} title="Set a goal" description="Tasks group and order by what they contribute to it.">
         <form
-          className="space-y-3 text-[13px]"
+          className="space-y-3 text-ui"
           onSubmit={(e) => {
             e.preventDefault();
             addGoal.mutate();

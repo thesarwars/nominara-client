@@ -30,7 +30,7 @@ export function GeoActions({ summary, actions, projectId, ws, base }: { summary:
 
   if (summary.verdict === "no_action")
     return (
-      <p className="flex items-center gap-2 rounded-md bg-ok-bg px-3 py-2 text-[13px] text-ok">
+      <p className="flex items-center gap-2 rounded-md bg-ok-bg px-3 py-2 text-ui text-ok">
         <Icon name="check" size={14} /> No action needed — this analysis found nothing to fix.
       </p>
     );
@@ -39,11 +39,11 @@ export function GeoActions({ summary, actions, projectId, ws, base }: { summary:
     <div className="flex flex-wrap items-center gap-2">
       {actions.map((a) =>
         a.task_id ? (
-          <Link key={a.label} href={`${base}/plan?task=${a.task_id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-fg-2 hover:bg-surface-2">
+          <Link key={a.label} href={`${base}/plan?task=${a.task_id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-ui font-medium text-fg-2 hover:bg-surface-2">
             <Icon name="check" size={13} className="text-ok" /> {a.label} · task <Icon name="arrowRight" size={12} />
           </Link>
         ) : a.href ? (
-          <Link key={a.label} href={`${base}/${a.href}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-fg-2 hover:bg-surface-2">
+          <Link key={a.label} href={`${base}/${a.href}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-ui font-medium text-fg-2 hover:bg-surface-2">
             {a.label} <Icon name="arrowRight" size={12} />
           </Link>
         ) : a.task_title ? (

@@ -10,7 +10,7 @@ const VARIANT: Record<Variant, string> = {
   ghost: "text-fg-2 hover:bg-surface-2 disabled:text-subtle",
   danger: "bg-critical text-on-primary hover:opacity-90 disabled:opacity-50",
 };
-const SIZE: Record<Size, string> = { sm: "h-8 px-3 text-[13px] gap-1.5", md: "h-10 px-4 text-sm gap-2" };
+const SIZE: Record<Size, string> = { sm: "h-8 px-3 text-ui gap-1.5", md: "h-10 px-4 text-sm gap-2" };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size }>(function Button(
   { variant = "secondary", size = "md", className, type = "button", ...rest },

@@ -14,7 +14,7 @@ export function EntitlementGate({ children, plan, size = "sm" }: { children: Rea
       <Button size={size} disabled>
         {children}
       </Button>
-      <span className="text-[11px] text-muted">
+      <span className="text-2xs text-muted">
         {plan ? `Requires the ${PLAN_NAME[plan]} plan` : "Not available on your plan"} ·{" "}
         <Link href="/settings/plan" className="inline-flex items-center gap-0.5 text-primary-ink hover:underline">
           see plan comparison <Icon name="arrowRight" size={12} />

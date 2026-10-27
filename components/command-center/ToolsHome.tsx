@@ -39,7 +39,7 @@ export function ToolsHome() {
   const starterPrice = planValue("starter", "price.monthly_usd");
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <div className="flex items-center gap-2">
         <h1 className="text-xl font-semibold tracking-tight text-fg">Tools</h1>
         <DemoDataBadge data={runs.data} listed={["GET", "/v1/tools/runs"]} />
@@ -56,8 +56,8 @@ export function ToolsHome() {
                 </option>
               ))}
             </Select>
-            <input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Search by brand" aria-label="Search by brand" className="h-8 min-w-40 flex-1 rounded-md border border-line bg-surface px-2.5 text-[13px] focus:border-primary focus:outline-none" />
-            <label className="flex items-center gap-1.5 text-[13px] text-fg-2">
+            <input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Search by brand" aria-label="Search by brand" className="h-8 min-w-40 flex-1 rounded-md border border-line bg-surface px-2.5 text-ui focus:border-primary focus:outline-none" />
+            <label className="flex items-center gap-1.5 text-ui text-fg-2">
               <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="size-4 accent-[var(--n-primary)]" /> Pinned
             </label>
           </div>
@@ -70,12 +70,12 @@ export function ToolsHome() {
           ) : (
             <ul className="divide-y divide-line">
               {runs.data!.map((r) => (
-                <li key={r.tool_run_id} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                <li key={r.tool_run_id} className="flex items-center justify-between gap-3 py-2.5 text-ui">
                   <div className="min-w-0">
                     <p className="truncate text-fg">
                       {r.title}
                     </p>
-                    <p className="text-[12px] text-muted">
+                    <p className="text-xs/inherit text-muted">
                       {fmtDateTime(r.created_at, workspaceTz)} · {priceLabel(r.credits_charged)} · <span className="italic">{METRIC_COPY.tools_not_tracked}</span>
                     </p>
                   </div>
@@ -83,7 +83,7 @@ export function ToolsHome() {
                     <button type="button" onClick={() => pin.mutate({ id: r.tool_run_id, pinned: !r.pinned })} aria-label={r.pinned ? "Unpin" : "Pin"} aria-pressed={r.pinned} className={`grid size-7 place-items-center rounded-md hover:bg-surface-2 ${r.pinned ? "text-primary" : "text-muted"}`}>
                       <Icon name="pin" size={13} />
                     </button>
-                    <Link href={`/tools/runs/${r.tool_run_id}`} className="text-[12px] font-medium text-primary-ink hover:underline">
+                    <Link href={`/tools/runs/${r.tool_run_id}`} className="text-xs/inherit font-medium text-primary-ink hover:underline">
                       Open — free
                     </Link>
                   </span>
@@ -94,7 +94,7 @@ export function ToolsHome() {
         </Card>
         {zeroProjectTier && (
           <Card title="Track a brand over time" subtitle={`What the ${PLAN_NAME.starter} plan adds`} icon="chart">
-            <ul className="space-y-2 text-[13px] text-fg-2">
+            <ul className="space-y-2 text-ui text-fg-2">
               <li className="flex gap-2">
                 <Icon name="check" size={14} className="mt-0.5 text-ok" />
                 {starterProjects} tracked project with scheduled scans, included at 0 credits

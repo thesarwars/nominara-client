@@ -123,7 +123,7 @@ export function AuthStep() {
           <Button variant={signUp ? "primary" : "secondary"} className="w-full" onClick={requestOtp} disabled={!email || busy !== null}>
             <Icon name="mail" size={15} /> Email me a sign-in code
           </Button>
-          {signUp && <p className="text-[12px] text-muted">You can add a passkey after you sign in.</p>}
+          {signUp && <p className="text-xs/inherit text-muted">You can add a passkey after you sign in.</p>}
         </>
       ) : (
         <>
@@ -133,7 +133,7 @@ export function AuthStep() {
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={8}
-              className={cx(inputCls, "tnum tracking-[0.3em]")}
+              className={cx(inputCls, "tnum tracking-code")}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
             />
@@ -156,7 +156,7 @@ export function AuthStep() {
       subtitle={mode === "sign_in" ? "Track how AI answer engines talk about your brand." : "Start with a URL. We’ll handle discovery and your first prompts."}
     >
       <div className="rounded-lg border border-line bg-surface p-5">
-        <div role="tablist" aria-label="Account" className="mb-5 grid grid-cols-2 rounded-md bg-surface-2 p-1 text-[13px] font-medium">
+        <div role="tablist" aria-label="Account" className="mb-5 grid grid-cols-2 rounded-md bg-surface-2 p-1 text-ui font-medium">
           {(["sign_in", "sign_up"] as const).map((m) => (
             <button key={m} role="tab" aria-selected={mode === m} onClick={() => (setMode(m), setError(null))} className={cx("h-8 rounded", mode === m ? "bg-surface text-fg shadow-sm" : "text-fg-2")}>
               {m === "sign_in" ? "Sign in" : "Sign up"}
@@ -166,7 +166,7 @@ export function AuthStep() {
 
         {signUp ? otpBlock : passkeyFirst ? passkeyBlock : otpBlock}
 
-        <div className="my-5 flex items-center gap-3 text-[12px] text-muted">
+        <div className="my-5 flex items-center gap-3 text-xs/inherit text-muted">
           <span className="h-px flex-1 bg-line" /> or continue with <span className="h-px flex-1 bg-line" />
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -186,7 +186,7 @@ export function AuthStep() {
 
         <div className="mt-5">
           {!showSso ? (
-            <button type="button" onClick={() => setShowSso(true)} className="text-[13px] font-medium text-primary-ink hover:underline">
+            <button type="button" onClick={() => setShowSso(true)} className="text-ui font-medium text-primary-ink hover:underline">
               Use enterprise SSO
             </button>
           ) : (
@@ -207,7 +207,7 @@ export function AuthStep() {
         </div>
       </div>
       {DEMO && (
-        <p className="mt-4 text-center text-[12px] text-muted">
+        <p className="mt-4 text-center text-xs/inherit text-muted">
           Demo mode — sign in with a passkey, or with <span className="font-medium text-fg-2">demo@nominara.test</span>, to open the seeded Apex Marketing workspace. Sign up to walk through onboarding.
         </p>
       )}

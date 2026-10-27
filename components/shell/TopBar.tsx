@@ -21,17 +21,17 @@ export function TopBar({ onOpenCommand, onOpenMenu }: { onOpenCommand: () => voi
     <>
       <SupportBanner ws={ws} tz={workspaceTz} />
       <header className="flex h-14 items-center gap-3 border-b border-line bg-surface px-4">
-        <button type="button" onClick={onOpenMenu} className="rounded-md p-1.5 text-fg-2 hover:bg-surface-2 min-[900px]:hidden" aria-label="Open navigation">
+        <button type="button" onClick={onOpenMenu} className="rounded-md p-1.5 text-fg-2 hover:bg-surface-2 shell:hidden" aria-label="Open navigation">
           <Icon name="menu" size={18} />
         </button>
         <button
           type="button"
           onClick={onOpenCommand}
-          className="flex h-9 max-w-md flex-1 items-center gap-2 rounded-md border border-line bg-surface-2 px-3 text-left text-[13px] text-fg-2 hover:border-line-strong"
+          className="flex h-9 max-w-md flex-1 items-center gap-2 rounded-md border border-line bg-surface-2 px-3 text-left text-ui text-fg-2 hover:border-line-strong"
         >
           <Icon name="search" size={15} />
           <span className="flex-1 truncate">Ask or command…</span>
-          <kbd className="rounded border border-line bg-surface px-1.5 text-[11px]">⌘K</kbd>
+          <kbd className="rounded border border-line bg-surface px-1.5 text-2xs">⌘K</kbd>
         </button>
         <div className="flex-1" />
         {wallet.data && (
@@ -39,7 +39,7 @@ export function TopBar({ onOpenCommand, onOpenMenu }: { onOpenCommand: () => voi
         )}
         <NotificationBell ws={ws ?? null} tz={workspaceTz} />
         <ConnectionPip />
-        {grants.isSuccess && active.length === 0 && <span className="hidden text-[12px] text-muted lg:inline">Support access: none</span>}
+        {grants.isSuccess && active.length === 0 && <span className="hidden text-xs/inherit text-muted lg:inline">Support access: none</span>}
       </header>
     </>
   );
@@ -52,7 +52,7 @@ function CreditChip({ available, grant, expiring }: { available: number; grant: 
       href="/settings/billing"
       title={expiring ? `${fmtInt(expiring.credits)} expire ${fmtDate(expiring.expires_at)}` : undefined}
       className={cx(
-        "tnum inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium",
+        "tnum inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-ui font-medium",
         tone === "red" ? "border-critical-bg bg-critical-bg text-critical" : tone === "amber" ? "border-warn-bg bg-warn-bg text-warn" : "border-line bg-surface text-fg",
       )}
     >
@@ -67,7 +67,7 @@ export function ConnectionPip() {
   const c = useLiveStore((s) => s.connection);
   const map = { live: ["bg-positive", "Live"], polling: ["bg-warn", "Polling"], offline: ["bg-subtle", "Offline"] } as const;
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] text-muted" title={`Realtime: ${map[c][1]}`}>
+    <span className="inline-flex items-center gap-1.5 text-xs/inherit text-muted" title={`Realtime: ${map[c][1]}`}>
       <span className={cx("size-2 rounded-full", map[c][0])} aria-hidden />
       <span className="hidden sm:inline">{map[c][1]}</span>
     </span>

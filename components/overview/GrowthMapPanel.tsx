@@ -98,7 +98,7 @@ export function GrowthMapPanel({
             <Icon name="chart" size={15} />
           </span>
           <div>
-            <h2 id="gm-h" className="text-[13px] font-semibold text-fg">
+            <h2 id="gm-h" className="text-ui font-semibold text-fg">
               Growth Map
             </h2>
             <Pop trigger={<button className="inline-flex items-center gap-1 text-xs text-muted">
@@ -138,7 +138,7 @@ export function GrowthMapPanel({
       </header>
       <div className="space-y-3 p-4">
         {loading ? (
-          <Skeleton className="h-[300px] w-full" />
+          <Skeleton className="h-75 w-full" />
         ) : error ? (
           <ErrorState message={error} onRetry={onRetry} />
         ) : !gm || !hasData ? (
@@ -166,8 +166,8 @@ export function GrowthMapPanel({
               {gm.summary.visibility_delta !== null ? ` (${fmtSigned(gm.summary.visibility_delta)})` : ""} from {gm.timeframe.from} to {gm.timeframe.to}. Use the Table button for every value.
             </p>
             {table ? (
-              <div className="max-h-[340px] overflow-auto rounded-md border border-line">
-                <table className="w-full text-[12px]" aria-describedby="gm-desc">
+              <div className="max-h-85 overflow-auto rounded-md border border-line">
+                <table className="w-full text-xs/inherit" aria-describedby="gm-desc">
                   <caption className="sr-only">Growth Map values by {gm.granularity}</caption>
                   <thead className="sticky top-0 bg-surface text-left text-muted">
                     <tr>
@@ -196,7 +196,7 @@ export function GrowthMapPanel({
             ) : (
               <GrowthMapChart data={gm} describedBy="gm-desc" timeZone={timeZone} />
             )}
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-fg-2" aria-label="Legend">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs/inherit text-fg-2" aria-label="Legend">
               {gm.series.map((s) => (
                 <li key={s.series_id} className="inline-flex items-center gap-1.5">
                   <svg width="18" height="6" aria-hidden>

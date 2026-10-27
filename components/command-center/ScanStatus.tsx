@@ -49,7 +49,7 @@ export function ScanStatusLine({ r, href, tz, canRun }: { r: ProjectSummaryRow; 
     ) : null;
   const dot = <span data-scan-dot aria-hidden="true" className="inline-block size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />;
   return (
-    <span data-scan-status={kind} className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-fg-2">
+    <span data-scan-status={kind} className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs/inherit text-fg-2">
       {kind === "none" && (
         <>
           <span>Not scanned yet</span>

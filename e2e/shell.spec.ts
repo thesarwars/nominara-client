@@ -125,11 +125,11 @@ test.describe("STORY-086 shell", () => {
       // Re-resolve the canvas on every attempt: a skeleton canvas is swapped for the real one when the route's data lands, and
       // measuring a node that has just been detached reads "" for every property (the assertion below is unchanged).
       const measure = () =>
-        page.locator('[class*="max-w-[1600px]"]').first().evaluate((el) => {
+        page.locator('[class*="max-w-page"]').first().evaluate((el) => {
           const cs = getComputedStyle(el);
           return { width: el.getBoundingClientRect().width, max: cs.maxWidth, padL: cs.paddingLeft, padR: cs.paddingRight };
         });
-      await expect(page.locator('[class*="max-w-[1600px]"]').first()).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('[class*="max-w-page"]').first()).toBeVisible({ timeout: 60_000 });
       await expect.poll(measure, { message: route, timeout: 15_000 }).toMatchObject({ max: "1600px", padL: "24px", padR: "24px" });
       const m = await measure();
       expect(m.width, route).toBeLessThanOrEqual(1600);

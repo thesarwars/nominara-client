@@ -49,7 +49,7 @@ export function SchedulePanel({
       <h2 id="sch-h" className="sr-only">
         Scan schedule
       </h2>
-      <dl className="grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-[110px_1fr]">
+      <dl className="grid gap-x-6 gap-y-2 text-ui sm:grid-cols-[110px_1fr]">
         {ordered.length === 0 ? (
           <>
             <dt className="text-muted">Scheduled</dt>
@@ -72,7 +72,7 @@ export function SchedulePanel({
       </dl>
       {price !== null && (
         <div className="mt-4 flex flex-wrap items-start gap-4 border-t border-line pt-4">
-          <p className="max-w-xl flex-1 text-[13px] text-fg-2">
+          <p className="max-w-xl flex-1 text-ui text-fg-2">
             <span className="font-medium text-fg">Need it now?</span> {METRIC_COPY.deep_scan_scope}
           </p>
           <div className="flex flex-col items-start gap-1">
@@ -81,7 +81,7 @@ export function SchedulePanel({
             </Button>
             <PermissionReason id="scan-perm-reason" can={trigger} />
             {short > 0 ? (
-              <span className="text-[12px] text-critical">
+              <span className="text-xs/inherit text-critical">
                 Short by {fmtCredits(short)} ·{" "}
                 <Link href="/settings/billing" className="inline-flex items-center gap-0.5 font-medium underline">
                   Top up <Icon name="arrowRight" size={12} />
@@ -89,12 +89,12 @@ export function SchedulePanel({
                 <span className="block text-muted">{METRIC_COPY.scheduled_tracking_continues}</span>
               </span>
             ) : (
-              <span className="tnum text-[12px] text-muted">
+              <span className="tnum text-xs/inherit text-muted">
                 {available === null ? "—" : fmtInt(available)} available · {affordable} more this cycle
               </span>
             )}
             {scan.blocked && (
-              <span role={scan.blocked.kind === "not_capturable" ? "status" : "alert"} className="max-w-sm text-[12px] text-warn">
+              <span role={scan.blocked.kind === "not_capturable" ? "status" : "alert"} className="max-w-sm text-xs/inherit text-warn">
                 {scan.blocked.message}
                 {scan.blocked.kind === "not_capturable" && (
                   <button type="button" onClick={scan.clearBlock} className="ml-1 font-medium underline">
@@ -103,7 +103,7 @@ export function SchedulePanel({
                 )}
               </span>
             )}
-            {scan.error && <span className="text-[12px] text-critical">{scan.error}</span>}
+            {scan.error && <span className="text-xs/inherit text-critical">{scan.error}</span>}
           </div>
         </div>
       )}

@@ -67,12 +67,28 @@
   --n-shadow-pop: 0 12px 32px -8px rgb(15 23 42 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06);
 
   --n-font-sans: var(--font-geist), ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --n-text-ui: 0.8125rem;
   --n-text-2xs: 0.6875rem;
   --n-text-3xs: 0.625rem;
   --n-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+@theme {
+  /* Layout constants. Every page body caps at --container-page and every tool body at --container-tool; the shell swaps its sidebar
+     for the drawer at --breakpoint-shell; confirmation codes are tracked out to --tracking-code. One-off sizes use the spacing scale. */
+  --container-page: 100rem;
+  --container-tool: 75rem;
+  --breakpoint-shell: 900px;
+  --tracking-code: 0.3em;
+  /* Tailwind's own steps (text-xs 12px, sm 14, base 16, lg 18, xl 20) each carry a paired line-height, which the arbitrary
+     text-[Npx] utilities they replaced did not set (the line-height was inherited). `text-xs/inherit` keeps that inherited
+     line-height, so moving a literal onto a step changes the size token and nothing else. */
+  --leading-inherit: inherit;
+}
+
 @theme inline {
+  /* 13px, the product's body-control size. Font-size only, like 2xs and 3xs (no paired line-height). */
+  --text-ui: var(--n-text-ui);
   --text-2xs: var(--n-text-2xs);
   --text-3xs: var(--n-text-3xs);
   --color-primary: var(--n-primary);

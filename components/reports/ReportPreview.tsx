@@ -17,7 +17,7 @@ const letter = (i: number) => `Competitor ${String.fromCharCode(65 + i)}`;
 
 function H({ children }: { children: string }) {
   return (
-    <h3 className="mb-1.5 text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--rp-primary)" }}>
+    <h3 className="mb-1.5 text-2xs font-semibold tracking-wide uppercase" style={{ color: "var(--rp-primary)" }}>
       {children}
     </h3>
   );
@@ -62,11 +62,11 @@ export function ReportPreview({
   return (
     <div className="overflow-hidden rounded-lg border border-line shadow-sm" style={style} aria-label="Report preview">
       <div className="h-1.5" style={{ background: "var(--rp-primary)" }} />
-      <div className="space-y-5 p-6 text-[12px]">
+      <div className="space-y-5 p-6 text-xs/inherit">
         <header className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-[11px] tracking-wide uppercase opacity-60">{theme?.name ?? "Report"}</p>
-            <h2 className="text-[18px] font-semibold">{projectName} — AI visibility</h2>
+            <p className="text-2xs tracking-wide uppercase opacity-60">{theme?.name ?? "Report"}</p>
+            <h2 className="text-lg/inherit font-semibold">{projectName} — AI visibility</h2>
             <p className="opacity-70">Last {timeframe}</p>
           </div>
           {theme?.logo_url && <img src={theme.logo_url} alt="" className="h-8" />}
@@ -113,7 +113,7 @@ export function ReportPreview({
           <section>
             <H>{SECTION_LABEL.competitors}</H>
             {competitors.length ? <p className="opacity-80">{(hideCompetitors ? competitors.map((_, i) => letter(i)) : competitors).join(" · ")}</p> : <p className="opacity-60">No tracked competitors.</p>}
-            {hideCompetitors && <p className="mt-0.5 text-[11px] opacity-60">Names replaced; the comparison table is suppressed.</p>}
+            {hideCompetitors && <p className="mt-0.5 text-2xs opacity-60">Names replaced; the comparison table is suppressed.</p>}
           </section>
         )}
 
@@ -159,7 +159,7 @@ export function ReportPreview({
           </section>
         )}
 
-        <footer className="border-t pt-3 text-[10px] leading-relaxed opacity-75" style={{ borderColor: "color-mix(in oklab, currentColor 15%, transparent)" }}>
+        <footer className="border-t pt-3 text-3xs leading-relaxed opacity-75" style={{ borderColor: "color-mix(in oklab, currentColor 15%, transparent)" }}>
           <MethodologyFooterView footer={footer} tz={tz} />
           {!theme?.hide_nominara_brand && <p className="mt-1 opacity-70">Measured by Nominara</p>}
         </footer>

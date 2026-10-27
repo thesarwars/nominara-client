@@ -151,14 +151,14 @@ export function CompetitorsSection() {
   if (!project || !ws) return <Skeleton className="m-6 h-96" />;
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <section aria-labelledby="cp-h" className="rounded-lg border border-line bg-surface">
         <header className="flex flex-wrap items-center gap-2 px-4 pt-4">
-          <h1 id="cp-h" className="text-[13px] font-semibold tracking-wide text-fg uppercase">
+          <h1 id="cp-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
             Competitive position
           </h1>
-          <span className="rounded-sm bg-primary-soft px-1.5 text-[11px] font-medium text-primary-ink">D1</span>
-          <span className="text-[12px] text-muted">
+          <span className="rounded-sm bg-primary-soft px-1.5 text-2xs font-medium text-primary-ink">D1</span>
+          <span className="text-xs/inherit text-muted">
             {panel.data ? `${panel.data.tracked_count} of ${panel.data.competitors_cap} competitors tracked` : ""}
           </span>
           <Select aria-label="View" value={view} onChange={(e) => setView(e.target.value as "engine" | "blended")} className="ml-auto">
@@ -173,8 +173,8 @@ export function CompetitorsSection() {
             <ErrorState message={panel.error.message} onRetry={() => panel.refetch()} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-[13px]" aria-label="Competitive position">
-                <thead className="border-b border-line text-left text-[11px] text-muted">
+              <table className="w-full min-w-215 text-ui" aria-label="Competitive position">
+                <thead className="border-b border-line text-left text-2xs text-muted">
                   <tr>
                     {th("label", "Entity", "entity")}
                     {th("blended", "Blended", "blended score", "text-right")}
@@ -197,7 +197,7 @@ export function CompetitorsSection() {
                       <td className="px-3 py-2.5">
                         <span className={cx("font-medium", r.is_brand ? "text-primary-ink" : r.tracked ? "text-fg" : "text-fg-2")}>{r.label}</span>
                         {r.is_brand && <span className="ml-1 text-muted">(you)</span>}
-                        {!r.tracked && <span className="block text-[11px] text-muted">detected, not tracked · {r.appearances} appearances</span>}
+                        {!r.tracked && <span className="block text-2xs text-muted">detected, not tracked · {r.appearances} appearances</span>}
                       </td>
                       <td className="px-3 py-2.5 text-right font-semibold text-fg" title={r.tracked ? undefined : NOT_MEASURED}>
                         {(() => {
@@ -230,16 +230,16 @@ export function CompetitorsSection() {
               </table>
             </div>
           )}
-          <p className="mt-3 text-[12px] text-muted">Adding or removing a tracked competitor changes the share-of-voice denominator, so it is marked on the Growth Map — a configuration change is never shown as performance.</p>
+          <p className="mt-3 text-xs/inherit text-muted">Adding or removing a tracked competitor changes the share-of-voice denominator, so it is marked on the Growth Map — a configuration change is never shown as performance.</p>
         </div>
       </section>
 
       <section aria-labelledby="df-h" className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id="df-h" className="inline-flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-fg uppercase">
+          <h2 id="df-h" className="inline-flex items-center gap-1.5 text-ui font-semibold tracking-wide text-fg uppercase">
             <Icon name="flag" size={14} className="text-critical" /> Displacement feed
           </h2>
-          <span className="text-[12px] text-muted">{disp.data ? `${evidenced.filter((d) => !d.recovered_at && !d.dismissed_at).length} open losses in the last 30 days, ranked by impact` : ""}</span>
+          <span className="text-xs/inherit text-muted">{disp.data ? `${evidenced.filter((d) => !d.recovered_at && !d.dismissed_at).length} open losses in the last 30 days, ranked by impact` : ""}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Select aria-label="Engine" value={engineF} onChange={(e) => setEngineF(e.target.value)}>
               <option value="">All engines</option>
@@ -257,10 +257,10 @@ export function CompetitorsSection() {
                 </option>
               ))}
             </Select>
-            <label className="inline-flex items-center gap-1.5 text-[12px] text-fg-2">
+            <label className="inline-flex items-center gap-1.5 text-xs/inherit text-fg-2">
               <input type="checkbox" checked={showRecovered} onChange={(e) => setShowRecovered(e.target.checked)} /> Show recovered
             </label>
-            <label className="inline-flex items-center gap-1.5 text-[12px] text-fg-2">
+            <label className="inline-flex items-center gap-1.5 text-xs/inherit text-fg-2">
               <input type="checkbox" checked={showDismissed} onChange={(e) => setShowDismissed(e.target.checked)} /> Show dismissed
             </label>
           </div>
@@ -297,7 +297,7 @@ export function CompetitorsSection() {
               </Button>
             )}
             {focus && (
-              <button type="button" className="text-[12px] text-muted hover:underline" onClick={() => router.replace(pathname)}>
+              <button type="button" className="text-xs/inherit text-muted hover:underline" onClick={() => router.replace(pathname)}>
                 Clear selection
               </button>
             )}

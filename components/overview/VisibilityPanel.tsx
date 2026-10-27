@@ -15,10 +15,10 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
   return (
     <section id="visibility" aria-labelledby="vis-h" className="rounded-lg border border-line bg-surface">
       <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
-        <h2 id="vis-h" className="text-[12px] font-semibold tracking-wide text-fg uppercase">
+        <h2 id="vis-h" className="text-xs/inherit font-semibold tracking-wide text-fg uppercase">
           <MetricLabel k="visibility_score" />
         </h2>
-        <p className="text-[12px] text-muted" title={fmtUtc(latest)}>
+        <p className="text-xs/inherit text-muted" title={fmtUtc(latest)}>
           Last scan {fmtDateTime(latest, timeZone)}
         </p>
       </header>
@@ -27,13 +27,13 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
           <BlendedScore blended={sc.blended} engines={[first, ...rest]} timeframe={sc.timeframe} blend={sc.blend} promptsHref={promptsHref} />
         ) : (
           // No engine has produced a score, so there is nothing to blend: the blend is not shown on its own.
-          <p className="rounded-md border border-line p-4 text-[13px] text-muted">No engine has been measured yet, so there is no blended score.</p>
+          <p className="rounded-md border border-line p-4 text-ui text-muted">No engine has been measured yet, so there is no blended score.</p>
         )}
         <div className="overflow-x-auto">
-          <p className="mb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Per engine</p>
-          <table className="w-full min-w-[560px] text-[13px]" aria-label="Per engine Visibility Score">
+          <p className="mb-1 text-2xs font-semibold tracking-wide text-muted uppercase">Per engine</p>
+          <table className="w-full min-w-140 text-ui" aria-label="Per engine Visibility Score">
             <caption className="sr-only">Visibility Score per engine with delta, confidence, cadence and last scan</caption>
-            <thead className="text-left text-[11px] text-muted">
+            <thead className="text-left text-2xs text-muted">
               <tr>
                 <th className="py-1 font-medium">Engine</th>
                 <th className="py-1 text-right font-medium">Score</th>
@@ -61,7 +61,7 @@ export function VisibilityPanel({ sc, timeZone, promptsHref }: { sc: Scorecards;
                   </td>
                   <td className={cx("py-2", e.confidence === "low" ? "text-warn" : "text-fg-2")}>{e.confidence}</td>
                   <td className="py-2 text-fg-2">{cadenceLabel(e.cadence_runs_per_cycle)}</td>
-                  <td className="tnum py-2 text-[12px] text-muted" title={fmtUtc(e.last_captured_at)}>
+                  <td className="tnum py-2 text-xs/inherit text-muted" title={fmtUtc(e.last_captured_at)}>
                     {fmtDateTime(e.last_captured_at, timeZone)}
                   </td>
                 </tr>

@@ -12,7 +12,7 @@ function MetricCard({ k, value, delta, detail, badge, id }: { k: MetricKey; valu
   return (
     <div id={id} className="flex scroll-mt-24 flex-col gap-1 rounded-lg border border-line bg-surface p-4 target:ring-2 target:ring-primary-soft">
       <div className="flex h-5 items-center justify-between">
-        <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+        <span className="text-2xs font-semibold tracking-wide text-muted uppercase">
           <MetricLabel k={k} />
         </span>
         {badge}
@@ -21,7 +21,7 @@ function MetricCard({ k, value, delta, detail, badge, id }: { k: MetricKey; valu
         <span className="tnum text-2xl font-semibold text-fg">{value}</span>
         {delta}
       </div>
-      <div className="text-[12px] text-muted">{detail}</div>
+      <div className="text-xs/inherit text-muted">{detail}</div>
     </div>
   );
 }

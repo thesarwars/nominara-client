@@ -26,9 +26,9 @@ export function RunView({ id }: { id: string }) {
     },
   });
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href="/tools" className="text-[12px] text-muted hover:text-fg">
+        <Link href="/tools" className="text-xs/inherit text-muted hover:text-fg">
           Tools · History
         </Link>
         {run.data && (
@@ -37,7 +37,7 @@ export function RunView({ id }: { id: string }) {
               <Icon name="pin" size={13} /> {run.data.pinned ? "Unpin" : "Pin"}
             </Button>
             {(run.data.tool_key === "visibility_scan" || run.data.tool_key === "aux_audit") && (
-              <Link href={`/tools/compare-runs?tool=${run.data.tool_key}&a=${run.data.tool_run_id}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-3 text-[13px] font-medium text-fg-2 hover:bg-surface-2">
+              <Link href={`/tools/compare-runs?tool=${run.data.tool_key}&a=${run.data.tool_run_id}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-3 text-ui font-medium text-fg-2 hover:bg-surface-2">
                 Compare — free
               </Link>
             )}
@@ -48,7 +48,7 @@ export function RunView({ id }: { id: string }) {
         <>
           <h1 className="text-xl font-semibold tracking-tight text-fg">{run.data.title}</h1>
           <RunResult run={run.data} tz={tz} />
-          <p className="text-[12px] text-muted">Reopened from storage — nothing was captured and nothing was charged.</p>
+          <p className="text-xs/inherit text-muted">Reopened from storage — nothing was captured and nothing was charged.</p>
         </>
       ) : null}
     </div>

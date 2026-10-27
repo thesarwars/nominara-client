@@ -86,7 +86,7 @@ export function WorkspaceSettings() {
   return (
     <>
       {d.deletion_scheduled_at && (
-        <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-[13px] text-critical">
+        <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-ui text-critical">
           This workspace will be deleted on {fmtDate(d.deletion_scheduled_at, d.timezone)}. Contact support before then to keep it.
         </p>
       )}
@@ -98,15 +98,15 @@ export function WorkspaceSettings() {
             save.mutate();
           }}
         >
-          <label className="block text-[13px]">
+          <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Name</span>
             <input value={name ?? d.name} onChange={(e) => setName(e.target.value)} maxLength={80} className={field} />
           </label>
-          <label className="block text-[13px]">
+          <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Slug</span>
             <input value={d.slug} disabled className={field} />
           </label>
-          <label className="block text-[13px]">
+          <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Timezone — dates and daily rollups use it</span>
             <Select value={tz ?? d.timezone} onChange={(e) => setTz(e.target.value)} className="w-full">
               {[...new Set([d.timezone, ...ZONES])].map((z) => (
@@ -114,7 +114,7 @@ export function WorkspaceSettings() {
               ))}
             </Select>
           </label>
-          <label className="block text-[13px]">
+          <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Data region — fixed at creation</span>
             <input value={d.region === "eu-central-1" ? "EU (Frankfurt)" : "US (N. Virginia)"} disabled className={field} />
           </label>
@@ -126,20 +126,20 @@ export function WorkspaceSettings() {
         </form>
       </Section>
       <Section title="Retention" subtitle="Set by your plan">
-        <p className="text-[13px] text-fg-2">
+        <p className="text-ui text-fg-2">
           Raw answers are kept {typeof raw === "number" ? `${raw} days` : String(raw ?? "—")}; daily rollups {typeof rollups === "number" ? `${rollups} days` : String(rollups ?? "—").replace(/_/g, " ")}. A shorter retention after a downgrade is announced 14 days ahead.
         </p>
       </Section>
       <Section title="Scoring weights" subtitle="Visibility Score composition">
-        <ul className="grid gap-2 text-[13px] sm:grid-cols-4">
+        <ul className="grid gap-2 text-ui sm:grid-cols-4">
           {DEFAULT_WEIGHTS.map(([k, v]) => (
             <li key={k} className="rounded-md border border-line px-3 py-2">
-              <span className="block text-[12px] text-muted">{k}</span>
+              <span className="block text-xs/inherit text-muted">{k}</span>
               <span className="tnum font-semibold text-fg">{v}</span>
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-[12px] text-muted">Custom weights are an Enterprise setting; when set, they are shown here and stamped into every export.</p>
+        <p className="mt-2 text-xs/inherit text-muted">Custom weights are an Enterprise setting; when set, they are shown here and stamped into every export.</p>
       </Section>
       <Section title="Delete workspace" subtitle="Removes every project, answer and report after a 30-day grace period">
         <Button size="sm" variant="danger" onClick={() => setDel(true)} disabled={!!d.deletion_scheduled_at || !canDelete.allowed} aria-describedby={reasonId(canDelete, "delete-perm-reason")}>
@@ -149,7 +149,7 @@ export function WorkspaceSettings() {
       </Section>
       <Modal open={del} onOpenChange={setDel} title="Delete this workspace?" description="This cannot be undone after the grace period.">
         <form
-          className="space-y-3 text-[13px]"
+          className="space-y-3 text-ui"
           onSubmit={(e) => {
             e.preventDefault();
             remove.mutate();

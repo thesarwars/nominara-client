@@ -76,7 +76,7 @@ export function ActionItems({
           <Icon name="tasks" size={15} />
         </span>
         <div className="mr-auto">
-          <h2 id="ai-h" className="text-[13px] font-semibold text-fg">
+          <h2 id="ai-h" className="text-ui font-semibold text-fg">
             Cross-project action items <span className="tnum font-normal text-muted">({items ? `${items.length}${hasMore ? "+" : ""}` : "—"})</span>
           </h2>
           <p className="text-xs text-muted">Ranked by impact, then severity, then age</p>
@@ -115,7 +115,7 @@ export function ActionItems({
         </Select>
         <DensityToggle surface="tasks" />
         {limit && (
-          <Link href="/action-items" className="inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+          <Link href="/action-items" className="inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
             All items <Icon name="arrowRight" size={12} />
           </Link>
         )}
@@ -148,31 +148,31 @@ export function ActionItems({
               return (
                 <li key={i.id} className={cx("flex flex-wrap items-center gap-3", ROW_PAD[density])}>
                   {/* Absence is not a severity: an unrated task says so, it is never shown as "low". */}
-                  <span className={cx("inline-flex w-20 shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold uppercase", sv?.cls ?? "bg-surface-2 text-muted")}>
+                  <span className={cx("inline-flex w-20 shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-2xs font-semibold uppercase", sv?.cls ?? "bg-surface-2 text-muted")}>
                     <Icon name={i.severity === "critical" || i.severity === "high" ? "alert" : "flag"} size={11} />
                     {sv?.label ?? "Unrated"}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13px] text-fg">
-                      <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold text-fg-2 uppercase">{i.project_name}</span>
+                    <p className="text-ui text-fg">
+                      <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-2xs font-semibold text-fg-2 uppercase">{i.project_name}</span>
                       {i.project_count > 1 && (
-                        <span className="mr-2 text-[11px] text-muted" title={i.projects.map((p) => p.name).join(", ")}>
+                        <span className="mr-2 text-2xs text-muted" title={i.projects.map((p) => p.name).join(", ")}>
                           +{i.project_count - 1} more {i.project_count === 2 ? "project" : "projects"}
                         </span>
                       )}
                       {i.title}
                     </p>
-                    <p className="tnum mt-0.5 text-[12px] text-muted">
+                    <p className="tnum mt-0.5 text-xs/inherit text-muted">
                       {i.code ?? "—"} · impact {i.impact ?? "—"} · effort {i.effort ? i.effort.toUpperCase() : "—"}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2">
                     {i.primary_action.kind !== "open_task" && (
-                      <Link href={`/p/${i.project_slug}/plan?task=${i.id}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+                      <Link href={`/p/${i.project_slug}/plan?task=${i.id}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
                         Open task
                       </Link>
                     )}
-                    <Link href={act.href} className="inline-flex h-7 items-center gap-1 rounded-md border border-primary-soft bg-primary-soft px-2.5 text-[12px] font-medium text-primary-ink hover:bg-primary hover:text-on-primary">
+                    <Link href={act.href} className="inline-flex h-7 items-center gap-1 rounded-md border border-primary-soft bg-primary-soft px-2.5 text-xs/inherit font-medium text-primary-ink hover:bg-primary hover:text-on-primary">
                       {act.label} <Icon name="arrowRight" size={12} />
                     </Link>
                   </div>
@@ -189,7 +189,7 @@ export function ActionItems({
               type="button"
               onClick={onLoadMore}
               disabled={loadingMore}
-              className="inline-flex h-8 items-center rounded-md border border-line px-3 text-[12px] font-medium text-fg-2 hover:bg-surface-2 disabled:opacity-60"
+              className="inline-flex h-8 items-center rounded-md border border-line px-3 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2 disabled:opacity-60"
             >
               {loadingMore ? "Loading…" : "Load more"}
             </button>

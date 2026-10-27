@@ -33,7 +33,7 @@ const CLASS: Record<string, string> = {
 };
 
 function Gap({ d }: { d: SourceDomain }) {
-  if (!d.seedable) return <span className="text-[12px] text-muted">— not seedable</span>;
+  if (!d.seedable) return <span className="text-xs/inherit text-muted">— not seedable</span>;
   if (d.gap_severity === "none" || d.gap_severity === null) return <span className="text-muted">—</span>;
   const tone = d.gap_severity === "critical" ? "critical" : d.gap_severity === "high" ? "warn" : "neutral";
   return (
@@ -91,18 +91,18 @@ export function SourcesSection() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <section aria-labelledby="src-h" className="rounded-lg border border-line bg-surface">
         <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
           <div>
-            <h1 id="src-h" className="text-[13px] font-semibold tracking-wide text-fg uppercase">
+            <h1 id="src-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
               Source &amp; citation index
             </h1>
             <p className="text-xs text-muted">Domains feeding answers in this category</p>
           </div>
           {idx.data?.source_coverage !== undefined && (
             <div className="ml-4 flex items-baseline gap-1.5 rounded-md border border-line px-3 py-1.5">
-              <span className="text-[12px] text-muted">
+              <span className="text-xs/inherit text-muted">
                 <MetricLabel k="source_coverage" />
               </span>
               <span className="tnum text-lg font-semibold text-fg">{idx.data.source_coverage === null ? "—" : fmtInt(idx.data.source_coverage)}</span>
@@ -132,8 +132,8 @@ export function SourcesSection() {
             <EmptyState title="No citations yet" body="The index fills in from the sources engines cite in your tracked answers." />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-[13px]" aria-label="Source and citation index">
-                <thead className="border-b border-line text-left text-[11px] text-muted">
+              <table className="w-full min-w-225 text-ui" aria-label="Source and citation index">
+                <thead className="border-b border-line text-left text-2xs text-muted">
                   <tr>
                     <th className="w-8 px-2 py-2 font-medium">#</th>
                     <th className="px-2 py-2 font-medium">Domain</th>
@@ -197,7 +197,7 @@ export function SourcesSection() {
                         {expanded && (
                           <tr className="bg-surface-2/50">
                             <td />
-                            <td colSpan={compare ? 8 + competitors.length : 8} className="px-2 py-2 text-[12px] text-fg-2">
+                            <td colSpan={compare ? 8 + competitors.length : 8} className="px-2 py-2 text-xs/inherit text-fg-2">
                               {d.top_urls.map((u) => (
                                 <span key={u.url} className="mr-5 inline-flex items-center gap-1">
                                   <a href={`https://${u.url}`} target="_blank" rel="noreferrer noopener" className="text-primary-ink hover:underline">
@@ -217,11 +217,11 @@ export function SourcesSection() {
             </div>
           )}
           {domains.length > 5 && (
-            <button type="button" onClick={() => setAll((a) => !a)} className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+            <button type="button" onClick={() => setAll((a) => !a)} className="mt-3 inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
               {all ? "Show the top 5" : `${domains.length - 5} more domains`} <Icon name={all ? "chevronDown" : "chevronRight"} size={12} />
             </button>
           )}
-          <p className="mt-3 text-[12px] text-muted">Presence is verified by fetching each cited page and matching your brand — never assumed — and cached for 30 days. Only critical and high gaps on seedable domains get a playbook.</p>
+          <p className="mt-3 text-xs/inherit text-muted">Presence is verified by fetching each cited page and matching your brand — never assumed — and cached for 30 days. Only critical and high gaps on seedable domains get a playbook.</p>
         </div>
       </section>
 
@@ -236,9 +236,9 @@ export function SourcesSection() {
         ) : playbook.isError ? (
           <ErrorState message={playbook.error.message} />
         ) : playbook.data ? (
-          <div className="space-y-5 text-[13px]">
+          <div className="space-y-5 text-ui">
             <section>
-              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">Why it matters</h3>
+              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">Why it matters</h3>
               <p className="text-fg-2">{playbook.data.why}</p>
               <p className="mt-1 text-fg-2">
                 Target:{" "}
@@ -248,12 +248,12 @@ export function SourcesSection() {
               </p>
             </section>
             <section>
-              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">The platform&apos;s own rules</h3>
+              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">The platform&apos;s own rules</h3>
               <ul className="space-y-2">
                 {playbook.data.rules.map((r) => (
                   <li key={r.quote} className="border-l-2 border-line-strong pl-3">
                     <q className="text-fg">{r.quote}</q>{" "}
-                    <a href={r.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-0.5 text-[12px] text-primary-ink hover:underline">
+                    <a href={r.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-0.5 text-xs/inherit text-primary-ink hover:underline">
                       source <Icon name="external" size={11} />
                     </a>
                   </li>
@@ -261,7 +261,7 @@ export function SourcesSection() {
               </ul>
             </section>
             <section>
-              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">A useful contribution</h3>
+              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">A useful contribution</h3>
               <ol className="list-decimal space-y-1 pl-5 text-fg-2">
                 {playbook.data.outline.map((o) => (
                   <li key={o}>{o}</li>
@@ -272,7 +272,7 @@ export function SourcesSection() {
               <span className="font-semibold">Disclosure:</span> {playbook.data.disclosure}
             </section>
             <section>
-              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">Do not</h3>
+              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">Do not</h3>
               <ul className="space-y-1">
                 {playbook.data.do_not.map((x) => (
                   <li key={x} className="flex items-start gap-1.5 text-fg-2">
@@ -283,7 +283,7 @@ export function SourcesSection() {
               </ul>
             </section>
             <section>
-              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">How we verify it</h3>
+              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">How we verify it</h3>
               <p className="text-fg-2">{playbook.data.verification}</p>
             </section>
           </div>

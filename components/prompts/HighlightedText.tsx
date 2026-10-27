@@ -29,5 +29,5 @@ export function HighlightedText({ text, highlights }: { text: string; highlights
     at = h.char_end;
   });
   if (at < text.length) parts.push(text.slice(at));
-  return <div className="text-[14px] leading-7 whitespace-pre-wrap text-fg">{parts}</div>;
+  return <div className="text-sm/inherit leading-7 whitespace-pre-wrap text-fg">{parts}</div>;
 }

@@ -26,7 +26,7 @@ export function CompetitorFinder() {
     onSettled: () => ws && qc.invalidateQueries({ queryKey: qk.toolRuns(ws) }),
   });
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="Competitor Finder" question="Who does AI put in my category?" />
       <form
         className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface p-4"
@@ -35,14 +35,14 @@ export function CompetitorFinder() {
           find.mutate();
         }}
       >
-        <label className="block min-w-64 flex-1 text-[13px]">
+        <label className="block min-w-64 flex-1 text-ui">
           <span className="mb-1 block text-fg-2">Your site</span>
-          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com" className="h-9 w-full rounded-md border border-line bg-surface px-3 text-[13px] text-fg focus:border-primary focus:outline-none" />
+          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com" className="h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
         </label>
         <Button type="submit" variant="primary" disabled={find.isPending || !url.trim()}>
           {find.isPending ? "Asking…" : `Find competitors — ${priceLabel(price)}`}
         </Button>
-        <p className="w-full text-[12px] text-muted">One capture on {engineLabel(TOOLS_ENGINE_ORDER[0])}. Every name returned comes from that answer, with the source that evidenced it.</p>
+        <p className="w-full text-xs/inherit text-muted">One capture on {engineLabel(TOOLS_ENGINE_ORDER[0])}. Every name returned comes from that answer, with the source that evidenced it.</p>
       </form>
       {find.error instanceof ApiError && <Refusal problem={find.error.problem} tz={tz} />}
       {find.data && <RunResult run={find.data} tz={tz} />}

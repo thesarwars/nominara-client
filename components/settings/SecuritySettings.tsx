@@ -104,20 +104,20 @@ export function SecuritySettings() {
   return (
     <>
       <Section title="Passkeys" subtitle={`Signed in as ${me.data?.user.email ?? ""}`}>
-        <ul className="divide-y divide-line rounded-md border border-line text-[13px]">
+        <ul className="divide-y divide-line rounded-md border border-line text-ui">
           {list.map((k) => (
             <li key={k.id} className="flex items-center gap-3 px-3 py-2">
               <Icon name="key" size={14} className="text-muted" />
               <span className="font-medium text-fg">{k.device_label ?? "Passkey"}</span>
-              <span className="text-[12px] text-muted">
+              <span className="text-xs/inherit text-muted">
                 added {fmtDate(k.created_at, tz)} · last used {k.last_used_at ? fmtDate(k.last_used_at, tz) : "never"}
               </span>
               <span className="ml-auto flex items-center gap-2">
-                {list.length <= 1 && <span className="text-[12px] text-muted">Add another passkey before removing this one</span>}
-                <Button size="sm" variant="ghost" className="h-7 text-[12px]" aria-label={`Rename ${k.device_label ?? "passkey"}`} onClick={() => setRenaming({ id: k.id, label: k.device_label ?? "", error: null })}>
+                {list.length <= 1 && <span className="text-xs/inherit text-muted">Add another passkey before removing this one</span>}
+                <Button size="sm" variant="ghost" className="h-7 text-xs/inherit" aria-label={`Rename ${k.device_label ?? "passkey"}`} onClick={() => setRenaming({ id: k.id, label: k.device_label ?? "", error: null })}>
                   Rename
                 </Button>
-                <Button size="sm" variant="ghost" className="h-7 text-[12px] text-critical" disabled={list.length <= 1} aria-label={`Remove ${k.device_label ?? "passkey"}`} onClick={() => setConfirm({ id: k.id, label: k.device_label ?? "this passkey" })}>
+                <Button size="sm" variant="ghost" className="h-7 text-xs/inherit text-critical" disabled={list.length <= 1} aria-label={`Remove ${k.device_label ?? "passkey"}`} onClick={() => setConfirm({ id: k.id, label: k.device_label ?? "this passkey" })}>
                 Remove
               </Button>
               </span>
@@ -130,18 +130,18 @@ export function SecuritySettings() {
             <Icon name="plus" size={12} /> Add a passkey
           </Button>
           {supported === false && (
-            <span id="passkey-unsupported" className="text-[12px] text-muted">
+            <span id="passkey-unsupported" className="text-xs/inherit text-muted">
               This browser can’t create passkeys. Use an up-to-date browser on https or localhost.
             </span>
           )}
           {note && (
-            <span role={note.quiet ? "status" : "alert"} className={`text-[12px] ${note.quiet ? "text-muted" : "text-critical"}`}>
+            <span role={note.quiet ? "status" : "alert"} className={`text-xs/inherit ${note.quiet ? "text-muted" : "text-critical"}`}>
               {note.text}
             </span>
           )}
         </div>
         <Modal open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)} title="Remove this passkey?" description={confirm ? `${confirm.label} will no longer sign you in.` : undefined}>
-          <div className="space-y-3 text-[13px]">
+          <div className="space-y-3 text-ui">
             <p className="text-fg-2">
               You can still sign in with your other passkeys or an emailed code.
             </p>
@@ -162,7 +162,7 @@ export function SecuritySettings() {
         </Modal>
         <Modal open={!!renaming} onOpenChange={(o) => !o && setRenaming(null)} title="Rename this passkey" description="Pick a name you will recognise, like “Work laptop” or “YubiKey”.">
           <form
-            className="space-y-3 text-[13px]"
+            className="space-y-3 text-ui"
             onSubmit={(e) => {
               e.preventDefault();
               const label = renaming?.label.trim() ?? "";
@@ -174,7 +174,7 @@ export function SecuritySettings() {
               <input value={renaming?.label ?? ""} onChange={(e) => setRenaming((r) => (r ? { ...r, label: e.target.value, error: null } : r))} maxLength={100} autoFocus autoComplete="off" className={field} />
             </label>
             {renaming?.error && (
-              <p role="alert" className="text-[12px] text-critical">
+              <p role="alert" className="text-xs/inherit text-critical">
                 {renaming.error}
               </p>
             )}
@@ -202,12 +202,12 @@ export function SecuritySettings() {
         />
       </Section>
       <Section title="Linked accounts">
-        <ul className="divide-y divide-line rounded-md border border-line text-[13px]">
+        <ul className="divide-y divide-line rounded-md border border-line text-ui">
           {(oauth.data ?? []).map((o) => (
             <li key={o.provider} className="flex items-center gap-3 px-3 py-2">
               <span className="font-medium text-fg">{PROVIDER[o.provider]}</span>
-              <span className="text-[12px] text-muted">linked {fmtDate(o.created_at, tz)}</span>
-              <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px]" onClick={() => unlink.mutate(o.provider)}>
+              <span className="text-xs/inherit text-muted">linked {fmtDate(o.created_at, tz)}</span>
+              <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs/inherit" onClick={() => unlink.mutate(o.provider)}>
                 Unlink
               </Button>
             </li>
@@ -216,7 +216,7 @@ export function SecuritySettings() {
         </ul>
       </Section>
       <Section title="Sessions" subtitle="Where you are signed in">
-        <p className="text-[13px] text-fg-2">Sign out every other browser and device signed in as you. This session stays signed in.</p>
+        <p className="text-ui text-fg-2">Sign out every other browser and device signed in as you. This session stays signed in.</p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <Button
             size="sm"
@@ -229,13 +229,13 @@ export function SecuritySettings() {
             Sign out other sessions
           </Button>
           {sessionsNote && (
-            <span role={sessionsNote.tone === "error" ? "alert" : "status"} className={`text-[12px] ${sessionsNote.tone === "error" ? "text-critical" : "text-fg-2"}`}>
+            <span role={sessionsNote.tone === "error" ? "alert" : "status"} className={`text-xs/inherit ${sessionsNote.tone === "error" ? "text-critical" : "text-fg-2"}`}>
               {sessionsNote.text}
             </span>
           )}
         </div>
         <Modal open={confirmOthers} onOpenChange={setConfirmOthers} title="Sign out other sessions?" description="Every other browser and device signed in as you will be signed out.">
-          <div className="space-y-3 text-[13px]">
+          <div className="space-y-3 text-ui">
             <p className="text-fg-2">This browser stays signed in. We may ask you to confirm it’s you first.</p>
             <div className="flex justify-end gap-2">
               <Button onClick={() => setConfirmOthers(false)}>Cancel</Button>
