@@ -15,7 +15,7 @@ export function DemoDataBadge({ data, listed }: { data?: unknown; listed?: reado
   const demo = isDemoData(data) || (!!listed && DATA_SOURCE === "api" && isDemoListed(listed[0], listed[1]));
   if (!demo) return null;
   return (
-    <span title={METRIC_COPY.data_source_demo} data-demo-data className="inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase">
+    <span title={METRIC_COPY.data_source_demo} data-demo-data className="inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-3xs font-semibold tracking-wide text-accent uppercase">
       <Icon name="dot" size={6} />
       Demo data
     </span>

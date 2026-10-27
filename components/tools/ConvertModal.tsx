@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
 
-const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] text-fg focus:border-primary focus:outline-none";
+const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
 
 /**
  * One conversion contract for every tool (FR-TL-09): pre-filled, states the project slot and the
@@ -52,7 +52,7 @@ export function ConvertModal({ open, onOpenChange, runId, prefill }: { open: boo
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Track this properly" description="Scheduled answers, trend history, AUX audit, displacement diagnosis, GEO Insights and tasks — on your included schedule.">
       <form
-        className="space-y-3 text-[13px]"
+        className="space-y-3 text-ui"
         onSubmit={(e) => {
           e.preventDefault();
           convert.mutate();

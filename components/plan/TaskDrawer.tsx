@@ -72,7 +72,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
   return (
     <Drawer open={!!t} onOpenChange={(o) => !o && onClose()} title={t ? t.title : ""} subtitle={t ? `${t.short_ref} · created ${fmtDate(t.created_at, tz)}` : undefined}>
       {t && (
-        <div className="space-y-5 text-[13px]">
+        <div className="space-y-5 text-ui">
           <div className="flex flex-wrap items-center gap-2">
             <StatusChip status={t.status} />
             <SeverityBadge severity={t.severity} />
@@ -82,7 +82,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
 
           <section className="grid gap-3 sm:grid-cols-3">
             <label className="block">
-              <span className="mb-1 block text-[12px] text-muted">Assignee</span>
+              <span className="mb-1 block text-xs/inherit text-muted">Assignee</span>
               <Select value={t.assignee ?? ""} onChange={(e) => patch.mutate({ assignee: e.target.value || null })} disabled={patch.isPending} className="w-full">
                 <option value="">Unassigned</option>
                 {members.map((m) => (
@@ -93,7 +93,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
               </Select>
             </label>
             <label className="block">
-              <span className="mb-1 block text-[12px] text-muted">Goal</span>
+              <span className="mb-1 block text-xs/inherit text-muted">Goal</span>
               <Select value={t.goal_id ?? ""} onChange={(e) => patch.mutate({ goal_id: e.target.value || null })} disabled={patch.isPending} className="w-full">
                 <option value="">No goal</option>
                 {goals.map((g) => (
@@ -104,23 +104,23 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
               </Select>
             </label>
             <label className="block">
-              <span className="mb-1 block text-[12px] text-muted">Due date</span>
+              <span className="mb-1 block text-xs/inherit text-muted">Due date</span>
               <input
                 type="date"
                 value={t.due_date ?? ""}
                 onChange={(e) => patch.mutate({ due_date: e.target.value || null })}
                 disabled={patch.isPending}
-                className="h-8 w-full rounded-md border border-line bg-surface px-2 text-[13px] text-fg focus:border-primary focus:outline-none"
+                className="h-8 w-full rounded-md border border-line bg-surface px-2 text-ui text-fg focus:border-primary focus:outline-none"
               />
             </label>
           </section>
 
           <section className="space-y-1">
-            <h3 className="text-[12px] font-semibold tracking-wide text-muted uppercase">Why this task exists</h3>
+            <h3 className="text-xs/inherit font-semibold tracking-wide text-muted uppercase">Why this task exists</h3>
             <p className="text-fg-2">
               {t.rule_code ? (
                 <>
-                  Rule <span className="font-mono text-[12px] text-fg">{t.rule_code}</span> ·{" "}
+                  Rule <span className="font-mono text-xs/inherit text-fg">{t.rule_code}</span> ·{" "}
                 </>
               ) : null}
               {t.source.href ? (
@@ -136,7 +136,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
 
           {t.patch && (
             <section className="space-y-2">
-              <h3 className="text-[12px] font-semibold tracking-wide text-muted uppercase">Copy-ready patch</h3>
+              <h3 className="text-xs/inherit font-semibold tracking-wide text-muted uppercase">Copy-ready patch</h3>
               <PatchBlock patch={t.patch} />
             </section>
           )}
@@ -159,8 +159,8 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
               ) : (
                 <p className="text-fg-2">Baseline captured {fmtDate(t.completed_at, tz)}. Re-measured at +48 h and +14 d.</p>
               )}
-              <p className="mt-1 text-[12px] text-muted">{METRIC_COPY.milestone_caveat}</p>
-              <Link href={`${base}/overview#growth-map`} className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+              <p className="mt-1 text-xs/inherit text-muted">{METRIC_COPY.milestone_caveat}</p>
+              <Link href={`${base}/overview#growth-map`} className="mt-1 inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
                 View on the Growth Map <Icon name="arrowRight" size={12} />
               </Link>
             </section>
@@ -212,7 +212,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
           )}
 
           <section className="space-y-3 border-t border-line pt-4">
-            <h3 className="text-[12px] font-semibold tracking-wide text-muted uppercase">Activity</h3>
+            <h3 className="text-xs/inherit font-semibold tracking-wide text-muted uppercase">Activity</h3>
             <form
               className="flex gap-2"
               onSubmit={(e) => {
@@ -237,7 +237,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
                     <Icon name={e.kind === "comment" ? "mail" : e.kind === "completed" || e.kind === "measured" ? "check" : "clock"} size={13} className="mt-0.5 text-muted" />
                     <div className="min-w-0">
                       <p className={e.kind === "comment" ? "whitespace-pre-wrap text-fg" : "text-fg-2"}>{e.text}</p>
-                      <p className="text-[11px] text-muted">
+                      <p className="text-2xs text-muted">
                         {actorLabel(e, members)} · {fmtDateTime(e.at, tz)}
                       </p>
                     </div>

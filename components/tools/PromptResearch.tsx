@@ -20,7 +20,7 @@ import { RunResult } from "./RunResult";
 import { Refusal, ToolHeader } from "./shared";
 
 const MAX_RUN = 10;
-const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-[13px] text-fg focus:border-primary focus:outline-none";
+const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none";
 
 /** Prompt Research — /tools/prompt-research (FR-TL-01a…h): Discover writes the questions, Run asks them. */
 export function PromptResearch() {
@@ -98,7 +98,7 @@ export function PromptResearch() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="Prompt Research" question="Which questions matter, and who wins them?" />
       <form
         className="grid gap-3 rounded-lg border border-line bg-surface p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
@@ -107,11 +107,11 @@ export function PromptResearch() {
           discover.mutate();
         }}
       >
-        <label className="block text-[13px]">
+        <label className="block text-ui">
           <span className="mb-1 block text-fg-2">Brand or topic</span>
           <input value={topic} onChange={(e) => setTopic(e.target.value)} required maxLength={120} placeholder="help desk software" className={input} />
         </label>
-        <label className="block text-[13px]">
+        <label className="block text-ui">
           <span className="mb-1 block text-fg-2">Your brand (optional)</span>
           <input value={brand} onChange={(e) => setBrand(e.target.value)} maxLength={120} className={input} />
         </label>
@@ -123,22 +123,22 @@ export function PromptResearch() {
       {candidates.length > 0 && (
         <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
           <header className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[13px] font-semibold text-fg">Candidates</h2>
-            <span className="text-[12px] text-muted">Generated from buyer-intent patterns — not estimated search volume. Discarding is free.</span>
+            <h2 className="text-ui font-semibold text-fg">Candidates</h2>
+            <span className="text-xs/inherit text-muted">Generated from buyer-intent patterns — not estimated search volume. Discarding is free.</span>
           </header>
           <ul className="divide-y divide-line rounded-md border border-line">
             {candidates.map((c) => {
               const on = picked.includes(c.id);
               const blocked = !on && picked.length >= MAX_RUN;
               return (
-                <li key={c.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+                <li key={c.id} className="flex items-center gap-3 px-3 py-2 text-ui">
                   <input type="checkbox" id={`c-${c.id}`} checked={on} disabled={blocked} onChange={() => toggle(c.id)} className="size-4 accent-[var(--n-primary)]" />
                   <label htmlFor={`c-${c.id}`} className="min-w-0 flex-1 text-fg">
                     {c.text}
                   </label>
-                  <span className="text-[11px] text-muted">{c.archetype.replace(/_/g, " ")}</span>
+                  <span className="text-2xs text-muted">{c.archetype.replace(/_/g, " ")}</span>
                   {c.kept && (
-                    <span className="inline-flex items-center gap-1 text-[12px] text-ok">
+                    <span className="inline-flex items-center gap-1 text-xs/inherit text-ok">
                       <Icon name="check" size={12} /> kept
                     </span>
                   )}
@@ -146,7 +146,7 @@ export function PromptResearch() {
               );
             })}
           </ul>
-          {picked.length >= MAX_RUN && <p className="text-[12px] text-warn">Up to {MAX_RUN} prompts per run — clear one to pick another.</p>}
+          {picked.length >= MAX_RUN && <p className="text-xs/inherit text-warn">Up to {MAX_RUN} prompts per run — clear one to pick another.</p>}
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => keep.mutate()} disabled={!toKeep.length || keep.isPending || (available !== null && available < keepCost)}>
               Keep {toKeep.length || ""} — {priceLabel(keepCost)}
@@ -159,11 +159,11 @@ export function PromptResearch() {
                 <Icon name="download" size={13} /> Export kept prompts
               </Button>
             )}
-            <span className="text-[12px] text-muted">
+            <span className="text-xs/inherit text-muted">
               {picked.length} × {engines.map((e) => engineLabel(e)).join(", ")} × {answerRate} credits per answer{available !== null ? ` · ${fmtInt(available)} available` : ""}
             </span>
           </div>
-          <p className="text-[12px] text-muted">
+          <p className="text-xs/inherit text-muted">
             Results are not scored into any project.
             {owned && (
               <>

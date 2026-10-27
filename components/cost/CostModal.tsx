@@ -39,11 +39,11 @@ export function CostModal({
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Confirm" description={title}>
       {!estimate ? (
-        <p className="text-[13px] text-muted">Getting the exact price…</p>
+        <p className="text-ui text-muted">Getting the exact price…</p>
       ) : shortfall ? (
         <ShortfallPanel shortfall={shortfall} onClose={() => onOpenChange(false)} />
       ) : (
-        <div className="space-y-3 text-[13px]">
+        <div className="space-y-3 text-ui">
           {priceChanged && (
             <p role="alert" className="rounded-md bg-warn-bg px-3 py-2 text-warn">
               The price changed from {fmtCredits(priceChanged.shown)} to {fmtCredits(priceChanged.recomputed)}. Review it before confirming.

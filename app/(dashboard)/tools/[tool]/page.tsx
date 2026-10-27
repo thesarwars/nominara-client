@@ -29,7 +29,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
   return (
     <Suspense>
       {t.route && (
-        <div className="mx-auto w-full max-w-[1600px] px-6 pt-4">
+        <div className="mx-auto w-full max-w-page px-6 pt-4">
           <DemoDataBadge listed={t.route} />
         </div>
       )}

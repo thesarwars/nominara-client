@@ -57,7 +57,7 @@ export function StepUpDialog({ open, methods, ws, email, onVerified, onCancel }:
 
   return (
     <Modal open={open} onOpenChange={(o) => !o && onCancel()} title="Confirm it’s you" description="This action needs a fresh sign-in check. Nothing has been changed yet.">
-      <div className="space-y-3 text-[13px]">
+      <div className="space-y-3 text-ui">
         {canEmail && !sent && (
           <Button variant="primary" onClick={requestCode} disabled={busy}>
             Email me a code

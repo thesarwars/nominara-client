@@ -77,7 +77,7 @@ export function Overview() {
   const ratios = brand?.points.map((p) => p.live_ratio).filter((x): x is number => x !== null) ?? [];
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6" data-filters={key}>
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6" data-filters={key}>
       {runId && <RunStatus ws={ws} runId={runId} onClose={() => dropParam("run")} />}
       {firstResults && sc.data && (
         <FirstResults
@@ -92,7 +92,7 @@ export function Overview() {
       )}
 
       {sc.isLoading ? (
-        <Skeleton className="h-[280px] w-full" />
+        <Skeleton className="h-70 w-full" />
       ) : sc.isError ? (
         <div className="rounded-lg border border-line bg-surface">
           <ErrorState message={sc.error.message} onRetry={() => sc.refetch()} />

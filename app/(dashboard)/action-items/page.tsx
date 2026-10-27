@@ -10,10 +10,10 @@ export default function ActionItemsPage() {
   const { ws, tier } = useShell();
   const items = useActionItems(ws, tier === "normal");
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <header>
         <h1 className="text-xl font-semibold tracking-tight text-fg">Action items</h1>
-        <p className="text-[13px] text-muted">Every open task across the projects you can see, in one queue — ranked by impact, then severity, then age.</p>
+        <p className="text-ui text-muted">Every open task across the projects you can see, in one queue — ranked by impact, then severity, then age.</p>
       </header>
       {tier === "zero" ? (
         // Nothing was asked, so nothing may be reported as found: no "Nothing to act on", no count.
@@ -27,7 +27,7 @@ export default function ActionItemsPage() {
             action={
               <Link
                 href="/tools"
-                className="inline-flex h-8 items-center rounded-md border border-line px-3 text-[12px] font-medium text-fg-2 hover:bg-surface-2"
+                className="inline-flex h-8 items-center rounded-md border border-line px-3 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2"
               >
                 Go to Tools
               </Link>

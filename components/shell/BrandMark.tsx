@@ -7,7 +7,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
         <rect width="24" height="24" rx="6" fill="var(--n-primary)" />
         <path d="M7 17V7l10 10V7" fill="none" stroke="var(--n-on-primary)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      {!compact && <span className="text-[15px] font-semibold tracking-tight">Nominara</span>}
+      {!compact && <span className="text-title font-semibold tracking-tight">Nominara</span>}
     </Link>
   );
 }

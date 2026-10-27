@@ -28,7 +28,7 @@ function Actor({ e }: { e: AuditEvent }) {
   if (e.actor_type === "system" || !e.actor_id) return <>{ACTOR_WORD[e.actor_type]}</>;
   return (
     <>
-      {ACTOR_WORD[e.actor_type]} <span className="font-mono text-[12px] text-fg-2" title={e.actor_id}>{e.actor_id.slice(0, 8)}</span>
+      {ACTOR_WORD[e.actor_type]} <span className="font-mono text-xs/inherit text-fg-2" title={e.actor_id}>{e.actor_id.slice(0, 8)}</span>
     </>
   );
 }
@@ -107,8 +107,8 @@ export function TrustSettings() {
           <EmptyState title="No audit events yet" body="Security, billing, workspace and sharing actions appear here as they happen." />
         ) : (
           <>
-            <table className="w-full text-[13px]">
-              <thead className="border-b border-line text-left text-[11px] text-muted">
+            <table className="w-full text-ui">
+              <thead className="border-b border-line text-left text-2xs text-muted">
                 <tr>
                   <th className="py-1.5 font-medium">When</th>
                   <th className="py-1.5 font-medium">Who</th>
@@ -124,7 +124,7 @@ export function TrustSettings() {
                       <Actor e={e} />
                     </td>
                     <td className="py-1.5">
-                      <code className="font-mono text-[12px] text-fg">{e.action}</code> {e.severity !== "info" && <Badge tone={SEVERITY_TONE[e.severity]}>{e.severity}</Badge>}
+                      <code className="font-mono text-xs/inherit text-fg">{e.action}</code> {e.severity !== "info" && <Badge tone={SEVERITY_TONE[e.severity]}>{e.severity}</Badge>}
                     </td>
                     <td className="py-1.5 text-fg-2">{resourceText(e)}</td>
                   </tr>
@@ -142,7 +142,7 @@ export function TrustSettings() {
         )}
       </Section>
       <Section title="Security events" subtitle="Sign-ins, role changes, keys and integrations">
-        <ul className="space-y-1 text-[13px]">
+        <ul className="space-y-1 text-ui">
           {(security.data ?? []).slice(0, 8).map((e) => (
             <li key={e.id} className="flex gap-2">
               <span className="tnum w-32 shrink-0 text-fg-2">{fmtDateTime(e.occurred_at, tz)}</span>

@@ -110,8 +110,8 @@ export function TeamSettings() {
   return (
     <>
       <Section title="Members" subtitle={seats === null ? `${used} seats used` : `${used} of ${seats} seats used, including pending invitations`}>
-        <table className="w-full text-[13px]">
-          <thead className="border-b border-line text-left text-[11px] text-muted">
+        <table className="w-full text-ui">
+          <thead className="border-b border-line text-left text-2xs text-muted">
             <tr>
               <th className="py-1.5 font-medium">Member</th>
               <th className="py-1.5 font-medium">Role</th>
@@ -128,7 +128,7 @@ export function TeamSettings() {
                     {m.name}
                     {m.user_id === meId && <span className="font-normal text-muted"> (you)</span>}
                   </p>
-                  <p className="text-[12px] text-muted">{m.email}</p>
+                  <p className="text-xs/inherit text-muted">{m.email}</p>
                 </td>
                 <td className="py-2">
                   {m.role === "owner" ? (
@@ -161,11 +161,11 @@ export function TeamSettings() {
             invite.mutate();
           }}
         >
-          <label className="block text-[13px]">
+          <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Email</span>
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className={field} />
           </label>
-          <label className="block text-[13px]">
+          <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Role</span>
             <Select value={role} onChange={(e) => setRole(e.target.value as Role)} className="w-full">
               {(Object.keys(ROLE_HELP) as Role[]).map((r) => (
@@ -183,10 +183,10 @@ export function TeamSettings() {
           </span>
           {role === "manager" && (
             <fieldset className="sm:col-span-3">
-              <legend className="mb-1 text-[12px] text-fg-2">Projects this manager can see (none = all)</legend>
+              <legend className="mb-1 text-xs/inherit text-fg-2">Projects this manager can see (none = all)</legend>
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {(projects.data ?? []).map((p) => (
-                  <label key={p.id} className="flex items-center gap-1.5 text-[13px]">
+                  <label key={p.id} className="flex items-center gap-1.5 text-ui">
                     <input type="checkbox" checked={scope.includes(p.id)} onChange={() => setScope((x) => (x.includes(p.id) ? x.filter((y) => y !== p.id) : [...x, p.id]))} className="size-4 accent-[var(--n-primary)]" />
                     {p.name}
                   </label>
@@ -194,16 +194,16 @@ export function TeamSettings() {
               </div>
             </fieldset>
           )}
-          {seats !== null && used >= seats && <p className="text-[12px] text-warn sm:col-span-3">All seats are in use — add a seat in Plan & Add-ons.</p>}
+          {seats !== null && used >= seats && <p className="text-xs/inherit text-warn sm:col-span-3">All seats are in use — add a seat in Plan & Add-ons.</p>}
         </form>
         {(invites.data ?? []).length > 0 && (
-          <ul className="mt-4 divide-y divide-line rounded-md border border-line text-[13px]">
+          <ul className="mt-4 divide-y divide-line rounded-md border border-line text-ui">
             {invites.data!.map((i) => (
               <li key={i.id} className="flex items-center gap-3 px-3 py-2">
                 <span className="text-fg">{i.email}</span>
                 <span className="text-muted">{i.role}</span>
-                <span className="text-[12px] text-muted">expires {fmtDate(i.expires_at, tz)}</span>
-                <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px]" onClick={() => revoke.mutate(i.id)} disabled={!canInvite.allowed} aria-describedby={reasonId(canInvite, "invite-perm-reason")}>
+                <span className="text-xs/inherit text-muted">expires {fmtDate(i.expires_at, tz)}</span>
+                <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs/inherit" onClick={() => revoke.mutate(i.id)} disabled={!canInvite.allowed} aria-describedby={reasonId(canInvite, "invite-perm-reason")}>
                   Revoke
                 </Button>
               </li>
@@ -216,7 +216,7 @@ export function TeamSettings() {
 
       <Section title="Single sign-on and provisioning" subtitle="OIDC SSO and SCIM">
         {sso ? (
-          <p className="text-[13px] text-fg-2">Configure your identity provider with your account team.</p>
+          <p className="text-ui text-fg-2">Configure your identity provider with your account team.</p>
         ) : (
           <EntitlementGate plan={minPlanFor("sso.oidc", (v) => v === true)}>
             <Icon name="shield" size={13} /> Configure SSO
@@ -233,7 +233,7 @@ export function TeamSettings() {
 
       <Modal open={transferOpen} onOpenChange={setTransferOpen} title="Transfer ownership" description="Nothing changes until they accept. The request expires after 7 days.">
         <form
-          className="space-y-3 text-[13px]"
+          className="space-y-3 text-ui"
           onSubmit={(e) => {
             e.preventDefault();
             setTransferError(null);
@@ -251,7 +251,7 @@ export function TeamSettings() {
               ))}
             </Select>
           </label>
-          <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-[12px] text-fg-2">
+          <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
             <li>• Billing, the plan and the credit wallet move to the new owner.</li>
             <li>• You stay in the workspace as an admin.</li>
             <li>• The new owner must not already own a workspace — each person owns at most one.</li>

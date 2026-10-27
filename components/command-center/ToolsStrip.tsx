@@ -33,13 +33,13 @@ export function ToolsStrip({ available, ents, tools = TOOL_SCHEDULE, unlockPlan 
             <Icon name="tools" size={15} />
           </span>
           <div>
-            <h2 id="tools-h" className="text-[13px] font-semibold text-fg">
+            <h2 id="tools-h" className="text-ui font-semibold text-fg">
               Tools
             </h2>
             <p className="text-xs text-muted">Never touches your scheduled tracking{available !== null ? ` · ${fmtInt(available)} credits available` : ""}</p>
           </div>
         </div>
-        <Link href="/tools" className="inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+        <Link href="/tools" className="inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
           All tools <Icon name="arrowRight" size={12} />
         </Link>
       </header>
@@ -48,9 +48,9 @@ export function ToolsStrip({ available, ents, tools = TOOL_SCHEDULE, unlockPlan 
           const gate = toolGate(t, ents, unlockPlan);
           const body = (
             <>
-              <span className="text-[13px] font-medium text-fg">{t.name}</span>
+              <span className="text-ui font-medium text-fg">{t.name}</span>
               {t.parts.map((p, i) => (
-                <span key={i} className="tnum block text-[12px] text-muted">
+                <span key={i} className="tnum block text-xs/inherit text-muted">
                   {p.scope ? `${p.scope}: ` : ""}
                   {priceLabel(p.credits)}
                   {p.unit && p.credits > 0 ? ` per ${p.unit}` : ""}
@@ -63,7 +63,7 @@ export function ToolsStrip({ available, ents, tools = TOOL_SCHEDULE, unlockPlan 
               {gate.disabled ? (
                 <div aria-disabled="true" className="flex h-full flex-col gap-1 rounded-md border border-dashed border-line bg-surface-2 p-3 text-subtle">
                   {body}
-                  <span className="text-[11px] text-muted">{gate.plan ? `Requires the ${PLAN_NAME[gate.plan]} plan` : "Not available on your plan"}</span>
+                  <span className="text-2xs text-muted">{gate.plan ? `Requires the ${PLAN_NAME[gate.plan]} plan` : "Not available on your plan"}</span>
                 </div>
               ) : (
                 <Link href={t.href} className="flex h-full flex-col gap-1 rounded-md border border-line p-3 hover:border-line-strong hover:bg-surface-2">

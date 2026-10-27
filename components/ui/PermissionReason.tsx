@@ -8,7 +8,7 @@ import type { Can } from "@/lib/permissions/can";
 export function PermissionReason({ id, can, className = "" }: { id: string; can: Can; className?: string }) {
   if (can.allowed || !can.reason) return null;
   return (
-    <span id={id} data-permission-reason className={`text-[11px] text-muted ${className}`}>
+    <span id={id} data-permission-reason className={`text-2xs text-muted ${className}`}>
       {can.reason}
     </span>
   );

@@ -70,7 +70,7 @@ export function PersonaStep() {
       <div className="space-y-6">
         {QUESTIONS.map((q) => (
           <fieldset key={q.key}>
-            <legend className="mb-2 text-[13px] font-semibold text-fg">{q.label}</legend>
+            <legend className="mb-2 text-ui font-semibold text-fg">{q.label}</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {q.options.map((o) => {
                 const checked = answers[q.key] === o.value;
@@ -81,8 +81,8 @@ export function PersonaStep() {
                   >
                     <input type="radio" name={q.key} value={o.value} checked={checked} onChange={() => setAnswers((a) => ({ ...a, [q.key]: o.value }))} className="mt-0.5 accent-[var(--n-primary)]" />
                     <span>
-                      <span className="block text-[13px] font-medium text-fg">{o.label}</span>
-                      {"hint" in o && <span className="block text-[12px] text-muted">{o.hint}</span>}
+                      <span className="block text-ui font-medium text-fg">{o.label}</span>
+                      {"hint" in o && <span className="block text-xs/inherit text-muted">{o.hint}</span>}
                     </span>
                   </label>
                 );
@@ -91,7 +91,7 @@ export function PersonaStep() {
           </fieldset>
         ))}
 
-        <div className="rounded-lg border border-line bg-surface p-4 text-[13px]">
+        <div className="rounded-lg border border-line bg-surface p-4 text-ui">
           <p className="font-semibold text-fg">What this sets</p>
           <ul className="mt-2 space-y-1 text-fg-2">
             <li className="flex items-center gap-2">

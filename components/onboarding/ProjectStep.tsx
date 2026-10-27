@@ -112,9 +112,9 @@ export function ProjectStep() {
           <Field label="Website URL" htmlFor="p-url" hint="The site root we crawl, audit and treat as yours.">
             <input id="p-url" type="url" inputMode="url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={onBlur} placeholder="https://hubspot.com" />
           </Field>
-          {fp.state === "running" && <p className="text-[12px] text-muted">Looking at the site… you can continue without waiting.</p>}
+          {fp.state === "running" && <p className="text-xs/inherit text-muted">Looking at the site… you can continue without waiting.</p>}
           {fp.state === "done" && fp.data && (
-            <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3 text-[13px]">
+            <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3 text-ui">
               <p className="text-fg-2">
                 Suggested category: <span className="font-medium text-fg">{fp.data.category ?? "—"}</span>
               </p>
@@ -122,7 +122,7 @@ export function ProjectStep() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-fg-2">Verticals:</span>
                   {fp.data.verticals.map((v) => (
-                    <label key={v} className="inline-flex items-center gap-1.5 rounded border border-line bg-surface px-2 py-0.5 text-[12px]">
+                    <label key={v} className="inline-flex items-center gap-1.5 rounded border border-line bg-surface px-2 py-0.5 text-xs/inherit">
                       <input type="checkbox" checked={verticals.includes(v)} onChange={(e) => setVerticals((x) => (e.target.checked ? [...x, v] : x.filter((y) => y !== v)))} />
                       {v}
                     </label>
@@ -142,7 +142,7 @@ export function ProjectStep() {
           <Field label={`Competitors (optional, up to ${compCap})`} htmlFor="p-comp" hint="Leave blank and discovery proposes them for your review.">
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-2 py-1.5 focus-within:border-primary">
               {competitors.map((c) => (
-                <span key={c} className="inline-flex items-center gap-1 rounded bg-surface-2 px-2 py-0.5 text-[12px] text-fg-2">
+                <span key={c} className="inline-flex items-center gap-1 rounded bg-surface-2 px-2 py-0.5 text-xs/inherit text-fg-2">
                   {c}
                   <button type="button" aria-label={`Remove ${c}`} onClick={() => setCompetitors((x) => x.filter((y) => y !== c))}>
                     <Icon name="x" size={12} />
@@ -151,7 +151,7 @@ export function ProjectStep() {
               ))}
               <input
                 id="p-comp"
-                className="h-7 min-w-[160px] flex-1 bg-transparent text-sm outline-none"
+                className="h-7 min-w-40 flex-1 bg-transparent text-sm outline-none"
                 value={compDraft}
                 disabled={competitors.length >= compCap}
                 placeholder={competitors.length >= compCap ? `Limit of ${compCap} reached` : "Type a name, press Enter"}
@@ -170,12 +170,12 @@ export function ProjectStep() {
 
         <fieldset className="rounded-lg border border-line bg-surface p-5">
           <legend className="sr-only">Prompt generation</legend>
-          <p className="text-[13px] font-semibold text-fg">First prompts</p>
-          <p className="text-[12px] text-muted">
+          <p className="text-ui font-semibold text-fg">First prompts</p>
+          <p className="text-xs/inherit text-muted">
             Each generation pass writes {PROMPTS_PER_GENERATION_PASS} buyer-style prompts. You have {fmtInt(slots)} prompt slot{slots === 1 ? "" : "s"} for this project.
           </p>
           {maxPasses === 0 ? (
-            <p className="mt-3 text-[13px] text-fg-2">Not enough free slots for a full pass — discovery still writes your first {freeAtCreation} prompts.</p>
+            <p className="mt-3 text-ui text-fg-2">Not enough free slots for a full pass — discovery still writes your first {freeAtCreation} prompts.</p>
           ) : (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {Array.from({ length: maxPasses }, (_, i) => i + 1).map((n) => (
@@ -184,17 +184,17 @@ export function ProjectStep() {
                   type="button"
                   onClick={() => setPasses(n)}
                   aria-pressed={chosen === n}
-                  className={cx("h-8 rounded-md border px-3 text-[13px] font-medium", chosen === n ? "border-primary bg-primary-soft text-primary-ink" : "border-line text-fg-2 hover:bg-surface-2")}
+                  className={cx("h-8 rounded-md border px-3 text-ui font-medium", chosen === n ? "border-primary bg-primary-soft text-primary-ink" : "border-line text-fg-2 hover:bg-surface-2")}
                 >
                   {n} pass{n === 1 ? "" : "es"}
                 </button>
               ))}
-              <span className="tnum ml-2 text-[13px] text-fg">
+              <span className="tnum ml-2 text-ui text-fg">
                 {chosen} pass{chosen === 1 ? "" : "es"} × {PROMPTS_PER_GENERATION_PASS} prompts = {chosen * PROMPTS_PER_GENERATION_PASS} of your {slots} slots
               </span>
             </div>
           )}
-          <p className="mt-3 text-[12px] text-muted">
+          <p className="mt-3 text-xs/inherit text-muted">
             Generating is free. The first {freeAtCreation} start tracking now; review and activate the rest in Prompts, where each one shows its price before you activate it.
           </p>
         </fieldset>

@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: nominara-app
-          # Full history: tests/design-literal-ratchet.test.ts resolves the merge base with origin/main.
+          # Full history. The literal guard (tests/design-literal-ratchet.test.ts) is a hard rule and no longer resolves a merge base.
           fetch-depth: 0
           persist-credentials: false
 

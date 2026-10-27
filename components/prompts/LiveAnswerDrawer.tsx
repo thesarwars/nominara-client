@@ -105,7 +105,7 @@ export function LiveAnswerDrawer({
               <Icon name="refresh" size={13} /> Re-parse — free
             </Button>
             {displacement && (
-              <Link href={`/p/${projectSlug}/competitors?displacement=${displacement.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-[13px] font-medium text-fg hover:bg-surface-2">
+              <Link href={`/p/${projectSlug}/competitors?displacement=${displacement.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-ui font-medium text-fg hover:bg-surface-2">
                 <Icon name="flag" size={13} /> Diagnose displacement — free
               </Link>
             )}
@@ -134,25 +134,25 @@ export function LiveAnswerDrawer({
               ["Sentiment", <SentimentLabel key="s" label={d.metrics.sentiment_label} />],
             ].map(([k, v]) => (
               <div key={String(k)} className="rounded-md border border-line px-3 py-2">
-                <dt className="text-[11px] text-muted">{k}</dt>
-                <dd className="tnum text-[13px] font-medium text-fg">{v}</dd>
+                <dt className="text-2xs text-muted">{k}</dt>
+                <dd className="tnum text-ui font-medium text-fg">{v}</dd>
               </div>
             ))}
           </dl>
 
           {reparse.isError && (
-            <p role="alert" className="flex items-start gap-1.5 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-critical">
+            <p role="alert" className="flex items-start gap-1.5 rounded-md bg-surface-2 px-3 py-2 text-ui text-critical">
               <Icon name="alert" size={13} className="mt-0.5" /> {reparse.error instanceof ApiError && reparse.error.problem.code === "forbidden" ? "Only a workspace owner or admin can re-parse a stored answer." : reparse.error.message}
             </p>
           )}
           {diff && (
-            <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+            <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
               Re-parsed from the stored capture with scoring {diff.scoring_version}: {diff.changed ? "the result changed — see the values above." : "no change."}
             </p>
           )}
 
           <section aria-labelledby="ans-h">
-            <h3 id="ans-h" className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+            <h3 id="ans-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
               Verbatim answer
             </h3>
             <div className="rounded-lg border border-line bg-canvas p-4">
@@ -161,12 +161,12 @@ export function LiveAnswerDrawer({
           </section>
 
           <section aria-labelledby="ent-h">
-            <h3 id="ent-h" className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+            <h3 id="ent-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
               Entities
             </h3>
             <ul className="divide-y divide-line rounded-lg border border-line">
               {d.entities.map((e) => (
-                <li key={`${e.label}-${e.rank_position}`} className="space-y-1 px-3 py-2.5 text-[13px]">
+                <li key={`${e.label}-${e.rank_position}`} className="space-y-1 px-3 py-2.5 text-ui">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-fg">{e.label}</span>
                     <Badge tone={e.entity_type === "brand" ? "primary" : e.entity_type === "competitor" ? "warn" : "neutral"}>{e.entity_type === "brand" ? "you" : e.entity_type}</Badge>
@@ -180,25 +180,25 @@ export function LiveAnswerDrawer({
                       <SentimentLabel label={e.sentiment.label} />
                     </span>
                   </div>
-                  {evidence(e.sentiment.evidence_char_start, e.sentiment.evidence_char_end) && <p className="text-[12px] text-muted italic">“{evidence(e.sentiment.evidence_char_start, e.sentiment.evidence_char_end)}”</p>}
+                  {evidence(e.sentiment.evidence_char_start, e.sentiment.evidence_char_end) && <p className="text-xs/inherit text-muted italic">“{evidence(e.sentiment.evidence_char_start, e.sentiment.evidence_char_end)}”</p>}
                 </li>
               ))}
             </ul>
           </section>
 
           <section aria-labelledby="cit-h">
-            <h3 id="cit-h" className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+            <h3 id="cit-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
               Citations
             </h3>
             <ol className="divide-y divide-line rounded-lg border border-line">
               {d.citations.map((c) => (
-                <li key={c.slot_index} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px]">
+                <li key={c.slot_index} className="flex flex-wrap items-center gap-2 px-3 py-2 text-ui">
                   <span className="tnum w-5 text-muted">{c.slot_index}</span>
                   <span className="font-medium text-fg">{c.domain}</span>
                   <span className="truncate text-muted">{c.path}</span>
                   {c.is_owned && <Badge tone="ok">owned</Badge>}
                   {c.is_competitor && <Badge tone="warn">competitor</Badge>}
-                  {c.source_class && <span className="text-[12px] text-muted">{c.source_class.replace(/_/g, " ")}</span>}
+                  {c.source_class && <span className="text-xs/inherit text-muted">{c.source_class.replace(/_/g, " ")}</span>}
                 </li>
               ))}
             </ol>
@@ -206,7 +206,7 @@ export function LiveAnswerDrawer({
 
           {d.flags.length > 0 && (
             <section aria-labelledby="flag-h">
-              <h3 id="flag-h" className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">
+              <h3 id="flag-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
                 Flags
               </h3>
               <div className="flex flex-wrap gap-2">
@@ -218,7 +218,7 @@ export function LiveAnswerDrawer({
               </div>
             </section>
           )}
-          <p className="text-[12px] text-muted">
+          <p className="text-xs/inherit text-muted">
             {engineLabel(d.engine.key, d.engine.display_name)} · adapter {d.engine.adapter_version} · scoring {d.metrics.scoring_version} · {d.capture.response_chars.toLocaleString("en-US")} characters
           </p>
         </div>

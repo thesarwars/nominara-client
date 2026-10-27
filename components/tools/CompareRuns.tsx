@@ -43,9 +43,9 @@ export function CompareRuns() {
   const scanPrice = TOOL_SCHEDULE.find((t) => t.key === tool)!;
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="Compare Runs" question="What changed between two saved results?" />
-      <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-[13px]">
+      <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-ui">
         <div className="flex flex-wrap items-end gap-3">
           <label className="block">
             <span className="mb-1 block text-fg-2">Tool</span>
@@ -107,21 +107,21 @@ export function CompareRuns() {
       </section>
 
       {diff.data && (
-        <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-[13px]">
+        <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-ui">
           <p className="text-fg-2">
             {fmtDateTime(diff.data.older.created_at, tz)} → {fmtDateTime(diff.data.newer.created_at, tz)}. The older run is kept until {fmtDate(diff.data.older.expires_at, tz)} on your plan.
           </p>
           {diff.data.scan?.map((e) => (
             <div key={e.engine} className="rounded-md border border-line p-3">
               <p className="mb-1 font-medium text-fg">{engineLabel(e.engine)}</p>
-              <div className="grid gap-x-6 gap-y-1 text-[12px] text-fg-2 sm:grid-cols-4">
+              <div className="grid gap-x-6 gap-y-1 text-xs/inherit text-fg-2 sm:grid-cols-4">
                 <span>Present {pair(e.presence, (v) => (v === null ? "—" : v ? "yes" : "no"))}</span>
                 <span>Rank {pair(e.rank, (v) => (v === null ? "—" : `#${v}`))}</span>
                 <span>SoV {pair(e.sov, (v) => (v === null ? "—" : `≈ ${fmtPct(v)}`))}</span>
                 <span>Sentiment {pair(e.sentiment, (v) => v ?? "—")}</span>
               </div>
               {(e.citations_gained.length > 0 || e.citations_lost.length > 0) && (
-                <p className="mt-1 text-[12px]">
+                <p className="mt-1 text-xs/inherit">
                   {e.citations_gained.length > 0 && <span className="text-ok">+ {e.citations_gained.join(", ")} </span>}
                   {e.citations_lost.length > 0 && <span className="text-critical">− {e.citations_lost.join(", ")}</span>}
                 </p>
@@ -143,7 +143,7 @@ export function CompareRuns() {
               <p className="text-warn">Regressed: {diff.data.audit.regressed.join(", ") || "none"}</p>
             </div>
           )}
-          <p className="text-[11px] text-muted">Read from the two stored snapshots only — nothing was captured and nothing was charged.</p>
+          <p className="text-2xs text-muted">Read from the two stored snapshots only — nothing was captured and nothing was charged.</p>
         </section>
       )}
     </div>

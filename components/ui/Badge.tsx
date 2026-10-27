@@ -13,5 +13,5 @@ const TONE: Record<Tone, string> = {
 };
 
 export function Badge({ tone = "neutral", children, className, title, describedBy }: { tone?: Tone; children: ReactNode; className?: string; title?: string; describedBy?: string }) {
-  return <span title={title} aria-describedby={describedBy} className={cx("inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[11px] font-medium", TONE[tone], className)}>{children}</span>;
+  return <span title={title} aria-describedby={describedBy} className={cx("inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-2xs font-medium", TONE[tone], className)}>{children}</span>;
 }

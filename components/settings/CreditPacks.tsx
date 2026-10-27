@@ -69,12 +69,12 @@ export function CreditPacks({ ws, navigate = (url) => window.location.assign(url
   return (
     <Section title="Buy credits" subtitle="One-time packs; purchased credits last 12 months. You pay on Stripe's secure page.">
       {returned === "cancel" && (
-        <p role="status" className="mb-3 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+        <p role="status" className="mb-3 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
           Checkout was cancelled — no charge was made.
         </p>
       )}
       {returned === "success" && pending && (
-        <p role="status" className="mb-3 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-fg-2">
+        <p role="status" className="mb-3 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
           {state === "landed"
             ? `${fmtCredits(pending.credits)} added — the payment is confirmed and the wallet shows them.`
             : state === "slow"
@@ -95,7 +95,7 @@ export function CreditPacks({ ws, navigate = (url) => window.location.assign(url
         <>
         <ul className="flex flex-wrap gap-3">
           {packs.data.map((p) => (
-            <li key={p.key} className={cx("flex items-center gap-3 rounded-md border px-3 py-2 text-[13px]", highlight === p.key ? "border-primary ring-2 ring-primary-soft" : "border-line")}>
+            <li key={p.key} className={cx("flex items-center gap-3 rounded-md border px-3 py-2 text-ui", highlight === p.key ? "border-primary ring-2 ring-primary-soft" : "border-line")}>
               <span className="font-medium text-fg">{p.display_name}</span>
               <span className="tnum font-semibold text-fg">{fmtCredits(p.credits)}</span>
               <span className="tnum text-fg-2">${p.price_usd}</span>
@@ -105,7 +105,7 @@ export function CreditPacks({ ws, navigate = (url) => window.location.assign(url
             </li>
           ))}
         </ul>
-        <PermissionReason id="buy-perm-reason" can={canBuy} className="mt-2 block !text-[12px]" />
+        <PermissionReason id="buy-perm-reason" can={canBuy} className="mt-2 block !text-xs/inherit" />
         </>
       )}
     </Section>

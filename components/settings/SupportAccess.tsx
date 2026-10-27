@@ -23,20 +23,20 @@ export function SupportAccess({ ws, tz }: { ws: string | null; tz: string }) {
       ) : grants.isError ? (
         <ErrorState message={grants.error.message} onRetry={() => void grants.refetch()} />
       ) : grants.data.length === 0 ? (
-        <p className="flex items-center gap-2 text-[13px] text-ok">
+        <p className="flex items-center gap-2 text-ui text-ok">
           <Icon name="check" size={14} /> No one from Nominara has access right now.
         </p>
       ) : (
         <>
-          <ul className="divide-y divide-line rounded-md border border-line text-[13px]">
+          <ul className="divide-y divide-line rounded-md border border-line text-ui">
             {grants.data.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                 <Badge tone={g.allow_write ? "warn" : "neutral"}>
                   {GRANT_SCOPE_LABEL[g.scope]} · {grantAccessLabel(g)}
                 </Badge>
-                <span className="font-mono text-[12px] text-fg">{g.ticket_ref}</span>
+                <span className="font-mono text-xs/inherit text-fg">{g.ticket_ref}</span>
                 <span className="min-w-0 flex-1 text-fg-2">{g.justification}</span>
-                <span className="text-[12px] text-muted">
+                <span className="text-xs/inherit text-muted">
                   until{" "}
                   <time dateTime={g.expires_at} title={fmtUtc(g.expires_at)}>
                     {fmtDateTime(g.expires_at, tz)}
@@ -45,7 +45,7 @@ export function SupportAccess({ ws, tz }: { ws: string | null; tz: string }) {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[12px] text-muted">Each grant is time-boxed (four hours at most) and expires on its own. Every use is written to the audit log below.</p>
+          <p className="mt-2 text-xs/inherit text-muted">Each grant is time-boxed (four hours at most) and expires on its own. Every use is written to the audit log below.</p>
         </>
       )}
     </Section>

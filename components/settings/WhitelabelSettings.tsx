@@ -82,7 +82,7 @@ export function WhitelabelSettings() {
         {!theme ? null : (
           <div className="grid gap-6 xl:grid-cols-[minmax(280px,360px)_1fr]">
             <form
-              className="space-y-3 text-[13px]"
+              className="space-y-3 text-ui"
               onSubmit={(e) => {
                 e.preventDefault();
                 save.mutate();
@@ -132,7 +132,7 @@ export function WhitelabelSettings() {
                 <input type="checkbox" checked={theme.hide_nominara_brand} disabled={!canHide} onChange={(e) => setDraft({ ...draft, hide_nominara_brand: e.target.checked })} className="size-4 accent-[var(--n-primary)]" />
                 <span className={canHide ? "text-fg" : "text-muted"}>Hide Nominara branding{canHide ? "" : ` — requires the ${minPlanFor("whitelabel.remove_branding", (v) => v === true) ?? ""} plan`}</span>
               </label>
-              <p className="text-[12px] text-muted">The methodology footer stays on every export even with branding hidden.</p>
+              <p className="text-xs/inherit text-muted">The methodology footer stays on every export even with branding hidden.</p>
               {contrastError && (
                 <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
                   {contrastError.message}
@@ -169,8 +169,8 @@ export function WhitelabelSettings() {
       </Section>
 
       <Section title="Share links" subtitle="Every read-only link in this workspace, with who opened it">
-        <table className="w-full text-[13px]">
-          <thead className="border-b border-line text-left text-[11px] text-muted">
+        <table className="w-full text-ui">
+          <thead className="border-b border-line text-left text-2xs text-muted">
             <tr>
               <th className="py-1.5 font-medium">Label</th>
               <th className="py-1.5 font-medium">Projects</th>
@@ -216,7 +216,7 @@ export function WhitelabelSettings() {
               <ErrorState message={views.error.message} onRetry={() => void views.refetch()} />
             ) : (
               <>
-                <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-[12px] text-fg-2">
+                <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
                   {views.data.pages
                     .flatMap((p) => p.rows)
                     .map((v, i) => (
@@ -239,7 +239,7 @@ export function WhitelabelSettings() {
       </Section>
 
       <Section title="Scheduled reports">
-        <ul className="space-y-1 text-[13px]">
+        <ul className="space-y-1 text-ui">
           {(schedules.data ?? []).map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-fg">{s.label}</span>
@@ -248,7 +248,7 @@ export function WhitelabelSettings() {
               </span>
               {s.deliveries[0] && (s.deliveries[0].status === "failed" || s.deliveries[0].status === "skipped_cap") && <Badge tone="critical">last run {s.deliveries[0].status.replace("_", " ")}</Badge>}
               {projects.data?.find((p) => p.id === s.project_ids[0]) && (
-                <Link href={`/p/${projects.data.find((p) => p.id === s.project_ids[0])!.slug}/reports`} className="text-[12px] text-primary-ink hover:underline">
+                <Link href={`/p/${projects.data.find((p) => p.id === s.project_ids[0])!.slug}/reports`} className="text-xs/inherit text-primary-ink hover:underline">
                   Manage
                 </Link>
               )}

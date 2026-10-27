@@ -91,7 +91,7 @@ export function CommandCenter() {
   if (zeroProjectTier) return null;
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       {ents.data && wallet.data ? (
         <HealthStrip ws={ws!} userId={me.data?.user.user_id ?? null} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
       ) : (
@@ -100,7 +100,7 @@ export function CommandCenter() {
 
       <section aria-labelledby="ap-h" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="ap-h" className="text-[13px] font-semibold tracking-wide text-fg uppercase">
+          <h2 id="ap-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
             Active projects
           </h2>
           <MatrixToolbar c={c} set={set} engineOptions={summary.data?.engines ?? []} />
@@ -108,7 +108,7 @@ export function CommandCenter() {
         {summary.isLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-[300px]" />
+              <Skeleton key={i} className="h-75" />
             ))}
           </div>
         ) : summary.isError ? (
