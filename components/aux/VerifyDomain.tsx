@@ -54,7 +54,7 @@ export function VerifyDomain({ open, onOpenChange, projectId, ws, tz }: { open: 
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Verify your domain" description={status.data ? `Prove you control ${status.data.domain} so audits can run at full scope.` : undefined}>
       {status.data?.verified ? (
-        <div className="space-y-3 text-[13px]">
+        <div className="space-y-3 text-ui">
           <p className="flex items-center gap-2 rounded-md bg-ok-bg px-3 py-2 text-ok">
             <Icon name="check" size={14} /> {status.data.domain} is verified. The next audit runs at full scope — scheduled audits are free.
           </p>
@@ -63,7 +63,7 @@ export function VerifyDomain({ open, onOpenChange, projectId, ws, tz }: { open: 
           </div>
         </div>
       ) : (
-        <div className="space-y-4 text-[13px]">
+        <div className="space-y-4 text-ui">
           <div role="tablist" className="flex gap-1 rounded-md bg-surface-2 p-1">
             {METHODS.map((m) => (
               <button
@@ -72,7 +72,7 @@ export function VerifyDomain({ open, onOpenChange, projectId, ws, tz }: { open: 
                 type="button"
                 aria-selected={method === m.key}
                 onClick={() => setMethod(m.key)}
-                className={cx("h-8 flex-1 rounded px-2 text-[12px] font-medium", method === m.key ? "bg-surface text-fg shadow-sm" : "text-fg-2 hover:text-fg")}
+                className={cx("h-8 flex-1 rounded px-2 text-xs/inherit font-medium", method === m.key ? "bg-surface text-fg shadow-sm" : "text-fg-2 hover:text-fg")}
               >
                 {m.label}
               </button>
@@ -87,21 +87,21 @@ export function VerifyDomain({ open, onOpenChange, projectId, ws, tz }: { open: 
             </div>
           ) : (
             <>
-              <p className="rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-[12px] break-all text-fg">{state.instructions}</p>
+              <p className="rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-xs/inherit break-all text-fg">{state.instructions}</p>
               {state.failure_reason && (
-                <p role="alert" className="flex items-start gap-1.5 text-[12px] text-warn">
+                <p role="alert" className="flex items-start gap-1.5 text-xs/inherit text-warn">
                   <Icon name="alert" size={13} className="mt-0.5" /> {FAILURE[state.failure_reason]}
                 </p>
               )}
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[12px] text-muted">{state.last_checked_at ? `Last checked ${fmtDateTime(state.last_checked_at, tz)}` : "Not checked yet"}</span>
+                <span className="text-xs/inherit text-muted">{state.last_checked_at ? `Last checked ${fmtDateTime(state.last_checked_at, tz)}` : "Not checked yet"}</span>
                 <Button variant="primary" size="sm" onClick={() => check.mutate()} disabled={check.isPending}>
                   {check.isPending ? "Checking…" : "Check now"}
                 </Button>
               </div>
             </>
           )}
-          <p className="text-[11px] text-muted">Verification limits what we may crawl; it never changes what an audit costs.</p>
+          <p className="text-2xs text-muted">Verification limits what we may crawl; it never changes what an audit costs.</p>
         </div>
       )}
     </Modal>

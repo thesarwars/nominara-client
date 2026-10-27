@@ -159,11 +159,11 @@ export function GenerateDialog({
     >
       {!batch ? (
         <div className="space-y-4">
-          <label className="block text-[13px] font-medium text-fg-2" htmlFor="gen-hint">
+          <label className="block text-ui font-medium text-fg-2" htmlFor="gen-hint">
             Topic hint (optional)
           </label>
           <input id="gen-hint" className={inputCls} value={hint} onChange={(e) => setHint(e.target.value)} placeholder="lead management" />
-          {error && <p className="text-[13px] text-critical">{error}</p>}
+          {error && <p className="text-ui text-critical">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button variant="primary" onClick={generate} disabled={busy || !write.allowed} aria-describedby={reasonId(write, "gen-perm-reason")}>
@@ -174,7 +174,7 @@ export function GenerateDialog({
         </div>
       ) : (
         <div className="space-y-3">
-          <p className="text-[13px] text-fg-2">
+          <p className="text-ui text-fg-2">
             This batch generated {batch.variants.length} conversational prompts. You have <span className="font-semibold text-fg">{slots}</span> of {cap} slots left.{" "}
             {slots > 0 ? `We've pre-selected ${Math.min(slots, batch.variants.length)} that keep the widest buyer-intent coverage.` : "Free up slots before activating any."}
           </p>
@@ -182,12 +182,12 @@ export function GenerateDialog({
             <Badge tone="info">
               coverage {picked.length} activated / {batch.variants.length} generated
             </Badge>
-            <span className="text-[12px] text-muted">Prompts you don't activate are kept as candidates — never deleted.</span>
+            <span className="text-xs/inherit text-muted">Prompts you don't activate are kept as candidates — never deleted.</span>
           </div>
           <ul className="max-h-[42vh] divide-y divide-line overflow-y-auto rounded-lg border border-line">
             {batch.variants.map((v) => (
               <li key={v.prompt_id}>
-                <label className="flex cursor-pointer items-start gap-3 px-3 py-2 text-[13px] hover:bg-surface-2">
+                <label className="flex cursor-pointer items-start gap-3 px-3 py-2 text-ui hover:bg-surface-2">
                   <input
                     type="checkbox"
                     className="mt-0.5"
@@ -195,7 +195,7 @@ export function GenerateDialog({
                     onChange={(e) => pick((x) => (e.target.checked ? [...x, v.prompt_id] : x.filter((y) => y !== v.prompt_id)))}
                   />
                   <span className="flex-1 text-fg">{v.text}</span>
-                  <span className="text-[11px] text-muted">
+                  <span className="text-2xs text-muted">
                     {v.intent_archetype.replace(/_/g, " ")} · {v.funnel_stage}
                   </span>
                 </label>
@@ -203,35 +203,35 @@ export function GenerateDialog({
             ))}
           </ul>
           {priceChanged && (
-            <p role="alert" className="rounded-md bg-warn-bg px-3 py-2 text-[13px] text-warn">
+            <p role="alert" className="rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
               The price changed{priceChanged.recomputed !== null ? ` from ${priceLabel(priceChanged.shown)} to ${priceLabel(priceChanged.recomputed)}` : ""}. Review it before confirming.
             </p>
           )}
           {q && (
-            <p className="tnum text-[12px] text-fg-2" data-testid="activation-split">
+            <p className="tnum text-xs/inherit text-fg-2" data-testid="activation-split">
               {fmtInt(q.prompts.free)} free · {fmtInt(q.prompts.charged)} charged{q.prompts.already_active > 0 ? ` · ${fmtInt(q.prompts.already_active)} already active` : ""} — total {priceLabel(q.credits)}
             </p>
           )}
           {confirming && q && !shortfall && (
-            <p role="alert" className="rounded-md bg-warn-bg px-3 py-2 text-[13px] text-warn">
+            <p role="alert" className="rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
               Activate {picked.length} prompts for {priceLabel(price)}? Wallet {fmtInt(available)} → {fmtInt(Math.max(0, available - price))}. Scheduled tracking of them is then included at 0 credits.
             </p>
           )}
-          {over && <p className="text-[13px] text-critical">You picked {picked.length}, but only {slots} slots are left.</p>}
+          {over && <p className="text-ui text-critical">You picked {picked.length}, but only {slots} slots are left.</p>}
           {quote.isError && !over && (
-            <p role="alert" className="text-[13px] text-critical">
+            <p role="alert" className="text-ui text-critical">
               We couldn’t get the exact price, so nothing can be activated yet.{" "}
               <button type="button" className="font-medium underline" onClick={() => void quote.refetch()}>
                 Retry
               </button>
             </p>
           )}
-          {error && <p role="alert" className="text-[13px] text-critical">{error}</p>}
+          {error && <p role="alert" className="text-ui text-critical">{error}</p>}
           {shortfall ? (
             <ShortfallPanel shortfall={shortfall} onClose={() => setShortfall(null)} />
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap gap-3 text-[12px]">
+              <div className="flex flex-wrap gap-3 text-xs/inherit">
                 <button type="button" onClick={() => onOpenChange(false)} className="font-medium text-primary-ink hover:underline">
                   Free up slots
                 </button>

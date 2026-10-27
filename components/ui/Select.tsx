@@ -5,8 +5,8 @@ import { Icon } from "./Icon";
 type Size = "sm" | "md" | "xs";
 
 const SIZE: Record<Size, string> = {
-  xs: "h-6 pl-1.5 pr-6 text-[11px]",
-  sm: "h-8 pl-3 pr-8 text-[12px]",
+  xs: "h-6 pl-1.5 pr-6 text-2xs",
+  sm: "h-8 pl-3 pr-8 text-xs/inherit",
   md: "h-10 pl-3 pr-9 text-sm",
 };
 

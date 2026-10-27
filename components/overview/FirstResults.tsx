@@ -30,14 +30,14 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
 
   return (
     <section aria-labelledby="fr-h" className="rounded-lg border border-primary-soft bg-surface p-5 ring-1 ring-primary-soft">
-      <p className="text-[11px] font-semibold tracking-wide text-primary-ink uppercase">
+      <p className="text-2xs font-semibold tracking-wide text-primary-ink uppercase">
         Step 5 of {STEPS.length} · {STEPS[4]}
       </p>
       <h2 id="fr-h" className="mt-1 text-lg font-semibold text-fg">
         {allDegraded ? "Every engine is unavailable right now" : run?.state === "completed" ? "Your first results are in" : "Getting your first answers"}
       </h2>
       {allDegraded ? (
-        <div className="mt-2 space-y-3 text-[13px] text-fg-2">
+        <div className="mt-2 space-y-3 text-ui text-fg-2">
           <p>All {engineCount} engines failed to answer ({run!.failed_engines!.map((e) => engineLabel(e)).join(", ")}). This is an upstream outage, not a problem with your project, and nothing was charged.</p>
           <Button onClick={() => discovery.refetch()}>
             <Icon name="refresh" size={14} /> Retry
@@ -46,22 +46,22 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
       ) : (
         <div className="mt-3 space-y-4">
           <div>
-            <div className="flex justify-between text-[12px] text-muted">
+            <div className="flex justify-between text-xs/inherit text-muted">
               <span>{run ? `${fmtInt(run.captured)} of ${fmtInt(run.planned)} answers captured` : d?.discovery_status === "completed" ? "Starting the first scan…" : "Discovering your brand…"}</span>
               <span className="tnum">{run ? `${run.pct}%` : ""}</span>
             </div>
             <div className="mt-1 h-2 rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={run?.pct ?? 0} aria-label="First scan progress">
               <div className="h-2 rounded-full bg-primary transition-[width]" style={{ width: `${run?.pct ?? 2}%` }} />
             </div>
-            {run?.state === "running" && run.eta_seconds != null && run.eta_seconds > 0 && <p className="mt-1 text-[12px] text-muted">About {run.eta_seconds}s left. First answers usually appear within 90 seconds.</p>}
+            {run?.state === "running" && run.eta_seconds != null && run.eta_seconds > 0 && <p className="mt-1 text-xs/inherit text-muted">About {run.eta_seconds}s left. First answers usually appear within 90 seconds.</p>}
           </div>
           {d && Object.keys(d.fields).length > 0 && (
-            <ul className="grid gap-1.5 text-[13px] sm:grid-cols-3">
+            <ul className="grid gap-1.5 text-ui sm:grid-cols-3">
               {Object.entries(d.fields).map(([k, f]) => (
                 <li key={k} className="rounded-md border border-line px-3 py-2">
-                  <span className="block text-[11px] text-muted">{k.replace(/_/g, " ")}</span>
+                  <span className="block text-2xs text-muted">{k.replace(/_/g, " ")}</span>
                   <span className="text-fg">{String(f.value)}</span>
-                  <span className={`ml-1 text-[11px] ${d.low_confidence_fields.includes(k) ? "text-warn" : "text-muted"}`}>
+                  <span className={`ml-1 text-2xs ${d.low_confidence_fields.includes(k) ? "text-warn" : "text-muted"}`}>
                     {Math.round(f.confidence * 100)}%{d.low_confidence_fields.includes(k) ? " · confirm" : ""}
                   </span>
                 </li>
@@ -98,11 +98,11 @@ export function GuidedTour({ onClose }: { onClose: () => void }) {
   }, [step.target]);
   return (
     <div role="dialog" aria-label="Guided tour" className="fixed right-6 bottom-6 z-40 w-80 rounded-lg border border-line bg-surface p-4 shadow-pop">
-      <p className="text-[11px] text-muted">
+      <p className="text-2xs text-muted">
         {i + 1} of {TOUR.length}
       </p>
-      <p className="mt-1 text-[14px] font-semibold text-fg">{step.title}</p>
-      <p className="mt-1 text-[13px] text-fg-2">{step.body}</p>
+      <p className="mt-1 text-sm/inherit font-semibold text-fg">{step.title}</p>
+      <p className="mt-1 text-ui text-fg-2">{step.body}</p>
       <div className="mt-3 flex justify-between">
         <Button size="sm" variant="ghost" onClick={onClose}>
           Skip

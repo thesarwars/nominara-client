@@ -81,7 +81,7 @@ export function RunStatus({ ws, runId, onClose }: { ws: string; runId: string; o
         </button>
       </section>
     );
-  if (!r) return <Skeleton className="h-[52px] w-full" />;
+  if (!r) return <Skeleton className="h-13 w-full" />;
   const cancel = async () => {
     setCancelling(true);
     setCancelError(null);
@@ -93,7 +93,7 @@ export function RunStatus({ ws, runId, onClose }: { ws: string; runId: string; o
   const done = finished;
   const pct = live?.pct ?? r.pct;
   return (
-    <section aria-live="polite" className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-[13px]">
+    <section aria-live="polite" className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-ui">
       <Icon name={done && !processing ? "check" : "refresh"} size={15} className={done && !processing ? "text-ok" : "animate-spin text-primary"} />
       {processing ? (
         <p className="flex-1 text-fg-2">
@@ -113,12 +113,12 @@ export function RunStatus({ ws, runId, onClose }: { ws: string; runId: string; o
         </p>
       )}
       {!done && (
-        <button type="button" onClick={() => void cancel()} disabled={cancelling} className="rounded-md border border-line px-2.5 py-1 text-[12px] font-medium text-fg-2 hover:bg-surface-2 disabled:opacity-50">
+        <button type="button" onClick={() => void cancel()} disabled={cancelling} className="rounded-md border border-line px-2.5 py-1 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2 disabled:opacity-50">
           Cancel scan
         </button>
       )}
       {cancelError && (
-        <p role="alert" className="w-full text-[12px] text-critical">
+        <p role="alert" className="w-full text-xs/inherit text-critical">
           {cancelError}
         </p>
       )}

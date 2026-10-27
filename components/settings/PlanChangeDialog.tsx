@@ -97,7 +97,7 @@ function Body({ ws, target, current, timeZone, cancelRef, close, onRequested, on
   if (change.isSuccess) {
     return (
       <>
-        <p role="status" className="text-[13px] text-fg-2">
+        <p role="status" className="text-ui text-fg-2">
           {COPY.success}
         </p>
         <div className="mt-4 flex justify-end">
@@ -113,7 +113,7 @@ function Body({ ws, target, current, timeZone, cancelRef, close, onRequested, on
   const hideSummary = refusal?.kind === "quote_changed" || refusal?.kind === "exceeds";
 
   return (
-    <div className="space-y-3 text-[13px] text-fg-2">
+    <div className="space-y-3 text-ui text-fg-2">
       {preview.isPending && (
         <p role="status" className="py-2">
           {COPY.previewing}
@@ -171,7 +171,7 @@ function Summary({ view, current, planName, timeZone }: { view: ReturnType<typeo
       <div className="space-y-2">
         <p>
           <span className="text-fg-2">{COPY.chargedNow}</span>
-          <span className="tnum mt-0.5 block text-[18px] font-semibold text-fg">{fmtMoney(view.amount, view.currency)}</span>
+          <span className="tnum mt-0.5 block text-lg/inherit font-semibold text-fg">{fmtMoney(view.amount, view.currency)}</span>
         </p>
         <p className="text-muted">{COPY.proratedNote}</p>
         {view.estimate && (

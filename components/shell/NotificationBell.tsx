@@ -66,30 +66,30 @@ export function NotificationBell({ ws, tz = "UTC" }: { ws: string | null; tz?: s
       trigger={
         <button type="button" aria-label={`Notifications, ${unread} unread`} className="relative rounded-md p-2 text-fg-2 hover:bg-surface-2" onClick={() => setTimeout(markLocalRead, 1500)}>
           <Icon name="bell" size={17} />
-          {unread > 0 && <span className="tnum absolute top-0.5 right-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-on-primary">{unread}</span>}
+          {unread > 0 && <span className="tnum absolute top-0.5 right-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-3xs font-semibold text-on-primary">{unread}</span>}
         </button>
       }
     >
       <div>
         <div className="flex items-center justify-between border-b border-line px-3 py-2">
-          <p className="text-[12px] font-semibold text-fg">Notifications</p>
+          <p className="text-xs/inherit font-semibold text-fg">Notifications</p>
           {serverUnread > 0 && (
-            <button type="button" className="text-[12px] text-primary-ink hover:underline disabled:text-subtle" disabled={readAll.isPending} onClick={() => readAll.mutate()}>
+            <button type="button" className="text-xs/inherit text-primary-ink hover:underline disabled:text-subtle" disabled={readAll.isPending} onClick={() => readAll.mutate()}>
               Mark all read
             </button>
           )}
         </div>
         {ws !== null && inbox.isPending ? (
-          <p className="px-3 py-4 text-[13px] text-muted">Loading notifications…</p>
+          <p className="px-3 py-4 text-ui text-muted">Loading notifications…</p>
         ) : inbox.isError ? (
-          <div className="px-3 py-4 text-[13px] text-muted">
+          <div className="px-3 py-4 text-ui text-muted">
             <p>Notifications could not be loaded.</p>
             <button type="button" className="mt-1 text-primary-ink hover:underline" onClick={() => void inbox.refetch()}>
               Retry
             </button>
           </div>
         ) : items.length === 0 && notices.length === 0 ? (
-          <p className="px-3 py-4 text-[13px] text-muted">Nothing new. Alerts, completed scans and new tasks appear here.</p>
+          <p className="px-3 py-4 text-ui text-muted">Nothing new. Alerts, completed scans and new tasks appear here.</p>
         ) : (
           <ul className="max-h-80 divide-y divide-line overflow-y-auto">
             {items.map((n) => {
@@ -102,7 +102,7 @@ export function NotificationBell({ ws, tz = "UTC" }: { ws: string | null; tz?: s
                       <span className="sr-only">Unread</span>
                     </>
                   )}
-                  <span className={cx("text-[13px] text-fg", !n.read && "font-medium")}>{n.title}</span>
+                  <span className={cx("text-ui text-fg", !n.read && "font-medium")}>{n.title}</span>
                 </span>
               );
               return (
@@ -116,8 +116,8 @@ export function NotificationBell({ ws, tz = "UTC" }: { ws: string | null; tz?: s
                       {title}
                     </button>
                   )}
-                  {n.body && <p className="text-[12px] text-muted">{n.body}</p>}
-                  <p className="text-[11px] text-subtle">
+                  {n.body && <p className="text-xs/inherit text-muted">{n.body}</p>}
+                  <p className="text-2xs text-subtle">
                     <span className={cx("font-medium", n.severity === "critical" ? "text-critical" : n.severity === "warning" ? "text-warn" : "text-muted")}>{SEVERITY_LABEL[n.severity]}</span>
                     {" · "}
                     {fmtDateTime(n.created_at, tz)}
@@ -127,10 +127,10 @@ export function NotificationBell({ ws, tz = "UTC" }: { ws: string | null; tz?: s
             })}
             {notices.map((n) => (
               <li key={n.id} className="px-3 py-2">
-                <p className="text-[13px] font-medium text-fg">{n.title}</p>
-                {n.body && <p className="text-[12px] text-muted">{n.body}</p>}
+                <p className="text-ui font-medium text-fg">{n.title}</p>
+                {n.body && <p className="text-xs/inherit text-muted">{n.body}</p>}
                 {n.href && (
-                  <Link href={n.href} className="text-[12px] text-primary-ink hover:underline">
+                  <Link href={n.href} className="text-xs/inherit text-primary-ink hover:underline">
                     Open
                   </Link>
                 )}
@@ -138,7 +138,7 @@ export function NotificationBell({ ws, tz = "UTC" }: { ws: string | null; tz?: s
             ))}
           </ul>
         )}
-        <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2 text-[12px] text-muted">
+        <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2 text-xs/inherit text-muted">
           <label htmlFor={`digest-${key}`}>Email digest</label>
           {prefs.data ? (
             <Select

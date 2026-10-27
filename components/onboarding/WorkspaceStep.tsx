@@ -122,7 +122,7 @@ export function WorkspaceStep() {
             />
           </Field>
           <fieldset className="sm:col-span-2">
-            <legend className="mb-1.5 text-[13px] font-medium text-fg-2">Data region</legend>
+            <legend className="mb-1.5 text-ui font-medium text-fg-2">Data region</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {(
                 [
@@ -142,14 +142,14 @@ export function WorkspaceStep() {
                   >
                     <input type="radio" name="region" value={value} checked={region === value} disabled={disabled} onChange={() => setRegion(value)} className="mt-0.5" />
                     <span>
-                      <span className="block text-[13px] font-medium">{label}</span>
-                      <span className="block text-[12px] text-muted">{disabled ? "Requires the Business plan" : code}</span>
+                      <span className="block text-ui font-medium">{label}</span>
+                      <span className="block text-xs/inherit text-muted">{disabled ? "Requires the Business plan" : code}</span>
                     </span>
                   </label>
                 );
               })}
             </div>
-            <p className="mt-2 flex items-start gap-1.5 rounded-md bg-warn-bg px-3 py-2 text-[12px] text-warn">
+            <p className="mt-2 flex items-start gap-1.5 rounded-md bg-warn-bg px-3 py-2 text-xs/inherit text-warn">
               <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
               The region is permanent. It can’t be changed after the workspace is created, because your data never moves between regions.
             </p>
@@ -157,18 +157,18 @@ export function WorkspaceStep() {
         </div>
 
         <fieldset>
-          <legend className="mb-2 text-[13px] font-semibold text-fg">Plan</legend>
+          <legend className="mb-2 text-ui font-semibold text-fg">Plan</legend>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {SELECTABLE.map((t) => {
               const f = planFacts(t);
               return (
                 <label key={t} className={cx("flex cursor-pointer flex-col gap-2 rounded-lg border bg-surface p-3", plan === t ? "border-primary ring-2 ring-primary-soft" : "border-line hover:border-line-strong")}>
                   <span className="flex items-center justify-between">
-                    <span className="text-[13px] font-semibold text-fg">{PLAN_NAME[t]}</span>
+                    <span className="text-ui font-semibold text-fg">{PLAN_NAME[t]}</span>
                     <input type="radio" name="plan" checked={plan === t} onChange={() => setPlan(t)} />
                   </span>
                   <span className="text-lg font-semibold text-fg">{f.price}</span>
-                  <ul className="space-y-1 text-[12px] text-fg-2">
+                  <ul className="space-y-1 text-xs/inherit text-fg-2">
                     {f.lines.map((l) => (
                       <li key={l}>{l}</li>
                     ))}
@@ -177,16 +177,16 @@ export function WorkspaceStep() {
               );
             })}
           </div>
-          <p className="mt-2 text-[12px] text-muted">Enterprise pricing is custom — talk to sales from Settings › Plan after setup.</p>
+          <p className="mt-2 text-xs/inherit text-muted">Enterprise pricing is custom — talk to sales from Settings › Plan after setup.</p>
         </fieldset>
 
         <div className="rounded-lg border border-line bg-surface p-5">
-          <p className="text-[13px] font-semibold text-fg">Invite your team</p>
-          <p className="text-[12px] text-muted">Optional. Invitations send as soon as the workspace exists and show as pending until accepted.</p>
+          <p className="text-ui font-semibold text-fg">Invite your team</p>
+          <p className="text-xs/inherit text-muted">Optional. Invitations send as soon as the workspace exists and show as pending until accepted.</p>
           {invites.length > 0 && (
             <ul className="mt-3 divide-y divide-line rounded-md border border-line">
               {invites.map((i, idx) => (
-                <li key={i.email} className="flex items-center justify-between px-3 py-2 text-[13px]">
+                <li key={i.email} className="flex items-center justify-between px-3 py-2 text-ui">
                   <span>
                     {i.email} <span className="text-muted capitalize">· {i.role} · pending</span>
                   </span>
@@ -198,7 +198,7 @@ export function WorkspaceStep() {
             </ul>
           )}
           <div className="mt-3 flex flex-wrap items-end gap-2">
-            <div className="min-w-[200px] flex-1">
+            <div className="min-w-50 flex-1">
               <Field label="Email" htmlFor="inv-email">
                 <input id="inv-email" type="email" className={inputCls} value={draft.email} onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))} disabled={!canInvite} placeholder="teammate@company.com" />
               </Field>
@@ -215,7 +215,7 @@ export function WorkspaceStep() {
               <Icon name="plus" size={14} /> Add
             </Button>
           </div>
-          {!canInvite && <p className="mt-2 text-[12px] text-muted">{seatCap <= 0 ? `The ${PLAN_NAME[plan]} plan includes 1 seat — choose Starter or above to invite teammates.` : `The ${PLAN_NAME[plan]} plan includes ${seats} seats.`}</p>}
+          {!canInvite && <p className="mt-2 text-xs/inherit text-muted">{seatCap <= 0 ? `The ${PLAN_NAME[plan]} plan includes 1 seat — choose Starter or above to invite teammates.` : `The ${PLAN_NAME[plan]} plan includes ${seats} seats.`}</p>}
         </div>
 
         <FormError>{error}</FormError>

@@ -153,11 +153,11 @@ export function AuxSection() {
   const short = price !== null && available !== null && available < price;
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <section aria-labelledby="aux-h" className="rounded-lg border border-line bg-surface">
         <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
           <div>
-            <h1 id="aux-h" className="text-[13px] font-semibold tracking-wide text-fg uppercase">
+            <h1 id="aux-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
               Agentic UX health
             </h1>
             {audit && (
@@ -179,7 +179,7 @@ export function AuxSection() {
               <Button size="sm" disabled title="The manual re-audit isn’t available yet.">
                 <Icon name="refresh" size={13} /> Re-audit — not available yet
               </Button>
-              <span className="text-[11px] text-muted">Scheduled audits continue and cost nothing.</span>
+              <span className="text-2xs text-muted">Scheduled audits continue and cost nothing.</span>
             </div>
           )}
           {audit && price !== null && (
@@ -187,7 +187,7 @@ export function AuxSection() {
               <Button size="sm" onClick={() => setConfirm(true)} disabled={short || reaudit.isPending} title={short ? `Short by ${price - (available ?? 0)} credits` : undefined}>
                 <Icon name="refresh" size={13} /> Re-audit — {priceLabel(price)}
               </Button>
-              <span className="text-[11px] text-muted">
+              <span className="text-2xs text-muted">
                 {short ? `Short by ${fmtInt(price - (available ?? 0))} credits` : audit.next_scheduled_at ? `Next scheduled audit ${fmtDate(audit.next_scheduled_at, tz)} · free` : "Scheduled audits are free"}
               </span>
             </div>
@@ -204,14 +204,14 @@ export function AuxSection() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
                 <div>
-                  <p className="text-[12px] text-muted">
+                  <p className="text-xs/inherit text-muted">
                     <MetricLabel k="aux_score" />
                   </p>
                   <p className="tnum text-3xl font-semibold text-fg">
                     {audit.aux_score === null ? "—" : fmtInt(Math.round(audit.aux_score))}
                     <span className="text-base font-normal text-muted"> / 100</span>
                     {audit.delta !== null && audit.delta !== 0 && (
-                      <span className={cx("ml-2 text-[13px] font-medium", audit.delta > 0 ? "text-ok" : "text-critical")}>
+                      <span className={cx("ml-2 text-ui font-medium", audit.delta > 0 ? "text-ok" : "text-critical")}>
                         {audit.delta > 0 ? "▲ +" : "▼ −"}
                         {Math.abs(audit.delta).toFixed(1)} since last audit
                       </span>
@@ -223,7 +223,7 @@ export function AuxSection() {
                     const v = slotScore(audit, s.cats);
                     return (
                       <div key={s.label}>
-                        <div className="flex items-baseline justify-between text-[12px]">
+                        <div className="flex items-baseline justify-between text-xs/inherit">
                           <span className="text-fg-2">{s.label}</span>
                           <span className="tnum font-medium text-fg">{v === null ? "—" : Math.round(v)}</span>
                         </div>
@@ -236,7 +236,7 @@ export function AuxSection() {
                 </div>
               </div>
               {audit.capped && (
-                <p role="status" className="flex items-start gap-2 rounded-md bg-critical-bg px-3 py-2 text-[13px] text-critical">
+                <p role="status" className="flex items-start gap-2 rounded-md bg-critical-bg px-3 py-2 text-ui text-critical">
                   <Icon name="alert" size={14} className="mt-0.5" />
                   <span>
                     Capped at 72 while a critical crawler-access failure is open
@@ -245,11 +245,11 @@ export function AuxSection() {
                 </p>
               )}
               {audit.scope === "public_surface" && (
-                <div className="flex flex-wrap items-start gap-3 rounded-md bg-warn-bg px-3 py-2 text-[13px] text-warn">
+                <div className="flex flex-wrap items-start gap-3 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
                   <Icon name="shield" size={14} className="mt-0.5" />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">Public surface only — this is a partial score, not a full one.</p>
-                    <p className="mt-0.5 text-[12px]">Not run until you verify the domain: {audit.excluded_rules.map((r) => `${r.rule_code} ${r.title}`).join(" · ")}.</p>
+                    <p className="mt-0.5 text-xs/inherit">Not run until you verify the domain: {audit.excluded_rules.map((r) => `${r.rule_code} ${r.title}`).join(" · ")}.</p>
                   </div>
                   <Button size="sm" variant="primary" onClick={() => setVerify(true)}>
                     Verify domain
@@ -263,7 +263,7 @@ export function AuxSection() {
 
       <section aria-labelledby="aux-f" className="rounded-lg border border-line bg-surface">
         <header className="flex items-center justify-between gap-3 px-4 pt-4">
-          <h2 id="aux-f" className="text-[13px] font-semibold text-fg">
+          <h2 id="aux-f" className="text-ui font-semibold text-fg">
             Findings <span className="font-normal text-muted">· ordered by severity</span>
           </h2>
           {untasked.length > 0 && (
@@ -278,7 +278,7 @@ export function AuxSection() {
           ) : findings.isError ? (
             <ErrorState message={findings.error.message} onRetry={() => findings.refetch()} />
           ) : open.length === 0 ? (
-            <p className="flex items-center gap-2 text-[13px] text-ok">
+            <p className="flex items-center gap-2 text-ui text-ok">
               <Icon name="check" size={14} /> No open findings in the last audit.
             </p>
           ) : (
@@ -293,16 +293,16 @@ export function AuxSection() {
                         {f.severity.toUpperCase()}
                       </Badge>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-medium text-fg">{f.consequence ?? f.title}</p>
-                        <p className="text-[12px] text-fg-2">
-                          {f.title} · <span className="font-mono text-[11px]">{f.rule_code}</span>
+                        <p className="text-ui font-medium text-fg">{f.consequence ?? f.title}</p>
+                        <p className="text-xs/inherit text-fg-2">
+                          {f.title} · <span className="font-mono text-2xs">{f.rule_code}</span>
                           {pathOf(f.url) && ` · ${pathOf(f.url)}`}
                           {"selector" in f.evidence && f.evidence.selector && ` ${f.evidence.selector}`}
                           {f.affected_pages > 1 && ` · ${f.affected_pages} pages`}
                         </p>
                       </div>
                       {f.impact_score !== undefined && (
-                        <span className="tnum text-[12px] text-muted" title="Impact score">
+                        <span className="tnum text-xs/inherit text-muted" title="Impact score">
                           {f.impact_score}
                         </span>
                       )}
@@ -315,13 +315,13 @@ export function AuxSection() {
                         ]}
                       />
                     </div>
-                    <dl className="grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-[auto_1fr]">
+                    <dl className="grid gap-x-6 gap-y-1 text-xs/inherit sm:grid-cols-[auto_1fr]">
                       <dt className="text-muted">Measured</dt>
                       <dd className="text-fg">{f.measured_text ?? (f.measured_value === null ? "—" : String(f.measured_value))}</dd>
                       <dt className="text-muted">Threshold</dt>
                       <dd className="text-fg-2">{f.threshold_text ?? (f.threshold_value === null ? "—" : String(f.threshold_value))}</dd>
                       <dt className="text-muted">Evidence</dt>
-                      <dd className="font-mono text-[11px] whitespace-pre-wrap text-fg-2">{evidenceText(f.evidence)}</dd>
+                      <dd className="font-mono text-2xs whitespace-pre-wrap text-fg-2">{evidenceText(f.evidence)}</dd>
                       {f.fix && (
                         <>
                           <dt className="text-muted">Fix</dt>
@@ -331,25 +331,25 @@ export function AuxSection() {
                     </dl>
                     <div className="flex flex-wrap items-center gap-2">
                       {f.patch && (
-                        <Button size="sm" variant={showPatch ? "secondary" : "primary"} className="h-7 px-2.5 text-[12px]" aria-expanded={showPatch} onClick={() => setPatchOpen((x) => (showPatch ? x.filter((y) => y !== f.finding_id) : [...x, f.finding_id]))}>
+                        <Button size="sm" variant={showPatch ? "secondary" : "primary"} className="h-7 px-2.5 text-xs/inherit" aria-expanded={showPatch} onClick={() => setPatchOpen((x) => (showPatch ? x.filter((y) => y !== f.finding_id) : [...x, f.finding_id]))}>
                           <Icon name="copy" size={12} /> {showPatch ? "Hide patch" : "Copy patch"} · free
                         </Button>
                       )}
                       {f.task_id ? (
-                        <Link href={`${base}/plan?task=${f.task_id}`} className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2.5 text-[12px] font-medium text-fg-2 hover:bg-surface-2">
+                        <Link href={`${base}/plan?task=${f.task_id}`} className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
                           Task <Icon name="arrowRight" size={12} />
                         </Link>
                       ) : (
-                        <Button size="sm" className="h-7 px-2.5 text-[12px]" onClick={() => task.mutate(f)} disabled={task.isPending || !routeServed.findingTask} title={routeServed.findingTask ? undefined : "Creating tasks from findings isn’t available yet."}>
+                        <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => task.mutate(f)} disabled={task.isPending || !routeServed.findingTask} title={routeServed.findingTask ? undefined : "Creating tasks from findings isn’t available yet."}>
                           <Icon name="plus" size={12} /> {routeServed.findingTask ? "Create task" : "Create task — not available yet"}
                         </Button>
                       )}
                       {(f.links ?? []).map((l) => (
-                        <Link key={l.href} href={`${base}/${l.href}`} className="inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+                        <Link key={l.href} href={`${base}/${l.href}`} className="inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
                           {l.label} <Icon name="arrowRight" size={12} />
                         </Link>
                       ))}
-                      <span className="ml-auto text-[11px] text-muted">first seen {fmtDate(f.first_detected_at, tz)}</span>
+                      <span className="ml-auto text-2xs text-muted">first seen {fmtDate(f.first_detected_at, tz)}</span>
                     </div>
                     {showPatch && f.patch && <PatchBlock patch={patchView(f.patch)} />}
                   </li>
@@ -360,7 +360,7 @@ export function AuxSection() {
           {audit && audit.passed && audit.passed.length > 0 && (
             <ul className="mt-4 space-y-1">
               {audit.passed.map((p) => (
-                <li key={p} className="flex items-center gap-2 text-[13px] text-fg-2">
+                <li key={p} className="flex items-center gap-2 text-ui text-fg-2">
                   <Icon name="check" size={13} className="text-ok" /> Passed — {p}
                 </li>
               ))}
@@ -368,8 +368,8 @@ export function AuxSection() {
           )}
           {wont.length > 0 && (
             <div className="mt-4">
-              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">Won&apos;t fix · excluded from the score</h3>
-              <ul className="space-y-1 text-[13px]">
+              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">Won&apos;t fix · excluded from the score</h3>
+              <ul className="space-y-1 text-ui">
                 {wont.map((f) => (
                   <li key={f.finding_id} className="text-fg-2">
                     <span className="text-fg">{f.title}</span> · {f.wont_fix?.reason}{f.resurfaces_at ? ` · back for review ${fmtDate(f.resurfaces_at, tz)}` : ""}
@@ -380,8 +380,8 @@ export function AuxSection() {
           )}
           {resolved.length > 0 && (
             <div className="mt-4">
-              <h3 className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">Resolved</h3>
-              <ul className="space-y-1 text-[13px]">
+              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">Resolved</h3>
+              <ul className="space-y-1 text-ui">
                 {resolved.map((f) => (
                   <li key={f.finding_id} className="flex items-center gap-2 text-fg-2">
                     <Icon name="check" size={13} className="text-ok" />
@@ -391,7 +391,7 @@ export function AuxSection() {
               </ul>
             </div>
           )}
-          <p className="mt-4 text-[11px] text-muted">A finding is marked resolved only when a later audit fails to reproduce it — never by a click. {audit ? `Rules ${audit.rule_version}.` : ""}</p>
+          <p className="mt-4 text-2xs text-muted">A finding is marked resolved only when a later audit fails to reproduce it — never by a click. {audit ? `Rules ${audit.rule_version}.` : ""}</p>
         </div>
       </section>
 
@@ -399,7 +399,7 @@ export function AuxSection() {
 
       <Modal open={confirm} onOpenChange={setConfirm} title="Confirm" description="Manual AUX re-audit">
         {audit && price !== null && (
-          <div className="space-y-3 text-[13px]">
+          <div className="space-y-3 text-ui">
             <dl className="grid grid-cols-[72px_1fr] gap-x-4 gap-y-2">
               <dt className="text-muted">Scope</dt>
               <dd className="text-fg-2">
@@ -410,7 +410,7 @@ export function AuxSection() {
               <dt className="text-muted">Wallet</dt>
               <dd className="text-fg-2">{available === null ? "—" : `${fmtInt(available)} available → ${fmtInt(available - price)} after`}</dd>
             </dl>
-            <p className="rounded-md bg-info-bg px-3 py-2 text-[12px] text-info">Scheduled and post-fix audits are free. {METRIC_COPY.scheduled_tracking_continues}</p>
+            <p className="rounded-md bg-info-bg px-3 py-2 text-xs/inherit text-info">Scheduled and post-fix audits are free. {METRIC_COPY.scheduled_tracking_continues}</p>
             <div className="flex justify-end gap-2">
               <Button onClick={() => setConfirm(false)}>Cancel</Button>
               <Button variant="primary" onClick={() => reaudit.mutate()} disabled={reaudit.isPending}>
@@ -423,7 +423,7 @@ export function AuxSection() {
 
       <Modal open={!!wontFix} onOpenChange={(o) => !o && setWontFix(null)} title="Won't fix" description={wontFix?.title}>
         <form
-          className="space-y-3 text-[13px]"
+          className="space-y-3 text-ui"
           onSubmit={(e) => {
             e.preventDefault();
             if (wontFix && reason.trim()) update.mutate({ f: wontFix, body: { status: "wont_fix", reason: reason.trim() } });
@@ -432,7 +432,7 @@ export function AuxSection() {
           <label htmlFor="wf-reason" className="block text-fg-2">
             Why? The finding leaves the score with a visible note and comes back for review in 180 days.
           </label>
-          <textarea id="wf-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} className="h-24 w-full rounded-md border border-line p-2 text-[13px] focus:border-primary focus:outline-none" />
+          <textarea id="wf-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} className="h-24 w-full rounded-md border border-line p-2 text-ui focus:border-primary focus:outline-none" />
           <div className="flex justify-end gap-2">
             <Button onClick={() => setWontFix(null)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={!reason.trim() || update.isPending}>

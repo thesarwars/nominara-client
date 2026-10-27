@@ -51,7 +51,7 @@ export const MISSING = {
 
 function Missing({ k }: { k: keyof typeof MISSING }) {
   return (
-    <span className="text-[12px] text-muted" title={MISSING[k].title}>
+    <span className="text-xs/inherit text-muted" title={MISSING[k].title}>
       {MISSING[k].label}
     </span>
   );
@@ -77,7 +77,7 @@ function taskLine(t: Record<Severity, number>) {
 }
 
 export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; set: (p: Partial<MatrixControls>) => void; engineOptions: { engine_key: string; data_source?: DataSource }[] }) {
-  const trigger = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface pl-3 pr-2.5 text-[12px] text-fg-2 hover:border-line-strong";
+  const trigger = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface pl-3 pr-2.5 text-xs/inherit text-fg-2 hover:border-line-strong";
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="sr-only" htmlFor="cc-sort">
@@ -94,7 +94,7 @@ export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; se
           Engines: {c.engines.length === 0 ? "all" : c.engines.length} <Icon name="chevronDown" size={14} className="text-muted" />
         </Menu.Trigger>
         <Menu.Portal>
-          <Menu.Content align="start" sideOffset={4} className="z-50 min-w-[200px] rounded-lg border border-line bg-surface p-1 shadow-pop">
+          <Menu.Content align="start" sideOffset={4} className="z-50 min-w-50 rounded-lg border border-line bg-surface p-1 shadow-pop">
             {engineOptions.map((o) => o.engine_key).map((e) => (
               <Menu.CheckboxItem
                 key={e}
@@ -105,7 +105,7 @@ export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; se
                   const next = on ? [...base, e] : base.filter((x) => x !== e);
                   set({ engines: next.length === engineOptions.length || next.length === 0 ? [] : next });
                 }}
-                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-fg outline-none data-[highlighted]:bg-surface-2"
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-ui text-fg outline-none data-[highlighted]:bg-surface-2"
               >
                 <span className="grid size-4 place-items-center rounded border border-line-strong">
                   <Menu.ItemIndicator>
@@ -150,7 +150,7 @@ function EngineScore({ e }: { e: NonNullable<ProjectSummaryRow["engine_scores"]>
 function ProjectDemoBadge({ r }: { r: ProjectSummaryRow }) {
   if (!r.demo_seeded) return null;
   return (
-    <span data-demo-project title={METRIC_COPY.data_source_demo} className="ml-2 inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase">
+    <span data-demo-project title={METRIC_COPY.data_source_demo} className="ml-2 inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-3xs font-semibold tracking-wide text-accent uppercase">
       <Icon name="dot" size={6} />
       Demo
     </span>
@@ -161,14 +161,14 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
   const tf = "30d";
   return (
     <article className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong">
-      <Link href={href} className="text-[12px] font-semibold tracking-wide text-fg uppercase hover:text-primary-ink">
+      <Link href={href} className="text-xs/inherit font-semibold tracking-wide text-fg uppercase hover:text-primary-ink">
         {r.name}
       </Link>
       <ProjectDemoBadge r={r} />
       <ScanStatusLine r={r} href={href} tz={tz} canRun={canRun} />
       <div className="flex items-baseline gap-2">
-        <span className="text-[13px] text-fg-2">
-          <MetricLabel k="visibility_score" className="text-[13px]" />
+        <span className="text-ui text-fg-2">
+          <MetricLabel k="visibility_score" className="text-ui" />
         </span>
         <ProjectBlend row={r} className="text-xl text-fg" />
         <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} />
@@ -176,9 +176,9 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
       <ConfidenceTag confidence={confidenceOf(r)} />
       <div className="flex items-center gap-2">
         <Sparkline values={sparklineOf(r.sparkline_30d)} label={`${r.name} visibility, ${tf}`} />
-        <span className="text-[11px] text-muted">{tf}</span>
+        <span className="text-2xs text-muted">{tf}</span>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-ui">
         <dt className="text-muted">AUX · Sources</dt>
         <dd className="tnum text-fg-2">
           {r.aux_score_current === null ? <Missing k="aux" /> : fmtInt(r.aux_score_current)} · {r.source_coverage === null ? <Missing k="sources" /> : `${fmtInt(r.source_coverage)}%`}
@@ -200,7 +200,7 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
           {bestWorst(r, engines).worst && <Delta value={bestWorst(r, engines).worst!.delta_30d} confidence={confidenceOf(r)} />}
         </dd>
       </dl>
-      <p className="mt-auto flex items-center gap-1.5 border-t border-line pt-2 text-[12px] text-fg-2">
+      <p className="mt-auto flex items-center gap-1.5 border-t border-line pt-2 text-xs/inherit text-fg-2">
         <Icon name="flag" size={12} className={r.open_tasks_by_severity.critical ? "text-critical" : "text-muted"} />
         {taskLine(r.open_tasks_by_severity)}
       </p>
@@ -211,21 +211,21 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
 export function NewProjectTile({ atLimit, used, max, unlockPlan }: { atLimit: boolean; used: number; max: number | null; unlockPlan: Tier | null }) {
   if (atLimit)
     return (
-      <div className="flex min-h-[220px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line bg-surface-2 p-4 text-center" aria-disabled>
+      <div className="flex min-h-55 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line bg-surface-2 p-4 text-center" aria-disabled>
         <Icon name="plus" size={18} className="text-subtle" />
-        <p className="text-[13px] font-medium text-subtle">New project</p>
-        <p className="text-[12px] text-muted">
+        <p className="text-ui font-medium text-subtle">New project</p>
+        <p className="text-xs/inherit text-muted">
           {used} of {max} used · {unlockPlan ? `the ${PLAN_NAME[unlockPlan]} plan includes more` : "add a project"}
         </p>
-        <Link href="/settings/plan" className="inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+        <Link href="/settings/plan" className="inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
           See plan comparison <Icon name="arrowRight" size={12} />
         </Link>
       </div>
     );
   return (
-    <Link href="/onboarding/project" className="flex min-h-[220px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong bg-surface text-fg-2 hover:bg-surface-2">
+    <Link href="/onboarding/project" className="flex min-h-55 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong bg-surface text-fg-2 hover:bg-surface-2">
       <Icon name="plus" size={18} />
-      <span className="text-[13px] font-medium">New project</span>
+      <span className="text-ui font-medium">New project</span>
     </Link>
   );
 }
@@ -244,8 +244,8 @@ export function ProjectGrid({ rows, hrefFor, tile, engines, tz = "UTC", canRun =
 export function ProjectTable({ rows, hrefFor, engines, tz = "UTC", canRun = false }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; engines: string[]; tz?: string; canRun?: boolean }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-      <table className="w-full min-w-[900px] text-[13px]">
-        <thead className="border-b border-line text-left text-[12px] text-muted">
+      <table className="w-full min-w-225 text-ui">
+        <thead className="border-b border-line text-left text-xs/inherit text-muted">
           <tr>
             <th className="px-4 py-2 font-medium">Project</th>
             <th className="px-3 py-2 font-medium">

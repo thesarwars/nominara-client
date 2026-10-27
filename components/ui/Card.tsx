@@ -33,7 +33,7 @@ export function Card({
               </span>
             )}
             <div className="min-w-0">
-              {title && <h2 className="text-[13px] font-semibold text-fg">{title}</h2>}
+              {title && <h2 className="text-ui font-semibold text-fg">{title}</h2>}
               {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
             </div>
           </div>

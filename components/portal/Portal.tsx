@@ -56,7 +56,7 @@ export function Portal({ secret }: { secret: string }) {
   if (state === "gone")
     return (
       <div className="grid min-h-screen place-items-center bg-canvas px-6">
-        <p className="text-[15px] text-fg-2">This link has expired.</p>
+        <p className="text-title text-fg-2">This link has expired.</p>
       </div>
     );
   if (state === "gate")
@@ -69,20 +69,20 @@ export function Portal({ secret }: { secret: string }) {
             void submit();
           }}
         >
-          <h1 className="text-[17px] font-semibold text-fg">A report has been shared with you</h1>
-          <p className="text-[13px] text-muted">Enter the password you were given.</p>
+          <h1 className="text-heading font-semibold text-fg">A report has been shared with you</h1>
+          <p className="text-ui text-muted">Enter the password you were given.</p>
           {needEmail && (
-            <label className="block text-[13px]">
+            <label className="block text-ui">
               <span className="mb-1 block text-fg-2">Work email</span>
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" className="h-9 w-full rounded-md border border-line px-3 focus:border-primary focus:outline-none" />
             </label>
           )}
-          <label className="block text-[13px]">
+          <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Password</span>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className="h-9 w-full rounded-md border border-line px-3 focus:border-primary focus:outline-none" />
           </label>
           {error && (
-            <p role="alert" className="text-[13px] text-critical">
+            <p role="alert" className="text-ui text-critical">
               {error}
             </p>
           )}
@@ -120,7 +120,7 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
       <div className="flex flex-wrap items-center gap-2">
         {o.projects.length > 1 &&
           o.projects.map((x) => (
-            <button key={x.id} type="button" onClick={() => setProjectId(x.id)} className={cx("h-8 rounded-md px-3 text-[13px]", x.id === p.id ? "font-semibold" : "opacity-70")} style={x.id === p.id ? { background: "color-mix(in oklab, var(--pt-primary) 14%, transparent)" } : undefined}>
+            <button key={x.id} type="button" onClick={() => setProjectId(x.id)} className={cx("h-8 rounded-md px-3 text-ui", x.id === p.id ? "font-semibold" : "opacity-70")} style={x.id === p.id ? { background: "color-mix(in oklab, var(--pt-primary) 14%, transparent)" } : undefined}>
               {x.name}
             </button>
           ))}
@@ -134,7 +134,7 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
       <KpiRow projectId={p.id} timeframe={tf ?? o.timeframe} shared={tabs.includes("matrix")} visibility={p.visibility} delta={p.confidence === "low" ? null : p.delta} sentiment={p.sentiment} citations={p.citations} label={o.timeframe} />
       <nav className="flex gap-1 border-b" style={{ borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" }}>
         {tabs.map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)} aria-current={t === active ? "page" : undefined} className="h-9 px-3 text-[13px]" style={t === active ? { borderBottom: "2px solid var(--pt-primary)", fontWeight: 600 } : { opacity: 0.7 }}>
+          <button key={t} type="button" onClick={() => setTab(t)} aria-current={t === active ? "page" : undefined} className="h-9 px-3 text-ui" style={t === active ? { borderBottom: "2px solid var(--pt-primary)", fontWeight: 600 } : { opacity: 0.7 }}>
             {TAB_LABEL[t]}
           </button>
         ))}
@@ -161,7 +161,7 @@ function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTa
   const tasks = useQuery({ queryKey: ["portal", "tasks", projectId], queryFn: async () => unwrap(await getPortalTasks(projectId)), enabled: tab === "tasks" });
   const sources = useQuery({ queryKey: ["portal", "sources", projectId, timeframe], queryFn: async () => unwrap(await getPortalSources(projectId, timeframe)), enabled: tab === "sources" });
   const matrix = useQuery({ queryKey: ["portal", "matrix", projectId, timeframe], queryFn: async () => unwrap(await getPortalMatrix(projectId, timeframe)), enabled: tab === "matrix" });
-  const sub = "rounded-lg border p-4 text-[13px]";
+  const sub = "rounded-lg border p-4 text-ui";
   const border = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
   if (tab === "overview" || tab === "growth_map") {
     if (!gm.data) return <Skeleton className="h-40 w-full" />;
@@ -190,7 +190,7 @@ function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTa
             </li>
           ))}
         </ul>
-        {hideCompetitors && <p className="mt-2 text-[11px] opacity-60">Competitor names are hidden in this view.</p>}
+        {hideCompetitors && <p className="mt-2 text-2xs opacity-60">Competitor names are hidden in this view.</p>}
       </div>
     );
   }
@@ -203,7 +203,7 @@ function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTa
             {tasks.data.completed.map((t) => (
               <li key={t.title}>
                 {t.title}
-                {t.measured && <span className="block text-[12px] opacity-70">{t.measured.delta > 0 ? "+" : ""}{t.measured.delta} visibility over {t.measured.window_days} days · {t.measured.caveat}</span>}
+                {t.measured && <span className="block text-xs/inherit opacity-70">{t.measured.delta > 0 ? "+" : ""}{t.measured.delta} visibility over {t.measured.window_days} days · {t.measured.caveat}</span>}
               </li>
             ))}
           </ul>

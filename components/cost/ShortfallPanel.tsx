@@ -15,7 +15,7 @@ export interface Shortfall {
 /** The purchase-in-place step of a 402: the gap, the packs that close it, and the reminder that scheduled tracking continues. */
 export function ShortfallPanel({ shortfall, onClose }: { shortfall: Shortfall; onClose: () => void }) {
   return (
-    <div className="space-y-3 text-[13px]">
+    <div className="space-y-3 text-ui">
       <p className="font-medium text-fg">Short by {fmtCredits(shortfall.required - shortfall.available)}</p>
       <p className="text-muted">
         This needs {fmtCredits(shortfall.required)}; your wallet has {fmtInt(shortfall.available)} available. {METRIC_COPY.scheduled_tracking_continues}
@@ -26,7 +26,7 @@ export function ShortfallPanel({ shortfall, onClose }: { shortfall: Shortfall; o
             <span>
               {fmtCredits(p.credits)} <span className="text-muted">· ${p.price_usd}</span>
             </span>
-            <Link href={`/settings/billing?pack=${p.key}`} className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary-ink hover:underline">
+            <Link href={`/settings/billing?pack=${p.key}`} className="inline-flex items-center gap-1 text-xs/inherit font-semibold text-primary-ink hover:underline">
               Buy <Icon name="arrowRight" size={12} />
             </Link>
           </li>

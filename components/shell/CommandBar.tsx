@@ -156,7 +156,7 @@ function CommandBody({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
           <Dialog.Title className="sr-only">Command bar</Dialog.Title>
           <Dialog.Description className="sr-only">Ask or command. Arrow keys to move, Enter to choose, Option+Enter to open in a new tab.</Dialog.Description>
           {confirm?.mutating ? (
-            <div ref={confirmPanel} tabIndex={-1} className="space-y-3 p-4 text-[13px] outline-none">
+            <div ref={confirmPanel} tabIndex={-1} className="space-y-3 p-4 text-ui outline-none">
               <p className="font-semibold text-fg">Confirm: {confirm.label}</p>
               <p className="text-fg-2">Re-runs every tracked prompt on every engine plus the AUX audit, and refreshes every metric exactly like a scheduled run.</p>
               <p className="tnum font-medium text-fg">{confirmPrice === null ? "Price unavailable — open the project to run it." : `${fmtCredits(confirmPrice)} — flat`}</p>
@@ -179,7 +179,7 @@ function CommandBody({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
                   aria-label="Ask or command"
                   className="h-12 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-subtle focus-visible:outline-none!"
                 />
-                <span className="text-[11px] text-muted" aria-live="polite">
+                <span className="text-2xs text-muted" aria-live="polite">
                   {resolution}
                 </span>
               </div>
@@ -188,7 +188,7 @@ function CommandBody({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
                   (g) =>
                     g.items.length > 0 && (
                       <div key={g.name} className="pb-1">
-                        <p className="px-2 pt-2 pb-1 text-[11px] font-semibold text-muted uppercase">{g.name}</p>
+                        <p className="px-2 pt-2 pb-1 text-2xs font-semibold text-muted uppercase">{g.name}</p>
                         {g.items.map((a) => {
                           const idx = list.indexOf(a);
                           return (
@@ -200,10 +200,10 @@ function CommandBody({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
                               aria-disabled={!!a.disabledReason}
                               onMouseEnter={() => setSel(idx)}
                               onClick={() => choose(a)}
-                              className={cx("flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-[13px]", idx === sel ? "bg-surface-2" : "", a.disabledReason ? "text-subtle" : "text-fg")}
+                              className={cx("flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left text-ui", idx === sel ? "bg-surface-2" : "", a.disabledReason ? "text-subtle" : "text-fg")}
                             >
                               <span>{a.disabledReason ?? a.label}</span>
-                              {a.mutating && <span className="tnum text-[12px] text-muted">{a.mutating.credits === null ? "" : fmtCredits(a.mutating.credits)}</span>}
+                              {a.mutating && <span className="tnum text-xs/inherit text-muted">{a.mutating.credits === null ? "" : fmtCredits(a.mutating.credits)}</span>}
                             </button>
                           );
                         })}
@@ -211,14 +211,14 @@ function CommandBody({ onOpenChange }: { onOpenChange: (o: boolean) => void }) {
                     ),
                 )}
                 {q && !resolved && (
-                  <div className="flex items-center justify-between gap-3 px-2 py-3 text-[13px]">
+                  <div className="flex items-center justify-between gap-3 px-2 py-3 text-ui">
                     <span className="text-muted">Not resolved locally.</span>
                     <Button size="sm" onClick={askServer}>
                       Ask Nominara — {priceLabel(COMMAND_PARSE_CREDITS)}
                     </Button>
                   </div>
                 )}
-                {!q && list.length === 0 && <p className="px-2 py-3 text-[13px] text-muted">Type a project, a section, a tool, or a command.</p>}
+                {!q && list.length === 0 && <p className="px-2 py-3 text-ui text-muted">Type a project, a section, a tool, or a command.</p>}
               </div>
             </>
           )}

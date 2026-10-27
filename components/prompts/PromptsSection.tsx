@@ -169,10 +169,10 @@ export function PromptsSection() {
   if (!project || !ws) return <Skeleton className="m-6 h-96" />;
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <section className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3">
-        <h1 className="text-[13px] font-semibold tracking-wide text-fg uppercase">Prompts</h1>
-        <span className="tnum text-[13px] text-fg-2">
+        <h1 className="text-ui font-semibold tracking-wide text-fg uppercase">Prompts</h1>
+        <span className="tnum text-ui text-fg-2">
           {summary ? (
             <>
               <span className="font-semibold text-fg">{activeCount}</span> of {cap} active · {summary.archived} archived
@@ -183,7 +183,7 @@ export function PromptsSection() {
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {atCap ? (
-            <span className="text-[12px] text-muted">
+            <span className="text-xs/inherit text-muted">
               All {cap} slots are in use —{" "}
               <button type="button" onClick={() => setShowArchived(true)} className="font-medium text-primary-ink hover:underline">
                 archive some
@@ -221,24 +221,24 @@ export function PromptsSection() {
             <label htmlFor="new-prompt" className="sr-only">
               New prompt
             </label>
-            <input id="new-prompt" className={cx(inputCls, "min-w-[280px] flex-1")} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write it the way a buyer would ask an AI assistant" maxLength={500} />
+            <input id="new-prompt" className={cx(inputCls, "min-w-70 flex-1")} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write it the way a buyer would ask an AI assistant" maxLength={500} />
             <Button type="submit" variant="primary" disabled={!write.allowed || !draft.trim() || add.isPending}>
               Add — free
             </Button>
-            {addError && <p className="w-full text-[13px] text-critical">{addError}</p>}
+            {addError && <p className="w-full text-ui text-critical">{addError}</p>}
           </form>
         )}
       </section>
 
       {rowError && (
-        <p role="alert" className="text-[13px] text-critical">
+        <p role="alert" className="text-ui text-critical">
           {rowError}
         </p>
       )}
 
       {topics.data && topics.data.length > 0 && (
         <section aria-label="Topics" className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] text-muted">Topics</span>
+          <span className="text-xs/inherit text-muted">Topics</span>
           {topics.data.map((t) => {
             const on = filters.topics.includes(t.topic_id);
             if (editingTopic?.id === t.topic_id)
@@ -251,14 +251,14 @@ export function PromptsSection() {
                   }}
                   className="inline-flex items-center gap-1"
                 >
-                  <input autoFocus aria-label="Topic name" className="h-8 rounded-md border border-primary bg-surface px-2 text-[12px]" value={editingTopic.label} onChange={(e) => setEditingTopic({ ...editingTopic, label: e.target.value })} />
+                  <input autoFocus aria-label="Topic name" className="h-8 rounded-md border border-primary bg-surface px-2 text-xs/inherit" value={editingTopic.label} onChange={(e) => setEditingTopic({ ...editingTopic, label: e.target.value })} />
                   <Button size="sm" type="submit">
                     Save
                   </Button>
                 </form>
               );
             return (
-              <span key={t.topic_id} className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border pr-1.5 pl-3 text-[12px]", on ? "border-primary bg-primary-soft text-primary-ink" : "border-line bg-surface text-fg-2")}>
+              <span key={t.topic_id} className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border pr-1.5 pl-3 text-xs/inherit", on ? "border-primary bg-primary-soft text-primary-ink" : "border-line bg-surface text-fg-2")}>
                 <button type="button" aria-pressed={on} onClick={() => setFilters({ topics: on ? filters.topics.filter((x) => x !== t.topic_id) : [...filters.topics, t.topic_id] })} className="inline-flex items-center gap-1.5">
                   {t.label} <span className="tnum text-muted">({t.prompt_count})</span>
                   {t.visibility_score !== undefined && <span className="tnum font-medium text-fg">{fmtScore(t.visibility_score)}</span>}
@@ -269,7 +269,7 @@ export function PromptsSection() {
               </span>
             );
           })}
-          <span className="text-[12px] text-muted">Clusters are automatic; names are yours to edit.</span>
+          <span className="text-xs/inherit text-muted">Clusters are automatic; names are yours to edit.</span>
         </section>
       )}
 
@@ -326,8 +326,8 @@ export function PromptsSection() {
           <EmptyState title={matrix.data?.prompts.length ? "No prompts match these filters" : "No prompts yet"} body={matrix.data?.prompts.length ? "Clear a filter to see more." : "Generate a batch or add one by hand."} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-[13px]" aria-label="Prompt matrix" data-density={density}>
-              <thead className="border-b border-line text-left text-[11px] text-muted">
+            <table className="w-full min-w-230 text-ui" aria-label="Prompt matrix" data-density={density}>
+              <thead className="border-b border-line text-left text-2xs text-muted">
                 <tr>
                   <th className="px-4 py-2 font-medium">Prompt</th>
                   {matrix.data!.engine_keys.map((e) => (
@@ -351,9 +351,9 @@ export function PromptsSection() {
                   const gate = write.allowed ? {} : { disabled: true, reason: write.reason };
                   return (
                     <tr key={r.prompt_id} className={cx(meta?.status === "paused" && "opacity-60")}>
-                      <td className={cx("max-w-[460px] px-4 align-top", ROW_PAD[density])}>
+                      <td className={cx("max-w-115 px-4 align-top", ROW_PAD[density])}>
                         <p className="text-fg">“{r.text}”</p>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted">
                           <span>{r.intent_archetype.replace(/_/g, " ")}</span>·<span>{r.funnel_stage}</span>
                           {r.is_priority && (
                             <span className="inline-flex items-center gap-0.5 text-warn">
@@ -406,18 +406,18 @@ export function PromptsSection() {
 
       <section className="rounded-lg border border-line bg-surface">
         <button type="button" onClick={() => setShowArchived((s) => !s)} aria-expanded={showArchived} className="flex w-full items-center justify-between px-4 py-3 text-left">
-          <span className="text-[13px] font-semibold text-fg">
+          <span className="text-ui font-semibold text-fg">
             Archived and candidate prompts <span className="tnum font-normal text-muted">({archived.length})</span>
           </span>
           <Icon name={showArchived ? "chevronDown" : "chevronRight"} size={14} className="text-muted" />
         </button>
         {showArchived && (
           <ul className="divide-y divide-line border-t border-line">
-            {archived.length === 0 && <li className="px-4 py-3 text-[13px] text-muted">Nothing archived.</li>}
+            {archived.length === 0 && <li className="px-4 py-3 text-ui text-muted">Nothing archived.</li>}
             {archived.map((x) => (
-              <li key={x.id} className="flex items-center gap-3 px-4 py-2 text-[13px]">
+              <li key={x.id} className="flex items-center gap-3 px-4 py-2 text-ui">
                 <span className="flex-1 text-fg-2">“{x.text}”</span>
-                <span className="text-[11px] text-muted">{x.generation_source}</span>
+                <span className="text-2xs text-muted">{x.generation_source}</span>
                 <Button size="sm" disabled={!write.allowed || slots === 0 || patch.isPending} onClick={() => setReactivating({ id: x.id, text: x.text })} title={slots === 0 ? "No free slots" : undefined} aria-describedby={write.reason ? `reactivate-reason-${x.id}` : undefined}>
                   Reactivate
                 </Button>
@@ -428,7 +428,7 @@ export function PromptsSection() {
         )}
       </section>
 
-      <section className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line-strong bg-surface px-4 py-3 text-[13px]">
+      <section className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line-strong bg-surface px-4 py-3 text-ui">
         <Icon name="search" size={15} className="text-muted" />
         <span className="flex-1 text-fg-2">Real Google queries from Search Console appear here as candidates, labelled “real Google query” — never as estimated AI prompt volume.</span>
         {gsc === true ? (
@@ -436,7 +436,7 @@ export function PromptsSection() {
             Connect Search Console <Icon name="arrowRight" size={12} />
           </Link>
         ) : (
-          <span className="text-[12px] text-muted">Requires the {gscPlan ? PLAN_NAME[gscPlan] : "Growth"} plan</span>
+          <span className="text-xs/inherit text-muted">Requires the {gscPlan ? PLAN_NAME[gscPlan] : "Growth"} plan</span>
         )}
       </section>
 

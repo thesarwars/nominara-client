@@ -36,7 +36,7 @@ const TABS: { key: PortalTab; label: string }[] = [
   { key: "tasks", label: "Action plan" },
 ];
 const CADENCE_LABEL: Record<ScheduledReport["cadence"], string> = { weekly: "Weekly", biweekly: "Every two weeks", monthly: "Monthly", quarterly: "Quarterly" };
-const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] text-fg focus:border-primary focus:outline-none";
+const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
 
 function download(url: string, filename: string) {
   const a = document.createElement("a");
@@ -113,40 +113,40 @@ export function ReportsSection() {
   const projectSchedules = (schedules.data ?? []).filter((s) => s.project_ids.includes(pid));
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <div className="grid gap-4 xl:grid-cols-[minmax(320px,420px)_1fr]">
         <section aria-labelledby="rp-h" className="space-y-4 rounded-lg border border-line bg-surface p-4">
           <div>
-            <h1 id="rp-h" className="text-[13px] font-semibold tracking-wide text-fg uppercase">
+            <h1 id="rp-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
               Client report
             </h1>
             <p className="text-xs text-muted">Pick the sections; the preview updates as you go. Last {tf} — change it in the filter bar.</p>
           </div>
           <fieldset className="space-y-1.5">
-            <legend className="mb-1 text-[12px] font-medium text-fg-2">Sections</legend>
+            <legend className="mb-1 text-xs/inherit font-medium text-fg-2">Sections</legend>
             {SECTIONS.map((s) => (
-              <label key={s} className="flex items-center gap-2 text-[13px] text-fg">
+              <label key={s} className="flex items-center gap-2 text-ui text-fg">
                 <input type="checkbox" checked={sections.includes(s)} onChange={() => toggle(s)} className="size-4 accent-[var(--n-primary)]" />
                 {SECTION_LABEL[s]}
               </label>
             ))}
           </fieldset>
           <fieldset className="space-y-1.5 border-t border-line pt-3">
-            <legend className="mb-1 text-[12px] font-medium text-fg-2">For the client</legend>
-            <label className="flex items-start gap-2 text-[13px] text-fg">
+            <legend className="mb-1 text-xs/inherit font-medium text-fg-2">For the client</legend>
+            <label className="flex items-start gap-2 text-ui text-fg">
               <input type="checkbox" checked={hideCompetitors} onChange={(e) => setHideCompetitors(e.target.checked)} className="mt-0.5 size-4 accent-[var(--n-primary)]" />
               <span>
-                Hide competitor names <span className="block text-[12px] text-muted">Shows Competitor A/B/C and drops the comparison table.</span>
+                Hide competitor names <span className="block text-xs/inherit text-muted">Shows Competitor A/B/C and drops the comparison table.</span>
               </span>
             </label>
-            <label className="flex items-start gap-2 text-[13px] text-fg">
+            <label className="flex items-start gap-2 text-ui text-fg">
               <input type="checkbox" checked={hideCosts} onChange={(e) => setHideCosts(e.target.checked)} className="mt-0.5 size-4 accent-[var(--n-primary)]" />
               <span>
-                Hide usage and cost figures <span className="block text-[12px] text-muted">Quotas, capture counts and credits.</span>
+                Hide usage and cost figures <span className="block text-xs/inherit text-muted">Quotas, capture counts and credits.</span>
               </span>
             </label>
           </fieldset>
-          <p className="text-[12px] text-muted">Theme: {theme?.name ?? "—"} · edit it in Settings → White-label.</p>
+          <p className="text-xs/inherit text-muted">Theme: {theme?.name ?? "—"} · edit it in Settings → White-label.</p>
           <div className="flex flex-wrap items-start gap-2 border-t border-line pt-3">
             {pdfOk ? (
               <Button size="sm" variant="primary" onClick={() => exp.mutate("pdf")} disabled={!sections.length || exp.isPending}>
@@ -176,7 +176,7 @@ export function ReportsSection() {
               </EntitlementGate>
             )}
           </div>
-          {typeof pdfEnt === "number" && <p className="text-[11px] text-muted">{pdfEnt} PDF exports per cycle on your plan.</p>}
+          {typeof pdfEnt === "number" && <p className="text-2xs text-muted">{pdfEnt} PDF exports per cycle on your plan.</p>}
         </section>
 
         <ReportPreview
@@ -198,16 +198,16 @@ export function ReportsSection() {
 
       <section aria-labelledby="sl-h" className="rounded-lg border border-line bg-surface">
         <header className="flex items-center justify-between px-4 pt-4">
-          <h2 id="sl-h" className="text-[13px] font-semibold text-fg">
+          <h2 id="sl-h" className="text-ui font-semibold text-fg">
             Share links <span className="font-normal text-muted">· read-only, password-protected by default</span>
           </h2>
         </header>
         <div className="p-4">
           {projectTokens.length === 0 ? (
-            <p className="text-[13px] text-muted">No links for this project yet.</p>
+            <p className="text-ui text-muted">No links for this project yet.</p>
           ) : (
-            <table className="w-full text-[13px]">
-              <thead className="border-b border-line text-left text-[11px] text-muted">
+            <table className="w-full text-ui">
+              <thead className="border-b border-line text-left text-2xs text-muted">
                 <tr>
                   <th className="py-1.5 font-medium">Label</th>
                   <th className="py-1.5 font-medium">Link</th>
@@ -224,7 +224,7 @@ export function ReportsSection() {
                   return (
                     <tr key={t.id}>
                       <td className="py-2 font-medium text-fg">{t.label}</td>
-                      <td className="py-2 font-mono text-[12px] text-fg-2">/r/{t.token_prefix}…</td>
+                      <td className="py-2 font-mono text-xs/inherit text-fg-2">/r/{t.token_prefix}…</td>
                       <td className="py-2 text-fg-2">
                         {t.scope_tabs.length} sections{t.hide_competitors ? " · competitors hidden" : ""}
                         {t.password_required ? "" : " · no password"}
@@ -242,13 +242,13 @@ export function ReportsSection() {
               </tbody>
             </table>
           )}
-          <p className="mt-2 text-[11px] text-muted">The full link is shown once, when you create it. A lost link is re-created, never recovered.</p>
+          <p className="mt-2 text-2xs text-muted">The full link is shown once, when you create it. A lost link is re-created, never recovered.</p>
         </div>
       </section>
 
       <section aria-labelledby="sr-h" className="rounded-lg border border-line bg-surface">
         <header className="flex items-center justify-between px-4 pt-4">
-          <h2 id="sr-h" className="text-[13px] font-semibold text-fg">
+          <h2 id="sr-h" className="text-ui font-semibold text-fg">
             Scheduled reports <span className="font-normal text-muted">· free; PDFs count toward your plan&apos;s export allowance</span>
           </h2>
           {pdfOk || csvOk ? (
@@ -263,18 +263,18 @@ export function ReportsSection() {
         </header>
         <div className="space-y-3 p-4">
           {projectSchedules.length === 0 ? (
-            <p className="text-[13px] text-muted">Nothing scheduled for this project.</p>
+            <p className="text-ui text-muted">Nothing scheduled for this project.</p>
           ) : (
             projectSchedules.map((s) => (
               <div key={s.id} className="rounded-md border border-line">
                 <div className="flex flex-wrap items-center gap-3 px-3 py-2.5">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium text-fg">{s.label}</p>
-                    <p className="text-[12px] text-muted">
+                    <p className="text-ui font-medium text-fg">{s.label}</p>
+                    <p className="text-xs/inherit text-muted">
                       {CADENCE_LABEL[s.cadence]} · {s.format.toUpperCase()} · {s.sections.map((x) => SECTION_LABEL[x]).join(", ")} · to {s.recipients.join(", ")}
                     </p>
                   </div>
-                  <span className="text-[12px] text-fg-2">{s.paused ? "Paused" : `Next ${fmtDateTime(s.next_run_at, tz)}`}</span>
+                  <span className="text-xs/inherit text-fg-2">{s.paused ? "Paused" : `Next ${fmtDateTime(s.next_run_at, tz)}`}</span>
                   <RowMenu
                     label={`Actions for ${s.label}`}
                     actions={[
@@ -285,7 +285,7 @@ export function ReportsSection() {
                   />
                 </div>
                 {s.deliveries.length > 0 && (
-                  <ul className="divide-y divide-line border-t border-line text-[12px]">
+                  <ul className="divide-y divide-line border-t border-line text-xs/inherit">
                     {s.deliveries.slice(0, 5).map((d) => (
                       <li key={d.delivery_id} className="flex flex-wrap items-center gap-x-3 px-3 py-1.5">
                         <span className="tnum w-36 text-fg-2">{fmtDateTime(d.at, tz)}</span>
@@ -315,10 +315,10 @@ export function ReportsSection() {
       />
       <Modal open={!!minted} onOpenChange={(o) => !o && setMinted(null)} title="Share link created" description={minted?.label}>
         {minted && (
-          <div className="space-y-3 text-[13px]">
+          <div className="space-y-3 text-ui">
             <p className="rounded-md bg-warn-bg px-3 py-2 text-warn">Copy it now — the full link is shown only once.</p>
             <div className="flex gap-2">
-              <input readOnly value={minted.url} className={`${input} font-mono text-[12px]`} onFocus={(e) => e.target.select()} aria-label="Share link" />
+              <input readOnly value={minted.url} className={`${input} font-mono text-xs/inherit`} onFocus={(e) => e.target.select()} aria-label="Share link" />
               <Button size="sm" onClick={() => navigator.clipboard?.writeText(minted.url).then(() => push({ title: "Link copied" }))}>
                 <Icon name="copy" size={13} /> Copy
               </Button>
@@ -372,7 +372,7 @@ function ShareDialog({ open, onOpenChange, projectId, projectName, defaults, onM
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="New share link" description="Read-only. The client sees only what you choose here.">
       <form
-        className="space-y-3 text-[13px]"
+        className="space-y-3 text-ui"
         onSubmit={(e) => {
           e.preventDefault();
           if (ok) mint.mutate();
@@ -461,7 +461,7 @@ function ScheduleDialog({ open, onOpenChange, projectId, projectName, sections, 
   return (
     <Modal open={open} onOpenChange={onOpenChange} title="Schedule this report" description={`Sections: ${sections.map((s) => SECTION_LABEL[s]).join(", ") || "none — pick some first"}`}>
       <form
-        className="space-y-3 text-[13px]"
+        className="space-y-3 text-ui"
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate();
@@ -519,7 +519,7 @@ function ScheduleDialog({ open, onOpenChange, projectId, projectName, sections, 
           <span className="mb-1 block text-fg-2">Recipients</span>
           <input value={recipients} onChange={(e) => setRecipients(e.target.value)} required placeholder="name@client.com, …" className={input} />
         </label>
-        <p className="text-[12px] text-muted">Hour is in your workspace timezone. A failed or capped run is listed with its reason — never skipped silently.</p>
+        <p className="text-xs/inherit text-muted">Hour is in your workspace timezone. A failed or capped run is listed with its reason — never skipped silently.</p>
         <div className="flex justify-end gap-2">
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={!sections.length || !recipients.trim() || create.isPending}>

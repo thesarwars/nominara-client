@@ -17,7 +17,7 @@ export function SideBySide({ ws, d, promptText, timeZone, onClose }: { ws: strin
   const after = useQuery({ queryKey: qk.result(ws, d?.after_result_id ?? ""), queryFn: async () => unwrap(await getResult(d!.after_result_id)), enabled: !!d, staleTime: Infinity });
   const col = (label: string, q: typeof before) => (
     <div className="min-w-0 flex-1 space-y-2">
-      <p className="text-[12px] font-semibold text-fg">
+      <p className="text-xs/inherit font-semibold text-fg">
         {label} {q.data && <span className="font-normal text-muted">· captured {fmtDateTime(q.data.capture.captured_at, timeZone)}</span>}
       </p>
       <div className="max-h-[55vh] overflow-y-auto rounded-lg border border-line bg-canvas p-3">

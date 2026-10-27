@@ -88,23 +88,23 @@ export function ApiKeysPanel({ ws, tz, keysMax, email }: { ws: string | null; tz
       ) : keys.data.length === 0 ? (
         <EmptyState title="No API keys yet" body="Create one below to call the Nominara API from your own tools. Start read-only." />
       ) : (
-        <ul className="mb-3 divide-y divide-line rounded-md border border-line text-[13px]">
+        <ul className="mb-3 divide-y divide-line rounded-md border border-line text-ui">
           {keys.data.map((k) => {
             const p = presetOf(k.permissions);
             return (
               <li key={k.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <span className="font-medium text-fg">{k.name}</span>
-                <code className="font-mono text-[12px] text-fg-2">{k.key_prefix}…</code>
+                <code className="font-mono text-xs/inherit text-fg-2">{k.key_prefix}…</code>
                 <span title={k.permissions.join(", ")}>
                   <Badge>{p ? p.label.toLowerCase() : `${k.permissions.length} permissions`}</Badge>
                 </span>
-                <span className="text-[12px] text-muted">last used {k.last_used_at ? fmtDate(k.last_used_at, tz) : "never"}</span>
+                <span className="text-xs/inherit text-muted">last used {k.last_used_at ? fmtDate(k.last_used_at, tz) : "never"}</span>
                 {k.revoked_at ? (
                   <Badge tone="critical" className="ml-auto">
                     <Icon name="x" size={11} /> Revoked {fmtDate(k.revoked_at, tz)}
                   </Badge>
                 ) : (
-                  <Button size="sm" variant="ghost" className="ml-auto h-7 text-[12px] text-critical" onClick={() => revoke.mutate(k.id)} disabled={!canArm || revoke.isPending} aria-label={`Revoke ${k.name}`} aria-describedby={reasonId(apikey, "apikey-perm-reason")}>
+                  <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs/inherit text-critical" onClick={() => revoke.mutate(k.id)} disabled={!canArm || revoke.isPending} aria-label={`Revoke ${k.name}`} aria-describedby={reasonId(apikey, "apikey-perm-reason")}>
                     Revoke
                   </Button>
                 )}
@@ -132,17 +132,17 @@ export function ApiKeysPanel({ ws, tz, keysMax, email }: { ws: string | null; tz
           Create key
         </Button>
       </form>
-      <PermissionReason id="apikey-perm-reason" can={apikey} className="mt-1 block !text-[12px]" />
+      <PermissionReason id="apikey-perm-reason" can={apikey} className="mt-1 block !text-xs/inherit" />
       {typeof keysMax === "number" && (
-        <p className="mt-1 text-[11px] text-muted">
+        <p className="mt-1 text-2xs text-muted">
           {active} of {keysMax} keys{atLimit ? " — revoke one or add capacity in Plan & Add-ons to create another" : ""}
         </p>
       )}
 
       {stepUp && ws && <StepUpDialog open methods={stepUp} ws={ws} email={email} onVerified={() => mint.mutate()} onCancel={() => setStepUp(null)} />}
       <Modal open={!!secret} onOpenChange={(o) => !o && setSecret(null)} title="Your new API key" description="Copy it now — it will never be shown again.">
-        <div className="space-y-3 text-[13px]">
-          <code className="block rounded-md border border-line bg-surface-2 p-2 font-mono text-[12px] break-all text-fg">{secret}</code>
+        <div className="space-y-3 text-ui">
+          <code className="block rounded-md border border-line bg-surface-2 p-2 font-mono text-xs/inherit break-all text-fg">{secret}</code>
           <div className="flex justify-end gap-2">
             <Button onClick={() => navigator.clipboard?.writeText(secret ?? "").then(() => push({ title: "Key copied" }))}>
               <Icon name="copy" size={13} /> Copy

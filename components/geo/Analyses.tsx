@@ -29,7 +29,7 @@ const POSITION_LABEL: Record<string, string> = {
 const OUTCOME_LABEL = (o: number) => (o >= 1 ? "recommends" : o >= 0.7 ? "ranks" : o > 0 ? "lists" : "omits");
 
 function H({ children }: { children: string }) {
-  return <h3 className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">{children}</h3>;
+  return <h3 className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">{children}</h3>;
 }
 
 function Bar({ value, tone = "primary" }: { value: number; tone?: "primary" | "muted" }) {
@@ -46,8 +46,8 @@ export function EntityPanel({ d, base }: { d: D<"entity">; base: string }) {
     <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
       <section>
         <H>Authoritative nodes</H>
-        <table className="w-full text-[13px]">
-          <thead className="text-left text-[11px] text-muted">
+        <table className="w-full text-ui">
+          <thead className="text-left text-2xs text-muted">
             <tr className="border-b border-line">
               <th className="py-1.5 font-medium">Node</th>
               <th className="py-1.5 text-right font-medium">Weight</th>
@@ -66,7 +66,7 @@ export function EntityPanel({ d, base }: { d: D<"entity">; base: string }) {
                     {n.status}
                   </span>
                 </td>
-                <td className="py-2 text-[12px] text-fg-2">{n.fix}</td>
+                <td className="py-2 text-xs/inherit text-fg-2">{n.fix}</td>
               </tr>
             ))}
           </tbody>
@@ -75,29 +75,29 @@ export function EntityPanel({ d, base }: { d: D<"entity">; base: string }) {
       <div className="space-y-5">
         <section>
           <H>sameAs coverage</H>
-          <p className="text-[13px] text-fg">
+          <p className="text-ui text-fg">
             <span className="tnum font-semibold">{d.same_as.present}</span> of {d.same_as.total} profiles you hold are linked from your own schema.
           </p>
-          {d.same_as.missing.length > 0 && <p className="mt-1 text-[12px] text-muted">Not linked: {d.same_as.missing.join(", ")}</p>}
+          {d.same_as.missing.length > 0 && <p className="mt-1 text-xs/inherit text-muted">Not linked: {d.same_as.missing.join(", ")}</p>}
           {d.same_as.finding_href && (
-            <Link href={`${base}/${d.same_as.finding_href}`} className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-primary-ink hover:underline">
+            <Link href={`${base}/${d.same_as.finding_href}`} className="mt-1.5 inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
               AUX-R-034 · copy-ready patch <Icon name="arrowRight" size={12} />
             </Link>
           )}
         </section>
         <section>
           <H>Disambiguation risk</H>
-          <p className="flex items-center gap-2 text-[13px]">
+          <p className="flex items-center gap-2 text-ui">
             <Badge tone={d.disambiguation.risk === "high" ? "critical" : d.disambiguation.risk === "medium" ? "warn" : "ok"}>{d.disambiguation.risk}</Badge>
             <span className="text-fg-2">{fmtPct(d.disambiguation.ratio)} of name matches are about something else</span>
           </p>
-          {d.disambiguation.risk === "high" && <p className="mt-1 text-[12px] text-muted">The authority score is withheld until aliases are tuned — a score over false matches would mislead.</p>}
+          {d.disambiguation.risk === "high" && <p className="mt-1 text-xs/inherit text-muted">The authority score is withheld until aliases are tuned — a score over false matches would mislead.</p>}
         </section>
         <section>
           <H>Category co-occurrence</H>
           <ul className="space-y-1.5">
             {d.cooccurrence.map((c) => (
-              <li key={c.label} className="grid grid-cols-[8rem_1fr_3rem] items-center gap-3 text-[13px]">
+              <li key={c.label} className="grid grid-cols-[8rem_1fr_3rem] items-center gap-3 text-ui">
                 <span className={cx("truncate", c.is_brand ? "font-medium text-fg" : "text-fg-2")}>{c.label}</span>
                 <Bar value={c.value} tone={c.is_brand ? "primary" : "muted"} />
                 <span className="tnum text-right text-fg-2">{c.value.toFixed(2)}</span>
@@ -118,7 +118,7 @@ export function StructurePanel({ d }: { d: D<"structure"> }) {
         <H>How engines answer in this category</H>
         <ul className="space-y-2">
           {d.forms.map((f) => (
-            <li key={f.form} className="grid grid-cols-[11rem_1fr_5.5rem] items-center gap-3 text-[13px]">
+            <li key={f.form} className="grid grid-cols-[11rem_1fr_5.5rem] items-center gap-3 text-ui">
               <span className="text-fg-2">{FORM_LABEL[f.form]}</span>
               <Bar value={d.total ? f.count / d.total : 0} />
               <span className="tnum text-right text-fg-2">
@@ -127,21 +127,21 @@ export function StructurePanel({ d }: { d: D<"structure"> }) {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-[13px] text-fg-2">
+        <p className="mt-3 text-ui text-fg-2">
           Your page: <span className="font-medium text-fg">{d.page_forms.join(", ")}</span>
         </p>
         {d.template && (
           <div className="mt-3 rounded-md border border-line bg-surface-2 p-3">
-            <p className="mb-2 text-[12px] text-fg-2">{d.rationale}</p>
-            <pre className="overflow-x-auto font-mono text-[12px] text-fg">{d.template}</pre>
-            <p className="mt-2 text-[11px] text-muted">A shape to fill with your own facts — never prose.</p>
+            <p className="mb-2 text-xs/inherit text-fg-2">{d.rationale}</p>
+            <pre className="overflow-x-auto font-mono text-xs/inherit text-fg">{d.template}</pre>
+            <p className="mt-2 text-2xs text-muted">A shape to fill with your own facts — never prose.</p>
           </div>
         )}
       </section>
       <section>
         <H>Where you sit in the answer</H>
-        <table className="w-full text-[13px]">
-          <thead className="text-left text-[11px] text-muted">
+        <table className="w-full text-ui">
+          <thead className="text-left text-2xs text-muted">
             <tr className="border-b border-line">
               <th className="py-1.5 font-medium">Position class</th>
               <th className="py-1.5 text-right font-medium">Now</th>
@@ -164,7 +164,7 @@ export function StructurePanel({ d }: { d: D<"structure"> }) {
             })}
           </tbody>
         </table>
-        <p className="mt-2 text-[12px] text-muted">A caveat-tail mention counts as present but is a loss — this is the movement mention counts miss.</p>
+        <p className="mt-2 text-xs/inherit text-muted">A caveat-tail mention counts as present but is a loss — this is the movement mention counts miss.</p>
       </section>
     </div>
   );
@@ -174,11 +174,11 @@ export function StructurePanel({ d }: { d: D<"structure"> }) {
 export function DivergencePanel({ d, base }: { d: D<"divergence">; base: string }) {
   return (
     <div className="space-y-6">
-      <p className="text-[13px] text-fg-2">
+      <p className="text-ui text-fg-2">
         Project divergence <span className="tnum font-semibold text-fg">{d.project_divergence.toFixed(2)}</span> over {d.qualifying_prompts} prompts answered live by at least two engines. Unstable prompts are discounted — they diverge for their own reasons.
       </p>
       {d.prompts.length === 0 ? (
-        <p className="text-[13px] text-fg-2">No prompt diverges by 0.5 or more.</p>
+        <p className="text-ui text-fg-2">No prompt diverges by 0.5 or more.</p>
       ) : (
         <section>
           <H>{`${d.prompts.length} divergent prompts`}</H>
@@ -186,15 +186,15 @@ export function DivergencePanel({ d, base }: { d: D<"divergence">; base: string 
             {d.prompts.slice(0, 8).map((p) => (
               <li key={p.prompt_id} className="space-y-2 px-3 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link href={`${base}/prompts?prompt=${p.prompt_id}&engine=${p.loser}`} className="min-w-0 flex-1 text-[13px] font-medium text-fg hover:underline">
+                  <Link href={`${base}/prompts?prompt=${p.prompt_id}&engine=${p.loser}`} className="min-w-0 flex-1 text-ui font-medium text-fg hover:underline">
                     “{p.text}”
                   </Link>
-                  <span className="tnum text-[12px] text-muted">divergence {p.divergence.toFixed(2)}</span>
+                  <span className="tnum text-xs/inherit text-muted">divergence {p.divergence.toFixed(2)}</span>
                 </div>
-                <p className="text-[13px] text-fg-2">
+                <p className="text-ui text-fg-2">
                   <span className="font-medium text-fg">{engineLabel(p.winner)}</span> {OUTCOME_LABEL(p.outcomes.find((o) => o.engine === p.winner)?.outcome ?? 0)} you. <span className="font-medium text-fg">{engineLabel(p.loser)}</span> {OUTCOME_LABEL(p.outcomes.find((o) => o.engine === p.loser)?.outcome ?? 0)} you. Same question.
                 </p>
-                <div className="grid gap-1 text-[12px] sm:grid-cols-2">
+                <div className="grid gap-1 text-xs/inherit sm:grid-cols-2">
                   <p className="text-fg-2">
                     {engineLabel(p.winner)} cites{" "}
                     {p.winner_domains.map((x, i) => (
@@ -221,13 +221,13 @@ export function DivergencePanel({ d, base }: { d: D<"divergence">; base: string 
               </li>
             ))}
           </ul>
-          {d.prompts.length > 8 && <p className="mt-2 text-[12px] text-muted">{d.prompts.length - 8} more in the Prompts matrix — filter by stability and engine.</p>}
+          {d.prompts.length > 8 && <p className="mt-2 text-xs/inherit text-muted">{d.prompts.length - 8} more in the Prompts matrix — filter by stability and engine.</p>}
         </section>
       )}
       <section>
         <H>Which sources each engine leans on here</H>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-[13px]">
+          <table className="w-full min-w-140 text-ui">
             <tbody className="divide-y divide-line">
               {d.affinity.map((a) => (
                 <tr key={a.engine}>
@@ -235,7 +235,7 @@ export function DivergencePanel({ d, base }: { d: D<"divergence">; base: string 
                   <td className="py-2">
                     <div className="flex h-5 overflow-hidden rounded">
                       {a.classes.map((c, i) => (
-                        <span key={c.source_class} title={`${c.source_class} ${fmtPct(c.share)}`} className={cx("flex items-center overflow-hidden px-1.5 text-[11px] whitespace-nowrap", ["bg-primary text-on-primary", "bg-primary-soft text-primary-ink", "bg-accent-soft text-accent", "bg-surface-2 text-fg-2"][i % 4])} style={{ width: `${c.share * 100}%` }}>
+                        <span key={c.source_class} title={`${c.source_class} ${fmtPct(c.share)}`} className={cx("flex items-center overflow-hidden px-1.5 text-2xs whitespace-nowrap", ["bg-primary text-on-primary", "bg-primary-soft text-primary-ink", "bg-accent-soft text-accent", "bg-surface-2 text-fg-2"][i % 4])} style={{ width: `${c.share * 100}%` }}>
                           {c.source_class} {fmtPct(c.share)}
                         </span>
                       ))}
@@ -246,7 +246,7 @@ export function DivergencePanel({ d, base }: { d: D<"divergence">; base: string 
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[12px] text-muted">Learned from this project&apos;s own captures, not a general rule.</p>
+        <p className="mt-2 text-xs/inherit text-muted">Learned from this project&apos;s own captures, not a general rule.</p>
       </section>
     </div>
   );
@@ -257,8 +257,8 @@ export function TopicsPanel({ d }: { d: D<"topics"> }) {
   return (
     <div className="space-y-6">
       <section className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-[13px]">
-          <thead className="text-left text-[11px] text-muted">
+        <table className="w-full min-w-190 text-ui">
+          <thead className="text-left text-2xs text-muted">
             <tr className="border-b border-line">
               <th className="py-1.5 font-medium">Topic</th>
               <th className="py-1.5 text-right font-medium">Intent</th>
@@ -300,11 +300,11 @@ export function TopicsPanel({ d }: { d: D<"topics"> }) {
       <section>
         <H>Topical gaps worth winning</H>
         {d.gaps.length === 0 ? (
-          <p className="text-[13px] text-fg-2">No topic has both a commercial reason and a realistic basis to win.</p>
+          <p className="text-ui text-fg-2">No topic has both a commercial reason and a realistic basis to win.</p>
         ) : (
           <ul className="divide-y divide-line rounded-md border border-line">
             {d.gaps.map((g) => (
-              <li key={g.topic_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-[13px]">
+              <li key={g.topic_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-ui">
                 <span className="font-medium text-fg">{g.label}</span>
                 <span className="tnum text-fg-2">priority {g.gap_priority.toFixed(2)}</span>
                 <span className="tnum text-fg-2">achievability {fmtPct(g.achievability)}</span>
@@ -313,7 +313,7 @@ export function TopicsPanel({ d }: { d: D<"topics"> }) {
             ))}
           </ul>
         )}
-        {d.withheld > 0 && <p className="mt-2 text-[12px] text-muted">{d.withheld} lost topic{d.withheld > 1 ? "s are" : " is"} not recommended: your content has no realistic basis to win {d.withheld > 1 ? "them" : "it"} yet.</p>}
+        {d.withheld > 0 && <p className="mt-2 text-xs/inherit text-muted">{d.withheld} lost topic{d.withheld > 1 ? "s are" : " is"} not recommended: your content has no realistic basis to win {d.withheld > 1 ? "them" : "it"} yet.</p>}
       </section>
     </div>
   );
@@ -344,7 +344,7 @@ export function SentimentPanel({ d }: { d: D<"sentiment"> }) {
   return (
     <div className="space-y-6">
       {d.clusters.map((c) => (
-        <p key={c.url} className="flex flex-wrap items-center gap-2 rounded-md bg-warn-bg px-3 py-2 text-[13px] text-warn">
+        <p key={c.url} className="flex flex-wrap items-center gap-2 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
           <Icon name="flag" size={14} />
           <span>
             <span className="font-semibold">
@@ -362,9 +362,9 @@ export function SentimentPanel({ d }: { d: D<"sentiment"> }) {
           <H>Factual errors</H>
           <ul className="space-y-2">
             {errors.map((m) => (
-              <li key={m.mention_id} className="rounded-md border border-critical/30 bg-critical-bg px-3 py-2 text-[13px]">
+              <li key={m.mention_id} className="rounded-md border border-critical/30 bg-critical-bg px-3 py-2 text-ui">
                 <p className="text-fg">“{m.span}”</p>
-                <p className="mt-1 text-[12px] text-critical">Contradicts your own verified schema · {engineLabel(m.engine)}</p>
+                <p className="mt-1 text-xs/inherit text-critical">Contradicts your own verified schema · {engineLabel(m.engine)}</p>
               </li>
             ))}
           </ul>
@@ -376,18 +376,18 @@ export function SentimentPanel({ d }: { d: D<"sentiment"> }) {
           {d.mentions
             .filter((m) => !m.factual_error)
             .map((m) => (
-              <li key={m.mention_id} className="space-y-1 px-3 py-2.5 text-[13px]">
+              <li key={m.mention_id} className="space-y-1 px-3 py-2.5 text-ui">
                 <div className="flex flex-wrap items-center gap-2">
                   <SentimentLabel label={m.label} />
-                  <span className="text-[12px] text-muted">{engineLabel(m.engine)}</span>
-                  <span className="truncate text-[12px] text-muted">· “{m.prompt_text}”</span>
+                  <span className="text-xs/inherit text-muted">{engineLabel(m.engine)}</span>
+                  <span className="truncate text-xs/inherit text-muted">· “{m.prompt_text}”</span>
                   <Badge className="ml-auto">{m.reason.replace(/_/g, " ")}</Badge>
                 </div>
                 <p className="text-fg">
                   “<Marked text={m.span} cues={m.cues} />”
                 </p>
                 {m.citation && (
-                  <p className="text-[12px] text-fg-2">
+                  <p className="text-xs/inherit text-fg-2">
                     Traces to{" "}
                     <a href={m.citation.url} target="_blank" rel="noreferrer noopener" className="text-primary-ink hover:underline">
                       {m.citation.url.replace("https://", "")}
@@ -397,7 +397,7 @@ export function SentimentPanel({ d }: { d: D<"sentiment"> }) {
               </li>
             ))}
         </ul>
-        <p className="mt-2 text-[12px] text-muted">Negative cell rate {fmtPct(d.negative_cell_rate, 1)} — an alert fires at 5% with at least 30 answers.</p>
+        <p className="mt-2 text-xs/inherit text-muted">Negative cell rate {fmtPct(d.negative_cell_rate, 1)} — an alert fires at 5% with at least 30 answers.</p>
       </section>
     </div>
   );

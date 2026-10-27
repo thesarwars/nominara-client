@@ -14,6 +14,11 @@ export default defineConfig({
     trace: "on-first-retry",
     launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {},
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    // STORY-087b: the pixel-identity screenshots read data the demo server holds in memory, and other specs mutate it (a scheduled
+    // downgrade, debited credits). They run FIRST, on the fresh server state, and every other spec waits for them.
+    { name: "pixels", testMatch: "design-literal-sweep-visual.spec.ts", snapshotPathTemplate: "{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}-chromium{-platform}{ext}", use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", testIgnore: ["api-mode/**", "design-literal-sweep-visual.spec.ts"], dependencies: ["pixels"], use: { ...devices["Desktop Chrome"] } },
+  ],
   webServer: process.env.E2E_BASE_URL ? undefined : { command: "pnpm dev", url: "http://localhost:3000", reuseExistingServer: true, timeout: 120_000 },
 });

@@ -16,7 +16,7 @@ export function SupportBanner({ ws, tz = "UTC" }: { ws: string | null; tz?: stri
   if (active.length === 0) return null;
   const g = active[0]!;
   return (
-    <div role="status" className="flex flex-wrap items-center gap-2 bg-warn-bg px-4 py-1.5 text-[12px] text-warn">
+    <div role="status" className="flex flex-wrap items-center gap-2 bg-warn-bg px-4 py-1.5 text-xs/inherit text-warn">
       <Icon name="shield" size={13} />
       <span>
         Support access is active — {GRANT_SCOPE_LABEL[g.scope]}, {grantAccessLabel(g)} — until{" "}

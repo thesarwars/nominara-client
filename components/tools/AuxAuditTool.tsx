@@ -34,12 +34,12 @@ export function AuxAuditTool() {
     onSettled: () => ws && qc.invalidateQueries({ queryKey: qk.toolRuns(ws) }),
   });
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="AUX Audit" question="Can AI agents fetch, parse, and fit this site?" />
       <form className="space-y-3 rounded-lg border border-line bg-surface p-4" onSubmit={(e) => e.preventDefault()}>
-        <label className="block text-[13px]">
+        <label className="block text-ui">
           <span className="mb-1 block text-fg-2">URL</span>
-          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com/pricing" className="h-9 w-full rounded-md border border-line bg-surface px-3 text-[13px] text-fg focus:border-primary focus:outline-none" />
+          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com/pricing" className="h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => audit.mutate({ mode: "site_files", credits: 0 })} disabled={audit.isPending || !url.trim()}>
@@ -48,14 +48,14 @@ export function AuxAuditTool() {
           <Button variant="primary" onClick={() => audit.mutate({ mode: "full", credits: band.credits })} disabled={audit.isPending || !url.trim()}>
             Full audit — {priceLabel(band.credits)} up to 25 pages
           </Button>
-          <span className="text-[12px] text-muted">34 rules, raw and rendered, every copy-ready patch included. Beyond 25 pages, 1 credit per page — you confirm first.</span>
+          <span className="text-xs/inherit text-muted">34 rules, raw and rendered, every copy-ready patch included. Beyond 25 pages, 1 credit per page — you confirm first.</span>
         </div>
-        <p className="text-[12px] text-muted">An unverified domain is audited on the URL you give plus its site files, and the rules that need ownership are named. Verifying is free and takes minutes.</p>
+        <p className="text-xs/inherit text-muted">An unverified domain is audited on the URL you give plus its site files, and the rules that need ownership are named. Verifying is free and takes minutes.</p>
       </form>
       {audit.error instanceof ApiError && audit.error.problem.code !== "price_changed" && <Refusal problem={audit.error.problem} tz={tz} />}
       {audit.data && <RunResult run={audit.data} tz={tz} />}
       <Modal open={repriced !== null} onOpenChange={(o) => !o && setRepriced(null)} title="Confirm the price" description="This site has more than 25 key pages.">
-        <div className="space-y-3 text-[13px]">
+        <div className="space-y-3 text-ui">
           <p className="text-fg">The full audit costs {priceLabel(repriced ?? 0)} for this site.</p>
           <div className="flex justify-end gap-2">
             <Button onClick={() => setRepriced(null)}>Cancel</Button>
