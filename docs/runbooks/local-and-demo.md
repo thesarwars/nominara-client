@@ -5,7 +5,7 @@ Everything runs on localhost. Work lands on `main` through a pull request.
 | What | Port | Started by |
 |---|---|---|
 | App | 3000 | `pnpm dev` |
-| nominara-api HTTP API | 4000 | `docker compose up -d` in `../nominara-api` |
+| nominara-api HTTP API | 4000 | `pnpm dev:stack` here, or `pnpm dev:up` in `../nominara-api` |
 | nominara-api realtime gateway (`/rt`) | 3001 | same |
 
 ## 1. Toolchain and the API client
@@ -23,9 +23,35 @@ Demo sign-in: `demo@nominara.test` + any 8 digits, or the passkey button.
 
 ## 3. Against a local nominara-api
 
+One command (STORY-004), with Docker running and nominara-api cloned at `../nominara-api`
+(`NOMINARA_API_DIR` overrides the path):
+
 ```bash
-cd ../nominara-api && cp .env.example .env    # fill the REPLACE_… values; OTP_DEV_LOG_CODES=true
-docker compose up -d --build
+pnpm dev:stack            # flags passed to the API: --no-build, --reset
+```
+
+It runs `pnpm dev:up` in nominara-api (installs, writes `.env` with locally generated secrets and no
+vendor credentials, `docker compose up`, waits for `/health/ready`, seeds three synthetic tenants),
+regenerates and builds `@nominara/client`, installs here (re-copying the client with `--force` only when
+the installed copy differs from the fresh build), writes the three api-mode keys into `.env.local`
+(other lines are kept), and starts `next dev`. Ports follow the API stack: `API_PORT` /
+`GATEWAY_HOST_PORT` from the shell, else nominara-api's `.env`, else 4000 / 3001.
+
+Seeded sign-ins (email OTP; the code is printed by `docker compose logs api` in `../nominara-api`):
+
+| Email | Workspace | Plan |
+|---|---|---|
+| `owner-starter@nominara.test` | Synthetic Starter Co | starter |
+| `owner-growth@nominara.test` | Synthetic Growth Co | growth |
+| `owner-business@nominara.test` | Synthetic Business Co | business |
+
+Start over: `pnpm dev:stack --reset` (drops, re-migrates and re-seeds the API database).
+
+By hand, the same steps:
+
+```bash
+cd ../nominara-api && pnpm dev:up             # or: cp .env.example .env (fill REPLACE_…), docker compose up -d --build
+pnpm client:generate && pnpm --dir client build
 cd ../app-fnt-dev && cp .env.example .env.local
 ```
 
