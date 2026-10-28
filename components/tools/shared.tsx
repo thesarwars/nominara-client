@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Problem } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
+import { problemMessage } from "@/lib/api/errors";
 import { fmtCredits, fmtDateTime, fmtInt } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
@@ -103,7 +104,7 @@ export function Refusal({ problem, tz }: { problem: Problem; tz: string }) {
     );
   return (
     <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-ui text-critical">
-      {problem.message}
+      {problemMessage(problem)}
     </p>
   );
 }

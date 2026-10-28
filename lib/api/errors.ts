@@ -1,12 +1,18 @@
 import { NOT_AVAILABLE_REASON } from "./availability";
+import { RETENTION_COPY } from "@/lib/copy/metrics";
 import type { ApiResult, Problem, WalletHeaders } from "./contract";
+
+/** The words a screen shows for a problem: the client's own copy for `retention_exceeded` (507), the server's message otherwise. */
+export function problemMessage(problem: Problem): string {
+  return problem.code === "retention_exceeded" ? RETENTION_COPY.exceeded : problem.message;
+}
 
 /** Thrown into TanStack Query from an `ok: false` ApiResult, keeping the typed problem. */
 export class ApiError extends Error {
   readonly status: number;
   readonly problem: Problem;
   constructor(status: number, problem: Problem) {
-    super(problem.message);
+    super(problemMessage(problem));
     this.status = status;
     this.problem = problem;
   }
