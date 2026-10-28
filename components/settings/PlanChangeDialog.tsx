@@ -7,7 +7,7 @@ import { unwrap } from "@/lib/api/errors";
 import { changePlan, previewPlanChange } from "@/lib/api/settings";
 import { entitlementLabel } from "@/lib/billing/plan-rows";
 import { fmtChangeDate, fmtMoney, newPlanChangeKey, pausedPromptTotal, previewView, refusalOf, type InformationalExcess, type Refusal, type StructuralExcess } from "@/lib/billing/plan-change";
-import { PLAN_CHANGE_COPY as COPY } from "@/lib/copy/metrics";
+import { PLAN_CHANGE_COPY as COPY, RETENTION_COPY } from "@/lib/copy/metrics";
 import { fmtInt, fmtUtc } from "@/lib/format";
 import { PLAN_NAME, TIERS, type Tier } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
@@ -199,6 +199,7 @@ function Summary({ view, current, planName, timeZone }: { view: ReturnType<typeo
           </ul>
         </div>
       )}
+      {view.lost.some((x) => x.kind === "retention_shortened") && <p>{RETENTION_COPY.behaviour}</p>}
       {view.creditsKept && <p>{COPY.purchasedKept}</p>}
       {view.kind === "blocked" && <p className="font-medium text-fg">{COPY.reduceFirst}</p>}
     </div>

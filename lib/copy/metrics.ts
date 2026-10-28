@@ -113,6 +113,18 @@ export type MetricKey = Exclude<
   | "blend_includes_demo"
 >;
 
+/**
+ * STORY-077 slice B: the retention behaviour as built. A plan change that shortens retention emails, per project, what will be
+ * purged and when; the first purge waits until day 15 after the change. No export and no in-app notice is offered (owner
+ * decision 7), so nothing here may promise either.
+ */
+export const RETENTION_COPY = {
+  behaviour:
+    "When a plan change shortens retention, we email you what will be purged from each project and when. The first purge waits until day 15 after the change; until then your previous plan’s windows apply.",
+  /** The `507 retention_exceeded` problem: the requested window starts before the data the plan keeps. */
+  exceeded: "That time range goes back further than your plan keeps data. Choose a shorter timeframe or a more recent range.",
+} as const;
+
 /** A plan change, after the operator returns from Stripe's hosted Checkout. The plan changes only on the verified webhook. */
 export const CHECKOUT_RETURN_COPY = {
   confirming: "Payment received. Confirming your plan change with billing; this page updates by itself, usually within a minute.",

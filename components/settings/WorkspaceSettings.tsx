@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { unwrap } from "@/lib/api/errors";
 import { deleteWorkspace, updateWorkspace } from "@/lib/api/settings";
+import { RETENTION_COPY } from "@/lib/copy/metrics";
 import { fmtDate } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { ent, useWorkspaceDetail } from "@/lib/session";
@@ -127,7 +128,7 @@ export function WorkspaceSettings() {
       </Section>
       <Section title="Retention" subtitle="Set by your plan">
         <p className="text-ui text-fg-2">
-          Raw answers are kept {typeof raw === "number" ? `${raw} days` : String(raw ?? "—")}; daily rollups {typeof rollups === "number" ? `${rollups} days` : String(rollups ?? "—").replace(/_/g, " ")}. A shorter retention after a downgrade is announced 14 days ahead.
+          Raw answers are kept {typeof raw === "number" ? `${raw} days` : String(raw ?? "—")}; daily rollups {typeof rollups === "number" ? `${rollups} days` : String(rollups ?? "—").replace(/_/g, " ")}. {RETENTION_COPY.behaviour}
         </p>
       </Section>
       <Section title="Scoring weights" subtitle="Visibility Score composition">

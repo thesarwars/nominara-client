@@ -15,6 +15,7 @@ vi.mock("@/components/shell/useShell", () => ({ useShell: () => shell }));
 import * as settings from "@/lib/api/settings";
 import * as projectsApi from "@/lib/api/projects";
 import { PlanChangeDialog } from "@/components/settings/PlanChangeDialog";
+import { RETENTION_COPY } from "@/lib/copy/metrics";
 
 const s = vi.mocked(settings);
 const onOpenChange = vi.fn();
@@ -339,5 +340,23 @@ describe("STORY-184 dialog: keyboard", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(onOpenChange).toHaveBeenCalledWith(false);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open it" })));
+  });
+});
+
+describe("STORY-077 slice B: retention deferral in the downgrade confirmation", () => {
+  it("STORY-077 B: a downgrade that shortens retention states the 15-day deferral once, next to the retention row", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, exceeds: [{ kind: "retention_shortened", key: "retention.raw_captures_days", from_days: 180, to_days: 90 }] }) as never);
+    const dialog = await openDialog("starter");
+    await within(dialog).findByText(/180 days.*90 days/);
+    expect(dialog.textContent).toContain(RETENTION_COPY.behaviour);
+    expect(dialog.textContent!.split(RETENTION_COPY.behaviour).length).toBe(2);
+    expect(dialog.textContent).not.toMatch(/export|14 days/i);
+  });
+
+  it("STORY-077 B: a downgrade that shortens nothing says nothing about retention purges", async () => {
+    s.previewPlanChange.mockResolvedValue(ok({ ...DOWNGRADE, exceeds: [{ kind: "feature_lost", key: "exports.csv" }] }) as never);
+    const dialog = await openDialog("starter");
+    await within(dialog).findByText(/no longer included/i);
+    expect(dialog.textContent).not.toContain(RETENTION_COPY.behaviour);
   });
 });
