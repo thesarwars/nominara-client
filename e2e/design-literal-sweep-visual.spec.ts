@@ -55,11 +55,38 @@ function volatile(page: Page, route: string) {
  * Time-of-day text becomes 00:00 and a month-day becomes "Mon 00" (see volatile above; a date derived from the server's now flips at local midnight). The credit chip's number comes from the demo wallet, which other specs in a full
  * run debit (shared server state), so it is pinned to the baseline's figure. The chip's own type, padding and colour are still compared.
  */
-async function pinVolatileText(page: Page) {
-  await page.addInitScript(() => {
+async function pinVolatileText(page: Page, sparkTails: Record<string, number[]>) {
+  await page.addInitScript((tails) => {
     const TIME = /\b\d{1,2}:\d{2}\b/g;
     const DAY = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b/g;
+    const pinSparklines = () => {
+      for (const line of document.querySelectorAll('svg[width="40"][height="16"] > polyline[stroke="var(--n-ramp-1)"]')) {
+        const slug = line.closest("li")?.querySelector('a[href^="/p/"]')?.getAttribute("href")?.split("/")[2];
+        const values = slug ? tails[slug] : undefined;
+        if (!values) continue;
+        const lo = Math.min(...values);
+        const hi = Math.max(...values);
+        const pts = values.map((v, i) => `${(i / (values.length - 1)) * 40},${14 - ((v - lo) / Math.max(hi - lo, 0.1)) * 12}`).join(" ");
+        if (line.getAttribute("points") !== pts) line.setAttribute("points", pts);
+      }
+    };
     const pin = () => {
+      pinSparklines();
+      // The report preview (components/reports/ReportPreview.tsx) carries two more server-clock values: the footer's "Data through <ISO date>" (the server's
+      // today) and the Growth Map line's window start and end ("88.8 → 85.7": the series is keyed by the server's day, so both ends move daily). All pinned to the
+      // 2026-10-27 baseline's figures; the headline Visibility Score and the sidebar scores above are NOT pinned and must still match.
+      for (const el of document.querySelectorAll("p.tnum")) {
+        if (!/over the window/.test(el.textContent ?? "")) continue;
+        const first = [...el.childNodes].find((c) => c.nodeType === 3 && /^\d+\.\d$/.test(c.textContent ?? ""));
+        if (first && first.textContent !== "88.8") first.textContent = "88.8";
+        const last = [...el.childNodes].reverse().find((c) => c.nodeType === 3 && /^\d+\.\d$/.test(c.textContent ?? ""));
+        if (last && last !== first && last.textContent !== "85.7") last.textContent = "85.7";
+      }
+      for (const el of document.querySelectorAll("p")) {
+        if (!(el.textContent ?? "").startsWith("Data through ")) continue;
+        const date = [...el.childNodes].find((c) => c.nodeType === 3 && /^\d{4}-\d{2}-\d{2}$/.test(c.textContent ?? ""));
+        if (date && date.textContent !== "2026-10-27") date.textContent = "2026-10-27";
+      }
       const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const next = (n.textContent ?? "").replace(TIME, "00:00").replace(DAY, "$1 00");
@@ -69,16 +96,30 @@ async function pinVolatileText(page: Page) {
       const digits = chip && [...chip.childNodes].find((c) => c.nodeType === 3 && /^[\d,]+$/.test(c.textContent ?? ""));
       if (digits && digits.textContent !== "1,462") digits.textContent = "1,462";
     };
-    new MutationObserver(pin).observe(document, { subtree: true, childList: true, characterData: true });
-  });
+    new MutationObserver(pin).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["points"] });
+  }, sparkTails);
 }
+/**
+ * The sidebar's per-project MicroSpark (components/shell/Sidebar.tsx: aria-hidden <svg width=40 height=16><polyline stroke=ramp-1>) draws the last six points
+ * of `sparkline_30d`, which the demo server derives from ITS clock: each point is keyed by the server's UTC day (hash of project|day), and the last point
+ * exists only once the server's clock has passed the project's seeded last run. The baselines were captured on 2026-10-27, so on any other day the polyline
+ * differs. The sidebar is server-rendered, so the response cannot be intercepted, and a mask cannot be used (baselines embed the mask they were taken with and
+ * the sidebar was unmasked then). So pinVolatileText sets each sidebar polyline's `points` to exactly what the demo server computed for 2026-10-27 (obtained by
+ * running summaryRow() with the server clock set to that day), using the component's own formula. Only that attribute changes: the svg's size and position and
+ * the stroke are still rendered and compared.
+ */
+const PINNED_SPARKLINE_TAIL: Record<string, number[]> = {
+  "hubspot-crm": [71, 71, 71.7, 72.5, 73.3, 71.7],
+  "stripe-payments": [85.7, 86.3, 87.3, 87.7, 86.8, 85.7],
+  "zendesk-service-hub": [60.5, 60.6, 59.2, 61.1, 60.2, 59.2],
+};
 const shot = { fullPage: true, animations: "disabled", caret: "hide", maxDiffPixels: 0 } as const;
 
 test.describe("STORY-087b: the literal sweep changes no rendered pixel", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-10-26T12:00:00Z"));
-    await pinVolatileText(page);
+    await pinVolatileText(page, PINNED_SPARKLINE_TAIL);
   });
 
   for (const route of PUBLIC_ROUTES) {
