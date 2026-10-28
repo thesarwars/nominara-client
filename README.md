@@ -25,7 +25,16 @@ Sign in with a passkey, or with `demo@nominara.test` and any 8-digit code, to op
 Apex Marketing Group workspace (Business plan, three projects). Use **Sign up** to walk through
 onboarding with a fresh account. Restart `pnpm dev` to reset the demo.
 
-Against a real API: set `NEXT_PUBLIC_NOMINARA_DATA=api`, `NOMINARA_API_URL` and
+Against a real API, one command (Docker running, nominara-api cloned next to this repo):
+
+```bash
+pnpm dev:stack   # nominara-api `pnpm dev:up` (generated .env, compose, three seeded tenants),
+                 # builds @nominara/client, writes .env.local for api mode, starts next dev
+```
+
+Sign in with email OTP as `owner-starter@nominara.test`, `owner-growth@nominara.test` or
+`owner-business@nominara.test`; the code is in `docker compose logs api` (run in `../nominara-api`).
+Or by hand: set `NEXT_PUBLIC_NOMINARA_DATA=api`, `NOMINARA_API_URL` and
 `NEXT_PUBLIC_NOMINARA_GATEWAY_URL` (see `.env.example` and `docs/runbooks/local-and-demo.md`).
 
 ## Checks
