@@ -120,9 +120,9 @@ export type MetricKey = Exclude<
  */
 export const RETENTION_COPY = {
   behaviour:
-    "When a plan change shortens retention, we email you what will be purged from each project and when. The first purge waits until day 15 after the change; until then your previous plan’s windows apply.",
-  /** The `507 retention_exceeded` problem: the requested window starts before the data the plan keeps. */
-  exceeded: "That time range goes back further than your plan keeps data. Choose a shorter timeframe or a more recent range.",
+    "When a plan change shortens retention, we email your billing contact what will be purged from each project and when. The first purge waits until day 15 after the change; until then your previous plan’s windows apply.",
+  /** The `507 retention_exceeded` problem, as the client can receive it: one stored answer (GET /results/{id}, /raw, /reparse) older than the plan keeps. */
+  exceeded: "This answer is older than your plan keeps raw answers.",
 } as const;
 
 /** A plan change, after the operator returns from Stripe's hosted Checkout. The plan changes only on the verified webhook. */

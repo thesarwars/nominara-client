@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RETENTION_COPY } from "@/lib/copy/metrics";
 import { ApiError, problemMessage } from "@/lib/api/errors";
 import type { Problem } from "@/lib/api/contract";
-import { Refusal } from "@/components/tools/shared";
 
 /**
  * STORY-077 slice B, client copy. The behaviour as built: a plan change that shortens retention sends an email listing, per
@@ -28,7 +27,7 @@ const problem = (code: Problem["code"], message = "server words"): Problem => ({
 describe("STORY-077 retention copy", () => {
   it("STORY-077 B: the settings sentence states the real behaviour (email, per project, day 15, previous windows) and promises no export or in-app notice", () => {
     const t = RETENTION_COPY.behaviour;
-    expect(t).toMatch(/email/i);
+    expect(t).toMatch(/email your billing contact/i);
     expect(t).toMatch(/each project/i);
     expect(t).toMatch(/day 15/i);
     expect(t).toMatch(/previous plan/i);
@@ -55,13 +54,8 @@ describe("STORY-077 retention copy", () => {
   });
 
   it("STORY-077 B: the 507 copy names the cause and the way out, with no export and no causal language", () => {
-    expect(RETENTION_COPY.exceeded).toMatch(/goes back further than your plan keeps/i);
-    expect(RETENTION_COPY.exceeded).toMatch(/shorter timeframe|more recent/i);
+    expect(RETENTION_COPY.exceeded).toMatch(/older than your plan keeps/i);
+    expect(RETENTION_COPY.exceeded).not.toMatch(/timeframe|range/i);
     expect(RETENTION_COPY.exceeded).not.toMatch(/export|download|caused|because of|error/i);
-  });
-
-  it("STORY-077 B: the shared refusal panel shows the 507 copy", () => {
-    render(<Refusal problem={problem("retention_exceeded")} tz="UTC" />);
-    expect(screen.getByRole("alert").textContent).toBe(RETENTION_COPY.exceeded);
   });
 });

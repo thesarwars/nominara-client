@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import type { Displacement, ReparseDiff } from "@/lib/api/contract";
-import { ApiError, unwrap } from "@/lib/api/errors";
+import { ApiError, problemMessage, unwrap } from "@/lib/api/errors";
 import { isSafeRawUrl } from "@/lib/api/safe-url";
 import { IS_DEMO } from "@/lib/env";
 import { getRawUrl, getResult, reparseResult } from "@/lib/api/prompts";
@@ -65,7 +65,10 @@ export function LiveAnswerDrawer({
     setRawBusy(true);
     try {
       const r = await getRawUrl(resultId!);
-      if (!r.ok) return rawFailed(r.status === 404 ? "No raw response is stored for this answer" : "The raw response could not be opened", r.error.message);
+      if (!r.ok) {
+        const title = r.status === 404 ? "No raw response is stored for this answer" : r.status === 507 ? "This answer is past your plan’s retention" : "The raw response could not be opened";
+        return rawFailed(title, problemMessage(r.error));
+      }
       const url = r.data.url;
       if (!isSafeRawUrl(url, IS_DEMO)) return rawFailed("The raw response could not be opened", "The link was not a safe address.");
       const w = window.open(url, "_blank");
