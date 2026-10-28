@@ -11,7 +11,8 @@ import { accessTokenEntV, API, nextPlanUp, planSet, signInWithOtp, type Workspac
  *
  * One plan change (`pnpm plan:set`, the operator path) makes both sessions stale: session A is probed on the wire, session B is
  * driven through the UI. Wire probes go straight to the API, not through the app's proxy: the proxy refreshes once on a 401, which would
- * hide a regression in the recovery routes.
+ * hide a regression in the recovery routes. So the deadlock itself is pinned by session A's direct calls to `/workspaces` and `switch`;
+ * session B recovers through `/v1/auth/refresh` (which re-mints the current ent_v since STORY-170) and only proves the UI is not locked out.
  *
  * Needs a seeded stack (docs/runbooks/local-and-demo.md section 3a). The owner is owner-starter@nominara.test, the lowest tier, so
  * the plan change is an upgrade; `pnpm dev:up --reset` in the api checkout restores the starting plan.
@@ -84,7 +85,7 @@ test.describe.serial("STORY-153 AC7: a plan change mid-session does not lock the
     expect(entitlements.status()).toBe(200);
   });
 
-  test("STORY-153 AC7: the second, untouched session is not locked out: the dashboard renders in the workspace under the new plan", async () => {
+  test("STORY-153 AC7: the second, untouched session is not locked out (it recovers via /v1/auth/refresh): the dashboard renders in the workspace under the new plan", async () => {
     await b.page.goto("/");
     await expect(b.page).not.toHaveURL(/onboarding\/auth/u);
     await expect(b.page.getByText(workspace.name).locator("visible=true").first()).toBeVisible({ timeout: 30_000 });
