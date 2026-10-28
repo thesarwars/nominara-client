@@ -21,6 +21,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:api-mode": "playwright test -c playwright.api-mode.config.ts",
+    "test:e2e:api": "playwright test -c playwright.api-stack.config.ts",
     "gate": "pnpm lint && pnpm typecheck && pnpm check:forwarded-for && pnpm check:client-pin && pnpm test && pnpm build"
   },
   "dependencies": {
