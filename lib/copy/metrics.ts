@@ -275,3 +275,8 @@ export const GROWTH_MAP_COPY = {
   scoringVersionChange: (from: string, to: string, date: string) =>
     `Scoring version changed from ${from} to ${to} on ${date}. Values either side of the line were scored by different versions.`,
 } as const;
+
+/** Goal panel copy (STORY-094). A goal's `cells` counts planned prompt × engine cells, each settling as one stored answer (answer_captures) — the UI's existing word for a cell is "answers". */
+export const GOAL_COPY = {
+  basedOn: (baseline: number, now: number) => ` · based on ${baseline} answers at baseline and ${now} now`,
+} as const;

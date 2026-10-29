@@ -16,11 +16,16 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
   useParams: () => ({ project: "acme" }),
 }));
-const data = vi.hoisted(() => ({ tasks: [] as unknown[], goals: [] as unknown[] }));
+const data = vi.hoisted(() => ({ tasks: [] as unknown[], goals: [] as unknown[], completed: [] as string[] }));
 vi.mock("@/lib/api/tasks", async (orig) => ({
   ...(await orig<object>()),
   listTasks: async () => ({ ok: true, data: data.tasks, wallet: null }),
   listGoals: async () => ({ ok: true, data: data.goals, wallet: null }),
+  completeTask: async (id: string) => {
+    data.completed.push(id);
+    data.tasks = (data.tasks as { task_id: string }[]).map((t) => (t.task_id === id ? { ...t, status: "done", completed_at: "2026-10-20T00:00:00Z" } : t));
+    return { ok: true, data: { task: data.tasks[0], verification: { at_48h: "2026-10-22T00:00:00Z", at_14d: "2026-11-03T00:00:00Z" } }, wallet: null };
+  },
   getTaskEvents: async () => ({ ok: true, data: [], wallet: null }),
 }));
 vi.mock("@/lib/api/workspaces", async (orig) => ({ ...(await orig<object>()), listMembers: async () => ({ ok: true, data: [{ user_id: "u1", name: "Ada", email: "a@x.test", role: "editor" }], wallet: null }) }));
@@ -45,6 +50,7 @@ beforeEach(() => {
   nav.replace.mockClear();
   data.tasks = [];
   data.goals = [];
+  data.completed = [];
 });
 afterEach(cleanup);
 
@@ -66,6 +72,16 @@ describe("STORY-094 Action Plan", () => {
     await screen.findByText("Allow GPTBot");
     const link = screen.getByRole("link", { name: "AUX finding" });
     expect(link.getAttribute("href")).toBe("/p/acme/aux?finding=AUX-R-001");
+  });
+
+  it("STORY-094-P19 FR-AP-UI-05: completing a task calls complete, then the row shows the pinned milestone and that it is re-measured at +48 h and +14 d", async () => {
+    nav.search = "status=all";
+    data.tasks = [taskFromServed(served({ status: "in_progress" }))];
+    wrap();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
+    await screen.findByText(/re-measured at \+48 h and \+14 d/);
+    expect(data.completed).toEqual(["t1"]);
+    expect(screen.getByText(/pinned/)).toBeTruthy();
   });
 
   it("STORY-094-P14b: a manual task has no analytic record, so no evidence link is invented", async () => {

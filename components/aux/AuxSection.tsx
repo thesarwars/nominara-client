@@ -148,8 +148,8 @@ export function AuxSection() {
   const all = findings.data ?? [];
   const openRows = all.filter((f) => OPEN.includes(f.status));
   // Ordered by impact whenever the API serves one for every open finding; otherwise by severity, and the heading says so rather than claiming impact.
-  const byImpact = openRows.length > 0 && openRows.every((f) => f.impact_score !== undefined);
-  const open = openRows.sort((a, b) => (byImpact ? b.impact_score! - a.impact_score! : 0) || SEV_RANK[a.severity] - SEV_RANK[b.severity] || (b.impact_score ?? 0) - (a.impact_score ?? 0) || b.affected_pages - a.affected_pages);
+  const byImpact = openRows.length > 0 && openRows.every((f) => typeof f.impact_score === "number");
+  const open = openRows.sort((a, b) => (byImpact ? (b.impact_score as number) - (a.impact_score as number) : 0) || SEV_RANK[a.severity] - SEV_RANK[b.severity] || (b.impact_score ?? 0) - (a.impact_score ?? 0) || b.affected_pages - a.affected_pages);
   const suppresses = new Map<string, string[]>();
   for (const a of rendering.data?.blended.attributes ?? []) if (a.cause) suppresses.set(a.cause.rule_code, [...(suppresses.get(a.cause.rule_code) ?? []), a.attribute]);
   const wont = all.filter((f) => f.status === "wont_fix");
@@ -337,8 +337,8 @@ export function AuxSection() {
                             {f.fix ?? f.guidance?.summary}
                             {!f.fix && f.guidance && f.guidance.steps.length > 0 && (
                               <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-                                {f.guidance.steps.map((st) => (
-                                  <li key={st}>{st}</li>
+                                {f.guidance.steps.map((st, i) => (
+                                  <li key={`${i}-${st}`}>{st}</li>
                                 ))}
                               </ol>
                             )}

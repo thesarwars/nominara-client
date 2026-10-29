@@ -10,7 +10,7 @@ import { getTopics } from "@/lib/api/projects";
 import { completeTask, createGoal, createTask, listGoals, listTasks, updateTask } from "@/lib/api/tasks";
 import { listMembers } from "@/lib/api/workspaces";
 import { evidenceHref } from "@/lib/api/task-model";
-import { METRIC_COPY } from "@/lib/copy/metrics";
+import { GOAL_COPY, METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate } from "@/lib/format";
 import { qk, STALE } from "@/lib/query/keys";
@@ -177,7 +177,7 @@ export function PlanSection() {
                 </span>
                 <span className="tnum text-ui font-medium text-fg">{progress === null ? "—" : `${Math.round(progress)}%`}</span>
                 <span className="tnum text-ui text-fg-2">
-                  {goal.kind === "topic_authority" ? "Visibility on this topic" : "Visibility Score"} {goal.baseline?.value ?? "—"} → {goal.current?.value ?? "—"} (target {goal.target.target_value}) · {goal.tasks_done} of {goal.tasks_total} tasks done{goal.baseline?.cells != null && goal.current?.cells != null ? ` · based on ${goal.baseline.cells} answers at baseline and ${goal.current.cells} now` : ""}{goal.sample_state === "insufficient" ? " · not enough answers yet to show progress" : ""}
+                  {goal.kind === "topic_authority" ? "Visibility on this topic" : "Visibility Score"} {goal.baseline?.value ?? "—"} → {goal.current?.value ?? "—"} (target {goal.target.target_value}) · {goal.tasks_done} of {goal.tasks_total} tasks done{goal.baseline?.cells != null && goal.current?.cells != null ? GOAL_COPY.basedOn(goal.baseline.cells, goal.current.cells) : ""}{goal.sample_state === "insufficient" ? " · not enough answers yet to show progress" : ""}
                 </span>
               </div>
               {goalTasks.length > 0 && (

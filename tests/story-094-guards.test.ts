@@ -22,8 +22,20 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 /** Causal phrasing about a measured change: forbidden in task, milestone, plan and AUX copy (FR-AP-UI-05, NFR-ANL-05). */
 export const CAUSAL = /\bcaus(?:ed|es|ing|e of)\b|because of|\bas a result of\b|\bresulted in\b|\bled to\b|\bthanks to\b|\bdriven by (?:your|this|the) (?:fix|task|change)\b|\bthis (?:fix|task|change) (?:improved|raised|lifted|boosted|increased)\b/i;
 
-/** Every file whose strings can reach a task, a milestone or a finding. */
-const COPY_SURFACES = ["lib/copy/metrics.ts", "lib/api/task-model.ts", ...files("components/plan"), ...files("components/aux"), "components/patch/PatchBlock.tsx"];
+/**
+ * Scan by default: every .ts/.tsx under components/ and lib/ is a copy surface, so a new surface is covered without anyone
+ * remembering to list it. Comments are stripped (they are not rendered). Exclusions are justified here and nowhere else.
+ */
+const EXCLUDED: Record<string, string> = {
+  "lib/demo/tools.ts": "simulated third-party engine answer text, not Nominara impact copy",
+};
+export function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+}
+export function causalOffenders(paths: string[], readFn: (p: string) => string): string[] {
+  return paths.filter((f) => !(f in EXCLUDED) && CAUSAL.test(stripComments(readFn(f))));
+}
+const COPY_SURFACES = [...files("components"), ...files("lib")].filter((f) => !/\.(test|spec)\.tsx?$/.test(f));
 
 describe("STORY-094 guards", () => {
   it("STORY-094-G21 FR-AP-UI-05: the causal-phrasing matcher rejects causal task copy and passes the observational caveat", () => {
@@ -32,8 +44,17 @@ describe("STORY-094 guards", () => {
   });
 
   it("STORY-094-G21b FR-AP-UI-05: no task, milestone, plan or AUX copy asserts causation", () => {
-    const offenders = COPY_SURFACES.filter((f) => CAUSAL.test(read(f)));
-    expect(offenders).toEqual([]);
+    expect(COPY_SURFACES).toContain("lib/charts/MilestonePin.tsx");
+    expect(COPY_SURFACES).toContain("lib/demo/tasks.ts");
+    expect(causalOffenders(COPY_SURFACES, read)).toEqual([]);
+  });
+
+  it("STORY-094-G21c FR-AP-UI-05: the scan reports a causal string planted in a surface outside any fixed list, and ignores comments", () => {
+    const planted = (p: string) => (p === "lib/charts/MilestonePin.tsx" ? `${read(p)}\nconst x = "This fix caused +6.4";` : read(p));
+    expect(causalOffenders(COPY_SURFACES, planted)).toEqual(["lib/charts/MilestonePin.tsx"]);
+    const demoTitle = (p: string) => (p === "lib/demo/tasks.ts" ? `${read(p)}\nconst t = { title: "Visibility rose because of this task" };` : read(p));
+    expect(causalOffenders(COPY_SURFACES, demoTitle)).toEqual(["lib/demo/tasks.ts"]);
+    expect(causalOffenders(["x.ts"], () => "// this caused it\n/* led to */\nconst a = 1;")).toEqual([]);
   });
 
   it("STORY-094-G13 FR-AP-UI-01: no manual-ordering field exists anywhere in the client's task code", () => {
