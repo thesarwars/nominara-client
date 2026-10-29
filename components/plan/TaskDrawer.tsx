@@ -7,7 +7,7 @@ import type { Goal } from "@/lib/api/contract";
 import type { MemberRow, Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { addComment, completeTask, getTaskEvents, updateTask } from "@/lib/api/tasks";
-import { actorLabel } from "@/lib/api/task-model";
+import { actorLabel, evidenceHref } from "@/lib/api/task-model";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -123,8 +123,8 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
                   Rule <span className="font-mono text-xs/inherit text-fg">{t.rule_code}</span> ·{" "}
                 </>
               ) : null}
-              {t.source.href ? (
-                <Link href={t.source.href} className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline">
+              {evidenceHref(t, base) ? (
+                <Link href={evidenceHref(t, base)!} className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline">
                   {t.source.label} <Icon name="arrowRight" size={12} />
                 </Link>
               ) : (
