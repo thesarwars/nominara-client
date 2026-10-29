@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -24,16 +25,28 @@ export const CAUSAL = /\bcaus(?:ed|es|ing|e of)\b|because of|\bas a result of\b|
 
 /**
  * Scan by default: every .ts/.tsx under components/ and lib/ is a copy surface, so a new surface is covered without anyone
- * remembering to list it. Comments are stripped (they are not rendered). Exclusions are justified here and nowhere else.
+ * remembering to list it. Only string, template and JSX text tokens are scanned, so comments (not rendered) are ignored. Exclusions are justified here and nowhere else.
  */
 const EXCLUDED: Record<string, string> = {
   "lib/demo/tools.ts": "simulated third-party engine answer text, not Nominara impact copy",
 };
-export function stripComments(src: string): string {
-  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+/**
+ * Rendered text is collected from the compiler's token tree, never by stripping comments with a regex: a regex cannot tell a
+ * glob such as "src/**\/*.ts" or a "//" inside a string from a real comment, and silently skips the copy after it.
+ */
+export function copyStrings(path: string, src: string): string[] {
+  const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const out: string[] = [];
+  const visit = (n: ts.Node): void => {
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) out.push(n.text);
+    else if (ts.isJsxText(n)) out.push(n.text);
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
 }
 export function causalOffenders(paths: string[], readFn: (p: string) => string): string[] {
-  return paths.filter((f) => !(f in EXCLUDED) && CAUSAL.test(stripComments(readFn(f))));
+  return paths.filter((f) => !(f in EXCLUDED) && copyStrings(f, readFn(f)).some((t) => CAUSAL.test(t)));
 }
 const COPY_SURFACES = [...files("components"), ...files("lib")].filter((f) => !/\.(test|spec)\.tsx?$/.test(f));
 
@@ -55,6 +68,18 @@ describe("STORY-094 guards", () => {
     const demoTitle = (p: string) => (p === "lib/demo/tasks.ts" ? `${read(p)}\nconst t = { title: "Visibility rose because of this task" };` : read(p));
     expect(causalOffenders(COPY_SURFACES, demoTitle)).toEqual(["lib/demo/tasks.ts"]);
     expect(causalOffenders(["x.ts"], () => "// this caused it\n/* led to */\nconst a = 1;")).toEqual([]);
+  });
+
+  it("STORY-094-G21d FR-AP-UI-05: causal copy after a glob or slash-bearing string is still found, and comment-looking text inside strings is not a comment", () => {
+    const afterGlob = 'const g = "src/**"; const t = "This fix caused +6.4"; const h = "**/*.ts";';
+    expect(causalOffenders(["x.ts"], () => afterGlob)).toEqual(["x.ts"]);
+    const afterSlashes = 'const g = "src//"; const t = "This fix caused +6.4";';
+    expect(causalOffenders(["y.tsx"], () => afterSlashes)).toEqual(["y.tsx"]);
+    const inJsx = "export const C = () => <p>Visibility rose because of this task</p>;";
+    expect(causalOffenders(["z.tsx"], () => inJsx)).toEqual(["z.tsx"]);
+    const tpl = "const t = `gain ${n} resulted in more`;";
+    expect(causalOffenders(["t.ts"], () => tpl)).toEqual(["t.ts"]);
+    expect(causalOffenders(["c.ts"], () => 'const g = "src/**/*.ts"; // this caused it\n/* led to */')).toEqual([]);
   });
 
   it("STORY-094-G13 FR-AP-UI-01: no manual-ordering field exists anywhere in the client's task code", () => {
