@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { BillingSettings } from "@/components/settings/BillingSettings";
 import { IntegrationsSettings } from "@/components/settings/IntegrationsSettings";
+import { PersonaSettings } from "@/components/settings/PersonaSettings";
 import { PlanSettings } from "@/components/settings/PlanSettings";
 import { SecuritySettings } from "@/components/settings/SecuritySettings";
 import { packReturnRedirect } from "@/lib/billing/pack-return";
@@ -16,6 +17,7 @@ const PANELS = {
   workspace: WorkspaceSettings,
   team: TeamSettings,
   security: SecuritySettings,
+  preferences: PersonaSettings,
   trust: TrustSettings,
   billing: BillingSettings,
   plan: PlanSettings,
