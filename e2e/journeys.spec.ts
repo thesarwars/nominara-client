@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { expectDemoTier } from "./helpers";
 
 async function signInDemo(page: Page) {
   await page.goto("/onboarding/auth?mode=sign_in");
@@ -13,6 +14,7 @@ async function signInDemo(page: Page) {
 
 test("Command Center: health strip, one summary request for the matrix, free tools say free", async ({ page }) => {
   await signInDemo(page);
+  await expectDemoTier(page); // STORY-145 AC5: this journey asserts a workspace WITH projects, so it declares the tier it runs on.
   await expect(page.getByText("Workspace health")).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(3);
   await expect(page.getByText("Schema Builder").locator("..").getByText("free")).toBeVisible();
