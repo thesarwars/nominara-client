@@ -43,6 +43,23 @@ export function fmtDate(iso: string | null | undefined, timeZone = "UTC"): strin
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "2-digit", timeZone }).format(new Date(iso));
 }
 
+/** Whole calendar days from `iso` to `now`, both read as dates in `timeZone`, so the age always agrees with the date `fmtDate` shows. */
+export function calendarDaysAgo(iso: string, timeZone = "UTC", now: number = Date.now()): number {
+  const day = (t: number) => {
+    const [y, m, d] = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).format(new Date(t)).split("-").map(Number);
+    return Date.UTC(y!, m! - 1, d!);
+  };
+  return Math.max(0, Math.round((day(now) - day(new Date(iso).getTime())) / 86_400_000));
+}
+
+/** "MMM DD, YYYY · Nd ago" (or "today") in the workspace timezone: a verification kept from an earlier fetch must not read like a fresh one. Empty for an absent date. */
+export function fmtVerifiedAge(iso: string | null | undefined, timeZone = "UTC", now: number = Date.now()): string {
+  if (!iso) return "";
+  const days = calendarDaysAgo(iso, timeZone, now);
+  const year = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone }).format(new Date(iso));
+  return `${fmtDate(iso, timeZone)}, ${year} · ${days === 0 ? "today" : `${days}d ago`}`;
+}
+
 export function fmtUtc(iso: string | null | undefined): string {
   return iso ? `${new Date(iso).toISOString().replace("T", " ").slice(0, 16)} UTC` : DASH;
 }

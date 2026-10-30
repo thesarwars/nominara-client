@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { renderableRecommendations } from "./recommendations";
 
 const path = (u: string) => {
   try {
@@ -207,7 +208,7 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
         <div className="border-b border-line p-4 lg:border-r lg:border-b-0">
           <h4 className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">Recommendations</h4>
           <ol className="space-y-3">
-            {d.recommendations.map((r) => (
+            {renderableRecommendations(d.recommendations).map((r) => (
               <li key={r.id} className={cx("rounded-md border px-3 py-2.5", r.present_in_content ? "border-ok/30 bg-ok-bg/40" : "border-line")}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="tnum grid size-5 place-items-center rounded-full bg-primary-soft text-2xs font-semibold text-primary-ink">{r.priority_rank}</span>
@@ -223,7 +224,7 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
                     ≈ +{r.projected_gain.toFixed(3)}
                   </span>
                 </div>
-                {r.corpus_doc_ratio !== undefined && <p className="mt-1 text-xs/inherit text-fg-2">In {fmtPct(r.corpus_doc_ratio)} of cited documents</p>}
+                {typeof r.corpus_doc_ratio === "number" && <p className="mt-1 text-xs/inherit text-fg-2">In {fmtPct(r.corpus_doc_ratio)} of cited documents</p>}
                 {r.rationale && <p className="mt-1 text-xs/inherit text-fg-2">{r.rationale}</p>}
                 {r.warning && (
                   <p className="mt-1.5 flex items-center gap-1.5 text-xs/inherit text-warn">
