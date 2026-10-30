@@ -29,7 +29,7 @@ export async function createTask(projectId: string, body: { title: string; kind?
 }
 
 /** Status, assignee, goal. There is no ordering field (FR-AP-UI-01); dismissal needs a reason. */
-export async function updateTask(taskId: string, body: { status?: Task["status"]; assignee?: string | null; goal_id?: string | null; due_date?: string | null; dismiss_reason?: string }): Promise<ApiResult<Task>> {
+export async function updateTask(taskId: string, body: { status?: UpdateTaskBody["status"]; assignee?: string | null; goal_id?: string | null; due_date?: string | null; dismiss_reason?: string }): Promise<ApiResult<Task>> {
   const wire: UpdateTaskBody = {
     ...(body.status !== undefined ? { status: body.status } : {}),
     ...(body.assignee !== undefined ? { assignee_id: body.assignee } : {}),
@@ -41,9 +41,13 @@ export async function updateTask(taskId: string, body: { status?: Task["status"]
   return r.ok ? { ...r, data: taskFromServed(r.data) } : r;
 }
 
-/** Captures the baseline, pins a milestone and, when the API schedules it, +48 h / +14 d verification (FR-AP-UI-05). `verification` is null when none is scheduled. */
-export async function completeTask(taskId: string): Promise<ApiResult<{ task: Task; verification: TaskCompletion["verification"] }>> {
-  const r = await settle<TaskCompletion>((await client()).POST("/v1/tasks/{id}/complete", { ...params({ id: taskId }), headers: { "Idempotency-Key": idempotencyKey("task-complete") } }));
+/**
+ * Captures the baseline, pins a milestone and, when the API schedules it, +48 h / +14 d verification (FR-AP-UI-05). `verification` is null when none is scheduled.
+ * A seeding task (playbook or source domain) is completed WITH the URL of the contribution (STORY-055): the task goes `in_review`, nothing is
+ * pinned yet (the milestone is null), and a job verifies the page. Without a `url` no body is sent, exactly as for any other task.
+ */
+export async function completeTask(taskId: string, url?: string): Promise<ApiResult<{ task: Task; verification: TaskCompletion["verification"] }>> {
+  const r = await settle<TaskCompletion>((await client()).POST("/v1/tasks/{id}/complete", { ...params({ id: taskId }), ...(url !== undefined ? { body: { url } } : {}), headers: { "Idempotency-Key": idempotencyKey("task-complete") } }));
   return r.ok ? { ...r, data: { task: taskFromServed(r.data.task), verification: r.data.verification } } : r;
 }
 

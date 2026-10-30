@@ -105,6 +105,7 @@ export const competitorRoutes: Route[] = [
         due_date: null,
         created_at: new Date().toISOString(),
         completed_at: null,
+        review: null,
         measured: null,
         dismissed: null,
         patch: null,

@@ -132,7 +132,7 @@ export const portalRoutes: Route[] = [
       }
       if (tab === "tasks") {
         const tasks = tasksOf(pr);
-        return json({ completed: tasks.filter((x) => x.status === "done").map((x) => ({ title: x.title, completed_at: x.completed_at, measured: x.measured })), open: tasks.filter((x) => x.status === "todo" || x.status === "in_progress").sort((a, b) => b.impact_score - a.impact_score).map((x) => ({ title: x.title, severity: x.severity, status: x.status })) });
+        return json({ completed: tasks.filter((x) => x.status === "done").map((x) => ({ title: x.title, completed_at: x.completed_at, measured: x.measured })), open: tasks.filter((x) => x.status === "todo" || x.status === "in_progress" || x.status === "in_review").sort((a, b) => b.impact_score - a.impact_score).map((x) => ({ title: x.title, severity: x.severity, status: x.status })) });
       }
       if (tab === "sources") return json(sourceIndex(pr, tf === "90d" ? "90d" : "30d"));
       const sc = scorecards(pr, ws.plan, { timeframe: tf, engines: [], topics: [] }, ws.timezone);
