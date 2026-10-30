@@ -26,6 +26,7 @@ export const AUTHED_ROUTES = [
   "/settings/workspace",
   "/settings/team",
   "/settings/security",
+  "/settings/preferences",
   "/settings/trust",
   "/settings/billing",
   "/settings/plan",

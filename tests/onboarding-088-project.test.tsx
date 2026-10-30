@@ -1,0 +1,115 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, back: vi.fn() }) }));
+vi.mock("@/lib/api/projects", () => ({ createProject: vi.fn(), fingerprintUrl: vi.fn(), generatePrompts: vi.fn(), listProjects: vi.fn() }));
+const state = { perProject: 50, total: 100 as number | null, used: 0, free: 10 };
+vi.mock("@/lib/session", async (orig) => {
+  const real = await orig<typeof import("@/lib/session")>();
+  return { ...real, useWorkspaceId: () => "w1", useEntitlements: () => ({ isLoading: false, data: { plan_key: "business", entitlements: Object.fromEntries(Object.entries({ "prompts.max_per_project": state.perProject, "prompts.max_total": state.total, "prompts.free_at_creation": state.free, "competitors.max_per_project": 10, "projects.max": 5 }).map(([k, value]) => [k, { value, live: true }])) } }) };
+});
+vi.mock("@/components/shell/useShell", () => ({
+  useShell: () => ({ projects: { isLoading: false, data: state.used ? [{ id: "p0", slug: "p0", prompts_active: state.used }] : [] } }),
+}));
+import * as projects from "@/lib/api/projects";
+import { ProjectStep } from "@/components/onboarding/ProjectStep";
+
+const ok = (data: unknown) => ({ ok: true, status: 200, data, wallet: null }) as never;
+beforeEach(() => {
+  vi.resetAllMocks();
+  push.mockReset();
+  Object.assign(state, { perProject: 50, total: 100, used: 0, free: 10 });
+  vi.mocked(projects.fingerprintUrl).mockResolvedValue({ ok: false, status: 501, error: { code: "not_available_yet", message: "x" } } as never);
+  vi.mocked(projects.createProject).mockResolvedValue(ok({ project_id: "p1" }));
+  vi.mocked(projects.generatePrompts).mockResolvedValue(ok({}));
+  vi.mocked(projects.listProjects).mockResolvedValue(ok([{ id: "p1", slug: "acme" }]));
+});
+afterEach(cleanup);
+const mount = () => render(<QueryClientProvider client={new QueryClient()}><ProjectStep /></QueryClientProvider>);
+
+describe("STORY-088 project step", () => {
+  it("FR-ONB-04 / scenario 10: passes are capped at the remaining slots and the arithmetic is shown", () => {
+    state.used = 70; // 100 total - 70 used = 30 slots left -> two passes of 15
+    mount();
+    expect(screen.getByRole("button", { name: "1 pass" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2 passes" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "3 passes" })).toBeNull();
+    expect(screen.getByText(/1 pass × 15 prompts = 15 of your 30 slots/)).toBeInTheDocument();
+  });
+
+  it("FR-ONB-04 / scenario 11: an over-cap pass count is not offerable, and the submitted batch never exceeds the slots", async () => {
+    const u = userEvent.setup();
+    state.used = 80; // 20 slots left -> exactly one pass
+    mount();
+    expect(screen.queryByRole("button", { name: "2 passes" })).toBeNull();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.generatePrompts).toHaveBeenCalledWith("p1", 15));
+    const batch = vi.mocked(projects.generatePrompts).mock.calls[0]![1];
+    expect(batch).toBeLessThanOrEqual(20);
+  });
+
+  it("FR-ONB-04 / scenario 11: with fewer slots than one pass, no pass control and no generate call; creation still succeeds", async () => {
+    const u = userEvent.setup();
+    state.used = 92; // 8 slots
+    mount();
+    expect(screen.queryByRole("button", { name: /pass/i })).toBeNull();
+    expect(screen.getByText(/not enough free slots for a full pass/i)).toBeInTheDocument();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(projects.generatePrompts).not.toHaveBeenCalled();
+  });
+
+  it("FR-ONB-04 / scenario 12: submission does not wait for fingerprinting", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockReturnValue(new Promise(() => {}));
+    mount();
+    const url = screen.getByLabelText(/website url/i);
+    await u.type(url, "https://acme.com");
+    await u.tab();
+    expect(await screen.findByText(/looking at the site/i)).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.createProject).toHaveBeenCalledWith(expect.objectContaining({ root_url: "https://acme.com" })));
+    await waitFor(() => expect(push).toHaveBeenCalledWith(expect.stringContaining("/p/acme/overview")));
+  });
+
+  it("FR-ONB-04 / scenario 13: suggested verticals arrive pre-checked and an unchecked one is not submitted", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok({ category: "crm", verticals: ["saas", "fintech"], cms: null }));
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    const saas = await screen.findByRole("checkbox", { name: "saas" });
+    expect(saas).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "fintech" })).toBeChecked();
+    await u.click(saas);
+    expect(saas).not.toBeChecked();
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.createProject).toHaveBeenCalledWith(expect.objectContaining({ verticals: ["fintech"] })));
+  });
+
+  it("FR-ONB-04 / scenario 14: a detected platform offers connect-later and never gates submission", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok({ category: "crm", verticals: [], cms: "WordPress" }));
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    expect(await screen.findByText(/connect later/i)).toBeInTheDocument();
+    expect(screen.getByText("WordPress")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create project/i })).toBeEnabled();
+  });
+
+  it("FR-ONB-04: an unavailable fingerprint (api mode) leaves the form fully usable", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue({ ok: false, status: 501, error: { code: "not_available_yet", message: "x" } } as never);
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.createProject).toHaveBeenCalled());
+  });
+});

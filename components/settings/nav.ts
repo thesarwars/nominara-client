@@ -5,6 +5,7 @@ export const SETTINGS: { key: string; label: string; icon: IconName; blurb: stri
   { key: "workspace", label: "Workspace", icon: "settings", blurb: "Name, timezone, region, retention, deletion" },
   { key: "team", label: "Team & Access", icon: "key", blurb: "Members, roles, invitations, API keys, ownership" },
   { key: "security", label: "Your sign-in", icon: "shield", blurb: "Passkeys and linked accounts" },
+  { key: "preferences", label: "Preferences", icon: "star", blurb: "The defaults your onboarding answers set" },
   { key: "trust", label: "Trust & Access", icon: "shield", blurb: "Support access, audit log, security events" },
   { key: "billing", label: "Billing & Usage", icon: "chart", blurb: "Wallet, credit ledger, packs, invoices" },
   { key: "plan", label: "Plan & Add-ons", icon: "layers", blurb: "Your limits and every tier side by side" },

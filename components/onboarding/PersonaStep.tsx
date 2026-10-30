@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { FormError, OnboardingFrame } from "./Frame";
 
-const QUESTIONS = [
+export const QUESTIONS = [
   {
     key: "org_type",
     label: "Who are you tracking for?",

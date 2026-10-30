@@ -47,6 +47,8 @@ export interface DemoProject {
   status: "initializing" | "active";
   discoveryStatus: "pending" | "running" | "completed" | "partial" | "failed";
   discoveryDoneAt: number;
+  /** Discovered fields the operator accepted (STORY-088); they leave low_confidence_fields. */
+  confirmedFields?: string[];
   promptsActive: number;
   promptsCap: number;
   promptsGenerated: number;
