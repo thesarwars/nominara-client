@@ -6,7 +6,7 @@ import { Fragment, useState } from "react";
 import type { SourceDomain, SourceIndex } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getPlaybook, getSourceIndex } from "@/lib/api/sources";
-import { fmtDate, fmtInt, fmtPct } from "@/lib/format";
+import { fmtDate, fmtInt, fmtPct, fmtUtc } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { ent, useWorkspaceTimezone } from "@/lib/session";
@@ -169,11 +169,14 @@ export function SourcesSection() {
                           <td className="px-2 py-2.5 text-fg-2">{CLASS[d.source_class]}</td>
                           <td className="px-2 py-2.5">
                             {d.brand_present === null ? (
-                              <span className="text-muted">n/a</span>
+                              <span className="text-muted">not verified yet</span>
                             ) : (
-                              <span className={cx("inline-flex items-center gap-1", d.brand_present ? "text-ok" : "text-critical")} title={d.verified_at ? `Verified by fetching the cited page · ${fmtDate(d.verified_at, tz)}` : undefined}>
-                                <Icon name={d.brand_present ? "check" : "x"} size={13} />
-                                {d.brand_present ? "yes" : "no"}
+                              <span className={cx("inline-flex flex-col", d.brand_present ? "text-ok" : "text-critical")} title={d.verified_at ? `Verified by fetching the cited page · ${fmtUtc(d.verified_at)}` : undefined}>
+                                <span className="inline-flex items-center gap-1">
+                                  <Icon name={d.brand_present ? "check" : "x"} size={13} />
+                                  {d.brand_present ? "yes" : "no"}
+                                </span>
+                                <span className="text-2xs text-muted">verified {fmtDate(d.verified_at, tz)}</span>
                               </span>
                             )}
                           </td>
@@ -249,16 +252,25 @@ export function SourcesSection() {
             </section>
             <section>
               <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">The platform&apos;s own rules</h3>
-              <ul className="space-y-2">
-                {playbook.data.rules.map((r) => (
-                  <li key={r.quote} className="border-l-2 border-line-strong pl-3">
-                    <q className="text-fg">{r.quote}</q>{" "}
-                    <a href={r.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-0.5 text-xs/inherit text-primary-ink hover:underline">
-                      source <Icon name="external" size={11} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              {playbook.data.rules.length === 0 ? (
+                <p className="flex gap-2 rounded-md bg-surface-2 px-3 py-2 text-fg-2">
+                  <Icon name="info" size={14} className="mt-0.5" />
+                  <span>
+                    <span className="font-semibold">Rules unavailable.</span> {playbook.data.rules_unavailable_reason ?? "Nominara holds no verified copy of this platform's rules yet."} Read the platform&apos;s own rules before you post.
+                  </span>
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {playbook.data.rules.map((r) => (
+                    <li key={r.quote} className="border-l-2 border-line-strong pl-3">
+                      <q className="text-fg">{r.quote}</q>{" "}
+                      <a href={r.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-0.5 text-xs/inherit text-primary-ink hover:underline">
+                        source <Icon name="external" size={11} />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
             <section>
               <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">A useful contribution</h3>
