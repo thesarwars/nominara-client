@@ -1,0 +1,69 @@
+/**
+ * The tool-run timeline as nominara-api serves it (STORY-078) -> the view types the Tools UI renders (pending.ts).
+ * Pure functions, no I/O: lib/api/tools.ts calls the typed client and maps here.
+ *
+ * The contract has no `title`, no `input_key` and no typed `result`; those are derived or carried as below.
+ * `result` is an open record in the contract (its per-tool shape is not published yet), so it is read as the
+ * ToolResult the UI already renders. The prefill always comes from `conversion.prefill`, the server's own.
+ */
+import type { ApiToolRun, ApiToolRunDetail } from "./contract";
+import type { ToolResult, ToolRun, ToolRunDetail } from "./pending";
+
+const LABEL: Record<ApiToolRun["tool_key"], string> = {
+  visibility_scan: "Visibility Scan",
+  prompt_research: "Prompt Research",
+  competitor_finder: "Competitor Finder",
+  aux_audit: "AUX Audit",
+  schema_builder: "Schema Builder",
+  compare_runs: "Compare Runs",
+};
+
+function host(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
+export function toolRunTitle(r: Pick<ApiToolRun, "tool_key" | "inputs">): string {
+  const { inputs } = r;
+  const subject = inputs.brand_name ?? host(inputs.target_url) ?? host(inputs.brand_url);
+  const query = inputs.query_text ?? (inputs.prompt_texts?.length ? `${inputs.prompt_texts.length} prompt${inputs.prompt_texts.length === 1 ? "" : "s"}` : null);
+  const q = query ? `“${query}”` : null;
+  return [LABEL[r.tool_key], [subject, q].filter(Boolean).join(" · ")].filter(Boolean).join(" — ");
+}
+
+/** The key Compare Runs groups on: two runs of one tool with the same input. Derived — the contract carries no such field. */
+export function toolRunInputKey(r: Pick<ApiToolRun, "tool_key" | "inputs">): string {
+  const i = r.inputs;
+  return [r.tool_key, i.brand_name, i.target_url ?? i.brand_url, i.query_text, ...(i.prompt_texts ?? [])].map((x) => (x ?? "").trim().toLowerCase()).join("|");
+}
+
+export function toolRunView(r: ApiToolRun): ToolRun {
+  return {
+    tool_run_id: r.id,
+    tool_key: r.tool_key,
+    title: toolRunTitle(r),
+    status: r.status,
+    credits_charged: r.credits_charged,
+    created_at: r.created_at,
+    pinned: r.pinned,
+    brand: r.inputs.brand_name,
+    input_key: toolRunInputKey(r),
+  };
+}
+
+export function toolRunDetailView(d: ApiToolRunDetail): ToolRunDetail {
+  const result = { tool_key: d.tool_key, ...(d.result ?? {}), prefill: { ...d.conversion.prefill, project_name: d.conversion.prefill.project_name ?? "" } } as unknown as ToolResult;
+  return {
+    ...toolRunView(d),
+    engines: d.engines_succeeded,
+    notes: [d.presentation.not_tracked_note, d.presentation.did_not_check].filter(Boolean),
+    expires_at: d.expires_at,
+    converted_project_id: d.converted_project_id,
+    expired: d.expired ? { removed_at: d.expired.removed_at, summary: d.expired.summary } : null,
+    result,
+  };
+}

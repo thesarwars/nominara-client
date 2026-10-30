@@ -1,25 +1,29 @@
 "use server";
 
-import type { ApiResult, CommandParse, CreateProjectResult } from "./contract";
+import type { ApiResult, ApiToolRun, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult } from "./contract";
 import type { CompareResult, ToolRun, ToolRunDetail } from "./pending";
-import { client, idempotencyKey, pending, settle } from "./transport";
+import { toolRunDetailView, toolRunView } from "./tool-runs";
+import { client, idempotencyKey, params, pending, settle } from "./transport";
+
+type ToolKey = ApiToolRun["tool_key"];
+
+function mapData<A, B>(r: ApiResult<A>, f: (a: A) => B): ApiResult<B> {
+  return r.ok ? { ...r, data: f(r.data) } : r;
+}
 
 /** The shared timeline (FR-TL-06). Reading is 0 credits, always. */
 export async function listToolRuns(q: { tool_key?: string; brand?: string; pinned?: boolean } = {}): Promise<ApiResult<ToolRun[]>> {
-  const p = new URLSearchParams();
-  if (q.tool_key) p.set("tool_key", q.tool_key);
-  if (q.brand) p.set("brand", q.brand);
-  if (q.pinned) p.set("pinned", "true");
-  return pending<ToolRun[]>("GET", `/tools/runs${p.size ? `?${p}` : ""}`);
+  const query = { ...(q.tool_key ? { tool_key: q.tool_key as ToolKey } : {}), ...(q.brand ? { brand: q.brand } : {}), ...(q.pinned ? { pinned: "true" as const } : {}) };
+  return mapData(await settle<ApiToolRun[]>((await client()).GET("/v1/tools/runs", { params: { query } })), (rows) => rows.map(toolRunView));
 }
 
 /** Re-opening reads the stored snapshot only — never re-captures, never costs a credit (FR-SCAN-01e). */
 export async function getToolRun(id: string): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("GET", `/tools/runs/${id}`);
+  return mapData(await settle<ApiToolRunDetail>((await client()).GET("/v1/tools/runs/{id}", params({ id }))), toolRunDetailView);
 }
 
 export async function pinToolRun(id: string, pinned: boolean): Promise<ApiResult<ToolRun>> {
-  return pending<ToolRun>("PATCH", `/tools/runs/${id}`, { pinned });
+  return mapData(await settle<ApiToolRun>((await client()).PATCH("/v1/tools/runs/{id}", { ...params({ id }), body: { pinned } })), toolRunView);
 }
 
 export async function discoverPrompts(topic: string, brand: string | null): Promise<ApiResult<ToolRunDetail>> {
@@ -47,8 +51,13 @@ export async function compareRuns(a: string, b: string): Promise<ApiResult<Compa
   return pending<CompareResult>("POST", "/tools/compare-runs", { a, b });
 }
 
-export async function convertRun(id: string, body: { name: string; root_url: string; competitors: string[]; prompts: string[] }): Promise<ApiResult<CreateProjectResult & { tool_run_id: string; carried_prompts: string[]; tracking_cost: number }>> {
-  return pending("POST", `/tools/runs/${id}/convert`, body, { "Idempotency-Key": idempotencyKey("convert") });
+/**
+ * Convert a tool run into a tracking project (STORY-078). The API carries the run's own prompts and competitors, so only
+ * the name and URL are sent. `idempotencyKey` is minted ONCE per user action by the caller and reused on a retry of
+ * the same submit — a fresh key per attempt would defeat the header.
+ */
+export async function convertRun(id: string, body: ConvertToolRunBody, idempotencyKey: string): Promise<ApiResult<ConvertToolRunResult>> {
+  return settle((await client()).POST("/v1/tools/runs/{id}/convert", { ...params({ id }), body, headers: { "Idempotency-Key": idempotencyKey } }));
 }
 
 /** Only reached when the local grammar cannot resolve the input (FR-CMD-02). */

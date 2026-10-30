@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ConvertPrefill } from "@/lib/api/pending";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { listProjects } from "@/lib/api/projects";
@@ -30,7 +30,11 @@ export function ConvertModal({ open, onOpenChange, runId, prefill }: { open: boo
   const { ws, ents } = useShell();
   const [name, setName] = useState(prefill.project_name);
   const [url, setUrl] = useState(prefill.root_url ?? "");
-  const [competitors, setCompetitors] = useState(prefill.competitors.join(", "));
+  /**
+   * One Idempotency-Key per user action (STORY-078): minted on the first submit and reused when the SAME submit is retried
+   * (a dropped response, a double click); editing a field is a different action, so it mints a fresh one.
+   */
+  const actionKey = useRef<string | null>(null);
   const summary = useQuery({ queryKey: qk.summary(ws ?? ""), queryFn: async () => unwrap(await getWorkspaceSummary(ws!)), enabled: open && !!ws });
   const projectsMax = entNumber(ents.data, "projects.max");
   const promptsMax = entNumber(ents.data, "prompts.max_total");
@@ -38,7 +42,7 @@ export function ConvertModal({ open, onOpenChange, runId, prefill }: { open: boo
   const projectsLeft = projectsMax === null || !summary.data ? null : projectsMax - summary.data.health.projects_used;
   const promptsLeft = promptsMax === null || !summary.data ? null : promptsMax - summary.data.health.prompts_used;
   const convert = useMutation({
-    mutationFn: async () => unwrap(await convertRun(runId, { name: name.trim(), root_url: url.trim(), competitors: competitors.split(",").map((c) => c.trim()).filter(Boolean), prompts: prefill.prompts })),
+    mutationFn: async () => unwrap(await convertRun(runId, { name: name.trim(), root_url: url.trim() }, (actionKey.current ??= `convert-${runId}-${crypto.randomUUID()}`))),
     onSuccess: async (r) => {
       const list = await listProjects();
       const slug = list.ok ? list.data.find((p) => p.id === r.project_id)?.slug : undefined;
@@ -61,16 +65,19 @@ export function ConvertModal({ open, onOpenChange, runId, prefill }: { open: boo
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block text-fg-2">Project name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} required className={input} />
+            <input value={name} onChange={(e) => { actionKey.current = null; setName(e.target.value); }} required className={input} />
           </label>
           <label className="block">
             <span className="mb-1 block text-fg-2">Website</span>
-            <input value={url} onChange={(e) => setUrl(e.target.value)} required type="url" placeholder="https://" className={input} />
+            <input value={url} onChange={(e) => { actionKey.current = null; setUrl(e.target.value); }} required type="url" placeholder="https://" className={input} />
           </label>
         </div>
         <label className="block">
           <span className="mb-1 block text-fg-2">Competitors</span>
-          <input value={competitors} onChange={(e) => setCompetitors(e.target.value)} className={input} />
+          <input value={prefill.competitors.join(", ")} readOnly aria-describedby="convert-competitors-note" className={input} />
+          <span id="convert-competitors-note" className="mt-1 block text-xs/inherit text-muted">
+            Carried over from this run as it was saved.
+          </span>
         </label>
         {prefill.prompts.length > 0 && (
           <div>
