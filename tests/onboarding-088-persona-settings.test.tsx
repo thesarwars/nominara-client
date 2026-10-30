@@ -22,6 +22,14 @@ describe("STORY-088 persona defaults in settings", () => {
     expect(screen.getByText(/sentiment alerts: off/i)).toBeInTheDocument();
   });
 
+  it("FR-ONB-02 / scenario 5: when the saved persona cannot be loaded, the panel shows an error with retry and offers no save", async () => {
+    vi.mocked(session.getMe).mockResolvedValue({ ok: false, status: 500, error: { code: "internal", message: "boom" }, wallet: null } as never);
+    mount();
+    expect(await screen.findByText(/couldn.t load your defaults/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /save defaults/i })).toBeNull();
+  });
+
   it("FR-ONB-02 / scenario 5: a skipped persona shows the mixed defaults", async () => {
     vi.mocked(session.getMe).mockResolvedValue(me({ org_type: null, volume: null, focus: null, skipped: true }));
     mount();

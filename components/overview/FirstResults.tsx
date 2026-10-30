@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
 import { unwrap } from "@/lib/api/errors";
 import { confirmDiscovery, getDiscovery } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
@@ -69,7 +70,7 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
                   <span className={`ml-1 text-2xs ${d.low_confidence_fields.includes(k) ? "text-warn" : "text-muted"}`}>
                     {Math.round(f.confidence * 100)}%{d.low_confidence_fields.includes(k) ? " · confirm" : ""}
                   </span>
-                  {d.low_confidence_fields.includes(k) && (
+                  {d.low_confidence_fields.includes(k) && CONFIRMABLE_FIELDS.includes(k) && (
                     <Button size="sm" className="mt-1.5 w-full" onClick={() => confirm.mutate(k)} disabled={confirm.isPending}>
                       Confirm {k.replace(/_/g, " ")}
                     </Button>
@@ -80,7 +81,7 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
           )}
           {confirm.isError && (
             <p role="alert" className="text-ui text-critical">
-              Couldn’t save that confirmation. Try again.
+              {confirm.error instanceof Error && confirm.error.message ? confirm.error.message : "Couldn’t save that confirmation."}
             </p>
           )}
           {run?.state === "completed" && (

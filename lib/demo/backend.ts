@@ -14,6 +14,29 @@ import { slugify } from "@/lib/format";
 import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
 import { GROWTH_MAP_GRANULARITY, growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
+import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
+
+/** The discovery payload for a project: GET and the confirm response share it, minus the fields already confirmed. */
+function discoveryOf(p: NonNullable<ReturnType<typeof projectOf>>): Discovery {
+  const done = Date.now() >= p.discoveryDoneAt;
+  if (done && p.discoveryStatus === "running") p.discoveryStatus = "completed";
+  return {
+    discovery_status: p.discoveryStatus,
+    duration_ms: done ? 7800 : null,
+    fields: done
+      ? {
+          brand_name: { value: p.name, confidence: 0.94, source: "Organization schema" },
+          category: { value: "b2b_software", confidence: 0.52, source: "text classification" },
+        }
+      : {},
+    competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
+    prompts_generated: [],
+    prompts_free_remaining: 0,
+    credits_charged: 0,
+    low_confidence_fields: done ? ["category"].filter((k) => !p.confirmedFields?.includes(k)) : [],
+  };
+}
+
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
 import { hash, rng, round1 } from "./random";
 import { DEMO_EMAIL, DEMO_WORKSPACE_ID } from "./seed";
@@ -542,24 +565,7 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
-      const done = Date.now() >= p.discoveryDoneAt;
-      if (done && p.discoveryStatus === "running") p.discoveryStatus = "completed";
-      return json({
-        discovery_status: p.discoveryStatus,
-        duration_ms: done ? 7800 : null,
-        fields: done
-          ? {
-              brand_name: { value: p.name, confidence: 0.94, source: "Organization schema" },
-              category: { value: "b2b_software", confidence: 0.81, source: "text classification" },
-              cms: { value: "custom", confidence: 0.52 },
-            }
-          : {},
-        competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
-        prompts_generated: [],
-        prompts_free_remaining: 0,
-        credits_charged: 0,
-        low_confidence_fields: done ? ["cms"].filter((k) => !p.confirmedFields?.includes(k)) : [],
-      } satisfies Discovery);
+      return json(discoveryOf(p));
     },
   ],
   [
@@ -568,18 +574,12 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
-      const fields = (ctx.body as { fields?: Record<string, { decision: string }> }).fields ?? {};
-      p.confirmedFields = [...new Set([...(p.confirmedFields ?? []), ...Object.keys(fields)])];
-      return json({
-        discovery_status: p.discoveryStatus,
-        duration_ms: 7800,
-        fields: { cms: { value: "custom", confidence: 0.52, user_edited: false } },
-        competitors_proposed: [],
-        prompts_generated: [],
-        prompts_free_remaining: 0,
-        credits_charged: 0,
-        low_confidence_fields: [],
-      } satisfies Discovery);
+      const names = Object.keys((ctx.body as { fields?: Record<string, unknown> }).fields ?? {});
+      // The real contract (confirm-discovery-request.schema.ts) accepts only these keys.
+      const bad = names.filter((k) => !CONFIRMABLE_FIELDS.includes(k));
+      if (bad.length > 0) return problem(400, "validation_failed", "Enter a field that can be confirmed.", { issues: bad.map((k) => ({ path: ["fields", k], message: "not a confirmable field" })) });
+      p.confirmedFields = [...new Set([...(p.confirmedFields ?? []), ...names])];
+      return json(discoveryOf(p));
     },
   ],
   [

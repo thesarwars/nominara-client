@@ -62,7 +62,26 @@ describe("STORY-088 first results", () => {
     expect(projects.confirmDiscovery).not.toHaveBeenCalled(); // nothing is applied silently
     // A confident field offers no confirm control.
     expect(within(screen.getByText("Acme").closest("li")!).queryByRole("button")).toBeNull();
+    vi.mocked(projects.getDiscovery).mockResolvedValue(ok(discovery({ low_confidence_fields: [] })));
     await u.click(within(item).getByRole("button", { name: /confirm category/i }));
     await waitFor(() => expect(projects.confirmDiscovery).toHaveBeenCalledWith("p1", { category: { decision: "accept" } }));
+    // The outcome: after the refetch the flag and the control are gone.
+    await waitFor(() => expect(screen.queryByRole("button", { name: /confirm category/i })).toBeNull());
+    expect(screen.queryByText(/· confirm/)).toBeNull();
+  });
+
+  it("FR-ONB-05 / scenario 18: a refused confirmation shows the server's reason, not a generic retry line", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.confirmDiscovery).mockResolvedValue({ ok: false, status: 403, error: { code: "forbidden", message: "You need project:update to confirm this." }, wallet: null } as never);
+    mount();
+    await u.click(await screen.findByRole("button", { name: /confirm category/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("You need project:update to confirm this.");
+  });
+
+  it("FR-ONB-05 / scenario 18: a low-confidence field the API does not accept for confirmation offers no confirm control", async () => {
+    vi.mocked(projects.getDiscovery).mockResolvedValue(ok(discovery({ fields: { cms: { value: "custom", confidence: 0.4 } }, low_confidence_fields: ["cms"] })));
+    mount();
+    await screen.findByText("custom");
+    expect(screen.queryByRole("button", { name: /confirm/i })).toBeNull();
   });
 });
