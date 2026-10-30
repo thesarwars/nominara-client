@@ -29,7 +29,8 @@ describe("Tools (page-inventory §14)", () => {
     expect(after).toBe(before - done.charged);
 
     const run = await data(await call("GET", `/v1/tools/runs/${done.tool_run_id}`, cookie));
-    expect(run.notes[0]).toMatch(/Not tracked/);
+    expect(run.presentation.not_tracked_note).toMatch(/Not tracked/);
+    expect(run.conversion.prefill.prompts).toEqual(["best crm for startups"]);
     expect(run.result.engines.every((e: { engine: string }) => !["gemini", "claude"].includes(e.engine))).toBe(true);
     expect((await data(await call("GET", "/v1/billing/wallet", cookie))).available).toBe(after);
 
@@ -38,7 +39,8 @@ describe("Tools (page-inventory §14)", () => {
     const diff = await data(await call("POST", "/v1/tools/compare-runs", cookie, { a: done.tool_run_id, b: id2 }));
     expect(diff.scan.length).toBe(4);
     const other = (await data(await call("GET", "/v1/tools/runs?tool_key=schema_builder", cookie)))[0];
-    expect((await call("POST", "/v1/tools/compare-runs", cookie, { a: done.tool_run_id, b: other.tool_run_id })).status).toBe(422);
+    expect(other.id).toBeTruthy();
+    expect((await call("POST", "/v1/tools/compare-runs", cookie, { a: done.tool_run_id, b: other.id })).status).toBe(422);
   });
 
   it("prompt research charges only kept prompts and caps a run at 10; site files are free", async () => {

@@ -307,3 +307,96 @@ export function compare(a: ToolRunDetail, b: ToolRunDetail): CompareResult {
   }
   return { tool_key: older.tool_key, older: meta(older), newer: meta(newer), scan: null, audit: null };
 }
+
+// ── the published contract (STORY-078) ──────────────────────────────────────────────────────────
+// GET|PATCH /v1/tools/runs[/{id}] and POST …/convert are served by the typed client, so the demo answers them in the
+// documented shape. The stored rows keep the richer view shape the other (still pending) tool routes return directly.
+
+export function contractRun(ws: DemoWorkspace, id: string) {
+  const d = detailOf(ws, id);
+  if (!d) return null;
+  const r = d.result;
+  const scan = r.tool_key === "visibility_scan" ? r : null;
+  const audit = r.tool_key === "aux_audit" ? r : null;
+  const research = r.tool_key === "prompt_research" ? r : null;
+  const finder = r.tool_key === "competitor_finder" ? r : null;
+  const schema = r.tool_key === "schema_builder" ? r : null;
+  const url = scan?.url ?? finder?.url ?? audit?.url ?? schema?.url ?? null;
+  const failed = d.status === "failed";
+  return {
+    id: d.tool_run_id,
+    tool_key: d.tool_key,
+    status: d.status,
+    created_by: null,
+    created_at: d.created_at,
+    expires_at: d.expires_at,
+    pinned: d.pinned,
+    inputs: {
+      // The contract has no title; the app derives one from the inputs. A row whose subject is not a brand (a schema check,
+      // an audit) carries the stored title's subject here so the derived title reads exactly as the row was named.
+      brand_name: scan?.brand ?? (research ? (d.brand ?? null) : (d.title.split(" — ").slice(1).join(" — ") || null)),
+      brand_url: scan?.url ?? null,
+      target_url: scan ? null : url,
+      query_text: scan?.query ?? finder?.query ?? (research?.mode === "discover" ? research.topic : null),
+      prompt_texts: research?.mode === "run" ? research.prompts : null,
+      engine_keys: d.engines,
+      locale: "en-US",
+    },
+    headline: {
+      sov_estimate: scan?.aggregate.sov_estimate ?? null,
+      citation_count: scan?.aggregate.citation_count ?? null,
+      sentiment_label: scan ? (scan.aggregate.sentiment_label ?? "absent") : null,
+      brand_present: scan?.aggregate.brand_present ?? null,
+      aux_score: audit?.score?.aux_score ?? null,
+      entities_found: finder?.entities.length ?? null,
+      pages_scanned: audit?.pages ?? null,
+      items_kept: null,
+    },
+    engines_succeeded: scan ? scan.aggregate.engines_succeeded : d.engines,
+    engines_failed: scan ? scan.aggregate.engines_failed : [],
+    credits_charged: d.credits_charged,
+    duration_ms: scan?.duration_ms ?? null,
+    cache_layer: "live" as const,
+    error_code: failed ? "engine_unavailable" : null,
+    diff_base_run_id: null,
+    diff_compare_run_id: null,
+    converted_project_id: d.converted_project_id,
+    converted_at: d.converted_project_id ? d.created_at : null,
+    presentation: {
+      not_tracked: true as const,
+      not_tracked_note: d.notes[0] ?? METRIC_COPY.tools_not_tracked,
+      did_not_check: d.notes.slice(1).join(" "),
+      estimated_fields: scan ? (["sov_estimate"] as const) : [],
+    },
+    expired: null,
+    _detail: d,
+  };
+}
+
+/** The list item and the detail share one body; the detail adds `result` and `conversion`. */
+export function contractItem(ws: DemoWorkspace, id: string) {
+  const full = contractRun(ws, id);
+  if (!full) return null;
+  const { _detail, ...item } = full;
+  void _detail;
+  return item;
+}
+
+export function contractDetail(ws: DemoWorkspace, id: string) {
+  const full = contractRun(ws, id);
+  if (!full) return null;
+  const { _detail: d, ...item } = full;
+  const prefill = "prefill" in d.result ? d.result.prefill : { project_name: "", root_url: null, prompts: [], competitors: [] };
+  const { prefill: _p, ...result } = d.result as ToolResult & { prefill?: ConvertPrefill };
+  void _p;
+  return {
+    ...item,
+    result,
+    conversion: {
+      state: d.converted_project_id ? ("converted" as const) : d.status === "failed" ? ("unavailable" as const) : ("available" as const),
+      reason: d.status === "failed" && !d.converted_project_id ? ("run_failed" as const) : null,
+      credits: 0 as const,
+      prefill: { project_name: prefill.project_name || null, root_url: prefill.root_url, prompts: prefill.prompts, competitors: prefill.competitors },
+    },
+  };
+}

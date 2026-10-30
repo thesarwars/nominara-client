@@ -1,9 +1,9 @@
 /** DEMO ONLY. The Tools resource family (api-specification §3 Tools, §9 SSE contract). */
 import type { ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
-import { available, debit, json, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { available, debit, json, jsonPage, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { state, type DemoWorkspace } from "../state";
-import { aggregate, auditTool, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
+import { aggregate, auditTool, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
 
 const enc = new TextEncoder();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -255,14 +255,14 @@ export const toolRoutes: Route[] = [
       const q = ctx.url.searchParams;
       const brand = q.get("brand")?.toLowerCase();
       const list = (state().toolRuns.get(ctx.workspaceId ?? "") ?? []).filter((r) => (!q.get("tool_key") || r.tool_key === q.get("tool_key")) && (!brand || r.title.toLowerCase().includes(brand)) && (q.get("pinned") !== "true" || r.pinned));
-      return json(list);
+      return jsonPage(list.map((r) => contractItem(workspaceOf(ctx)!, r.tool_run_id)), ctx.url);
     },
   ],
   [
     "GET",
     /^\/v1\/tools\/runs\/([^/]+)$/,
     (ctx, m) => {
-      const d = detailOf(workspaceOf(ctx)!, m[1]!);
+      const d = contractDetail(workspaceOf(ctx)!, m[1]!);
       return d ? json(d) : problem(404, "not_found", "Run not found.");
     },
   ],
@@ -273,7 +273,7 @@ export const toolRoutes: Route[] = [
       const row = (state().toolRuns.get(ctx.workspaceId ?? "") ?? []).find((r) => r.tool_run_id === m[1]);
       if (!row) return problem(404, "not_found", "Run not found.");
       row.pinned = Boolean((ctx.body as { pinned?: boolean }).pinned);
-      return json(row);
+      return json(contractDetail(workspaceOf(ctx)!, row.tool_run_id));
     },
   ],
   [
@@ -283,15 +283,19 @@ export const toolRoutes: Route[] = [
       const ws = workspaceOf(ctx)!;
       const d = detailOf(ws, m[1]!);
       if (!d) return problem(404, "not_found", "Run not found.");
-      if (d.converted_project_id) return problem(409, "conflict", "This run was already converted.", { project_id: d.converted_project_id });
-      const b = ctx.body as { name?: string; root_url?: string; competitors?: string[]; prompts?: string[] };
+      const key = ctx.req.headers.get("idempotency-key");
+      if (!key) return problem(400, "validation_failed", "Idempotency-Key header is required.", { field: "Idempotency-Key" });
+      const slots = (prefill: { prompts: string[]; competitors: string[] }) => ({ project_slot: { used: 1, max: null, free: false }, prompt_slots: { carried: prefill.prompts.length, cap: null }, competitor_slots: { carried: prefill.competitors.length, cap: null }, credits: 0 as const });
+      const carried = "prefill" in d.result ? d.result.prefill : { project_name: "", root_url: null, prompts: [] as string[], competitors: [] as string[] };
+      if (d.converted_project_id) return json({ run_id: d.tool_run_id, project_id: d.converted_project_id, converted_at: d.created_at, already_converted: true, slot_cost: slots(carried), poll: { discovery: `/v1/projects/${d.converted_project_id}/discovery` } });
+      const b = ctx.body as { name?: string; root_url?: string };
       const { demoFetch } = await import("../backend");
-      const res = await demoFetch(new Request("http://demo.nominara.internal/v1/projects", { method: "POST", headers: { cookie: ctx.req.headers.get("cookie") ?? "", "content-type": "application/json", "idempotency-key": `convert-${d.tool_run_id}` }, body: JSON.stringify({ root_url: b.root_url, name: b.name, competitors: (b.competitors ?? []).map((name) => ({ name })) }) }));
+      const res = await demoFetch(new Request("http://demo.nominara.internal/v1/projects", { method: "POST", headers: { cookie: ctx.req.headers.get("cookie") ?? "", "content-type": "application/json", "idempotency-key": `convert-${d.tool_run_id}-${key}` }, body: JSON.stringify({ root_url: b.root_url ?? carried.root_url, name: b.name ?? carried.project_name, competitors: carried.competitors.map((name) => ({ name })) }) }));
       const body = await res.json();
       if (!res.ok) return new Response(JSON.stringify(body), { status: res.status, headers: { "content-type": "application/json" } });
       d.converted_project_id = body.data.project_id;
       state().toolDetails.set(d.tool_run_id, d);
-      return json({ ...body.data, tool_run_id: d.tool_run_id, carried_prompts: b.prompts ?? [], tracking_cost: 0 }, 201);
+      return json({ run_id: d.tool_run_id, project_id: d.converted_project_id, converted_at: new Date().toISOString(), already_converted: false, slot_cost: slots(carried), poll: { discovery: `/v1/projects/${d.converted_project_id}/discovery` } });
     },
   ],
 ];

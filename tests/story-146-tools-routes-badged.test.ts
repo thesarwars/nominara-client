@@ -15,6 +15,8 @@ const norm = (p: string) => p.replace(/\$\{[^}]+\}/g, "{id}");
 function toolCalls(): { method: string; path: string }[] {
   const out: { method: string; path: string }[] = [];
   for (const m of read("lib/api/tools.ts").matchAll(/pending<[^>]*>\(\s*"(GET|POST|PATCH|PUT|DELETE)",\s*[`"](\/tools\/(?:[^`"?$]|\$\{id\})*)/g)) out.push({ method: m[1]!, path: norm(`/v1${m[2]}`) });
+  // A route moved to the typed client (`.GET("/v1/tools/runs", …)`) is still a tools call the app issues: counting it keeps the scan whole.
+  for (const m of read("lib/api/tools.ts").matchAll(/\.(GET|POST|PATCH|PUT|DELETE)\(\s*"(\/v1\/tools\/[^"]+)"/g)) out.push({ method: m[1]!, path: norm(m[2]!) });
   for (const m of read("app/api/stream/tools/[tool]/route.ts").matchAll(/"(\/v1\/tools\/[^"]+)"/g)) out.push({ method: "POST", path: m[1]! });
   return out;
 }

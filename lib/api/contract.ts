@@ -50,6 +50,16 @@ const TIMEFRAME_ORDER = { "24h": 0, "7d": 1, "30d": 2, "90d": 3, "180d": 4, "365
 export const GROWTH_MAP_TIMEFRAMES: readonly GrowthMapTimeframe[] = (Object.keys(TIMEFRAME_ORDER) as GrowthMapTimeframe[]).sort(
   (a, b) => TIMEFRAME_ORDER[a] - TIMEFRAME_ORDER[b],
 );
+/**
+ * GET /v1/tools/runs is a cursor-paged LIST, but the published openapi (STORY-078, `listToolRuns`) types `data` as ONE
+ * run object, not an array (its `responseSchema` is the item schema where `listOf` expects the array schema, as
+ * `listProjects` does). Reported to the API; `ListItem` reads the element either way, so it needs no change when that is fixed.
+ */
+type ListItem<T> = T extends readonly (infer E)[] ? E : T;
+export type ApiToolRun = ListItem<DataOf<paths["/v1/tools/runs"]["get"]>>;
+export type ApiToolRunDetail = DataOf<paths["/v1/tools/runs/{id}"]["get"]>;
+export type ConvertToolRunBody = BodyOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
+export type ConvertToolRunResult = DataOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;
 export type Run = DataOf<paths["/v1/runs/{id}"]["get"]>;
 export type UndoRunResult = DataOf<paths["/v1/runs/{id}/undo"]["post"]>;

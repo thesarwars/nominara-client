@@ -3,7 +3,15 @@
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
- *   GET   /tools/runs                          shared tools history timeline
+ *   POST  /tools/prompt-research/discover      Prompt Research: generate candidates
+ *   POST  /tools/prompt-research/keep          Prompt Research: keep (charge) chosen prompts
+ *   POST  /tools/competitor-finder             Competitor Finder
+ *   POST  /tools/aux-audit                     AUX Audit tool
+ *   POST  /tools/schema-builder                Schema Builder check
+ *   POST  /tools/compare-runs                  Compare Runs
+ *
+ * The tool-run timeline (GET /tools/runs, GET|PATCH /tools/runs/{id}, POST /tools/runs/{id}/convert) landed with
+ * STORY-078 and is served by the typed client; lib/api/tool-runs.ts maps it to the view types below.
  *
  * Not documented anywhere yet (a request to the docs repo): a pre-creation URL fingerprint for
  * onboarding step 4 (FR-ONB-04 asks for suggestions on URL blur, before a project id exists).
@@ -146,7 +154,7 @@ export interface ToolRun {
   tool_run_id: string;
   tool_key: string;
   title: string;
-  status: "completed" | "partial" | "failed";
+  status: "completed" | "partial" | "failed" | "running" | "expired";
   credits_charged: number;
   created_at: string;
   pinned: boolean;
@@ -401,6 +409,8 @@ export interface ToolRunDetail extends ToolRun {
   notes: string[];
   expires_at: string;
   converted_project_id: string | null;
+  /** Set when retention removed the snapshot: the summary replaces the result (the run's row stays on the timeline). */
+  expired?: { removed_at: string; summary: string } | null;
   result: ToolResult;
 }
 

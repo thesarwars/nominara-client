@@ -47,7 +47,14 @@ export function RunView({ id }: { id: string }) {
       {run.isLoading ? <Skeleton className="h-96 w-full" /> : run.isError ? <ErrorState message={run.error.message} onRetry={() => run.refetch()} /> : run.data ? (
         <>
           <h1 className="text-xl font-semibold tracking-tight text-fg">{run.data.title}</h1>
-          <RunResult run={run.data} tz={tz} />
+          {run.data.expired ? (
+            <section aria-label="Result removed" className="space-y-1 rounded-lg border border-line bg-surface p-4 text-ui">
+              <p className="font-semibold text-fg">The stored result has expired</p>
+              <p className="text-fg-2">{run.data.expired.summary}</p>
+            </section>
+          ) : (
+            <RunResult run={run.data} tz={tz} />
+          )}
           <p className="text-xs/inherit text-muted">Reopened from storage — nothing was captured and nothing was charged.</p>
         </>
       ) : null}
