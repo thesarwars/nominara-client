@@ -32,7 +32,18 @@ describe("STORY-088 auth step", () => {
     const code = screen.getByRole("button", { name: /email me a sign-in code/i });
     expect(before(passkey, google)).toBe(true);
     expect(before(google, code)).toBe(true);
-    expect(passkey.className).toBe(screen.getByRole("button", { name: /passkey/i }).className);
+  });
+
+  it("FR-ONB-01 / owner decision 25: sign-up leads with the emailed code, offers no passkey button, and says a passkey can be added after the first sign-in", async () => {
+    const u = userEvent.setup();
+    render(<AuthStep />);
+    expect(screen.getByRole("button", { name: /sign in with a passkey/i })).toBeTruthy();
+    await u.click(screen.getByRole("tab", { name: /sign up/i }));
+    expect(screen.queryByRole("button", { name: /passkey/i })).toBeNull();
+    const code = screen.getByRole("button", { name: /email me a sign-in code/i });
+    const google = screen.getByRole("button", { name: "Google" });
+    expect(before(code, google)).toBe(true);
+    expect(screen.getByText(/add a passkey after you sign in/i)).toBeTruthy();
   });
 
   it("FR-ONB-01 / scenario 1: without WebAuthn the code form leads and the passkey button is not the primary path", () => {
