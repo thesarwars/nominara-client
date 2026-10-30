@@ -14,6 +14,20 @@ const SOURCE_LABEL: Record<ServedTask["source"], string> = {
   content: "Content",
 };
 
+/**
+ * Where an auto task's evidence lives (FR-AP-UI-02). The served row carries the rule code and the kind of source,
+ * not a record id, so only an AUX task resolves to its own record (the finding the rule raised, anchored on the AUX
+ * screen); a source-gap or displacement task opens the screen that holds its record. A manual task, or a source with
+ * no screen, has no evidence link: none is invented.
+ */
+export function evidenceHref(t: Task, base: string): string | null {
+  if (t.source.href) return t.source.href;
+  if (t.source.type === "aux") return t.rule_code ? `${base}/aux?finding=${encodeURIComponent(t.rule_code)}` : null;
+  if (t.source.type === "source") return `${base}/sources`;
+  if (t.source.type === "displacement") return `${base}/competitors`;
+  return null;
+}
+
 export function taskFromServed(t: ServedTask): Task {
   const manual = t.origin !== "auto";
   return {

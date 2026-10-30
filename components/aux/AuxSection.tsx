@@ -8,6 +8,7 @@ import type { AuxAuditView as AuxAudit, AuxCategory, AuxFindingView as AuxFindin
 import { routeServed } from "@/lib/api/availability";
 import { createFindingTask, getLatestAudit, listFindings, startAudit, updateFinding } from "@/lib/api/aux";
 import { ApiError, unwrap } from "@/lib/api/errors";
+import { getRenderingQuality } from "@/lib/api/projects";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { priceLabel } from "@/lib/credits/schedule";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
@@ -77,6 +78,8 @@ export function AuxSection() {
   const wallet = useWallet(ws);
   const audits = useQuery({ queryKey: qk.auxAudit(ws ?? "", pid), queryFn: async () => unwrap(await getLatestAudit(pid)), enabled });
   const findings = useQuery({ queryKey: qk.auxFindings(ws ?? "", pid), queryFn: async () => unwrap(await listFindings(pid)), enabled });
+  // The rendering attributes each finding suppresses, for the way back from a finding to the Overview card (FR-AX-UI-03).
+  const rendering = useQuery({ queryKey: qk.rendering(ws ?? "", pid), queryFn: async () => unwrap(await getRenderingQuality(pid)), enabled });
   const [patchOpen, setPatchOpen] = useState<string[]>([]);
   const [verify, setVerify] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -143,7 +146,12 @@ export function AuxSection() {
 
   if (!project || !ws) return <Skeleton className="m-6 h-96" />;
   const all = findings.data ?? [];
-  const open = all.filter((f) => OPEN.includes(f.status)).sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || (b.impact_score ?? 0) - (a.impact_score ?? 0) || b.affected_pages - a.affected_pages);
+  const openRows = all.filter((f) => OPEN.includes(f.status));
+  // Ordered by impact whenever the API serves one for every open finding; otherwise by severity, and the heading says so rather than claiming impact.
+  const byImpact = openRows.length > 0 && openRows.every((f) => typeof f.impact_score === "number");
+  const open = openRows.sort((a, b) => (byImpact ? (b.impact_score as number) - (a.impact_score as number) : 0) || SEV_RANK[a.severity] - SEV_RANK[b.severity] || (b.impact_score ?? 0) - (a.impact_score ?? 0) || b.affected_pages - a.affected_pages);
+  const suppresses = new Map<string, string[]>();
+  for (const a of rendering.data?.blended.attributes ?? []) if (a.cause) suppresses.set(a.cause.rule_code, [...(suppresses.get(a.cause.rule_code) ?? []), a.attribute]);
   const wont = all.filter((f) => f.status === "wont_fix");
   const resolved = all.filter((f) => f.status === "resolved");
   const untasked = open.filter((f) => !f.task_id);
@@ -264,7 +272,7 @@ export function AuxSection() {
       <section aria-labelledby="aux-f" className="rounded-lg border border-line bg-surface">
         <header className="flex items-center justify-between gap-3 px-4 pt-4">
           <h2 id="aux-f" className="text-ui font-semibold text-fg">
-            Findings <span className="font-normal text-muted">· ordered by severity</span>
+            Findings <span className="font-normal text-muted">· ordered by {byImpact ? "impact" : "severity"}</span>
           </h2>
           {untasked.length > 0 && (
             <Button size="sm" variant="primary" onClick={() => bulk.mutate(untasked)} disabled={bulk.isPending || !routeServed.findingTask} title={routeServed.findingTask ? undefined : "Creating tasks from findings isn’t available yet."}>
@@ -322,10 +330,19 @@ export function AuxSection() {
                       <dd className="text-fg-2">{f.threshold_text ?? (f.threshold_value === null ? "—" : String(f.threshold_value))}</dd>
                       <dt className="text-muted">Evidence</dt>
                       <dd className="font-mono text-2xs whitespace-pre-wrap text-fg-2">{evidenceText(f.evidence)}</dd>
-                      {f.fix && (
+                      {(f.fix ?? f.guidance?.summary) && (
                         <>
                           <dt className="text-muted">Fix</dt>
-                          <dd className="text-fg-2">{f.fix}</dd>
+                          <dd className="text-fg-2">
+                            {f.fix ?? f.guidance?.summary}
+                            {!f.fix && f.guidance && f.guidance.steps.length > 0 && (
+                              <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                                {f.guidance.steps.map((st, i) => (
+                                  <li key={`${i}-${st}`}>{st}</li>
+                                ))}
+                              </ol>
+                            )}
+                          </dd>
                         </>
                       )}
                     </dl>
@@ -343,6 +360,11 @@ export function AuxSection() {
                         <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => task.mutate(f)} disabled={task.isPending || !routeServed.findingTask} title={routeServed.findingTask ? undefined : "Creating tasks from findings isn’t available yet."}>
                           <Icon name="plus" size={12} /> {routeServed.findingTask ? "Create task" : "Create task — not available yet"}
                         </Button>
+                      )}
+                      {(suppresses.get(f.rule_code) ?? []).length > 0 && (
+                        <Link href={`${base}/overview#rendering`} className="inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
+                          Suppresses {suppresses.get(f.rule_code)!.join(" and ")} in rendering quality <Icon name="arrowRight" size={12} />
+                        </Link>
                       )}
                       {(f.links ?? []).map((l) => (
                         <Link key={l.href} href={`${base}/${l.href}`} className="inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">

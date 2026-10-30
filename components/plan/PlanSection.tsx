@@ -9,7 +9,8 @@ import { unwrap } from "@/lib/api/errors";
 import { getTopics } from "@/lib/api/projects";
 import { completeTask, createGoal, createTask, listGoals, listTasks, updateTask } from "@/lib/api/tasks";
 import { listMembers } from "@/lib/api/workspaces";
-import { METRIC_COPY } from "@/lib/copy/metrics";
+import { evidenceHref } from "@/lib/api/task-model";
+import { GOAL_COPY, METRIC_COPY } from "@/lib/copy/metrics";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate } from "@/lib/format";
 import { qk, STALE } from "@/lib/query/keys";
@@ -28,6 +29,7 @@ import { useWorkspaceTimezone } from "@/lib/session";
 type Sort = "impact" | "priority" | "age" | "goal";
 const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
 const OPEN: Task["status"][] = ["todo", "in_progress"];
+const KINDS = ["content", "technical", "authority", "monitoring"] as const;
 
 /**
  * Action Plan — /p/{project}/plan (page-inventory §11, D5): a simple to-do list ordered by impact.
@@ -49,15 +51,19 @@ export function PlanSection() {
   const members = useQuery({ queryKey: qk.members(ws ?? ""), queryFn: async () => unwrap(await listMembers(ws!)), enabled });
   const topics = useQuery({ queryKey: qk.topics(ws ?? "", pid), queryFn: async () => unwrap(await getTopics(pid)), enabled });
 
-  const [status, setStatus] = useState<"open" | Task["status"] | "all">("open");
-  const [kind, setKind] = useState("");
-  const [assignee, setAssignee] = useState("");
-  const [sort, setSort] = useState<Sort>("impact");
   const [newTask, setNewTask] = useState(false);
   const [newGoal, setNewGoal] = useState(false);
   const [title, setTitle] = useState("");
   const [goalForm, setGoalForm] = useState({ title: "", topic_id: "", target: "", target_date: "" });
 
+  // Status, type, assignee and sort live in the URL (FR-AP-UI-07), so a link reproduces the view; defaults are left out of it.
+  const statusParam = search.get("status");
+  const status: "open" | Task["status"] | "all" = statusParam === "all" || statusParam === "todo" || statusParam === "in_progress" || statusParam === "done" || statusParam === "dismissed" ? statusParam : "open";
+  const kindParam = search.get("type");
+  const kind = KINDS.includes(kindParam as (typeof KINDS)[number]) ? (kindParam as string) : "";
+  const assignee = search.get("assignee") ?? "";
+  const sortParam = search.get("sort");
+  const sort: Sort = sortParam === "priority" || sortParam === "age" || sortParam === "goal" ? sortParam : "impact";
   const goalId = search.get("goal") ?? goals.data?.[0]?.id ?? "";
   const taskId = search.get("task");
   const goal = goals.data?.find((g) => g.id === goalId) ?? null;
@@ -171,7 +177,7 @@ export function PlanSection() {
                 </span>
                 <span className="tnum text-ui font-medium text-fg">{progress === null ? "—" : `${Math.round(progress)}%`}</span>
                 <span className="tnum text-ui text-fg-2">
-                  {goal.kind === "topic_authority" ? "Visibility on this topic" : "Visibility Score"} {goal.baseline?.value ?? "—"} → {goal.current?.value ?? "—"} (target {goal.target.target_value}) · {goal.tasks_done} of {goal.tasks_total} tasks done{goal.sample_state === "insufficient" ? " · not enough answers yet to show progress" : ""}
+                  {goal.kind === "topic_authority" ? "Visibility on this topic" : "Visibility Score"} {goal.baseline?.value ?? "—"} → {goal.current?.value ?? "—"} (target {goal.target.target_value}) · {goal.tasks_done} of {goal.tasks_total} tasks done{goal.baseline?.cells != null && goal.current?.cells != null ? GOAL_COPY.basedOn(goal.baseline.cells, goal.current.cells) : ""}{goal.sample_state === "insufficient" ? " · not enough answers yet to show progress" : ""}
                 </span>
               </div>
               {goalTasks.length > 0 && (
@@ -194,7 +200,7 @@ export function PlanSection() {
 
       <section aria-label="Tasks" className="rounded-lg border border-line bg-surface">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-          <Select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} aria-label="Status">
+          <Select value={status} onChange={(e) => setParam("status", e.target.value === "open" ? null : e.target.value)} aria-label="Status">
             <option value="open">Open</option>
             <option value="todo">To do</option>
             <option value="in_progress">In progress</option>
@@ -202,14 +208,14 @@ export function PlanSection() {
             <option value="dismissed">Dismissed</option>
             <option value="all">All statuses</option>
           </Select>
-          <Select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type">
+          <Select value={kind} onChange={(e) => setParam("type", e.target.value || null)} aria-label="Type">
             <option value="">All types</option>
             <option value="content">Content</option>
             <option value="technical">Technical</option>
             <option value="authority">Authority</option>
             <option value="monitoring">Monitoring</option>
           </Select>
-          <Select value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assignee">
+          <Select value={assignee} onChange={(e) => setParam("assignee", e.target.value || null)} aria-label="Assignee">
             <option value="">Anyone</option>
             <option value="-">Unassigned</option>
             {(members.data ?? []).map((m) => (
@@ -221,7 +227,7 @@ export function PlanSection() {
           <span className="ml-auto text-xs/inherit text-muted">
             {openCount} open · {doneCount} done
           </span>
-          <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
+          <Select value={sort} onChange={(e) => setParam("sort", e.target.value === "impact" ? null : e.target.value)} aria-label="Sort">
             <option value="impact">Sort: impact</option>
             <option value="priority">Sort: priority</option>
             <option value="age">Sort: age</option>
@@ -258,8 +264,8 @@ export function PlanSection() {
                   <span className="w-24 truncate text-right text-xs/inherit text-fg-2">{t.assignee ? (members.data?.find((m) => m.user_id === t.assignee)?.name ?? "Unknown member") : "—"}</span>
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs/inherit text-muted sm:pl-83">
-                  {t.source.href ? (
-                    <Link href={t.source.href} className="hover:text-fg hover:underline">
+                  {evidenceHref(t, base) ? (
+                    <Link href={evidenceHref(t, base)!} className="hover:text-fg hover:underline">
                       {t.source.label}
                     </Link>
                   ) : (
