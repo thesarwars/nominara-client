@@ -14,6 +14,8 @@ import { slugify } from "@/lib/format";
 import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
 import { GROWTH_MAP_GRANULARITY, growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
+import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
+
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
 import { hash, rng, round1 } from "./random";
 import { DEMO_EMAIL, DEMO_WORKSPACE_ID } from "./seed";
@@ -24,6 +26,28 @@ import { autoTopupOf } from "./routes/settings";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
 
 import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
+
+/** The discovery payload for a project: GET and the confirm response share it, minus the fields already confirmed. */
+function discoveryOf(p: NonNullable<ReturnType<typeof projectOf>>): Discovery {
+  const done = Date.now() >= p.discoveryDoneAt;
+  if (done && p.discoveryStatus === "running") p.discoveryStatus = "completed";
+  return {
+    discovery_status: p.discoveryStatus,
+    duration_ms: done ? 7800 : null,
+    fields: done
+      ? {
+          brand_name: { value: p.name, confidence: 0.94, source: "Organization schema" },
+          category: { value: "b2b_software", confidence: 0.52, source: "text classification" },
+        }
+      : {},
+    competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
+    prompts_generated: [],
+    prompts_free_remaining: 0,
+    credits_charged: 0,
+    low_confidence_fields: done ? ["category"].filter((k) => !p.confirmedFields?.includes(k)) : [],
+  };
+}
+
 
 // ---------------------------------------------------------------- runs ---
 
@@ -542,24 +566,25 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
-      const done = Date.now() >= p.discoveryDoneAt;
-      if (done && p.discoveryStatus === "running") p.discoveryStatus = "completed";
-      return json({
-        discovery_status: p.discoveryStatus,
-        duration_ms: done ? 7800 : null,
-        fields: done
-          ? {
-              brand_name: { value: p.name, confidence: 0.94, source: "Organization schema" },
-              category: { value: "b2b_software", confidence: 0.81, source: "text classification" },
-              cms: { value: "custom", confidence: 0.52 },
-            }
-          : {},
-        competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
-        prompts_generated: [],
-        prompts_free_remaining: 0,
-        credits_charged: 0,
-        low_confidence_fields: done ? ["cms"] : [],
-      } satisfies Discovery);
+      return json(discoveryOf(p));
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/discovery\/confirm$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const names = Object.keys((ctx.body as { fields?: Record<string, unknown> }).fields ?? {});
+      // The real contract (confirm-discovery-request.schema.ts) accepts only these keys.
+      const bad = names.filter((k) => !CONFIRMABLE_FIELDS.includes(k));
+      if (bad.length > 0) return problem(400, "validation_failed", "Enter a field that can be confirmed.", { issues: bad.map((k) => ({ path: ["fields", k], message: "not a confirmable field" })) });
+      // Only a field this project's discovery actually produced can be confirmed: a confirmable name with nothing discovered under it has no value to accept.
+      const discovered = Object.keys(discoveryOf(p).fields);
+      const missing = names.filter((k) => !discovered.includes(k));
+      if (missing.length > 0) return problem(400, "validation_failed", "Confirm a field that was discovered.", { issues: missing.map((k) => ({ path: ["fields", k], message: "not discovered for this project" })) });
+      p.confirmedFields = [...new Set([...(p.confirmedFields ?? []), ...names])];
+      return json(discoveryOf(p));
     },
   ],
   [

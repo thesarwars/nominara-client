@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { expectDemoTier } from "./helpers";
 
@@ -69,6 +70,14 @@ test("Sign-up onboarding reaches first results", async ({ page }) => {
   await expect(page.getByText(/Suggested category/)).toBeVisible();
   await page.getByRole("button", { name: "Create project — free" }).click();
   await expect(page.getByText(/Step 5 of 5/)).toBeVisible({ timeout: 60_000 });
+  // STORY-088 scenario 18: the low-confidence field offers Confirm; the step passes axe with it present; confirming clears it.
+  const confirm = page.getByRole("button", { name: "Confirm category" });
+  await expect(confirm).toBeVisible({ timeout: 30_000 });
+  const { violations } = await new AxeBuilder({ page }).include("#fr-h").include("section[aria-labelledby=fr-h]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
+  await confirm.click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByText(/· confirm/)).toHaveCount(0);
 });
 
 test("Visibility Scan streams per engine, charges the flat price once, reopens from history for free", async ({ page }) => {
