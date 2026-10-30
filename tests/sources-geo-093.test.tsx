@@ -7,7 +7,7 @@ import { GeoSection } from "@/components/geo/GeoSection";
 import { renderableRecommendations } from "@/components/geo/recommendations";
 import { AlignmentWorkbench } from "@/components/geo/AlignmentWorkbench";
 import { SourcesSection } from "@/components/sources/SourcesSection";
-import { calendarDaysAgo } from "@/lib/format";
+import { calendarDaysAgo, fmtVerifiedAge } from "@/lib/format";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 
 /** STORY-093: Sources index + GEO Insights, rendered over the real wrappers' return shapes. */
@@ -281,6 +281,21 @@ describe("recommendations", () => {
     expect(kept.map((r) => r.id)).toEqual(["ok"]);
   });
 
+  for (const kind of ["semantic_node", "structure", "jsonld", "faq_schema"]) {
+    it(`STORY-093-S10 FR-GEO-UI-03 / decision 36: a ${kind} recommendation without evidence is not rendered`, async () => {
+      const bare = kind === "structure" ? { structure_rule: "add_faq_block", phrase: undefined } : kind === "semantic_node" ? { phrase: "Bare phrase" } : { phrase: "Bare phrase", template: "{}" };
+      state.alignment = alignment([rec({ id: "ok", phrase: "Kept phrase" }), rec({ id: "bare", kind, ...bare, evidence: [] }), rec({ id: "bare2", kind, ...bare, evidence: undefined })]);
+      await openSession();
+      expect(screen.getByText("Kept phrase")).toBeTruthy();
+      expect(screen.queryByText("Bare phrase")).toBeNull();
+      expect(screen.queryByText(/add faq block/i)).toBeNull();
+      expect(screen.getAllByRole("listitem").filter((li) => li.textContent?.includes("≈ +"))).toHaveLength(1);
+    });
+    it(`STORY-093-S10 FR-GEO-UI-03 / decision 36: a ${kind} recommendation with evidence is rendered`, () => {
+      expect(renderableRecommendations([rec({ id: "ok", kind })] as never).map((r) => r.id)).toEqual(["ok"]);
+    });
+  }
+
   it("STORY-093-S10 FR-GEO-UI-03: through the workbench, a concept recommendation without evidence is absent from the DOM", async () => {
     state.alignment = alignment([rec({ id: "ok", phrase: "Kept phrase" }), rec({ id: "bare", phrase: "Bare phrase", evidence: [] })]);
     await openSession();
@@ -308,6 +323,22 @@ describe("recommendations", () => {
     expect(src).not.toMatch(/ranking guarantee/i);
     expect(METRIC_COPY.projected_gain_caveat).toMatch(/modeled estimate.*not a ranking guarantee/i);
     for (const f of ["components/geo/AlignmentWorkbench.tsx", "components/geo/GeoSection.tsx", "components/geo/Analyses.tsx"]) expect(readFileSync(f, "utf8")).not.toMatch(/ranking guarantee/i);
+  });
+
+  it("Owner decision 37 (2026-10-30) STORY-093-S14 FR-GEO-UI-05: the visible projected-gain label equals METRIC_COPY.projected_gain_caveat", async () => {
+    state.alignment = alignment([rec({ id: "ok" })]);
+    await openSession();
+    const label = screen.getByText(METRIC_COPY.projected_gain_caveat);
+    expect(label.textContent).toBe(METRIC_COPY.projected_gain_caveat);
+    expect(label.textContent).toMatch(/modeled estimate.*not a ranking guarantee/i);
+    expect(screen.getByText(/≈ \+0\.020/).getAttribute("title")).toBe(METRIC_COPY.projected_gain_caveat);
+  });
+
+  it("STORY-093 review: fmtVerifiedAge gives 'MMM DD, YYYY · Nd ago' in the workspace timezone", () => {
+    const now = Date.parse("2026-10-21T12:00:00Z");
+    expect(fmtVerifiedAge("2026-10-20T20:00:00Z", "UTC", now)).toBe("Oct 20, 2026 · 1d ago");
+    expect(fmtVerifiedAge("2026-10-20T20:00:00Z", "Asia/Kolkata", now)).toBe("Oct 21, 2026 · today");
+    expect(fmtVerifiedAge(null, "UTC", now)).toBe("");
   });
 
   it("STORY-093-S13 FR-GEO-UI-05: no page editor on the surface; the output is a copy-ready patch", () => {

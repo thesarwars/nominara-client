@@ -6,7 +6,7 @@ import { Fragment, useState } from "react";
 import type { SourceDomain, SourceIndex } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getPlaybook, getSourceIndex } from "@/lib/api/sources";
-import { calendarDaysAgo, fmtDate, fmtInt, fmtPct, fmtUtc } from "@/lib/format";
+import { fmtInt, fmtPct, fmtUtc, fmtVerifiedAge } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { ent, useWorkspaceTimezone } from "@/lib/session";
@@ -42,14 +42,6 @@ function Gap({ d }: { d: SourceDomain }) {
       {d.gap_severity.toUpperCase()} · seedable
     </Badge>
   );
-}
-
-/** Month, day and year plus a relative age: a verification kept from an earlier fetch must not read like a fresh one. */
-function verifiedAge(iso: string | null | undefined, tz: string): string {
-  if (!iso) return "";
-  const days = calendarDaysAgo(iso, tz);
-  const year = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: tz }).format(new Date(iso));
-  return `${fmtDate(iso, tz)}, ${year} · ${days === 0 ? "today" : `${days}d ago`}`;
 }
 
 export function sourcesCsv(idx: SourceIndex): string {
@@ -184,7 +176,7 @@ export function SourcesSection() {
                                   <Icon name={d.brand_present ? "check" : "x"} size={13} />
                                   {d.brand_present ? "yes" : "no"}
                                 </span>
-                                <span className="text-2xs text-muted">verified {verifiedAge(d.verified_at, tz)}</span>
+                                <span className="text-2xs text-muted">verified {fmtVerifiedAge(d.verified_at, tz)}</span>
                               </span>
                             )}
                           </td>

@@ -52,6 +52,14 @@ export function calendarDaysAgo(iso: string, timeZone = "UTC", now: number = Dat
   return Math.max(0, Math.round((day(now) - day(new Date(iso).getTime())) / 86_400_000));
 }
 
+/** "MMM DD, YYYY · Nd ago" (or "today") in the workspace timezone: a verification kept from an earlier fetch must not read like a fresh one. Empty for an absent date. */
+export function fmtVerifiedAge(iso: string | null | undefined, timeZone = "UTC", now: number = Date.now()): string {
+  if (!iso) return "";
+  const days = calendarDaysAgo(iso, timeZone, now);
+  const year = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone }).format(new Date(iso));
+  return `${fmtDate(iso, timeZone)}, ${year} · ${days === 0 ? "today" : `${days}d ago`}`;
+}
+
 export function fmtUtc(iso: string | null | undefined): string {
   return iso ? `${new Date(iso).toISOString().replace("T", " ").slice(0, 16)} UTC` : DASH;
 }
