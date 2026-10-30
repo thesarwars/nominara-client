@@ -19,6 +19,12 @@ export async function getDiscovery(projectId: string): Promise<ApiResult<Discove
   return settle((await client()).GET("/v1/projects/{id}/discovery", params({ id: projectId })));
 }
 
+/** Accepts low-confidence discovered fields the operator has confirmed; nothing is applied until this is called. */
+export async function confirmDiscovery(projectId: string, fields: Record<string, { decision: "accept" }>): Promise<ApiResult<Discovery>> {
+  const c = await client();
+  return settle(c.POST("/v1/projects/{id}/discovery/confirm", { ...params({ id: projectId }), body: { fields } }));
+}
+
 /** One generation pass = 15 candidates. Generation is free; activation is what consumes slots. */
 export async function generatePrompts(projectId: string, batchSize: number): Promise<ApiResult<GeneratePromptsResult>> {
   const c = await client();

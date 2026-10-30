@@ -1,9 +1,9 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { unwrap } from "@/lib/api/errors";
-import { getDiscovery } from "@/lib/api/projects";
+import { confirmDiscovery, getDiscovery } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
@@ -24,6 +24,11 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
     queryKey: qk.discovery(ws, projectId),
     queryFn: async () => unwrap(await getDiscovery(projectId)),
     refetchInterval: (q) => (q.state.data && q.state.data.discovery_status !== "running" && q.state.data.discovery_status !== "pending" ? false : 3000),
+  });
+  const qc = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: async (field: string) => unwrap(await confirmDiscovery(projectId, { [field]: { decision: "accept" } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.discovery(ws, projectId) }),
   });
   const allDegraded = run?.state === "failed" && (run.failed_engines?.length ?? 0) >= engineCount;
   const d = discovery.data;
@@ -64,9 +69,19 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
                   <span className={`ml-1 text-2xs ${d.low_confidence_fields.includes(k) ? "text-warn" : "text-muted"}`}>
                     {Math.round(f.confidence * 100)}%{d.low_confidence_fields.includes(k) ? " · confirm" : ""}
                   </span>
+                  {d.low_confidence_fields.includes(k) && (
+                    <Button size="sm" className="mt-1.5 w-full" onClick={() => confirm.mutate(k)} disabled={confirm.isPending}>
+                      Confirm {k.replace(/_/g, " ")}
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
+          )}
+          {confirm.isError && (
+            <p role="alert" className="text-ui text-critical">
+              Couldn’t save that confirmation. Try again.
+            </p>
           )}
           {run?.state === "completed" && (
             <Button variant="primary" onClick={onDone}>

@@ -558,7 +558,27 @@ const coreRoutes: Route[] = [
         prompts_generated: [],
         prompts_free_remaining: 0,
         credits_charged: 0,
-        low_confidence_fields: done ? ["cms"] : [],
+        low_confidence_fields: done ? ["cms"].filter((k) => !p.confirmedFields?.includes(k)) : [],
+      } satisfies Discovery);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/discovery\/confirm$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const fields = (ctx.body as { fields?: Record<string, { decision: string }> }).fields ?? {};
+      p.confirmedFields = [...new Set([...(p.confirmedFields ?? []), ...Object.keys(fields)])];
+      return json({
+        discovery_status: p.discoveryStatus,
+        duration_ms: 7800,
+        fields: { cms: { value: "custom", confidence: 0.52, user_edited: false } },
+        competitors_proposed: [],
+        prompts_generated: [],
+        prompts_free_remaining: 0,
+        credits_charged: 0,
+        low_confidence_fields: [],
       } satisfies Discovery);
     },
   ],
