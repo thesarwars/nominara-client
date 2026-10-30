@@ -16,6 +16,17 @@ import { GROWTH_MAP_GRANULARITY, growthMap, scorecards, summaryRow, topicWire } 
 import { tasksOf, toActionItem } from "./tasks";
 import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
 
+import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
+import { hash, rng, round1 } from "./random";
+import { DEMO_EMAIL, DEMO_WORKSPACE_ID } from "./seed";
+import { DEMO_SOURCE_HEADER } from "@/lib/api/demo-served";
+import { findingsOf } from "./aux";
+import { sectionRoutes } from "./routes";
+import { autoTopupOf } from "./routes/settings";
+import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
+
+import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
+
 /** The discovery payload for a project: GET and the confirm response share it, minus the fields already confirmed. */
 function discoveryOf(p: NonNullable<ReturnType<typeof projectOf>>): Discovery {
   const done = Date.now() >= p.discoveryDoneAt;
@@ -37,16 +48,6 @@ function discoveryOf(p: NonNullable<ReturnType<typeof projectOf>>): Discovery {
   };
 }
 
-import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
-import { hash, rng, round1 } from "./random";
-import { DEMO_EMAIL, DEMO_WORKSPACE_ID } from "./seed";
-import { DEMO_SOURCE_HEADER } from "@/lib/api/demo-served";
-import { findingsOf } from "./aux";
-import { sectionRoutes } from "./routes";
-import { autoTopupOf } from "./routes/settings";
-import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
-
-import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
 
 // ---------------------------------------------------------------- runs ---
 
@@ -578,6 +579,10 @@ const coreRoutes: Route[] = [
       // The real contract (confirm-discovery-request.schema.ts) accepts only these keys.
       const bad = names.filter((k) => !CONFIRMABLE_FIELDS.includes(k));
       if (bad.length > 0) return problem(400, "validation_failed", "Enter a field that can be confirmed.", { issues: bad.map((k) => ({ path: ["fields", k], message: "not a confirmable field" })) });
+      // Only a field this project's discovery actually produced can be confirmed: a confirmable name with nothing discovered under it has no value to accept.
+      const discovered = Object.keys(discoveryOf(p).fields);
+      const missing = names.filter((k) => !discovered.includes(k));
+      if (missing.length > 0) return problem(400, "validation_failed", "Confirm a field that was discovered.", { issues: missing.map((k) => ({ path: ["fields", k], message: "not discovered for this project" })) });
       p.confirmedFields = [...new Set([...(p.confirmedFields ?? []), ...names])];
       return json(discoveryOf(p));
     },
