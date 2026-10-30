@@ -24,6 +24,15 @@ type Ext = WsExt & {
   keepChoice?: { project_ids: string[]; prompt_ids: string[]; chosen_at: string } | null;
 };
 
+/**
+ * Seeded dates that render as month-day text on pixel-tested routes (/settings/security, /settings/team). The pixel spec pins the day number but not the
+ * month, so a value derived from Date.now() flips the baseline at a month boundary. These are fixed to the month the baselines were captured in
+ * (2026-10-27): the Google link is 90 days before that, the passkey 40 days before.
+ */
+const PIN_OAUTH_LINKED = "2026-07-29T10:00:00.000Z";
+const PIN_PASSKEY_ADDED = "2026-09-17T10:00:00.000Z";
+const PIN_LAST_USED = "2026-10-26T10:00:00.000Z";
+
 const ADDON_MAX_QUANTITY = 100;
 
 /** What the demo holds per add-on; the wire shape (`Addon`) is derived from it. */
@@ -37,7 +46,7 @@ interface DemoAddon {
 const STEP_UP_WINDOW_MS = 5 * 60_000;
 
 function keysOf(ws: Ext): ApiKey[] {
-  return (ws.apiKeys ??= [{ id: "key-1", name: "Reporting pipeline", key_prefix: "nk_live_7Q2c", permissions: ["workspace:read", "project:read", "tracking:read"], project_scope: null, created_by: "", last_used_at: new Date(Date.now() - 3_600_000).toISOString(), expires_at: null, revoked_at: null, created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString() }]);
+  return (ws.apiKeys ??= [{ id: "key-1", name: "Reporting pipeline", key_prefix: "nk_live_7Q2c", permissions: ["workspace:read", "project:read", "tracking:read"], project_scope: null, created_by: "", last_used_at: PIN_LAST_USED, expires_at: null, revoked_at: null, created_at: new Date(Date.now() - 14 * 7 * 3_600_000).toISOString() }]);
 }
 
 const ROLES = ["admin", "manager", "analyst", "viewer"] as const;
@@ -579,7 +588,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/me\/passkeys$/,
     (ctx) => {
       const u = ctx.userId ? (state().users.get(ctx.userId) as { passkeys?: object[] } | undefined) : undefined;
-      return json((u ? (u.passkeys ??= [{ id: "pk-1", device_label: "MacBook Pro · Touch ID", authenticator_attachment: "platform", transports: ["internal"], last_used_at: new Date(Date.now() - 2 * 3_600_000).toISOString(), created_at: new Date(Date.now() - 40 * DAY).toISOString() }]) : []));
+      return json((u ? (u.passkeys ??= [{ id: "pk-1", device_label: "MacBook Pro · Touch ID", authenticator_attachment: "platform", transports: ["internal"], last_used_at: PIN_LAST_USED, created_at: PIN_PASSKEY_ADDED }]) : []));
     },
   ],
   // add a passkey (in-memory): options mints a ceremony for THIS user, verify adds the row
@@ -634,7 +643,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/me\/oauth$/,
     (ctx) => {
       const u = state().users.get(ctx.userId ?? "") as { oauth?: object[] } | undefined;
-      return json(u ? (u.oauth ??= [{ provider: "google", last_used_at: new Date(Date.now() - 5 * DAY).toISOString(), created_at: new Date(Date.now() - 90 * DAY).toISOString() }]) : []);
+      return json(u ? (u.oauth ??= [{ provider: "google", last_used_at: PIN_LAST_USED, created_at: PIN_OAUTH_LINKED }]) : []);
     },
   ],
   [
