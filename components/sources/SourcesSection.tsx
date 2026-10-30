@@ -44,8 +44,16 @@ function Gap({ d }: { d: SourceDomain }) {
   );
 }
 
+/** Month, day and year plus a relative age: a verification kept from an earlier fetch must not read like a fresh one. */
+function verifiedAge(iso: string | null | undefined, tz: string): string {
+  if (!iso) return "";
+  const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
+  const year = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: tz }).format(new Date(iso));
+  return `${fmtDate(iso, tz)}, ${year} · ${days === 0 ? "today" : `${days}d ago`}`;
+}
+
 export function sourcesCsv(idx: SourceIndex): string {
-  const rows = [["rank", "domain", "influence", "citations", "prompts", "class", "you_present", "gap", "seedable"], ...idx.domains.map((d, i) => [String(i + 1), d.domain, d.influence.toFixed(3), String(d.citations), String(d.prompts), d.source_class, d.brand_present === null ? "n/a" : d.brand_present ? "yes" : "no", d.gap_severity, String(d.seedable)])];
+  const rows = [["rank", "domain", "influence", "citations", "prompts", "class", "you_present", "verified_at", "gap", "seedable"], ...idx.domains.map((d, i) => [String(i + 1), d.domain, d.influence.toFixed(3), String(d.citations), String(d.prompts), d.source_class, d.brand_present === null ? "not_verified" : d.brand_present ? "yes" : "no", d.verified_at ?? "", d.gap_severity, String(d.seedable)])];
   return [...rows, [], ["# Window", `${idx.window.from} to ${idx.window.to}`], ["# Presence", "verified by fetching each cited URL; cached 30 days"]].map((r) => r.join(",")).join("\n");
 }
 
@@ -176,7 +184,7 @@ export function SourcesSection() {
                                   <Icon name={d.brand_present ? "check" : "x"} size={13} />
                                   {d.brand_present ? "yes" : "no"}
                                 </span>
-                                <span className="text-2xs text-muted">verified {fmtDate(d.verified_at, tz)}</span>
+                                <span className="text-2xs text-muted">verified {verifiedAge(d.verified_at, tz)}</span>
                               </span>
                             )}
                           </td>
@@ -256,7 +264,7 @@ export function SourcesSection() {
                 <p className="flex gap-2 rounded-md bg-surface-2 px-3 py-2 text-fg-2">
                   <Icon name="info" size={14} className="mt-0.5" />
                   <span>
-                    <span className="font-semibold">Rules unavailable.</span> {playbook.data.rules_unavailable_reason ?? "Nominara holds no verified copy of this platform's rules yet."} Read the platform&apos;s own rules before you post.
+                    <span className="font-semibold">Rules unavailable.</span> {playbook.data.rules_unavailable_reason ? `${playbook.data.rules_unavailable_reason} ` : ""}Read the platform&apos;s own rules before you post.
                   </span>
                 </p>
               ) : (

@@ -9,5 +9,5 @@ export type AlignmentRecommendation = GeoAlignment["recommendations"][number];
  * concept, so they are not concept claims and pass through.
  */
 export function renderableRecommendations(recs: AlignmentRecommendation[]): AlignmentRecommendation[] {
-  return recs.filter((r) => r.kind !== "semantic_node" || (r.corpus_doc_ratio !== undefined && (r.evidence ?? []).some((e) => e.snippet.trim() !== "" && e.url.trim() !== "")));
+  return recs.filter((r) => r.kind !== "semantic_node" || (typeof r.corpus_doc_ratio === "number" && Number.isFinite(r.corpus_doc_ratio) && (r.evidence ?? []).some((e) => e.snippet.trim() !== "" && e.url.trim() !== "")));
 }

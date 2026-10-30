@@ -224,7 +224,7 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
                     ≈ +{r.projected_gain.toFixed(3)}
                   </span>
                 </div>
-                {r.corpus_doc_ratio !== undefined && <p className="mt-1 text-xs/inherit text-fg-2">In {fmtPct(r.corpus_doc_ratio)} of cited documents</p>}
+                {typeof r.corpus_doc_ratio === "number" && <p className="mt-1 text-xs/inherit text-fg-2">In {fmtPct(r.corpus_doc_ratio)} of cited documents</p>}
                 {r.rationale && <p className="mt-1 text-xs/inherit text-fg-2">{r.rationale}</p>}
                 {r.warning && (
                   <p className="mt-1.5 flex items-center gap-1.5 text-xs/inherit text-warn">

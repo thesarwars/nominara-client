@@ -90,7 +90,7 @@ describe("Sources", () => {
     wrap(<SourcesSection />);
     const table = await screen.findByRole("table", { name: /source and citation index/i });
     const row = within(table).getByText("reddit.com").closest("tr")!;
-    expect(row.textContent).toMatch(/verified.*Oct 20/i);
+    expect(row.textContent).toMatch(/verified.*Oct 20, \d{4} · (\d+d ago|today)/i);
     const un = within(table).getByText("unverified.com").closest("tr")!;
     expect(un.textContent).toMatch(/not verified yet/i);
     expect(un.textContent).not.toMatch(/\bno\b/i);
@@ -132,8 +132,9 @@ describe("Sources", () => {
     expect(screen.getAllByText("Rival").length).toBeGreaterThan(0);
     const csv = sourcesCsv(state.idx as never);
     expect(csv).toContain("reddit.com");
+    expect(csv).toContain("verified_at");
     expect(csv).toContain("# Window,2026-10-01 to 2026-10-30");
-    expect(csv).toMatch(/unverified\.com.*,n\/a,/);
+    expect(csv).toMatch(/unverified\.com.*,not_verified,,/);
   });
 
   it("STORY-093-S16 NFR-UI-05: Sources has loading, empty, error-with-retry and partial states", async () => {
@@ -227,7 +228,7 @@ describe("recommendations", () => {
   const rec = (o: Record<string, unknown>) => ({ id: "r", kind: "semantic_node", phrase: "SOC 2", severity: "high", corpus_doc_ratio: 0.6, projected_gain: 0.02, priority_rank: 1, guardrail: "phrase_only", evidence: [{ domain: "a.com", url: "https://a.com/x", snippet: "We are SOC 2." }], ...o });
 
   it("STORY-093-S10 FR-GEO-UI-03: a recommendation stripped of its evidence does not render", () => {
-    const kept = renderableRecommendations([rec({ id: "ok" }), rec({ id: "no-snip", evidence: [] }), rec({ id: "no-ev", evidence: undefined }), rec({ id: "no-ratio", corpus_doc_ratio: undefined })] as never);
+    const kept = renderableRecommendations([rec({ id: "ok" }), rec({ id: "no-snip", evidence: [] }), rec({ id: "no-ev", evidence: undefined }), rec({ id: "no-ratio", corpus_doc_ratio: undefined }), rec({ id: "null-ratio", corpus_doc_ratio: null })] as never);
     expect(kept.map((r) => r.id)).toEqual(["ok"]);
   });
 
