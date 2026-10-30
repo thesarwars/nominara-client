@@ -70,6 +70,8 @@ async function pinVolatileText(page: Page, sparkTails: Record<string, number[]>)
         if (line.getAttribute("points") !== pts) line.setAttribute("points", pts);
       }
     };
+    // The Sources presence cell's ", YYYY · Nd ago": the demo derives verified_at from the server's clock, so the age drifts a day per real day.
+    const AGE = /(, \d{4} · )(\d+d ago|today)/g;
     const pin = () => {
       pinSparklines();
       // The report preview (components/reports/ReportPreview.tsx) carries two more server-clock values: the footer's "Data through <ISO date>" (the server's
@@ -89,7 +91,7 @@ async function pinVolatileText(page: Page, sparkTails: Record<string, number[]>)
       }
       const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const next = (n.textContent ?? "").replace(TIME, "00:00").replace(DAY, "$1 00");
+        const next = (n.textContent ?? "").replace(TIME, "00:00").replace(DAY, "$1 00").replace(AGE, (_m: string, lead: string) => `${lead}0d ago`);
         if (next !== n.textContent) n.textContent = next;
       }
       const chip = document.querySelector('header a[href="/settings/billing"]');

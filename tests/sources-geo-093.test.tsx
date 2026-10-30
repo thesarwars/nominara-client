@@ -5,7 +5,9 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GeoSection } from "@/components/geo/GeoSection";
 import { renderableRecommendations } from "@/components/geo/recommendations";
-import { SourcesSection, sourcesCsv } from "@/components/sources/SourcesSection";
+import { AlignmentWorkbench } from "@/components/geo/AlignmentWorkbench";
+import { SourcesSection } from "@/components/sources/SourcesSection";
+import { calendarDaysAgo } from "@/lib/format";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 
 /** STORY-093: Sources index + GEO Insights, rendered over the real wrappers' return shapes. */
@@ -17,6 +19,8 @@ const state = vi.hoisted(() => ({
   pb: null as string | null,
   mode: "ok" as "ok" | "error" | "hang",
   indexCalls: [] as string[],
+  alignment: null as unknown,
+  patch: null as unknown,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -45,8 +49,15 @@ vi.mock("@/lib/api/analytics", () => ({
     return state.mode === "error" ? { ok: false, error: { message: "boom", code: "x", status: 503 } } : { ok: true, data: state.digest };
   },
 }));
-vi.mock("@/lib/api/geo", () => ({ getGeoAnalysis: async () => ({ ok: false, error: { message: "n/a", code: "x", status: 404 } }) }));
+vi.mock("@/lib/api/geo", () => ({
+  getGeoAnalysis: async () => ({ ok: false, error: { message: "n/a", code: "x", status: 404 } }),
+  openAlignment: async () => ({ ok: true, data: state.alignment }),
+  getAlignment: async () => ({ ok: true, data: state.alignment }),
+  recomputeAlignment: async () => ({ ok: true, data: state.alignment }),
+  createAlignmentPatch: async () => ({ ok: true, data: state.patch }),
+}));
 vi.mock("@/lib/api/errors", () => ({
+  isDemoData: () => false,
   unwrap: (r: { ok: boolean; data?: unknown; error?: { message: string } }) => {
     if (!r.ok) throw new Error(r.error!.message);
     return r.data;
@@ -96,6 +107,23 @@ describe("Sources", () => {
     expect(un.textContent).not.toMatch(/\bno\b/i);
   });
 
+  it("STORY-093-S2 FR-SR-02a: a boolean presence with no verified_at is unverified, never labelled 'verified'", async () => {
+    state.idx = index([dom({ domain: "assumed.com", brand_present: true, verified_at: null })]);
+    wrap(<SourcesSection />);
+    const row = (await screen.findByText("assumed.com")).closest("tr")!;
+    expect(row.textContent).toMatch(/not verified yet/i);
+    expect(row.textContent).not.toMatch(/verified (?!yet)/i);
+    expect(row.textContent).not.toMatch(/\b(yes|no)\b/i);
+  });
+
+  it("STORY-093-S2 FR-SR-02a: the verified age counts calendar days in the workspace timezone, matching the date shown", () => {
+    const iso = "2026-10-20T23:30:00Z";
+    const now = Date.parse("2026-10-21T00:10:00Z");
+    expect(calendarDaysAgo(iso, "UTC", now)).toBe(1);
+    expect(calendarDaysAgo(iso, "Asia/Kolkata", now)).toBe(0);
+    expect(calendarDaysAgo(iso, "UTC", Date.parse("2026-10-20T23:59:00Z"))).toBe(0);
+  });
+
   it("STORY-093-S3 FR-SR-03a: a low-severity gap on a seedable domain exposes no playbook", async () => {
     wrap(<SourcesSection />);
     const table = await screen.findByRole("table", { name: /source and citation index/i });
@@ -130,7 +158,13 @@ describe("Sources", () => {
     expect(state.indexCalls.every((t) => t === "90d")).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: /compare to competitors/i }));
     expect(screen.getAllByText("Rival").length).toBeGreaterThan(0);
-    const csv = sourcesCsv(state.idx as never);
+    const blobs: Blob[] = [];
+    URL.createObjectURL = (b: Blob | MediaSource) => (blobs.push(b as Blob), "blob:x");
+    URL.revokeObjectURL = () => {};
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await userEvent.click(screen.getByRole("button", { name: /export/i }));
+    expect(blobs).toHaveLength(1);
+    const csv = await blobs[0]!.text();
     expect(csv).toContain("reddit.com");
     expect(csv).toContain("verified_at");
     expect(csv).toContain("# Window,2026-10-01 to 2026-10-30");
@@ -226,16 +260,46 @@ describe("GEO Insights", () => {
 
 describe("recommendations", () => {
   const rec = (o: Record<string, unknown>) => ({ id: "r", kind: "semantic_node", phrase: "SOC 2", severity: "high", corpus_doc_ratio: 0.6, projected_gain: 0.02, priority_rank: 1, guardrail: "phrase_only", evidence: [{ domain: "a.com", url: "https://a.com/x", snippet: "We are SOC 2." }], ...o });
+  const alignment = (recs: unknown[]) => ({
+    alignment_id: "al1", target_url: "https://acme.com/p", prompt_cluster: { cluster_id: "c", label: "Cluster", prompt_count: 3, engines: [] },
+    centroid: { source_passage_count: 20, source_domains: ["a.com"], built_at: "2026-10-01T00:00:00Z" },
+    alignment: { baseline: 0.5, current: 0.55, target_band: [0.6, 0.8], percentile_vs_cited_docs: 40 }, coverage: { required_nodes: 5, present_nodes: 2, coverage_ratio: 0.4 },
+    content: { chunks: [], source_md: "x" }, recommendations: recs,
+    projection: { if_all_applied: { alignment: 0.7, coverage_ratio: 0.8 }, method: "additive_blend_estimate", confidence: "modeled", caveat: "c" },
+    anti_filler_policy: { generation: "disabled", explanation: "No filler." }, status: "open",
+  });
+  const patch = { patch_id: "pt", target_url: "https://acme.com/p", kind: "markdown", content_md: "## SOC 2", precondition: { kind: "content_hash", value: "abc" }, requires_human_review: true, review_reason: "Contains compliance claims." };
+  const openSession = async () => {
+    Element.prototype.scrollIntoView = () => {};
+    wrap(<AlignmentWorkbench projectId="p1" ws="w1" centroid={{ passages: 20, domains: ["a.com"] }} pages={[{ target_url: "https://acme.com/p", cluster_label: "Cluster", alignment: 0.5, target_band: [0.6, 0.8], percentile: 40, coverage_ratio: 0.4 }] as never} />);
+    await userEvent.click(screen.getByRole("button", { name: /open/i }));
+    await screen.findByRole("region", { name: /alignment for/i });
+  };
 
   it("STORY-093-S10 FR-GEO-UI-03: a recommendation stripped of its evidence does not render", () => {
     const kept = renderableRecommendations([rec({ id: "ok" }), rec({ id: "no-snip", evidence: [] }), rec({ id: "no-ev", evidence: undefined }), rec({ id: "no-ratio", corpus_doc_ratio: undefined }), rec({ id: "null-ratio", corpus_doc_ratio: null })] as never);
     expect(kept.map((r) => r.id)).toEqual(["ok"]);
   });
 
-  it("STORY-093-S11 FR-GEO-UI-04: a verifiable-claim concept keeps its accuracy-warning flag through the guard", () => {
-    const kept = renderableRecommendations([rec({ node_type: "compliance", requires_human_review: true, warning: "Only add this if true." })] as never);
-    expect(kept[0]!.requires_human_review).toBe(true);
-    expect(kept[0]!.warning).toBeTruthy();
+  it("STORY-093-S10 FR-GEO-UI-03: through the workbench, a concept recommendation without evidence is absent from the DOM", async () => {
+    state.alignment = alignment([rec({ id: "ok", phrase: "Kept phrase" }), rec({ id: "bare", phrase: "Bare phrase", evidence: [] })]);
+    await openSession();
+    expect(screen.getByText("Kept phrase")).toBeTruthy();
+    expect(screen.queryByText("Bare phrase")).toBeNull();
+    expect(document.body.textContent).not.toContain("Bare phrase");
+  });
+
+  it("STORY-093-S11 FR-GEO-UI-04: a verifiable-claim recommendation shows its accuracy warning, and Copy patch stays disabled until the operator acknowledges", async () => {
+    state.alignment = alignment([rec({ node_type: "compliance", requires_human_review: true, warning: "Only add this if true." })]);
+    state.patch = patch;
+    await openSession();
+    expect(screen.getByText("Only add this if true.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /build copy-ready patch/i }));
+    const copyBtn = (await screen.findByRole("button", { name: /copy patch/i })) as HTMLButtonElement;
+    expect(screen.getByText("Contains compliance claims.")).toBeTruthy();
+    expect(copyBtn.disabled).toBe(true);
+    await userEvent.click(screen.getByRole("checkbox", { name: /checked these claims/i }));
+    expect(copyBtn.disabled).toBe(false);
   });
 
   it("STORY-093-S14 FR-GEO-UI-05: projected gain renders only through the modelled-estimate constant, never a literal", () => {

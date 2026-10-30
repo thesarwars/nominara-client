@@ -6,7 +6,7 @@ import { Fragment, useState } from "react";
 import type { SourceDomain, SourceIndex } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { getPlaybook, getSourceIndex } from "@/lib/api/sources";
-import { fmtDate, fmtInt, fmtPct, fmtUtc } from "@/lib/format";
+import { calendarDaysAgo, fmtDate, fmtInt, fmtPct, fmtUtc } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { ent, useWorkspaceTimezone } from "@/lib/session";
@@ -47,13 +47,13 @@ function Gap({ d }: { d: SourceDomain }) {
 /** Month, day and year plus a relative age: a verification kept from an earlier fetch must not read like a fresh one. */
 function verifiedAge(iso: string | null | undefined, tz: string): string {
   if (!iso) return "";
-  const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
+  const days = calendarDaysAgo(iso, tz);
   const year = new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: tz }).format(new Date(iso));
   return `${fmtDate(iso, tz)}, ${year} · ${days === 0 ? "today" : `${days}d ago`}`;
 }
 
 export function sourcesCsv(idx: SourceIndex): string {
-  const rows = [["rank", "domain", "influence", "citations", "prompts", "class", "you_present", "verified_at", "gap", "seedable"], ...idx.domains.map((d, i) => [String(i + 1), d.domain, d.influence.toFixed(3), String(d.citations), String(d.prompts), d.source_class, d.brand_present === null ? "not_verified" : d.brand_present ? "yes" : "no", d.verified_at ?? "", d.gap_severity, String(d.seedable)])];
+  const rows = [["rank", "domain", "influence", "citations", "prompts", "class", "you_present", "verified_at", "gap", "seedable"], ...idx.domains.map((d, i) => [String(i + 1), d.domain, d.influence.toFixed(3), String(d.citations), String(d.prompts), d.source_class, d.brand_present === null || !d.verified_at ? "not_verified" : d.brand_present ? "yes" : "no", d.verified_at ?? "", d.gap_severity, String(d.seedable)])];
   return [...rows, [], ["# Window", `${idx.window.from} to ${idx.window.to}`], ["# Presence", "verified by fetching each cited URL; cached 30 days"]].map((r) => r.join(",")).join("\n");
 }
 
@@ -176,10 +176,10 @@ export function SourcesSection() {
                           <td className="px-2 py-2.5 text-right">{d.prompts}</td>
                           <td className="px-2 py-2.5 text-fg-2">{CLASS[d.source_class]}</td>
                           <td className="px-2 py-2.5">
-                            {d.brand_present === null ? (
+                            {d.brand_present === null || !d.verified_at ? (
                               <span className="text-muted">not verified yet</span>
                             ) : (
-                              <span className={cx("inline-flex flex-col", d.brand_present ? "text-ok" : "text-critical")} title={d.verified_at ? `Verified by fetching the cited page · ${fmtUtc(d.verified_at)}` : undefined}>
+                              <span className={cx("inline-flex flex-col", d.brand_present ? "text-ok" : "text-critical")} title={`Verified by fetching the cited page · ${fmtUtc(d.verified_at)}`}>
                                 <span className="inline-flex items-center gap-1">
                                   <Icon name={d.brand_present ? "check" : "x"} size={13} />
                                   {d.brand_present ? "yes" : "no"}
