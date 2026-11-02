@@ -32,6 +32,7 @@ export const SCANNED = [
 export const ALLOWED_DECLARATIONS: Record<string, Record<string, string>> = {
   "components/settings/PlanSettings.tsx": { HTTP_FORBIDDEN: "HTTP status compared to a refusal, not a limit" },
   "components/settings/BillingSettings.tsx": {
+    ID_SHORT: "characters of an id shown where only the id is known; display length, not a plan entitlement",
     LEDGER_PAGE: "ledger page size requested from the API",
     LEDGER_EXPORT_PAGE: "ledger export page size requested from the API",
     EXPORT_MAX_PAGES: "how many export pages one CSV follows before it says it is partial; not a plan entitlement",

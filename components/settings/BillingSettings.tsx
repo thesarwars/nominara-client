@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { LedgerEntry, Wallet } from "@/lib/api/contract";
 import type { DailyLookups } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
@@ -30,6 +30,8 @@ const ACTION_LABEL: Record<string, string> = { lookup: "Tools", manual_scan: "De
 /** One sentence for every entry type, so no movement of credits (an expiry included) reads as an unexplained charge. A commit is named by its action instead. */
 const ENTRY_LABEL: Record<string, string> = { grant: "Cycle grant", purchase: "Credit pack purchased", reserve: "Reserved for a running action", release: "Reservation released", refund: "Refunded", expire: "Credits expired", adjustment: "Adjustment", commit: "Credits spent" };
 const UNKNOWN_ENTRY = "Credit movement (unrecognised type)";
+/** How many characters of an id show where the id is all we may say (a pseudonym, an unresolved member). */
+const ID_SHORT = 8;
 const LEDGER_PAGE = 50;
 const LEDGER_EXPORT_PAGE = 200;
 /** The export follows the cursor to the end, up to this many pages; past it the CSV is the newest entries and says so. */
@@ -67,10 +69,10 @@ export function BillingSettings() {
     const m = members.data?.find((x) => x.user_id === userId);
     return m ? m.name || m.email : null;
   };
-  /** Who did it: the member by name; the erased member by the pseudonym the server keeps; an API key as one; an id that is no longer a member, labelled as an id. */
+  /** Who did it: the member by name; an id absent from a member list that LOADED is a former member; while the list is pending or failed we know nothing, so the label is neutral; the erased member is a labelled grouping token (the server keeps a uuid pseudonym); an API key as one. */
   const whoLabel = (e: LedgerEntry) => {
-    if (e.actor_id) return memberName(e.actor_id) ?? `Former member (${e.actor_id})`;
-    if (e.actor_pseudonym) return e.actor_pseudonym;
+    if (e.actor_id) return memberName(e.actor_id) ?? (members.isSuccess ? `Former member (${e.actor_id})` : `Member (${e.actor_id.slice(0, ID_SHORT)}…)`);
+    if (e.actor_pseudonym) return `Removed member · ${e.actor_pseudonym.slice(0, ID_SHORT)}…`;
     return e.actor_type === "api_key" ? "API key" : e.actor_type === "system" ? "System" : e.actor_type;
   };
   const packs = useQuery({ queryKey: ["billing", "packs"], queryFn: async () => unwrap(await listCreditPacks()) });
@@ -105,12 +107,28 @@ export function BillingSettings() {
   const auxScope = TOOL_SCHEDULE.find((t) => t.key === "aux_audit")!.parts[1]!;
   const name = (pid: string | null) => (pid ? (projects.data?.find((p) => p.id === pid)?.name ?? "Project") : "Workspace");
   /** The export is the whole ledger for the filter, not just the pages on screen. */
+  const [exporting, setExporting] = useState(false);
+  const wsNow = useRef(ws);
+  useEffect(() => {
+    wsNow.current = ws;
+  }, [ws]);
   const exportCsv = async () => {
+    if (exporting) return;
+    const startWs = ws;
+    setExporting(true);
+    try {
+      await runExport(startWs);
+    } finally {
+      setExporting(false);
+    }
+  };
+  const runExport = async (startWs: string | null | undefined) => {
     const all: LedgerEntry[] = [];
     let cursor: string | undefined;
     let more = true;
     for (let n = 0; more && n < EXPORT_MAX_PAGES; n++) {
       const r = await getLedger({ ...ledgerQuery(filters), cursor, limit: LEDGER_EXPORT_PAGE });
+      if (wsNow.current !== startWs) return; // the workspace changed mid-export: drop it rather than mix two workspaces
       if (!r.ok) {
         push({ title: "Couldn't export the ledger", body: r.error.message, tone: "critical" });
         return;
@@ -271,8 +289,8 @@ export function BillingSettings() {
         title="Credit ledger"
         subtitle="Every debit, with what it was for"
         actions={
-          <Button size="sm" onClick={() => void exportCsv()}>
-            <Icon name="download" size={13} /> CSV
+          <Button size="sm" onClick={() => void exportCsv()} disabled={exporting || members.isPending}>
+            <Icon name="download" size={13} /> {exporting ? "Exporting…" : "CSV"}
           </Button>
         }
       >
@@ -338,9 +356,10 @@ export function BillingSettings() {
           </tbody>
         </table>
         {ledger.hasNextPage && (
-          <div className="mt-3 flex justify-center">
+          <div className="mt-3 flex items-center justify-center gap-3">
+            {ledger.isFetchNextPageError && <span className="text-ui text-fg-2">Couldn't load more entries. The ones above are still correct.</span>}
             <Button size="sm" onClick={() => void ledger.fetchNextPage()} disabled={ledger.isFetchingNextPage}>
-              {ledger.isFetchingNextPage ? "Loading…" : "Load more"}
+              {ledger.isFetchingNextPage ? "Loading…" : ledger.isFetchNextPageError ? "Retry" : "Load more"}
             </Button>
           </div>
         )}
@@ -353,7 +372,7 @@ export function BillingSettings() {
               <Skeleton className="h-5 w-full" />
               <Skeleton className="h-5 w-full" />
             </div>
-          ) : ledger.isError ? (
+          ) : ledger.isError && !ledger.data ? (
             <ErrorState message={ledger.error.message} onRetry={() => void ledger.refetch()} />
           ) : (
             <ul className="space-y-1 text-ui">

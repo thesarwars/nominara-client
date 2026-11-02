@@ -128,12 +128,60 @@ describe("STORY-096 scenario 12: the ledger answers 'what spent my credits' for 
 
   it("scenario 12: Who keeps the erased member, the API key and a member no longer listed distinct, each labelled", async () => {
     s.getLedger.mockResolvedValue(
-      page([entry({ id: "e", actor_id: null, actor_pseudonym: "Erased member 7" }), entry({ id: "k", actor_id: null, actor_pseudonym: null, actor_type: "api_key" as never }), entry({ id: "g", actor_id: "u-gone-1234", actor_pseudonym: null })], null),
+      page([entry({ id: "e", actor_id: null, actor_pseudonym: "3f2a9c1e-0000-4000-8000-000000000007" }), entry({ id: "k", actor_id: null, actor_pseudonym: null, actor_type: "api_key" as never }), entry({ id: "g", actor_id: "u-gone-1234", actor_pseudonym: null })], null),
     );
     mount();
-    expect(await screen.findByText("Erased member 7")).toBeTruthy();
+    expect(await screen.findByText("Removed member · 3f2a9c1e…")).toBeTruthy();
+    expect(screen.queryByText(/3f2a9c1e-0000/)).toBeNull();
     expect(screen.getByText("API key")).toBeTruthy();
     expect(screen.getByText(/former member.*u-gone-1234/i)).toBeTruthy();
+  });
+
+  it("scenario 12: while members are loading, nobody is called a former member and the CSV waits", async () => {
+    vi.mocked(workspaces.listMembers).mockReturnValue(new Promise(() => {}));
+    s.getLedger.mockResolvedValue(page([entry({ id: "a", actor_id: "u-ada-12345678" })], null));
+    mount();
+    await screen.findByText("-500");
+    expect(screen.queryByText(/former member/i)).toBeNull();
+    expect(screen.getByText(/^Member \(u-ada-12/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: /csv/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("scenario 12: when members fail to load, nobody is called a former member, in the table or the CSV", async () => {
+    vi.mocked(workspaces.listMembers).mockResolvedValue({ ok: false, status: 403, error: { code: "forbidden", message: "no", request_id: "r" }, wallet: null } as never);
+    s.getLedger.mockResolvedValue(page([entry({ id: "a", actor_id: "u-ada-12345678" })], null));
+    mount();
+    await screen.findByText("-500");
+    await waitFor(() => expect((screen.getByRole("button", { name: /csv/i }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(/former member/i)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /csv/i }));
+    await waitFor(() => expect(clicked.length).toBe(1));
+    expect(clicked[0]).not.toMatch(/former member/i);
+  });
+
+  it("scenario 12: the CSV is busy while it runs, so a second click cannot start a second export", async () => {
+    let release!: () => void;
+    s.getLedger.mockImplementation(async (q) => {
+      if (q.limit === 200) await new Promise<void>((r) => (release = r));
+      return page([entry({ id: "a" })], null);
+    });
+    mount();
+    await screen.findByText("-500");
+    await userEvent.click(screen.getByRole("button", { name: /csv/i }));
+    await waitFor(() => expect((screen.getByRole("button", { name: /exporting/i }) as HTMLButtonElement).disabled).toBe(true));
+    release();
+    await waitFor(() => expect(clicked.length).toBe(1));
+  });
+
+  it("scenario 12: a failed Load more keeps the rows and the spend totals, and says so next to a retry", async () => {
+    s.getLedger.mockImplementation(async (q) => (q.cursor === "c2" ? ({ ok: false, status: 503, error: { code: "degraded", message: "Ledger unavailable", request_id: "r" }, wallet: null } as never) : page([entry({ id: "new" })], "c2")));
+    mount();
+    await screen.findByText("-500");
+    await userEvent.click(screen.getByRole("button", { name: /load more/i }));
+    expect(await screen.findByText(/couldn.t load more/i)).toBeTruthy();
+    expect(screen.getByText("-500")).toBeTruthy();
+    expect(screen.getByText("500 credits", { selector: "li span" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /retry/i })).toBeTruthy();
   });
 
   it("scenario 12: spend by project follows the entries loaded and grows with Load more; it states that window", async () => {
