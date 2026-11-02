@@ -24,39 +24,43 @@ export const SCANNED = [
   "lib/billing/plan-rows.ts",
 ];
 
-/** Numerals allowed by file, each with why it is not a plan limit. Adding a plan limit here is the defect this test exists to catch. */
-export const ALLOWED: Record<string, Record<string, string>> = {
-  "components/settings/PlanSettings.tsx": { "403": "HTTP status compared to a refusal, not a limit" },
+/**
+ * Numbers allowed by NAMED DECLARATION, each with why it is not a plan limit. A declaration's whole initializer is exempt; a bare
+ * numeral anywhere else in the file is still a violation, so `keepRate ?? 2` or "2 credits per prompt" in the same file fails.
+ * Adding a plan limit here is the defect this test exists to catch.
+ */
+export const ALLOWED_DECLARATIONS: Record<string, Record<string, string>> = {
+  "components/settings/PlanSettings.tsx": { HTTP_FORBIDDEN: "HTTP status compared to a refusal, not a limit" },
   "components/settings/BillingSettings.tsx": {
-    "50": "ledger page size requested from the API",
-    "200": "ledger export page size requested from the API",
-    "20": "AUTO_TOPUP_MAX_PER_CYCLE.max: the contract's input bound (contracts/billing/auto-topup.schema.ts), not a plan entitlement",
-    "100": "form default offered when switching auto top-up on; the operator edits it before saving",
-    "2": "form default offered when switching auto top-up on; the operator edits it before saving",
+    LEDGER_PAGE: "ledger page size requested from the API",
+    LEDGER_EXPORT_PAGE: "ledger export page size requested from the API",
+    EXPORT_MAX_PAGES: "how many export pages one CSV follows before it says it is partial; not a plan entitlement",
+    AUTO_TOPUP_MAX_PER_CYCLE: "the contract's input bound (contracts/billing/auto-topup.schema.ts), not a plan entitlement",
+    TOPUP_FORM_DEFAULT: "form defaults offered when switching auto top-up on; the operator edits them before saving",
   },
-  "components/settings/CreditPacks.tsx": { "3000": "DEFAULT_POLL_MS, a polling interval" },
+  "components/settings/CreditPacks.tsx": { DEFAULT_POLL_MS: "a polling interval" },
 };
 
-/** Declarations whose whole initializer is exempt, with why. */
+/** Declarations exempt in every file, with why. */
 const EXEMPT_DECLARATIONS: Record<string, string> = {
   WORDS: "spells an entitlement ENUM value the endpoint sends (e.g. '3_core'); the value arrives from the server, this only re-letters it",
 };
 
 const STANDALONE_NUMBER = /(?<![\w.\-/:])\d[\d,.]*(?![\w\-/])/g;
 
-export function limitLiterals(path: string, src: string, allowed: Record<string, string> = ALLOWED[path] ?? {}): string[] {
+export function limitLiterals(path: string, src: string, allowedDecls: Record<string, string> = ALLOWED_DECLARATIONS[path] ?? {}): string[] {
   const sf = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const out: string[] = [];
   const at = (n: ts.Node) => `${path}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
   const visit = (n: ts.Node): void => {
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text in EXEMPT_DECLARATIONS) return;
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && (n.name.text in EXEMPT_DECLARATIONS || n.name.text in allowedDecls)) return;
     if (ts.isNumericLiteral(n)) {
       const isIconSize = ts.isJsxExpression(n.parent) && ts.isJsxAttribute(n.parent.parent) && n.parent.parent.name.getText() === "size";
-      if (!isIconSize && n.text !== "0" && n.text !== "1" && !(n.text in allowed)) out.push(`${at(n)} numeral ${n.text}`);
+      if (!isIconSize && n.text !== "0" && n.text !== "1") out.push(`${at(n)} numeral ${n.text}`);
     } else if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) || ts.isJsxText(n)) {
       // Import specifiers are not copy.
       if (ts.isImportDeclaration(n.parent) || ts.isExportDeclaration(n.parent)) return;
-      for (const m of n.text.match(STANDALONE_NUMBER) ?? []) if (m !== "0" && m !== "1" && !(m in allowed)) out.push(`${at(n)} number ${m} in text ${JSON.stringify(n.text.slice(0, 60))}`);
+      for (const m of n.text.match(STANDALONE_NUMBER) ?? []) if (m !== "0" && m !== "1") out.push(`${at(n)} number ${m} in text ${JSON.stringify(n.text.slice(0, 60))}`);
     }
     ts.forEachChild(n, visit);
   };
@@ -89,7 +93,21 @@ describe("STORY-096 scenario 17: no hardcoded limit on the plan and billing scre
     expect(limitLiterals("fixture.tsx", src, {})).toEqual([]);
   });
 
-  it("scenario 17: an allow-list entry is per file, so a number allowed in one screen is still a violation in another", () => {
+  it("scenario 17: an allow-list entry is a named declaration, so a number allowed there is still a violation anywhere else, in the same file or another", () => {
     expect(limitLiterals("components/settings/PlanSettings.tsx", `export const x = 200;`)).toEqual(["components/settings/PlanSettings.tsx:1 numeral 200"]);
+    const same = `const LEDGER_PAGE = 50;\nexport const a = keepRate ?? 2;\nexport const b = <p>2 credits per prompt</p>;\nexport const c = limit ?? 50;`;
+    expect(limitLiterals("components/settings/BillingSettings.tsx", same)).toEqual([
+      "components/settings/BillingSettings.tsx:2 numeral 2",
+      "components/settings/BillingSettings.tsx:3 number 2 in text \"2 credits per prompt\"",
+      "components/settings/BillingSettings.tsx:4 numeral 50",
+    ]);
+  });
+
+  it("scenario 17: a limit placed in the copy constants these screens render is caught too", () => {
+    const copy = readFileSync(join(ROOT, "lib/copy/metrics.ts"), "utf8");
+    const slice = copy.slice(copy.indexOf("export const TEAM_COPY"), copy.indexOf("export const RETENTION_COPY"));
+    expect(slice).toContain("ADDON_COPY");
+    expect(limitLiterals("lib/copy/metrics.ts", slice)).toEqual([]);
+    expect(limitLiterals("lib/copy/metrics.ts", `export const ADDON_COPY = { seats: "5 seats included" };`)).not.toEqual([]);
   });
 });

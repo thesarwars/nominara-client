@@ -17,16 +17,13 @@ export function installDemoClock(iso = process.env.NOMINARA_DEMO_NOW): void {
   g[INSTALLED] = true;
   const Real = Date;
   const offset = target - Real.now();
-  class Pinned extends Real {
-    constructor(...args: unknown[]) {
-      if (args.length === 0) super(Real.now() + offset);
-      else super(...(args as [number]));
-    }
-    static now(): number {
-      return Real.now() + offset;
-    }
-  }
-  globalThis.Date = Pinned as unknown as DateConstructor;
+  // A Proxy rather than a subclass: `Date()` without `new` (a string) must keep working, which a class constructor cannot.
+  const Pinned = new Proxy(Real, {
+    construct: (t, args) => (args.length === 0 ? new t(Real.now() + offset) : new t(...(args as [number]))),
+    apply: () => new Real(Real.now() + offset).toString(),
+    get: (t, k, r) => (k === "now" ? () => Real.now() + offset : Reflect.get(t, k, r)),
+  });
+  globalThis.Date = Pinned;
 }
 
 installDemoClock();

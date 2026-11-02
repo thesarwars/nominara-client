@@ -32,6 +32,8 @@ import { PlanChangeDialog } from "./PlanChangeDialog";
 import { Section } from "./SettingsShell";
 
 const ADDON_KINDS: AddonKind[] = ["extra_project", "extra_seat"];
+/** HTTP status compared to a refusal; not a limit. */
+const HTTP_FORBIDDEN = 403;
 
 const WORDS: Record<string, string> = { none_tools_only: "Tools only", "3_core": "3 core", all_6_plus_private: "All 6 + private", twice_weekly: "Twice weekly", daily_priority: "Daily (priority set)", hourly_priority: "Hourly (priority set)", "4_full_plus_26_priority": "4 full + 26 priority", "10_active": "10 active", "50_active": "50 active", us_or_eu: "US or EU", any_supported: "Any supported", "us-east-1": "US", "8_business_hours": "8 business hours", "1_24_7": "1 hour, 24/7", community: "Community" };
 
@@ -64,7 +66,7 @@ export function PlanSettings() {
   // It needs billing:read, which manager, analyst and viewer lack: for them it is never asked (and a 403 is "denied", not "failed").
   const paid = current !== null && current !== "free" && current !== "enterprise";
   const sub = useQuery({ queryKey: qk.subscription(ws ?? ""), queryFn: async () => unwrap(await getSubscription()), enabled: !!ws && paid && canRead.allowed });
-  const readDenied = (!canRead.allowed && !canRead.pending) || (sub.error instanceof ApiError && sub.error.status === 403);
+  const readDenied = (!canRead.allowed && !canRead.pending) || (sub.error instanceof ApiError && sub.error.status === HTTP_FORBIDDEN);
   const mode = current ? planChangeMode(current, sub.data, readDenied) : "checkout";
   // The control a caller may not use is disabled with the reason of whichever permission is missing.
   const gate = !canWrite.allowed ? canWrite : canRead;

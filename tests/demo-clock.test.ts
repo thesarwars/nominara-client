@@ -22,6 +22,14 @@ describe("demo clock pin", () => {
     expect(new Date(0).toISOString()).toBe("1970-01-01T00:00:00.000Z");
     expect(new Date("2020-02-03T00:00:00Z").getTime()).toBe(RealDate.parse("2020-02-03T00:00:00Z"));
   });
+  it("is still callable without new, and instanceof Date holds", () => {
+    installDemoClock("2026-10-27T12:00:00Z");
+    const text = (Date as unknown as () => string)();
+    expect(typeof text).toBe("string");
+    expect(text).toContain("2026");
+    expect(new Date() instanceof Date).toBe(true);
+    expect(Date.UTC(2020, 0, 1)).toBe(RealDate.UTC(2020, 0, 1));
+  });
   it("does nothing when unset, and rejects a non-date", () => {
     installDemoClock(undefined);
     expect(Date).toBe(RealDate);

@@ -2,10 +2,10 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import type { Wallet } from "@/lib/api/contract";
+import type { LedgerEntry, Wallet } from "@/lib/api/contract";
 import type { DailyLookups } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
-import { readAllPages } from "@/lib/api/paging";
+import { listMembers } from "@/lib/api/workspaces";
 import { getLedger, getUsage, listCreditPacks, listInvoices, setAutoTopup } from "@/lib/api/settings";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { qk } from "@/lib/query/keys";
@@ -32,6 +32,10 @@ const ENTRY_LABEL: Record<string, string> = { grant: "Cycle grant", purchase: "C
 const UNKNOWN_ENTRY = "Credit movement (unrecognised type)";
 const LEDGER_PAGE = 50;
 const LEDGER_EXPORT_PAGE = 200;
+/** The export follows the cursor to the end, up to this many pages; past it the CSV is the newest entries and says so. */
+const EXPORT_MAX_PAGES = 250;
+/** The form's starting values when auto top-up is switched on; the operator edits them before saving. */
+const TOPUP_FORM_DEFAULT = { threshold: 100, max_per_cycle: 2 } as const;
 
 /** Billing & Usage (FR-SET-05): one balance, the verbatim schedule, and a ledger that explains every debit. */
 /** The range of `max_per_cycle`: contracts/billing/auto-topup.schema.ts (AUTO_TOPUP_MAX_PER_CYCLE_MIN/MAX); the generated client does not export the bounds. */
@@ -56,14 +60,19 @@ export function BillingSettings() {
     enabled: !!ws,
     placeholderData: (p) => p,
   });
-  // The whole unfiltered ledger: spend by project and the actor filter's options are totals, not a page.
-  const allLedger = useQuery({ queryKey: ["ws", ws ?? "", "ledger", "all"], queryFn: async () => unwrap(await readAllPages((cursor) => getLedger({ cursor, limit: LEDGER_EXPORT_PAGE }), "The credit ledger did not end.")), enabled: !!ws });
   const ledgerRows = ledger.data?.pages.flatMap((p) => p.rows) ?? [];
-  const actors = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const e of allLedger.data ?? []) if (e.actor_id && !m.has(e.actor_id)) m.set(e.actor_id, e.actor_pseudonym ?? e.actor_id);
-    return [...m.entries()];
-  }, [allLedger.data]);
+  const members = useQuery({ queryKey: qk.members(ws ?? ""), queryFn: async () => unwrap(await listMembers(ws!)), enabled: !!ws });
+  /** A member's name, else their email. */
+  const memberName = (userId: string) => {
+    const m = members.data?.find((x) => x.user_id === userId);
+    return m ? m.name || m.email : null;
+  };
+  /** Who did it: the member by name; the erased member by the pseudonym the server keeps; an API key as one; an id that is no longer a member, labelled as an id. */
+  const whoLabel = (e: LedgerEntry) => {
+    if (e.actor_id) return memberName(e.actor_id) ?? `Former member (${e.actor_id})`;
+    if (e.actor_pseudonym) return e.actor_pseudonym;
+    return e.actor_type === "api_key" ? "API key" : e.actor_type === "system" ? "System" : e.actor_type;
+  };
   const packs = useQuery({ queryKey: ["billing", "packs"], queryFn: async () => unwrap(await listCreditPacks()) });
   const invoices = useQuery({ queryKey: ["ws", ws ?? "", "invoices"], queryFn: async () => unwrap(await listInvoices()), enabled: !!ws });
   const usage = useQuery({ queryKey: ["ws", ws ?? "", "usage"], queryFn: async () => unwrap(await getUsage()), enabled: !!ws });
@@ -81,9 +90,9 @@ export function BillingSettings() {
 
   const perProject = useMemo(() => {
     const m = new Map<string, number>();
-    for (const e of allLedger.data ?? []) if (e.entry_type === "commit" && e.credits < 0) m.set(e.project_id ?? "", (m.get(e.project_id ?? "") ?? 0) - e.credits);
+    for (const e of ledger.data?.pages.flatMap((p) => p.rows) ?? []) if (e.entry_type === "commit" && e.credits < 0) m.set(e.project_id ?? "", (m.get(e.project_id ?? "") ?? 0) - e.credits);
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [allLedger.data]);
+  }, [ledger.data]);
 
   // PUT /v1/wallet/auto-topup requires billing:write.
   const canTopup = useCan("billing:write");
@@ -97,12 +106,21 @@ export function BillingSettings() {
   const name = (pid: string | null) => (pid ? (projects.data?.find((p) => p.id === pid)?.name ?? "Project") : "Workspace");
   /** The export is the whole ledger for the filter, not just the pages on screen. */
   const exportCsv = async () => {
-    const r = await readAllPages((cursor) => getLedger({ ...ledgerQuery(filters), cursor, limit: LEDGER_EXPORT_PAGE }), "The credit ledger did not end.");
-    if (!r.ok) {
-      push({ title: "Couldn't export the ledger", body: r.error.message, tone: "critical" });
-      return;
+    const all: LedgerEntry[] = [];
+    let cursor: string | undefined;
+    let more = true;
+    for (let n = 0; more && n < EXPORT_MAX_PAGES; n++) {
+      const r = await getLedger({ ...ledgerQuery(filters), cursor, limit: LEDGER_EXPORT_PAGE });
+      if (!r.ok) {
+        push({ title: "Couldn't export the ledger", body: r.error.message, tone: "critical" });
+        return;
+      }
+      all.push(...r.data);
+      cursor = r.pagination?.cursor_next ?? undefined;
+      more = !!r.pagination?.has_more && !!cursor;
     }
-    const rows = [["occurred_at", "entry_type", "action", "credits", "project", "actor", "reason"], ...r.data.map((e) => [e.occurred_at, e.entry_type, e.action_code ?? "", String(e.credits), name(e.project_id), e.actor_pseudonym ?? e.actor_type, e.reason ?? ""])];
+    if (more) push({ title: "Exported the newest entries only", body: `The ledger is longer than one file holds, so this CSV has the newest ${fmtInt(all.length)} entries. Narrow the date range to export older ones.` });
+    const rows = [["occurred_at", "entry_type", "action", "credits", "project", "actor", "reason"], ...all.map((e) => [e.occurred_at, e.entry_type, e.action_code ?? "", String(e.credits), name(e.project_id), whoLabel(e), e.reason ?? ""])];
     const a = document.createElement("a");
     a.href = `data:text/csv;charset=utf-8,${encodeURIComponent(rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n"))}`;
     a.download = "credit-ledger.csv";
@@ -155,7 +173,7 @@ export function BillingSettings() {
             ) : (
               <span className="text-fg-2">{topup.disabled_reason === "payment_failed" ? "Off — the last top-up payment failed, so it was turned off. Check your card, then set it up again." : "Off"}</span>
             )}
-            <Button size="sm" disabled={!canTopup.allowed} aria-describedby={reasonId(canTopup, "topup-perm-reason")} onClick={() => setTu({ pack_key: topup.pack_key ?? packs.data?.[0]?.key ?? "", threshold: String(topup.threshold ?? 100), max_per_cycle: String(topup.max_per_cycle ?? 2) })}>
+            <Button size="sm" disabled={!canTopup.allowed} aria-describedby={reasonId(canTopup, "topup-perm-reason")} onClick={() => setTu({ pack_key: topup.pack_key ?? packs.data?.[0]?.key ?? "", threshold: String(topup.threshold ?? TOPUP_FORM_DEFAULT.threshold), max_per_cycle: String(topup.max_per_cycle ?? TOPUP_FORM_DEFAULT.max_per_cycle) })}>
               {topup.enabled ? "Change" : "Set up"}
             </Button>
             {topup.enabled && (
@@ -277,9 +295,9 @@ export function BillingSettings() {
           </Select>
           <Select value={filters.actor_id} onChange={(e) => setFilters({ ...filters, actor_id: e.target.value })} aria-label="Actor" size="xs">
             <option value="">All actors</option>
-            {actors.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
+            {(members.data ?? []).map((m) => (
+              <option key={m.user_id} value={m.user_id}>
+                {m.name || m.email}
               </option>
             ))}
           </Select>
@@ -310,7 +328,7 @@ export function BillingSettings() {
                   {e.reason && !e.unit_detail && <span className="block text-2xs text-muted">{e.reason.replace(/_/g, " ")}</span>}
                 </td>
                 <td className="py-1.5 text-fg-2">{name(e.project_id)}</td>
-                <td className="py-1.5 text-fg-2">{e.actor_pseudonym ?? e.actor_type}</td>
+                <td className="py-1.5 text-fg-2">{whoLabel(e)}</td>
                 <td className={cx("py-1.5 text-right font-medium", e.credits < 0 ? "text-fg" : "text-ok")}>
                   {e.credits > 0 ? "+" : ""}
                   {fmtInt(e.credits)}
@@ -329,16 +347,25 @@ export function BillingSettings() {
       </Section>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Section title="Spend by project" subtitle="Committed debits">
-          <ul className="space-y-1 text-ui">
-            {perProject.map(([pid, n]) => (
-              <li key={pid} className="flex justify-between">
-                <span className="text-fg">{name(pid || null)}</span>
-                <span className="tnum text-fg-2">{fmtInt(n)} credits</span>
-              </li>
-            ))}
-            {perProject.length === 0 && <li className="text-muted">Nothing spent yet this cycle.</li>}
-          </ul>
+        <Section title="Spend by project" subtitle="Committed debits in the entries loaded in the ledger above; load more to include older ones">
+          {ledger.isPending ? (
+            <div data-testid="spend-skeleton" className="space-y-2">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-full" />
+            </div>
+          ) : ledger.isError ? (
+            <ErrorState message={ledger.error.message} onRetry={() => void ledger.refetch()} />
+          ) : (
+            <ul className="space-y-1 text-ui">
+              {perProject.map(([pid, n]) => (
+                <li key={pid} className="flex justify-between">
+                  <span className="text-fg">{name(pid || null)}</span>
+                  <span className="tnum text-fg-2">{fmtInt(n)} credits</span>
+                </li>
+              ))}
+              {perProject.length === 0 && <li className="text-muted">No committed debits in the entries loaded.</li>}
+            </ul>
+          )}
         </Section>
         <Section title="Invoices">
           {invoices.isPending ? (

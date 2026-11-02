@@ -9,6 +9,7 @@ const gscAllowed = vi.hoisted(() => ({ value: false }));
 vi.mock("@/lib/session", () => ({ ent: () => gscAllowed.value, useWorkspaceTimezone: () => "UTC" }));
 vi.mock("@/components/shell/useShell", () => ({ useShell: () => ({ ws: "w1", ents: { data: {} }, me: { data: { timezone: "UTC" } }, projects: { isLoading: false, data: [] } }) }));
 import * as settings from "@/lib/api/settings";
+import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { IntegrationsSettings } from "@/components/settings/IntegrationsSettings";
 
 const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, data, wallet: null }) as ApiResult<T>;
@@ -27,8 +28,10 @@ describe("STORY-096 scenario 20: an integration outside the plan is a disabled c
     mount();
     const gate = screen.getByRole("button", { name: /connect search console/i });
     expect(gate).toBeDisabled();
-    expect(gate.getAttribute("aria-describedby") ?? gate.parentElement?.textContent).toBeTruthy();
-    expect(document.body.textContent).toMatch(/\b(Starter|Growth|Business|Enterprise|Scale|Pro)\b/);
+    const plan = PLAN_NAME[minPlanFor("integrations.gsc", (v) => v === true)!];
+    const ids = (gate.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean);
+    const described = ids.map((i) => document.getElementById(i)?.textContent ?? "").join(" ");
+    expect(described).toContain(plan);
     expect(settings.getGsc).not.toHaveBeenCalled();
   });
 });

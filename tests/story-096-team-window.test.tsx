@@ -35,10 +35,13 @@ const mount = () =>
   );
 
 describe("STORY-096 scenario 4 / FR-SET-02: a role change states its window on the screen", () => {
-  it("scenario 4: the members section says a role change takes effect within 30 seconds, before anything is changed", async () => {
+  it("scenario 4: the members section states the two-part window (at once for new requests, within a minute for an open app), before anything is changed", async () => {
     mount();
     await screen.findByRole("combobox", { name: /role for ada admin/i });
-    expect(screen.getByText(/role change takes effect within 30 seconds/i)).toBeTruthy();
+    const t = screen.getByText(/role change/i).textContent!;
+    expect(t).toMatch(/at once to new requests/i);
+    expect(t).toMatch(/within a minute/i);
+    expect(t).not.toMatch(/30 seconds/i);
   });
 
   it("scenario 4: changing a role sends it and the confirmation repeats the same window", async () => {
@@ -46,6 +49,8 @@ describe("STORY-096 scenario 4 / FR-SET-02: a role change states its window on t
     mount();
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: /role for ada admin/i }), "viewer");
     expect(settings.changeRole).toHaveBeenCalledWith("m2", "viewer");
-    await vi.waitFor(() => expect(useToasts.getState().toasts[0]?.body).toMatch(/within 30 seconds/i));
+    await vi.waitFor(() => expect(useToasts.getState().toasts[0]?.body).toMatch(/within a minute/i));
+    const body = useToasts.getState().toasts[0]!.body!;
+    expect(body).not.toMatch(/30 seconds|refresh|reload/i);
   });
 });

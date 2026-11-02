@@ -15,15 +15,18 @@ vi.mock("@/lib/api/settings", () => ({
   listInvoices: vi.fn(async () => ({ ok: true, data: [], wallet: null })),
   setAutoTopup: vi.fn(),
 }));
+vi.mock("@/lib/api/workspaces", () => ({ listMembers: vi.fn() }));
 vi.mock("@/components/settings/CreditPacks", () => ({ CreditPacks: () => null }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 import * as settings from "@/lib/api/settings";
+import * as workspaces from "@/lib/api/workspaces";
+import { useToasts } from "@/components/feedback/toast";
 import { BillingSettings } from "@/components/settings/BillingSettings";
 import { COMMAND_PARSE_CREDITS, priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 
 const s = vi.mocked(settings);
 const entry = (over: Partial<LedgerEntry> & { id: string }): LedgerEntry =>
-  ({ entry_type: "commit", action_code: "manual_scan", credits: -500, bucket: "included", included_after: 0, purchased_after: 0, reserved_after: 0, actor_id: "u-ada", actor_pseudonym: "Ada", actor_type: "user", project_id: "p1", reference_type: "run", reference_id: null, unit_detail: null, reason: null, occurred_at: "2026-10-20T10:00:00Z", ...over }) as LedgerEntry;
+  ({ entry_type: "commit", action_code: "manual_scan", credits: -500, bucket: "included", included_after: 0, purchased_after: 0, reserved_after: 0, actor_id: "u-ada", actor_pseudonym: null, actor_type: "user", project_id: "p1", reference_type: "run", reference_id: null, unit_detail: null, reason: null, occurred_at: "2026-10-20T10:00:00Z", ...over }) as LedgerEntry;
 const page = (data: LedgerEntry[], next: string | null): ApiResult<LedgerEntry[]> => ({ ok: true, status: 200, data, wallet: null, pagination: { cursor_next: next, has_more: next !== null, limit: 50 } }) as unknown as ApiResult<LedgerEntry[]>;
 const wallet = (over: Record<string, unknown> = {}) => ({ data: { available: 100, reserved: 0, expiring_soon: null, cycle_end: "2026-11-01T00:00:00Z", auto_topup: { enabled: false, pack_key: null, threshold: null, max_per_cycle: null, used_this_cycle: 0, trigger_active: false }, ...over } });
 let clicked: string[];
@@ -36,6 +39,8 @@ const mount = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useToasts.setState({ toasts: [] });
+  vi.mocked(workspaces.listMembers).mockResolvedValue({ ok: true, status: 200, data: [{ id: "m1", user_id: "u-ada", name: "Ada Admin", email: "ada@x.test" }, { id: "m2", user_id: "u-bo", name: "", email: "bo@x.test" }], wallet: null } as never);
   clicked = [];
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
     clicked.push(decodeURIComponent(this.href));
@@ -110,21 +115,63 @@ describe("STORY-096 scenario 12: the ledger answers 'what spent my credits' for 
     expect(screen.queryByRole("button", { name: /load more/i })).toBeNull();
   });
 
-  it("scenario 12: filtering by actor sends actor_id; the options are the actors that appear in the ledger", async () => {
-    s.getLedger.mockResolvedValue(page([entry({ id: "a" }), entry({ id: "b", actor_id: "u-bo", actor_pseudonym: "Bo" })], null));
+  it("scenario 12: filtering by actor sends actor_id; the options are the workspace's members by name (then email), never a raw id", async () => {
+    s.getLedger.mockResolvedValue(page([entry({ id: "a" }), entry({ id: "b", actor_id: "u-bo" })], null));
     mount();
-    await screen.findAllByText("Ada");
+    await screen.findAllByText("Ada Admin");
     const who = screen.getByRole("combobox", { name: "Actor" });
-    expect(within(who).getAllByRole("option").map((o) => o.textContent)).toEqual(["All actors", "Ada", "Bo"]);
+    await waitFor(() => expect(within(who).getAllByRole("option").map((o) => o.textContent)).toEqual(["All actors", "Ada Admin", "bo@x.test"]));
+    expect(screen.getAllByText("bo@x.test").length).toBeGreaterThan(1);
     await userEvent.selectOptions(who, "u-bo");
     await waitFor(() => expect(s.getLedger.mock.calls.some(([q]) => q.actor_id === "u-bo")).toBe(true));
   });
 
-  it("scenario 12: spend by project counts every page of the ledger, not the first", async () => {
+  it("scenario 12: Who keeps the erased member, the API key and a member no longer listed distinct, each labelled", async () => {
+    s.getLedger.mockResolvedValue(
+      page([entry({ id: "e", actor_id: null, actor_pseudonym: "Erased member 7" }), entry({ id: "k", actor_id: null, actor_pseudonym: null, actor_type: "api_key" as never }), entry({ id: "g", actor_id: "u-gone-1234", actor_pseudonym: null })], null),
+    );
+    mount();
+    expect(await screen.findByText("Erased member 7")).toBeTruthy();
+    expect(screen.getByText("API key")).toBeTruthy();
+    expect(screen.getByText(/former member.*u-gone-1234/i)).toBeTruthy();
+  });
+
+  it("scenario 12: spend by project follows the entries loaded and grows with Load more; it states that window", async () => {
     s.getLedger.mockImplementation(async (q) => (q.cursor === "c2" ? page([entry({ id: "old", credits: -300, project_id: "p1" })], null) : page([entry({ id: "new", credits: -500, project_id: "p1" })], "c2")));
     mount();
-    const li = (await screen.findByText("800 credits")).closest("li")!;
+    const li = (await screen.findByText("500 credits", { selector: "li span" })).closest("li")!;
     expect(li.textContent).toContain("Acme");
+    expect(screen.getByText(/entries loaded/i)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /load more/i }));
+    expect(await screen.findByText("800 credits", { selector: "li span" })).toBeTruthy();
+  });
+
+  it("scenario 12: spend by project never reads the whole ledger (one page requested on load)", async () => {
+    s.getLedger.mockResolvedValue(page([entry({ id: "new" })], "c2"));
+    mount();
+    await screen.findByText("500 credits", { selector: "li span" });
+    expect(s.getLedger).toHaveBeenCalledTimes(1);
+  });
+
+  it("scenario 12: while the ledger loads, spend by project is a skeleton, not 'nothing spent'", async () => {
+    s.getLedger.mockReturnValue(new Promise(() => {}));
+    mount();
+    expect(await screen.findByTestId("spend-skeleton")).toBeTruthy();
+    expect(screen.queryByText(/nothing spent|no committed debits/i)).toBeNull();
+  });
+
+  it("scenario 12: when the ledger fails, spend by project is an error with retry, never an empty sentence", async () => {
+    s.getLedger.mockResolvedValue({ ok: false, status: 503, error: { code: "degraded", message: "Ledger unavailable", request_id: "r" }, wallet: null } as never);
+    mount();
+    expect((await screen.findAllByRole("button", { name: /retry/i })).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/nothing spent|no committed debits/i)).toBeNull();
+  });
+
+  it("scenario 12: an empty ledger says no committed debits in the entries shown, not a cycle claim", async () => {
+    s.getLedger.mockResolvedValue(page([], null));
+    mount();
+    const empty = await screen.findByText(/no committed debits in the entries loaded/i);
+    expect(empty.closest("section")!.textContent).not.toMatch(/this cycle/i);
   });
 
   it("scenario 12: the export is the whole filtered ledger (every page), carrying the filter", async () => {
@@ -135,6 +182,30 @@ describe("STORY-096 scenario 12: the ledger answers 'what spent my credits' for 
     await waitFor(() => expect(clicked.length).toBe(1));
     expect(clicked[0]).toContain("-500");
     expect(clicked[0]).toContain("-77");
+  });
+
+  it("scenario 12: a ledger longer than the fetch-all bound still exports, every page of it", async () => {
+    s.getLedger.mockImplementation(async (q) => {
+      const n = q.cursor ? Number(q.cursor) : 0;
+      return page([entry({ id: `r${n}`, credits: -(10 + n) })], n < 24 ? String(n + 1) : null);
+    });
+    mount();
+    await screen.findByText("-10");
+    await userEvent.click(screen.getByRole("button", { name: /csv/i }));
+    await waitFor(() => expect(clicked.length).toBe(1));
+    expect(clicked[0]).toContain("-34");
+    expect(useToasts.getState().toasts.some((t) => t.tone === "critical")).toBe(false);
+  });
+
+  it("scenario 12: an endless ledger exports what it has up to its own bound and says it is partial", async () => {
+    s.getLedger.mockImplementation(async (q) => page([entry({ id: `r${q.cursor ?? 0}`, credits: -7 })], String(Number(q.cursor ?? 0) + 1)));
+    mount();
+    await screen.findAllByText("-7");
+    await userEvent.click(screen.getByRole("button", { name: /csv/i }));
+    await waitFor(() => expect(clicked.length).toBe(1));
+    const t = useToasts.getState().toasts[0]!;
+    expect(`${t.title} ${t.body}`).toMatch(/newest/i);
+    expect(t.tone).not.toBe("critical");
   });
 
   it("scenario 12: every entry type has a sentence, an expiry included; an unknown type says so rather than rendering blank", async () => {
