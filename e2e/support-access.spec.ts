@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { DEMO_NOW } from "./demo-clock";
 
 async function signInDemo(page: Page) {
   await page.goto("/onboarding/auth?mode=sign_in");
@@ -12,6 +13,8 @@ async function signInDemo(page: Page) {
 
 // The demo workspace is shared by every spec: start with no grant and leave none behind.
 test.beforeEach(async ({ page }) => {
+  // The grant's expiry is issued by the demo server (clock pinned to DEMO_NOW) and the banner compares it with the browser's clock.
+  await page.clock.setFixedTime(new Date(DEMO_NOW));
   await signInDemo(page);
   expect((await page.request.delete("/api/demo/support-grant")).status()).toBe(204);
 });
