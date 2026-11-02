@@ -114,6 +114,22 @@ describe("STORY-091 drawer", () => {
     expect(warn.textContent).toMatch(/not a Nominara error/i);
   });
 
+  it("STORY-091 s18 (FR-PA-07 boundary): 0.49 warns; 0.5 and 0.55 do not", async () => {
+    for (const [stability, warns] of [[0.49, true], [0.5, false], [0.55, false]] as const) {
+      const { unmount } = show({ stability });
+      await screen.findByText(/Verbatim answer/i);
+      expect(screen.queryByRole("note") !== null).toBe(warns);
+      unmount();
+    }
+  });
+
+  it("STORY-091 s13: an evidence span ending exactly at the text length is not quoted (inclusive end, bound is end < length)", async () => {
+    api.getResult.mockResolvedValue({ ok: true, wallet: null, data: doc({ entities: [{ ...doc().entities[0]!, sentiment: { label: "positive", evidence_char_start: 0, evidence_char_end: TEXT.length } }] }) });
+    show();
+    await screen.findByText(/Verbatim answer/i);
+    expect(screen.getByText("Acme CRM", { selector: "span.font-medium" }).closest("li")!.querySelector("p")).toBeNull();
+  });
+
   it("STORY-091 s18: a stable prompt, or one with no stability window yet (null), shows no warning", async () => {
     for (const stability of [0.9, null, undefined]) {
       const { unmount } = show({ stability });

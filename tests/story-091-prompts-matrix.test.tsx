@@ -221,6 +221,15 @@ describe("STORY-091 matrix", () => {
     expect(rowOf("absent on gemini only").textContent).not.toMatch(/unstable/);
   });
 
+  it("STORY-091 s18 (FR-PA-07 boundary): 0.49 is unstable; 0.5 and 0.55 are stable and carry no flag", async () => {
+    setup({ list: { prompts: [item("a", { stability_score: 0.49 }), item("b", { stability_score: 0.5 }), item("c", { stability_score: 0.55 }), item("d")], summary: { active: 4, paused: 0, archived: 0, cap: 10 } } });
+    mount();
+    await screen.findByRole("table", { name: "Prompt matrix" });
+    expect(rowOf("present on both").textContent).toMatch(/unstable/);
+    expect(rowOf("absent on gemini only").textContent).not.toMatch(/unstable/);
+    expect(rowOf("cached answer").textContent).not.toMatch(/unstable/);
+  });
+
   it("STORY-091 s5: topic clusters are automatic: per-topic figure only when measured, a rename control, and no way to create a tag", async () => {
     setup({ topics: [{ topic_id: "t1", label: "CRM basics", prompt_count: 3, visibility_score: 0.4 }, { topic_id: "t2", label: "Pricing", prompt_count: 1 }] });
     mount();
@@ -294,6 +303,15 @@ describe("STORY-091 per-engine states (decision 44: only Gemini and the SerpApi 
     expect(pending.textContent).toMatch(/not running/i);
     expect(pending.textContent).not.toMatch(/…|waiting/);
     expect(screen.getByRole("columnheader", { name: /Gemini/ }).textContent).not.toMatch(/not running/i);
+  });
+
+  it("STORY-091 engines: a disabled engine's `captured` cell is not called not running (an answer already exists)", async () => {
+    const m = { ...MATRIX, prompts: [row("a", "present on both", [cell("gemini"), cell("chatgpt", { status: "captured" })])] };
+    setup({ matrix: m, engines: { generated_at: "2026-10-27T12:00:00Z", engines: [{ engine_key: "chatgpt", status: "disabled", circuit_state: "closed", unavailable_since: null }] } });
+    mount();
+    await screen.findByRole("table", { name: "Prompt matrix" });
+    await waitFor(() => expect(screen.getByRole("columnheader", { name: /ChatGPT/ }).textContent).toMatch(/not running/i));
+    expect(rowOf("present on both").querySelectorAll("td")[2]!.textContent).not.toMatch(/not running/i);
   });
 
   it("STORY-091 engines: a degraded engine is named on its column, and a live engine's empty cell still says it is waiting", async () => {

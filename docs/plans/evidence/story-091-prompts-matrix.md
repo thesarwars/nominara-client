@@ -27,3 +27,10 @@ Because `pixels` is a dependency project, a plain run skips the other 69; they w
 
 ## Doc changes needed
 - STORY-091 status table: the Partial rows now covered (cap paths, header counts, URL round trip, displacement link, drawer content, unstable note, keyboard flow, adversarial suite). Add the matrix presence rule (failed is not absent) to page-inventory section 6.
+
+## Review round 1
+- Stability threshold is now ONE constant, `UNSTABLE_STABILITY_BELOW = 0.5` (FR-PA-07; edge-cases-and-slos §Stability score), in `lib/copy/metrics.ts`, with the unstable wording in `UNSTABLE_PROMPT_COPY`; the matrix row, the `stability=unstable` filter and the drawer all read it. It was 0.6 in both places. Boundary tests: 0.49 flags, 0.5 and 0.55 do not.
+- A disabled engine's `captured` cell is no longer labelled "not running"; only `pending` is.
+- Evidence quote: `evidence_char_end` is read as INCLUSIVE and quoted only when `end < text.length`. Still OPEN with the API owner: the parser arbiter bounds it with `> length` (which reads as exclusive). Until answered, a span ending exactly at text length is not quoted (safe direction).
+- Shared-file note: `components/ui/Drawer.tsx` (onOpenAutoFocus focus restore) and `components/project/useDegradedEngines.ts` are not named in the story's Technical Notes; both changes are STORY-091-driven. Docs repo needs the STORY-091 status-table update, and HighlightedText.tsx plus the evidence slice in LiveAnswerDrawer.tsx need a second-engineer (dangerous-area-auditor) review.
+- Pixel spec /p/stripe-payments/prompts differs from its baseline (1440x4167 -> 1440x3927, 114039 px). Inspected expected vs actual: Presence column values (failed cells no longer count as absent, so e.g. 0.33 -> 0.40), worst-first row order, and fewer "unstable" row flags (threshold 0.6 -> 0.5, which accounts for the 240px height drop). No engine header badge appears. Evidence PNGs in plans-7day/logs/091-r1-pixel-evidence/. Snapshot NOT updated: needs owner OK.

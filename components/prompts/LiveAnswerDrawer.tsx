@@ -20,9 +20,8 @@ import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { HighlightedText } from "./HighlightedText";
+import { UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
 
-/** Below this stability score a prompt is called unstable (shared with the matrix row). */
-const UNSTABLE = 0.6;
 
 const CLASS_WORD: Record<string, string> = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" };
 
@@ -89,9 +88,10 @@ export function LiveAnswerDrawer({
   };
 
   const d = doc.data;
+  // evidence_char_end is read as INCLUSIVE (demo + parser fixtures); whether the API means inclusive is an open question (evidence doc), so a span ending at text.length is NOT quoted rather than guessed.
   // An evidence span that does not fit the answer is not quoted: a negative start would slice from the END of the text, a false quote.
   const evidence = (start: number | null, end: number | null) =>
-    d && start !== null && end !== null && Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end <= d.raw_response.text.length ? d.raw_response.text.slice(start, end + 1).trim() || null : null;
+    d && start !== null && end !== null && Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end < d.raw_response.text.length ? d.raw_response.text.slice(start, end + 1).trim() || null : null;
   const cached = d && d.cache.layer !== "live";
 
   return (
@@ -151,11 +151,11 @@ export function LiveAnswerDrawer({
             ))}
           </dl>
 
-          {stability !== null && stability !== undefined && stability < UNSTABLE && (
+          {stability !== null && stability !== undefined && stability < UNSTABLE_STABILITY_BELOW && (
             <p role="note" className="flex items-start gap-1.5 rounded-md border border-line bg-surface-2 px-3 py-2 text-ui text-fg-2">
               <Icon name="alert" size={13} className="mt-0.5 text-warn" />
               <span>
-                <span className="font-medium text-fg">Unstable prompt.</span> This engine gives different answers to the same question (stability {stability.toFixed(2)}, where 1.00 is the same answer every time). That is the engine varying, not a Nominara error.
+                <span className="font-medium text-fg">{UNSTABLE_PROMPT_COPY.drawerLead}</span>{UNSTABLE_PROMPT_COPY.drawerBody(stability.toFixed(2))}
               </span>
             </p>
           )}

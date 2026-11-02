@@ -280,3 +280,15 @@ export const GROWTH_MAP_COPY = {
 export const GOAL_COPY = {
   basedOn: (baseline: number, now: number) => ` · based on ${baseline} answers at baseline and ${now} now`,
 } as const;
+
+/** FR-PA-07 / edge-cases-and-slos §Stability score: below 0.5 a prompt is unstable in the UI. One constant for the matrix row, its filter and the drawer. */
+export const UNSTABLE_STABILITY_BELOW = 0.5;
+
+/** STORY-091 AC (s18): the unstable-prompt wording, shared by the matrix row and the Live Answer drawer. The observed spread is not exposed by the API yet, so only the score is quoted. */
+export const UNSTABLE_PROMPT_COPY = {
+  rowLabel: "unstable — the engine’s answers vary",
+  rowTitle: "The engine gives different answers to the same question between samples. That is engine behaviour, not a Nominara error.",
+  drawerLead: "Unstable prompt.",
+  drawerBody: (stability: string) =>
+    ` This engine gives different answers to the same question (stability ${stability}, where 1.00 is the same answer every time). That is the engine varying, not a Nominara error.`,
+} as const;

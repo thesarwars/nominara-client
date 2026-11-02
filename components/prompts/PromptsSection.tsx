@@ -32,9 +32,10 @@ import { GenerateDialog } from "./GenerateDialog";
 import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
 import { ReactivateDialog } from "./ReactivateDialog";
 import { DataSourceTag } from "@/components/metrics";
+import { UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
 import { MatrixCell, MatrixLegend } from "./MatrixCell";
 
-const UNSTABLE = 0.6;
+const UNSTABLE = UNSTABLE_STABILITY_BELOW;
 
 /**
  * Share of the answers we HAVE that name the brand. A cell with `brand_present: null` (failed, blocked, pending, or not yet parsed)
@@ -385,8 +386,8 @@ export function PromptsSection() {
                           {meta?.stability_score !== null && meta?.stability_score !== undefined && <span>stab {meta.stability_score.toFixed(2)}</span>}
                           {meta && <PauseBadge status={meta.status} paused_by_downgrade_at={meta.paused_by_downgrade_at} />}
                           {unstable && (
-                            <span className="inline-flex items-center gap-0.5 text-warn" title="The engine gives different answers to the same question between samples. That is engine behaviour, not a Nominara error.">
-                              <Icon name="alert" size={11} /> unstable — the engine&apos;s answers vary
+                            <span className="inline-flex items-center gap-0.5 text-warn" title={UNSTABLE_PROMPT_COPY.rowTitle}>
+                              <Icon name="alert" size={11} /> {UNSTABLE_PROMPT_COPY.rowLabel}
                             </span>
                           )}
                           {displaced.map((d) => (
