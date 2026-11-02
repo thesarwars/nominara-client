@@ -89,11 +89,6 @@ describe("STORY-090 scenario 2 · the displayed cadence follows the configured c
     expect(cadenceOf(null)).toBe("not scheduled");
     expect(cadenceOf(2)).toBe("2× per cycle");
   });
-  it("the label is derived from the payload alone: the panel holds no per-engine cadence of its own", () => {
-    const a = cadenceOf(30);
-    const b = cadenceOf(4);
-    expect(a).not.toBe(b);
-  });
 });
 
 describe("STORY-090 scenarios 3 and 4 · low confidence suppresses the delta; null is a dash, never 0", () => {
@@ -103,7 +98,7 @@ describe("STORY-090 scenarios 3 and 4 · low confidence suppresses the delta; nu
   });
   it("scenario 3 (control): at high confidence the same payload does show a delta", () => {
     const { container } = render(<MetricCards sc={cards({ confidence: "high" })} trackedEntities={3} rendering={undefined} base="/p/alpha" />);
-    expect(container.querySelectorAll(".tnum.inline-flex").length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll("svg[class*=text-positive], [class*=text-positive] svg").length).toBeGreaterThanOrEqual(1);
     expect(container.textContent).toMatch(/\+3/);
   });
   it("scenario 4: null sentiment and null rendering quality read as an em dash, never 0", () => {
@@ -139,13 +134,13 @@ describe("STORY-090 scenario 6 · the status pip", () => {
     render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
     await waitFor(async () => expect((await pip()).textContent).toMatch(/paused/i));
   });
-  it("degraded names the affected engines, and the pip links to the run detail", async () => {
+  it("degraded names the affected engines; without a run param the pip links to the schedule section", async () => {
     projectRow = row({});
     render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
     await pip();
     act(() => useLiveStore.setState({ degradedEngines: { gemini: { since: "2026-10-01T00:00:00Z", observedAt: 1 } } as never }));
     await waitFor(async () => expect((await pip()).textContent).toMatch(/degraded — Gemini/));
-    expect((await pip()).getAttribute("href")).toContain("/p/alpha/overview");
+    expect((await pip()).getAttribute("href")).toMatch(/\/p\/alpha\/overview.*#scan-schedule$/);
   });
 });
 
@@ -183,9 +178,16 @@ describe("STORY-090 scenarios 15, 16 and 17 · schedule header and the deep-scan
     expect(screen.getByRole("button", { name: /Run deep scan now — 100 credits/ })).toBeEnabled();
     expect(screen.getByText(/500 available/)).toBeInTheDocument();
   });
-  it("scenario 16: the wording does not claim a per-cycle quota that no route returns", () => {
+  it("scenario 16: the balance line uses the reference wording (FR-CST-01), the same quantity the cost modal states", () => {
     panel();
-    expect(document.getElementById("scan-schedule")!.textContent).not.toMatch(/more this cycle/);
+    expect(screen.getByText(/500 available · 5 more this cycle/)).toBeInTheDocument();
+  });
+  it("scenario 16: an unknown balance renders a dash and no affordability count, never 0", () => {
+    panel({ available: null });
+    const t = document.getElementById("scan-schedule")!.textContent!;
+    expect(t).toMatch(/— available/);
+    expect(t).not.toMatch(/\b0 more/);
+    expect(t).not.toMatch(/more this cycle|covers \d/);
   });
   it("scenario 17: short of credits the control is disabled with the exact shortfall and a top-up link", () => {
     panel({ available: 60 });

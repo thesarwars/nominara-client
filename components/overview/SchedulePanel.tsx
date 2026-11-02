@@ -42,7 +42,7 @@ export function SchedulePanel({
   const ordered = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
   const daily = (keys: string[]) => keys.every((k) => (sc.engines.find((e) => e.engine_key === k)?.cadence_runs_per_cycle ?? 0) >= 28);
   const short = price !== null && available !== null && available < price ? price - available : 0;
-  const affordable = price && available !== null ? Math.floor(available / price) : 0;
+  const affordable: number | null = price && available !== null ? Math.floor(available / price) : null;
 
   return (
     <section id="scan-schedule" aria-labelledby="sch-h" className="rounded-lg border border-line bg-surface p-4">
@@ -90,7 +90,7 @@ export function SchedulePanel({
               </span>
             ) : (
               <span className="tnum text-xs/inherit text-muted">
-                {available === null ? "—" : fmtInt(available)} available · covers {affordable} deep scan{affordable === 1 ? "" : "s"}
+                {available === null ? "—" : fmtInt(available)} available{affordable !== null && <> · {fmtInt(affordable)} more this cycle</>}
               </span>
             )}
             {scan.blocked && (
