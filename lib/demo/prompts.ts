@@ -209,7 +209,7 @@ export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: strin
         confidence: 0.9,
         method: "lexicon",
         evidence_char_start: start,
-        evidence_char_end: end + sentence.length - 1,
+        evidence_char_end: end + sentence.length,
         negative_reasons: sentimentLabel === "negative" ? ["performance_caveat"] : [],
       },
     });

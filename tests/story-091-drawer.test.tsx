@@ -27,7 +27,7 @@ const doc = (over: Record<string, unknown> = {}) => ({
     { char_start: at("HubSpot"), char_end: at("HubSpot") + 7, class: "competitor-neutral", entity_id: "e-hub" },
   ],
   entities: [
-    { entity_type: "brand", entity_id: "e-acme", label: "Acme CRM", rank_position: 1, position_class: "recommendation", render: { form: "structured_row", attrs: ["price"], score: 0.8 }, sentiment: { label: "positive", evidence_char_start: 0, evidence_char_end: 26 } },
+    { entity_type: "brand", entity_id: "e-acme", label: "Acme CRM", rank_position: 1, position_class: "recommendation", render: { form: "structured_row", attrs: ["price"], score: 0.8 }, sentiment: { label: "positive", evidence_char_start: 0, evidence_char_end: 28 } },
     { entity_type: "competitor", entity_id: "e-hub", label: "HubSpot", rank_position: 2, position_class: "also_consider", render: { form: "bare_text", attrs: [], score: 0.1 }, sentiment: { label: "neutral", evidence_char_start: null, evidence_char_end: null } },
   ],
   citations: [
@@ -60,7 +60,7 @@ describe("STORY-091 drawer", () => {
     // per-mention sentiment WITH its evidence span; a mention with no span shows none (not an empty quote)
     const acme = dlg.getByText("Acme CRM", { selector: "span.font-medium" }).closest("li")!;
     expect(acme.textContent).toMatch(/positive/i);
-    expect(acme.textContent).toMatch(/Acme CRM is our first pick/);
+    expect(acme.querySelector("p")!.textContent).toBe("“Acme CRM is our first pick.”");
     expect(acme.textContent).toMatch(/recommendation clause/);
     expect(acme.textContent).toMatch(/render structured row \(price\)/);
     const hub = dlg.getByText("HubSpot", { selector: "span.font-medium" }).closest("li")!;
@@ -123,8 +123,14 @@ describe("STORY-091 drawer", () => {
     }
   });
 
-  it("STORY-091 s13: an evidence span ending exactly at the text length is not quoted (inclusive end, bound is end < length)", async () => {
-    api.getResult.mockResolvedValue({ ok: true, wallet: null, data: doc({ entities: [{ ...doc().entities[0]!, sentiment: { label: "positive", evidence_char_start: 0, evidence_char_end: TEXT.length } }] }) });
+  it("STORY-091 s13: an evidence span ending exactly at the text length IS quoted (half-open end), one past it is not", async () => {
+    const mk = (end: number) => doc({ entities: [{ ...doc().entities[0]!, sentiment: { label: "positive", evidence_char_start: 0, evidence_char_end: end } }] });
+    api.getResult.mockResolvedValue({ ok: true, wallet: null, data: mk(TEXT.length) });
+    const first = show();
+    await screen.findByText(/Verbatim answer/i);
+    expect(screen.getByText("Acme CRM", { selector: "span.font-medium" }).closest("li")!.querySelector("p")!.textContent).toBe(`“${TEXT}”`);
+    first.unmount();
+    api.getResult.mockResolvedValue({ ok: true, wallet: null, data: mk(TEXT.length + 1) });
     show();
     await screen.findByText(/Verbatim answer/i);
     expect(screen.getByText("Acme CRM", { selector: "span.font-medium" }).closest("li")!.querySelector("p")).toBeNull();

@@ -16,10 +16,10 @@ Tests: `tests/story-091-highlight-adversarial.test.tsx` (s14, s15), `tests/story
 ## Not built (missing contract, not invented)
 - Matrix page size / budget: GET /v1/projects/{id}/matrix takes no query types, no limit or cursor, no filters; no perf harness. AC "page within server budget" stays open.
 - Position-class and per-cell position class: matrix cell has no field. Needs `position_class` on each cell.
-- Observed spread: prompts expose only `stability_score`. Needs e.g. `stability_spread {min,max,samples}`.
+- Observed spread (STORY-091 s18 / FR-PA-07 AC must be marked Partial in the story file, not [x]): prompts expose only `stability_score`. Needs e.g. `stability_spread {min,max,samples}`.
 - Per-topic performance (analytics rejects `topics`), reclustering that keeps edited labels (API-side test).
 - Search Console candidate flow; displacement diagnosis page content (STORY-092).
-- Open question: `evidence_char_end` inclusive or exclusive. The drawer and demo treat it as inclusive; the API arbiter bounds it with `> length` (exclusive reading). Needs an owner/API answer.
+- Settled, not open: `evidence_char_end` is half-open (`api/src/lib/parser/normalize.ts` Span; `assertValidSpan` rejects only `end > text.length`). Drawer and demo use `slice(start, end)`.
 
 ## Pixels
 `design-literal-sweep-visual` /p/stripe-payments/prompts fails: intended change from the presence fix (values and worst-first order move). Not rebaselined.

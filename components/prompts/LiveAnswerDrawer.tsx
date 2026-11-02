@@ -88,10 +88,10 @@ export function LiveAnswerDrawer({
   };
 
   const d = doc.data;
-  // evidence_char_end is read as INCLUSIVE (demo + parser fixtures); whether the API means inclusive is an open question (evidence doc), so a span ending at text.length is NOT quoted rather than guessed.
-  // An evidence span that does not fit the answer is not quoted: a negative start would slice from the END of the text, a false quote.
+  // evidence_char_start/end are HALF-OPEN (api/src/lib/parser/normalize.ts Span: what String.prototype.slice takes), so end === text.length is valid.
+  // A span that does not fit the answer is not quoted: a negative start would slice from the END of the text, a false quote.
   const evidence = (start: number | null, end: number | null) =>
-    d && start !== null && end !== null && Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && end < d.raw_response.text.length ? d.raw_response.text.slice(start, end + 1).trim() || null : null;
+    d && start !== null && end !== null && Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start < end && end <= d.raw_response.text.length ? d.raw_response.text.slice(start, end).trim() || null : null;
   const cached = d && d.cache.layer !== "live";
 
   return (
