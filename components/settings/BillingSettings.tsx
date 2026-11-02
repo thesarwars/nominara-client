@@ -72,7 +72,7 @@ export function BillingSettings() {
   /** Who did it: the member by name; an id absent from a member list that LOADED is a former member; while the list is pending or failed we know nothing, so the label is neutral; the erased member is a labelled grouping token (the server keeps a uuid pseudonym); an API key as one. */
   const whoLabel = (e: LedgerEntry) => {
     if (e.actor_id) return memberName(e.actor_id) ?? (members.isSuccess ? `Former member (${e.actor_id})` : `Member (${e.actor_id.slice(0, ID_SHORT)}…)`);
-    if (e.actor_pseudonym) return `Removed member · ${e.actor_pseudonym.slice(0, ID_SHORT)}…`;
+    if (e.actor_pseudonym) return "Removed member"; // the pseudonym only groups rows for a dispute; it travels in the CSV actor_id column, never on screen
     return e.actor_type === "api_key" ? "API key" : e.actor_type === "system" ? "System" : e.actor_type;
   };
   const packs = useQuery({ queryKey: ["billing", "packs"], queryFn: async () => unwrap(await listCreditPacks()) });
@@ -108,27 +108,31 @@ export function BillingSettings() {
   const name = (pid: string | null) => (pid ? (projects.data?.find((p) => p.id === pid)?.name ?? "Project") : "Workspace");
   /** The export is the whole ledger for the filter, not just the pages on screen. */
   const [exporting, setExporting] = useState(false);
-  const wsNow = useRef(ws);
+  // Aborted when the workspace changes OR the page unmounts (a switch navigates away), so an in-flight export can never carry one tenant's rows into another's file.
+  const ctl = useRef<AbortController | null>(null);
   useEffect(() => {
-    wsNow.current = ws;
+    const c = new AbortController();
+    ctl.current = c;
+    return () => c.abort();
   }, [ws]);
   const exportCsv = async () => {
     if (exporting) return;
-    const startWs = ws;
+    const signal = ctl.current?.signal;
+    if (!signal) return;
     setExporting(true);
     try {
-      await runExport(startWs);
+      await runExport(signal);
     } finally {
-      setExporting(false);
+      if (!signal.aborted) setExporting(false);
     }
   };
-  const runExport = async (startWs: string | null | undefined) => {
+  const runExport = async (signal: AbortSignal) => {
     const all: LedgerEntry[] = [];
     let cursor: string | undefined;
     let more = true;
     for (let n = 0; more && n < EXPORT_MAX_PAGES; n++) {
       const r = await getLedger({ ...ledgerQuery(filters), cursor, limit: LEDGER_EXPORT_PAGE });
-      if (wsNow.current !== startWs) return; // the workspace changed mid-export: drop it rather than mix two workspaces
+      if (signal.aborted) return; // the workspace changed or the page closed mid-export: drop it rather than mix two workspaces
       if (!r.ok) {
         push({ title: "Couldn't export the ledger", body: r.error.message, tone: "critical" });
         return;
@@ -137,8 +141,9 @@ export function BillingSettings() {
       cursor = r.pagination?.cursor_next ?? undefined;
       more = !!r.pagination?.has_more && !!cursor;
     }
+    if (signal.aborted) return;
     if (more) push({ title: "Exported the newest entries only", body: `The ledger is longer than one file holds, so this CSV has the newest ${fmtInt(all.length)} entries. Narrow the date range to export older ones.` });
-    const rows = [["occurred_at", "entry_type", "action", "credits", "project", "actor", "reason"], ...all.map((e) => [e.occurred_at, e.entry_type, e.action_code ?? "", String(e.credits), name(e.project_id), whoLabel(e), e.reason ?? ""])];
+    const rows = [["occurred_at", "entry_type", "action", "credits", "project", "actor", "actor_id", "actor_type", "reason"], ...all.map((e) => [e.occurred_at, e.entry_type, e.action_code ?? "", String(e.credits), name(e.project_id), whoLabel(e), e.actor_id ?? e.actor_pseudonym ?? "", e.actor_type, e.reason ?? ""])];
     const a = document.createElement("a");
     a.href = `data:text/csv;charset=utf-8,${encodeURIComponent(rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n"))}`;
     a.download = "credit-ledger.csv";

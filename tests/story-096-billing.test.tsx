@@ -131,8 +131,8 @@ describe("STORY-096 scenario 12: the ledger answers 'what spent my credits' for 
       page([entry({ id: "e", actor_id: null, actor_pseudonym: "3f2a9c1e-0000-4000-8000-000000000007" }), entry({ id: "k", actor_id: null, actor_pseudonym: null, actor_type: "api_key" as never }), entry({ id: "g", actor_id: "u-gone-1234", actor_pseudonym: null })], null),
     );
     mount();
-    expect(await screen.findByText("Removed member · 3f2a9c1e…")).toBeTruthy();
-    expect(screen.queryByText(/3f2a9c1e-0000/)).toBeNull();
+    expect(await screen.findByText("Removed member")).toBeTruthy();
+    expect(screen.queryByText(/3f2a9c1e/)).toBeNull();
     expect(screen.getByText("API key")).toBeTruthy();
     expect(screen.getByText(/former member.*u-gone-1234/i)).toBeTruthy();
   });
@@ -171,6 +171,64 @@ describe("STORY-096 scenario 12: the ledger answers 'what spent my credits' for 
     await waitFor(() => expect((screen.getByRole("button", { name: /exporting/i }) as HTMLButtonElement).disabled).toBe(true));
     release();
     await waitFor(() => expect(clicked.length).toBe(1));
+  });
+
+  const pausedExport = () => {
+    let release!: () => void;
+    s.getLedger.mockImplementation(async (q) => {
+      if (q.limit === 200 && !q.cursor) {
+        await new Promise<void>((r) => (release = r));
+        return page([entry({ id: "a-old" })], "c2");
+      }
+      if (q.limit === 200) return page([entry({ id: "late", credits: -77 })], null);
+      return page([entry({ id: "a" })], null);
+    });
+    return () => release();
+  };
+  it("scenario 12: unmounting mid-export stops it - no further page is fetched and no file is made", async () => {
+    const release = pausedExport();
+    const view = mount();
+    await screen.findByText("-500");
+    await userEvent.click(screen.getByRole("button", { name: /csv/i }));
+    await waitFor(() => expect(s.getLedger.mock.calls.some(([q]) => q.limit === 200)).toBe(true));
+    const before = s.getLedger.mock.calls.length;
+    view.unmount();
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.getLedger.mock.calls.length).toBe(before);
+    expect(clicked.length).toBe(0);
+  });
+  it("scenario 12: a workspace change mid-export stops it, even if the workspace comes back (A to B to A)", async () => {
+    const release = pausedExport();
+    const view = mount();
+    await screen.findByText("-500");
+    await userEvent.click(screen.getByRole("button", { name: /csv/i }));
+    await waitFor(() => expect(s.getLedger.mock.calls.some(([q]) => q.limit === 200)).toBe(true));
+    const before = s.getLedger.mock.calls.length;
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrap = () => (
+      <QueryClientProvider client={qc}>
+        <BillingSettings />
+      </QueryClientProvider>
+    );
+    shell.value = { ...(shell.value as object), ws: "w2" };
+    view.rerender(wrap());
+    shell.value = { ...(shell.value as object), ws: "w1" };
+    view.rerender(wrap());
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.getLedger.mock.calls.slice(before).filter(([q]) => q.limit === 200).length).toBe(0);
+    expect(clicked.length).toBe(0);
+  });
+  it("scenario 12: the CSV keeps the raw actor id and type next to the human label", async () => {
+    s.getLedger.mockResolvedValue(page([entry({ id: "a" })], null));
+    mount();
+    await screen.findByText("-500");
+    await userEvent.click(screen.getByRole("button", { name: /csv/i }));
+    await waitFor(() => expect(clicked.length).toBe(1));
+    const [head, row] = clicked[0]!.split("\n").map((l) => l.replace(/^data:text\/csv;charset=utf-8,/, ""));
+    expect(head).toContain("actor_id,actor_type");
+    expect(row).toContain("u-ada,user");
   });
 
   it("scenario 12: a failed Load more keeps the rows and the spend totals, and says so next to a retry", async () => {
