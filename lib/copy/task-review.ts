@@ -22,11 +22,12 @@ export const REVIEW_COPY = {
 /** One line per failure reason in the contract (task.review.reason). */
 export const REVIEW_FAILURE_COPY: Record<NonNullable<TaskReview["reason"]>, string> = {
   no_mention: "The page loaded, but it doesn't mention your brand.",
-  unreachable: "We couldn't reach that page. Check the link opens in a private window, then submit it again.",
+  unreachable: "We couldn't check this site automatically. Some sites block automated checks; the task stays open.",
   not_a_page: "That link isn't a web page we can read, for example a file or an image.",
   unsafe_target: "That address isn't a public web page, so we can't check it.",
   wrong_domain: "That link isn't on the site this task is about.",
   no_brand_names: "This project has no brand name on file to look for, so the page couldn't be checked.",
+  url_echoes_brand: "This link looks like a search or listing page that repeats your brand name from the address. Submit the page where the mention actually appears.",
 };
 
 /** Fallback when the API names a reason this client does not know yet: stated honestly, not guessed. */
@@ -42,7 +43,7 @@ export const URL_ERROR_COPY = {
 
 export const COMPLETE_ERROR_COPY = {
   unsafeTarget: "That address isn't a public web page, so we can't check it. Use the public https:// link to your post.",
-  pending: "Your earlier link is still being checked. We've re-queued the check, so give it a minute.",
+  pending: "Your earlier link is still being checked. The check is queued again; if the site blocks automated checks it can come back as one we couldn't check automatically, and the task stays open.",
   noSourceDomain: "This task has no source site to check a post against yet, so a link can't be verified. Nothing was changed.",
   validation: "That link wasn't accepted. Paste the full web address of your post, starting with https://, with no user name or password.",
 } as const;

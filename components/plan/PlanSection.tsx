@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
-import { completeErrorCopy, needsPostUrl } from "@/lib/api/task-review";
+import { completeErrorCopy } from "@/lib/api/task-review";
 import { getTopics } from "@/lib/api/projects";
 import { completeTask, createGoal, createTask, listGoals, listTasks, updateTask } from "@/lib/api/tasks";
 import { listMembers } from "@/lib/api/workspaces";
@@ -109,9 +109,7 @@ export function PlanSection() {
       qc.invalidateQueries({ queryKey: qk.growthMap(ws ?? "", pid) });
       push({ title: "Done — milestone pinned", body: r.verification ? `Re-measured ${fmtDate(r.verification.at_48h, tz)} and ${fmtDate(r.verification.at_14d, tz)}. ${METRIC_COPY.milestone_caveat}` : `No re-measurement is scheduled. ${METRIC_COPY.milestone_caveat}` });
     },
-    onError: (e: Error, t) => {
-      // A seeding task is completed with the address of the post: open the task, where the form is.
-      if (needsPostUrl(e)) return openUrlForm(t.task_id);
+    onError: (e: Error) => {
       push({ title: "Couldn't complete the task", body: completeErrorCopy(e), tone: "critical" });
     },
   });
@@ -333,7 +331,7 @@ export function PlanSection() {
                       </Button>
                     )}
                     {t.status === "in_progress" && (
-                      <Button size="sm" variant="primary" className="h-7 px-2.5 text-xs/inherit" onClick={() => done.mutate(t)} disabled={done.isPending}>
+                      <Button size="sm" variant="primary" className="h-7 px-2.5 text-xs/inherit" onClick={() => (t.seeding ? openUrlForm(t.task_id) : done.mutate(t))} disabled={done.isPending}>
                         Mark done
                       </Button>
                     )}

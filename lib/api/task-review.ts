@@ -25,13 +25,6 @@ export function checkPostUrl(raw: string): PostUrlCheck {
   return { ok: true, url: value };
 }
 
-/** The 400 a seeding task answers when it is completed without a URL: the signal to ask for one. Any other 400 is not. */
-export function needsPostUrl(e: unknown): boolean {
-  if (!(e instanceof ApiError) || e.status !== 400) return false;
-  const issues = e.problem.details?.issues;
-  return Array.isArray(issues) && issues.some((i) => Array.isArray(i?.path) && i.path[0] === "url" && typeof i.message === "string" && i.message.startsWith("required"));
-}
-
 /** The words for a refused completion. Anything not specific to a post URL keeps the server's own message. */
 export function completeErrorCopy(e: unknown): string {
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : "Something went wrong.";

@@ -27,7 +27,7 @@ vi.mock("@/lib/api/transport", async (orig) => ({
 import { completeTask } from "@/lib/api/tasks";
 import { eventFromServed, taskFromServed } from "@/lib/api/task-model";
 import { ApiError } from "@/lib/api/errors";
-import { checkPostUrl, completeErrorCopy, needsPostUrl } from "@/lib/api/task-review";
+import { checkPostUrl, completeErrorCopy } from "@/lib/api/task-review";
 import { REVIEW_FAILURE_COPY } from "@/lib/copy/task-review";
 import type { ServedTask, ServedTaskEvent } from "@/lib/api/contract";
 import type { Problem } from "@/lib/api/contract";
@@ -35,7 +35,7 @@ import type { Problem } from "@/lib/api/contract";
 const meta = { request_id: "r", scoring_version: "v1", computed_at: "2026-10-08T00:00:00Z" };
 const served = (over: Partial<ServedTask> = {}): ServedTask => ({
   id: "t1", short_ref: "ACM-1", project_id: "p1", goal_id: null, title: "Get cited on reddit.com", description: "", kind: "authority", origin: "auto", status: "todo", severity: null, source: "source", rule_code: null,
-  priority: 1, impact_score: 70, effort: "xs", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, review: null, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", ...over,
+  priority: 1, impact_score: 70, effort: "xs", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", ...over,
 });
 const review = { state: "pending", url: "https://reddit.com/r/x/1", submitted_at: "2026-10-30T00:00:00Z", reason: null } as const;
 beforeEach(() => {
@@ -113,10 +113,11 @@ describe("STORY-055 client: errors in plain language", () => {
   it("STORY-055-X1: 422 unsafe_target", () => {
     expect(completeErrorCopy(err(422, "unsafe_target", "x"))).toMatch(/public web page|public/i);
   });
-  it("STORY-055-X2: 409 while a check is pending says it is still being checked and was re-queued", () => {
+  it("STORY-055-X2: 409 while a check is pending says it is still being checked, was queued again and may answer unreachable", () => {
     const m = completeErrorCopy(err(409, "conflict", "the submitted URL is still being verified", { current_state: "in_review" }));
     expect(m).toMatch(/still being checked/i);
-    expect(m).toMatch(/re-queued/i);
+    expect(m).toMatch(/queued again/i);
+    expect(m).toMatch(/blocks automated checks/i);
   });
   it("STORY-055-X3: 409 no_source_domain", () => {
     expect(completeErrorCopy(err(409, "conflict", "x", { reason: "no_source_domain", current_state: "todo" }))).toMatch(/no site to check|source site/i);
@@ -128,13 +129,20 @@ describe("STORY-055 client: errors in plain language", () => {
     expect(completeErrorCopy(err(409, "conflict", "a done task cannot be completed", { current_state: "done" }))).toBe("a done task cannot be completed");
     expect(completeErrorCopy(new Error("boom"))).toBe("boom");
   });
-  it("STORY-055-X6: only the 'requires the URL' 400 means 'ask for a URL'; other 400s do not", () => {
-    expect(needsPostUrl(err(400, "validation_failed", "url: completing a seeding task requires the URL of your contribution", { issues: [{ path: ["url"], message: "required: the URL of the contribution to verify" }] }))).toBe(true);
-    expect(needsPostUrl(err(400, "validation_failed", "url: must not contain a user name or password", { issues: [{ path: ["url"], message: "must not contain credentials" }] }))).toBe(false);
-    expect(needsPostUrl(err(409, "conflict", "x"))).toBe(false);
-    expect(needsPostUrl(new Error("x"))).toBe(false);
+  it("STORY-055-X6: the served seeding flag reaches the UI model (it, not a 400 or a kind, decides the completion form)", () => {
+    expect(taskFromServed(served({ seeding: true })).seeding).toBe(true);
+    expect(taskFromServed(served({ kind: "authority", seeding: false })).seeding).toBe(false);
   });
   it("STORY-055-X7: every failure reason in the contract has plain copy", () => {
-    for (const k of ["no_mention", "unreachable", "not_a_page", "unsafe_target", "wrong_domain", "no_brand_names"] as const) expect(REVIEW_FAILURE_COPY[k].length).toBeGreaterThan(10);
+    for (const k of ["no_mention", "unreachable", "not_a_page", "unsafe_target", "wrong_domain", "no_brand_names", "url_echoes_brand"] as const) expect(REVIEW_FAILURE_COPY[k].length).toBeGreaterThan(10);
+  });
+  it("STORY-055-X8: url_echoes_brand says the link looks like a search or listing page repeating the brand, and asks for the page with the mention", () => {
+    expect(REVIEW_FAILURE_COPY.url_echoes_brand).toMatch(/search or listing page/i);
+    expect(REVIEW_FAILURE_COPY.url_echoes_brand).toMatch(/where the mention actually appears/i);
+  });
+  it("STORY-055-X9: unreachable keeps owner decision 51: not checkable automatically, sites may block it, the task stays open", () => {
+    expect(REVIEW_FAILURE_COPY.unreachable).toMatch(/couldn.t check this site automatically/i);
+    expect(REVIEW_FAILURE_COPY.unreachable).toMatch(/block automated checks/i);
+    expect(REVIEW_FAILURE_COPY.unreachable).toMatch(/task stays open/i);
   });
 });

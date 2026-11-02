@@ -11,7 +11,7 @@ async function call(method: string, path: string, body?: unknown) {
   const res = await demoFetch(new Request(`${BASE}${path}`, { method, headers: { cookie, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body !== undefined ? JSON.stringify(body) : undefined }));
   return { res, json: await res.json() };
 }
-type Row = { id: string; title: string; kind: string; status: string; review: null | { state: string; url: string; submitted_at: string; reason: string | null } };
+type Row = { id: string; title: string; kind: string; status: string; seeding: boolean; review: null | { state: string; url: string; submitted_at: string; reason: string | null } };
 async function tasks(): Promise<Row[]> {
   const { json: projects } = await call("GET", "/v1/projects");
   const lists = await Promise.all(projects.data.map(async (p: { id: string }) => (await call("GET", `/v1/projects/${p.id}/tasks`)).json.data as Row[]));
@@ -106,5 +106,20 @@ describe("STORY-055 demo: POST /v1/tasks/{id}/complete", () => {
   });
   it("STORY-055-D11: every served task carries review (null unless in_review)", async () => {
     for (const t of await tasks()) if (t.status !== "in_review") expect(t.review).toBeNull();
+  });
+  it("STORY-055-D12: every served task carries seeding: true exactly for the playbook tasks the API would complete with a URL", async () => {
+    const rows = await tasks();
+    for (const t of rows) expect(typeof t.seeding).toBe("boolean");
+    expect(rows.filter((t) => t.seeding).length).toBeGreaterThan(0);
+    for (const t of rows.filter((x) => x.kind === "authority")) expect(t.seeding).toBe(true);
+    for (const t of rows.filter((x) => x.kind !== "authority")) expect(t.seeding).toBe(false);
+  });
+  it("STORY-055-D13: a search or listing URL on the right domain is unverified with url_echoes_brand, and the timeline says so", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const t = seeding(await tasks());
+    const domain = t.title.match(/[a-z0-9-]+\.(com|org|io)/)?.[0] ?? "reddit.com";
+    await call("POST", `/v1/tasks/${t.id}/complete`, { url: `https://${domain}/search?q=acme` });
+    vi.setSystemTime(Date.now() + 60_000);
+    expect((await tasks()).find((x) => x.id === t.id)).toMatchObject({ status: "in_review", review: { state: "unverified", reason: "url_echoes_brand" } });
   });
 });

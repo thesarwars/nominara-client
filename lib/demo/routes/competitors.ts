@@ -110,6 +110,7 @@ export const competitorRoutes: Route[] = [
         dismissed: null,
         patch: null,
         playbook_domain: title.startsWith("Get cited") ? title.split(" ")[3]! : null,
+        seeding: title.startsWith("Get cited"),
       }));
       list.push(...created);
       return json(created, 201);

@@ -8,7 +8,7 @@ import { signInDemo } from "./helpers";
 test("STORY-055: completing a seeding task asks for the post URL, refuses a bad one, shows 'Verifying your post…', then the task is done", async ({ page }) => {
   await signInDemo(page);
   await page.goto("/p/zendesk-service-hub/plan?type=authority");
-  // The served task row does not say it is a seeding task; the API answers the first "Mark done" with the 400 that asks for the URL.
+  // The served row says `seeding: true`, so "Mark done" opens the post-URL form without a completion call.
   const row = page.getByRole("listitem").filter({ hasText: "authority" }).first();
   const domain = "reddit.com"; // the demo's playbook domain for this task (lib/demo/tasks.ts)
   await row.getByRole("button").first().click();

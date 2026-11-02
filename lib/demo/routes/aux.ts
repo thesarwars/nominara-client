@@ -147,6 +147,7 @@ export const auxRoutes: Route[] = [
         dismissed: null,
         patch: f.patch,
         playbook_domain: null,
+        seeding: false,
       };
       list.unshift(t);
       f.task_id = t.task_id;

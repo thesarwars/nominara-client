@@ -8,7 +8,7 @@ import type { MemberRow, Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { addComment, completeTask, getTaskEvents, updateTask } from "@/lib/api/tasks";
 import { actorLabel, evidenceHref } from "@/lib/api/task-model";
-import { completeErrorCopy, needsPostUrl } from "@/lib/api/task-review";
+import { completeErrorCopy } from "@/lib/api/task-review";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { REVIEW_COPY } from "@/lib/copy/task-review";
 import { engineLabel } from "@/lib/engines";
@@ -62,8 +62,6 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, askU
       push({ title: "Done — milestone pinned", body: r.verification ? `Re-measured ${fmtDate(r.verification.at_48h, tz)} and ${fmtDate(r.verification.at_14d, tz)}. ${METRIC_COPY.milestone_caveat}` : `No re-measurement is scheduled. ${METRIC_COPY.milestone_caveat}` });
     },
     onError: (e: Error, url) => {
-      // The API says this task is completed with the address of the post: ask for it, rather than show an error.
-      if (needsPostUrl(e)) return onAskUrl(true);
       // With the form open the refusal is shown next to the field; otherwise it is a toast.
       if (url === undefined) push({ title: "Couldn't complete the task", body: completeErrorCopy(e), tone: "critical" });
     },
@@ -81,7 +79,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, askU
   const closed = t?.status === "done" || t?.status === "dismissed";
   const inReview = t?.status === "in_review";
   const showForm = !!t && askUrl && !closed && t.review?.state !== "pending";
-  const formError = complete.error && !needsPostUrl(complete.error) ? completeErrorCopy(complete.error) : null;
+  const formError = complete.error ? completeErrorCopy(complete.error) : null;
   const verified = t?.status === "done" && (events.data ?? []).some((e) => e.kind === "verification_submitted");
   return (
     <Drawer open={!!t} onOpenChange={(o) => !o && onClose()} title={t ? t.title : ""} subtitle={t ? `${t.short_ref} · created ${fmtDate(t.created_at, tz)}` : undefined}>
@@ -196,7 +194,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, askU
               </Button>
             )}
             {!closed && !inReview && !showForm && (
-              <Button size="sm" variant="primary" onClick={() => complete.mutate(undefined)} disabled={complete.isPending} title="Captures the baseline, pins a milestone and schedules re-measurement at +48 h and +14 d">
+              <Button size="sm" variant="primary" onClick={() => (t.seeding ? onAskUrl(true) : complete.mutate(undefined))} disabled={complete.isPending} title="Captures the baseline, pins a milestone and schedules re-measurement at +48 h and +14 d">
                 <Icon name="check" size={13} /> Mark done
               </Button>
             )}

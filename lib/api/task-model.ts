@@ -49,6 +49,7 @@ export function taskFromServed(t: ServedTask): Task {
     due_date: t.due_at ? t.due_at.slice(0, 10) : null,
     created_at: t.created_at,
     completed_at: t.completed_at,
+    seeding: t.seeding,
     review: t.review,
     measured: null,
     dismissed: t.dismissed_reason ? { reason: t.dismissed_reason, resurfaces_at: t.resurface_at } : null,

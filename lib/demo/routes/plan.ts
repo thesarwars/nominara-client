@@ -76,7 +76,11 @@ function settleReviews(p: object): void {
     if (t.status !== "in_review" || t.review?.state !== "pending" || Date.now() - Date.parse(t.review.submitted_at) < DEMO_CHECK_MS) continue;
     const host = new URL(t.review.url).hostname.replace(/^www\./, "");
     const domain = t.playbook_domain!.replace(/^www\./, "");
-    if (host === domain || host.endsWith(`.${domain}`)) {
+    const onDomain = host === domain || host.endsWith(`.${domain}`);
+    // A search or listing page on the right site repeats the brand from its address, so it proves nothing (the API's echo rule).
+    const u = new URL(t.review.url);
+    const echoes = onDomain && (/^\/(search|results|find)(\/|$)/i.test(u.pathname) || u.searchParams.has("q") || u.searchParams.has("query"));
+    if (onDomain && !echoes) {
       t.status = "done";
       t.completed_at = new Date().toISOString();
       t.review = null;
@@ -94,9 +98,10 @@ function settleReviews(p: object): void {
         visible_in_portal: true,
       } as Milestone);
     } else {
-      t.review = { ...t.review, state: "unverified", reason: "wrong_domain" };
-      const e: TaskEvent = { event_id: crypto.randomUUID(), kind: "verification_failed", actor: "Nominara", at: new Date().toISOString(), text: "Verification failed: wrong_domain" };
-      EVENT_PAYLOAD.set(e, { reason: "wrong_domain" });
+      const reason = echoes ? "url_echoes_brand" : "wrong_domain";
+      t.review = { ...t.review, state: "unverified", reason };
+      const e: TaskEvent = { event_id: crypto.randomUUID(), kind: "verification_failed", actor: "Nominara", at: new Date().toISOString(), text: `Verification failed: ${reason}` };
+      EVENT_PAYLOAD.set(e, { reason });
       eventsOf(p, t).push(e);
     }
   }
@@ -143,6 +148,7 @@ function toServed(t: Task, ws: DemoWorkspace | null): ServedTask {
     resurface_at: t.dismissed?.resurfaces_at ?? null,
     completed_at: t.completed_at,
     affected_url: null,
+    seeding: isSeeding(t),
     review: t.review,
     created_at: t.created_at,
     updated_at: t.completed_at ?? t.created_at,
@@ -221,6 +227,7 @@ export const planRoutes: Route[] = [
         dismissed: null,
         patch: null,
         playbook_domain: null,
+        seeding: false,
       };
       list.push(t);
       return json(toServed(t, workspaceOf(ctx)), 201);

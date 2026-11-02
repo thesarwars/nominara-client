@@ -51,6 +51,7 @@ export function tasksOf(p: WithPlan): Task[] {
     dismissed: null,
     patch: PATCHES[a.rule_code]?.(p) ?? null,
     playbook_domain: a.kind === "authority" ? (a.title.match(/[a-z0-9-]+\.(com|org|io)/)?.[0] ?? "reddit.com") : null,
+    seeding: a.kind === "authority",
   }));
   if (p.profile) {
     tasks.push({
@@ -76,6 +77,7 @@ export function tasksOf(p: WithPlan): Task[] {
       dismissed: null,
       patch: null,
       playbook_domain: null,
+      seeding: false,
     });
     tasks.push({
       task_id: uuidFrom(p.id, "task", "dismissed-1"),
@@ -100,6 +102,7 @@ export function tasksOf(p: WithPlan): Task[] {
       dismissed: { reason: "Pages are evergreen legal copy; freshness does not apply.", resurfaces_at: new Date(now + 140 * DAY).toISOString() },
       patch: null,
       playbook_domain: null,
+      seeding: false,
     });
   }
   p.tasks = tasks;

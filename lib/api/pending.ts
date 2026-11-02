@@ -209,6 +209,8 @@ export interface Task {
   due_date: string | null;
   created_at: string;
   completed_at: string | null;
+  /** Served by the API: true when the task can be completed with a URL (it has a source domain). Decides whether the post-URL form is offered. */
+  seeding: boolean;
   /** Null unless the task is in_review. */
   review: TaskReview | null;
   /** Measured at +14 d after completion — observational (FR-AP-UI-05). */

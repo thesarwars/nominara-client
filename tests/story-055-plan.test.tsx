@@ -39,12 +39,11 @@ import type { ServedTask } from "@/lib/api/contract";
 
 const served = (over: Partial<ServedTask> = {}): ServedTask => ({
   id: "t1", short_ref: "T-1", project_id: "p1", goal_id: null, title: "Get cited on reddit.com", description: "", kind: "authority", origin: "auto", status: "todo", severity: "high", source: "source", rule_code: null,
-  priority: 1, impact_score: 50, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, review: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over,
+  priority: 1, impact_score: 50, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over,
 });
 const pendingReview = { state: "pending", url: "https://reddit.com/r/x/1", submitted_at: "2026-10-30T00:00:00Z", reason: null } as const;
 const failedReview = { state: "unverified", url: "https://reddit.com/r/x/1", submitted_at: "2026-10-30T00:00:00Z", reason: "no_mention" } as const;
 const problem = (status: number, code: string, message: string, details?: Record<string, unknown>): Reply => ({ ok: false, status, error: { code, message, details, request_id: "r" }, wallet: null });
-const needsUrl = problem(400, "validation_failed", "url: completing a seeding task requires the URL of your contribution", { issues: [{ path: ["url"], message: "required: the URL of the contribution to verify" }] });
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PlanSection /></QueryClientProvider>);
 
 beforeEach(() => {
@@ -131,18 +130,25 @@ describe("STORY-055 completing a seeding task", () => {
     await waitFor(() => expect(data.calls).toEqual([{ id: "t1", url: undefined }]));
     expect(screen.queryByLabelText(/link to your post/i)).toBeNull();
   });
-  it("STORY-055-F2: when the API says a URL is required, the drawer opens with the post-URL form (not an error toast)", async () => {
-    data.tasks = [taskFromServed(served({ status: "in_progress" }))];
-    data.reply = needsUrl;
+  it("STORY-055-F2: a seeding task (served seeding: true) opens the post-URL form on Mark done, with no completion call and no probing 400", async () => {
+    data.tasks = [taskFromServed(served({ status: "in_progress", seeding: true }))];
     wrap();
     fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith(expect.stringContaining("task=t1"), expect.anything()));
-    expect(data.calls).toEqual([{ id: "t1", url: undefined }]);
+    expect(data.calls).toEqual([]);
+  });
+  it("STORY-055-F2b: a task whose kind is authority but seeding is false keeps the plain mark-done path (no local heuristic)", async () => {
+    nav.search = "status=all";
+    data.tasks = [taskFromServed(served({ status: "in_progress", kind: "authority", seeding: false }))];
+    data.reply = { ok: true, data: { task: taskFromServed(served({ status: "done", completed_at: "2026-10-20T00:00:00Z" })), verification: null }, wallet: null };
+    wrap();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
+    await waitFor(() => expect(data.calls).toEqual([{ id: "t1", url: undefined }]));
+    expect(screen.queryByLabelText(/link to your post/i)).toBeNull();
   });
   it("STORY-055-F3: the form pre-validates: a bad address is refused with a message and nothing is sent", async () => {
     nav.search = "task=t1";
-    data.tasks = [taskFromServed(served({ status: "in_progress" }))];
-    data.reply = needsUrl;
+    data.tasks = [taskFromServed(served({ status: "in_progress", seeding: true }))];
     wrap();
     const drawer = await screen.findByRole("dialog");
     fireEvent.click(within(drawer).getByRole("button", { name: "Mark done" }));
@@ -150,12 +156,11 @@ describe("STORY-055 completing a seeding task", () => {
     fireEvent.change(input, { target: { value: "reddit.com/r/x" } });
     fireEvent.click(within(drawer).getByRole("button", { name: "Submit for verification" }));
     expect((await within(drawer).findByRole("alert")).textContent).toMatch(/https:\/\//);
-    expect(data.calls).toEqual([{ id: "t1", url: undefined }]);
+    expect(data.calls).toEqual([]);
   });
   it("STORY-055-F4: a valid URL is sent as { url } and the drawer then shows the pending state", async () => {
     nav.search = "task=t1";
-    data.tasks = [taskFromServed(served({ status: "in_progress" }))];
-    data.reply = needsUrl;
+    data.tasks = [taskFromServed(served({ status: "in_progress", seeding: true }))];
     wrap();
     const drawer = await screen.findByRole("dialog");
     fireEvent.click(within(drawer).getByRole("button", { name: "Mark done" }));
@@ -169,13 +174,12 @@ describe("STORY-055 completing a seeding task", () => {
   });
   it.each([
     ["422 unsafe_target", problem(422, "unsafe_target", "x"), /public web page/i],
-    ["409 still being checked", problem(409, "conflict", "the submitted URL is still being verified", { current_state: "in_review" }), /still being checked.*re-queued/i],
+    ["409 still being checked", problem(409, "conflict", "the submitted URL is still being verified", { current_state: "in_review" }), /still being checked.*queued again/i],
     ["409 no_source_domain", problem(409, "conflict", "x", { reason: "no_source_domain", current_state: "todo" }), /no source site/i],
     ["400 validation", problem(400, "validation_failed", "url: must not contain a user name or password", { issues: [{ path: ["url"], message: "must not contain credentials" }] }), /web address/i],
   ])("STORY-055-F5: %s shows its own plain-language message inside the form", async (_n, reply, copy) => {
     nav.search = "task=t1";
-    data.tasks = [taskFromServed(served({ status: "in_progress" }))];
-    data.reply = needsUrl;
+    data.tasks = [taskFromServed(served({ status: "in_progress", seeding: true }))];
     wrap();
     const drawer = await screen.findByRole("dialog");
     fireEvent.click(within(drawer).getByRole("button", { name: "Mark done" }));

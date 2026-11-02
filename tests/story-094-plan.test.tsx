@@ -37,7 +37,7 @@ import type { ServedTask } from "@/lib/api/contract";
 
 const served = (over: Partial<ServedTask> = {}): ServedTask => ({
   id: "t1", short_ref: "T-1", project_id: "p1", goal_id: null, title: "Allow GPTBot", description: "", kind: "technical", origin: "auto", status: "todo", severity: "high", source: "aux", rule_code: "AUX-R-001",
-  priority: 1, impact_score: 50, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, review: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over,
+  priority: 1, impact_score: 50, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over,
 });
 const goal = (over: Record<string, unknown> = {}) => ({
   id: "g1", project_id: "p1", title: "Reach 60", kind: "engine_score", target: { metric: "visibility_score", target_value: 60 }, baseline: { value: 40, cells: 120, at: "2026-09-01T00:00:00Z" }, current: { value: 48, cells: 140, at: "2026-10-01T00:00:00Z" },
