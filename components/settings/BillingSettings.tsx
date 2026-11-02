@@ -1,10 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { Wallet } from "@/lib/api/contract";
 import type { DailyLookups } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
+import { readAllPages } from "@/lib/api/paging";
 import { getLedger, getUsage, listCreditPacks, listInvoices, setAutoTopup } from "@/lib/api/settings";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { qk } from "@/lib/query/keys";
@@ -26,6 +27,12 @@ import { field, Section } from "./SettingsShell";
 
 const ACTION_LABEL: Record<string, string> = { lookup: "Tools", manual_scan: "Deep scan", nlp_command: "Command bar", aux_manual: "Manual AUX audit", prompt_activate: "Prompt activation", other: "Other" };
 
+/** One sentence for every entry type, so no movement of credits (an expiry included) reads as an unexplained charge. A commit is named by its action instead. */
+const ENTRY_LABEL: Record<string, string> = { grant: "Cycle grant", purchase: "Credit pack purchased", reserve: "Reserved for a running action", release: "Reservation released", refund: "Refunded", expire: "Credits expired", adjustment: "Adjustment", commit: "Credits spent" };
+const UNKNOWN_ENTRY = "Credit movement (unrecognised type)";
+const LEDGER_PAGE = 50;
+const LEDGER_EXPORT_PAGE = 200;
+
 /** Billing & Usage (FR-SET-05): one balance, the verbatim schedule, and a ledger that explains every debit. */
 /** The range of `max_per_cycle`: contracts/billing/auto-topup.schema.ts (AUTO_TOPUP_MAX_PER_CYCLE_MIN/MAX); the generated client does not export the bounds. */
 const AUTO_TOPUP_MAX_PER_CYCLE = { min: 1, max: 20 } as const;
@@ -35,9 +42,28 @@ export function BillingSettings() {
   const push = useToasts((s) => s.push);
   const { ws, ents, wallet, projects } = useShell();
   const tz = useWorkspaceTimezone();
-  const [filters, setFilters] = useState({ action: "", project_id: "", from: "", to: "" });
-  const ledger = useQuery({ queryKey: ["ws", ws ?? "", "ledger", filters], queryFn: async () => unwrap(await getLedger({ action: (filters.action || undefined) as never, project_id: filters.project_id || undefined, from: filters.from || undefined, to: filters.to || undefined })), enabled: !!ws, placeholderData: (p) => p });
-  const allLedger = useQuery({ queryKey: ["ws", ws ?? "", "ledger", "all"], queryFn: async () => unwrap(await getLedger({})), enabled: !!ws });
+  const [filters, setFilters] = useState({ action: "", project_id: "", actor_id: "", from: "", to: "" });
+  const ledgerQuery = (f: typeof filters) => ({ action: (f.action || undefined) as never, project_id: f.project_id || undefined, actor_id: f.actor_id || undefined, from: f.from || undefined, to: f.to || undefined });
+  // One page at a time, newest first: `pagination.cursor_next` is the next page, so an old debit is always reachable.
+  const ledger = useInfiniteQuery({
+    queryKey: ["ws", ws ?? "", "ledger", filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const r = await getLedger({ ...ledgerQuery(filters), cursor: pageParam, limit: LEDGER_PAGE });
+      return { rows: unwrap(r), next: r.ok ? (r.pagination?.cursor_next ?? null) : null };
+    },
+    getNextPageParam: (last) => last.next ?? undefined,
+    enabled: !!ws,
+    placeholderData: (p) => p,
+  });
+  // The whole unfiltered ledger: spend by project and the actor filter's options are totals, not a page.
+  const allLedger = useQuery({ queryKey: ["ws", ws ?? "", "ledger", "all"], queryFn: async () => unwrap(await readAllPages((cursor) => getLedger({ cursor, limit: LEDGER_EXPORT_PAGE }), "The credit ledger did not end.")), enabled: !!ws });
+  const ledgerRows = ledger.data?.pages.flatMap((p) => p.rows) ?? [];
+  const actors = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of allLedger.data ?? []) if (e.actor_id && !m.has(e.actor_id)) m.set(e.actor_id, e.actor_pseudonym ?? e.actor_id);
+    return [...m.entries()];
+  }, [allLedger.data]);
   const packs = useQuery({ queryKey: ["billing", "packs"], queryFn: async () => unwrap(await listCreditPacks()) });
   const invoices = useQuery({ queryKey: ["ws", ws ?? "", "invoices"], queryFn: async () => unwrap(await listInvoices()), enabled: !!ws });
   const usage = useQuery({ queryKey: ["ws", ws ?? "", "usage"], queryFn: async () => unwrap(await getUsage()), enabled: !!ws });
@@ -66,9 +92,17 @@ export function BillingSettings() {
   const daily = (w as { daily_lookups?: DailyLookups | null } | undefined)?.daily_lookups ?? null;
   const deep = entNumber(ents.data, "deep_scan.credits");
   const keepRate = entNumber(ents.data, "prompts.credits_per_generated");
+  const freePrompts = entNumber(ents.data, "prompts.free_at_creation");
+  const auxScope = TOOL_SCHEDULE.find((t) => t.key === "aux_audit")!.parts[1]!;
   const name = (pid: string | null) => (pid ? (projects.data?.find((p) => p.id === pid)?.name ?? "Project") : "Workspace");
-  const exportCsv = () => {
-    const rows = [["occurred_at", "entry_type", "action", "credits", "project", "actor", "reason"], ...(ledger.data ?? []).map((e) => [e.occurred_at, e.entry_type, e.action_code ?? "", String(e.credits), name(e.project_id), e.actor_pseudonym ?? e.actor_type, e.reason ?? ""])];
+  /** The export is the whole ledger for the filter, not just the pages on screen. */
+  const exportCsv = async () => {
+    const r = await readAllPages((cursor) => getLedger({ ...ledgerQuery(filters), cursor, limit: LEDGER_EXPORT_PAGE }), "The credit ledger did not end.");
+    if (!r.ok) {
+      push({ title: "Couldn't export the ledger", body: r.error.message, tone: "critical" });
+      return;
+    }
+    const rows = [["occurred_at", "entry_type", "action", "credits", "project", "actor", "reason"], ...r.data.map((e) => [e.occurred_at, e.entry_type, e.action_code ?? "", String(e.credits), name(e.project_id), e.actor_pseudonym ?? e.actor_type, e.reason ?? ""])];
     const a = document.createElement("a");
     a.href = `data:text/csv;charset=utf-8,${encodeURIComponent(rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n"))}`;
     a.download = "credit-ledger.csv";
@@ -109,7 +143,7 @@ export function BillingSettings() {
         </div>
       </Section>
 
-      <CreditPacks ws={ws} />
+      <CreditPacks ws={ws} rolloverMonths={entNumber(ents.data, "credits.rollover_purchased_months")} />
 
       <Section title="Auto top-up" subtitle="Off by default. Hard-capped per cycle, and the billing contact is emailed every time it fires.">
         {topup && !tu && (
@@ -184,12 +218,12 @@ export function BillingSettings() {
                 <td className="tnum py-1.5 text-right text-fg-2">{deep === null ? "—" : priceLabel(deep)}</td>
               </tr>
               <tr>
-                <td className="py-1.5 text-fg">Activating a generated prompt (first 10 free; typed prompts free)</td>
+                <td className="py-1.5 text-fg">Activating a generated prompt ({freePrompts === null ? "" : `first ${freePrompts} free; `}typed prompts free)</td>
                 <td className="tnum py-1.5 text-right text-fg-2">{keepRate === null ? "—" : priceLabel(keepRate)}</td>
               </tr>
               <tr>
                 <td className="py-1.5 text-fg">Manual AUX re-audit (scheduled and post-fix free)</td>
-                <td className="tnum py-1.5 text-right text-fg-2">{priceLabel(TOOL_SCHEDULE.find((t) => t.key === "aux_audit")!.parts[1]!.credits)} up to 25 pages</td>
+                <td className="tnum py-1.5 text-right text-fg-2">{priceLabel(auxScope.credits)} {auxScope.scope?.replace(/^≤/, "up to ")}</td>
               </tr>
               <tr>
                 <td className="py-1.5 text-fg">GEO Insights, patches, re-parse, exports, reports</td>
@@ -219,7 +253,7 @@ export function BillingSettings() {
         title="Credit ledger"
         subtitle="Every debit, with what it was for"
         actions={
-          <Button size="sm" onClick={exportCsv}>
+          <Button size="sm" onClick={() => void exportCsv()}>
             <Icon name="download" size={13} /> CSV
           </Button>
         }
@@ -241,6 +275,14 @@ export function BillingSettings() {
               </option>
             ))}
           </Select>
+          <Select value={filters.actor_id} onChange={(e) => setFilters({ ...filters, actor_id: e.target.value })} aria-label="Actor" size="xs">
+            <option value="">All actors</option>
+            {actors.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </Select>
           <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="From" className="h-7 rounded-md border border-line px-2 text-xs/inherit" />
           <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} aria-label="To" className="h-7 rounded-md border border-line px-2 text-xs/inherit" />
         </div>
@@ -255,11 +297,11 @@ export function BillingSettings() {
             </tr>
           </thead>
           <tbody className="tnum divide-y divide-line">
-            {(ledger.data ?? []).map((e) => (
+            {ledgerRows.map((e) => (
               <tr key={e.id}>
                 <td className="py-1.5 text-fg-2">{fmtDateTime(e.occurred_at, tz)}</td>
                 <td className="py-1.5 text-fg">
-                  {e.action_code ? ACTION_LABEL[e.action_code] : e.entry_type} <Badge className="ml-1">{e.entry_type}</Badge>
+                  {e.action_code ? (ACTION_LABEL[e.action_code] ?? ACTION_LABEL.other) : (ENTRY_LABEL[e.entry_type] ?? UNKNOWN_ENTRY)} <Badge className="ml-1">{e.entry_type}</Badge>
                   {e.unit_detail && (
                     <span className="block text-2xs text-muted">
                       {e.unit_detail.cells_charged + e.unit_detail.cells_cached} answers — {e.unit_detail.cells_charged} live, {e.unit_detail.cells_cached} already fresh
@@ -277,6 +319,13 @@ export function BillingSettings() {
             ))}
           </tbody>
         </table>
+        {ledger.hasNextPage && (
+          <div className="mt-3 flex justify-center">
+            <Button size="sm" onClick={() => void ledger.fetchNextPage()} disabled={ledger.isFetchingNextPage}>
+              {ledger.isFetchingNextPage ? "Loading…" : "Load more"}
+            </Button>
+          </div>
+        )}
       </Section>
 
       <div className="grid gap-4 md:grid-cols-2">

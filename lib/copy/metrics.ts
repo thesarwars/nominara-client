@@ -118,6 +118,17 @@ export type MetricKey = Exclude<
  * purged and when; the first purge waits until day 15 after the change. No export and no in-app notice is offered (owner
  * decision 7), so nothing here may promise either.
  */
+/** FR-SET-02: permissions are cached, so a role change is stated as a window, not as immediate. */
+export const TEAM_COPY = {
+  roleChangeWindow: "A role change takes effect within 30 seconds.",
+  roleChangeApplied: "It applies within 30 seconds.",
+} as const;
+
+/** STORY-096 / FR-MKT-11: a grant that gives prompt slots says so on the purchase control, whatever sentence the server wrote. */
+export const ADDON_COPY = {
+  promptSlotGrant: (n: number) => `with its own ${n} prompt slots`,
+} as const;
+
 export const RETENTION_COPY = {
   behaviour:
     "When a plan change shortens retention, we email your billing contact what will be purged from each project and when. The first purge waits until day 15 after the change; until then your previous plan’s windows apply.",

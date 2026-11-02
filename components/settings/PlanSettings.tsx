@@ -7,7 +7,7 @@ import type { AddonChange, AddonKind, PlanChangeResult } from "@/lib/api/contrac
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { addAddon, cancelPlanChange, getSubscription, listAddons, openBillingPortal, removeAddon } from "@/lib/api/settings";
 import { startCheckout } from "@/lib/api/workspaces";
-import { CHECKOUT_RETURN_COPY, PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
+import { CHECKOUT_RETURN_COPY, PLAN_CHANGE_COPY, ADDON_COPY } from "@/lib/copy/metrics";
 import { parseCheckoutReturn, rememberCheckout } from "@/lib/billing/checkout-return";
 import { checkoutTarget, packReturn, PACK_RETURN_COPY } from "@/lib/billing/pack-return";
 import { blockedBy, confirmSignal, fmtChangeDate, planChangeMode, refusalOf, tierControls } from "@/lib/billing/plan-change";
@@ -356,7 +356,7 @@ export function PlanSettings() {
               <div key={kind} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-ui">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium text-fg">{a?.display_name ?? (kind === "extra_project" ? "Extra project" : "Extra seat")}</p>
-                  <p className="text-xs/inherit text-fg-2">{a ? `${a.grant.statement} · $${a.unit_price_usd}/month` : addons.isError ? "The price couldn’t be loaded." : "Loading the price…"}</p>
+                  <p className="text-xs/inherit text-fg-2">{a ? `${a.grant.statement}${a.grant.prompt_slots > 0 && !/prompt slot/i.test(a.grant.statement) ? ` ${ADDON_COPY.promptSlotGrant(a.grant.prompt_slots)}` : ""} · $${a.unit_price_usd}/month` : addons.isError ? "The price couldn’t be loaded." : "Loading the price…"}</p>
                   {a && !allowed && <p className="text-xs/inherit text-muted">Not available on {PLAN_NAME[current]}.</p>}
                   {downgradePending && <p className="text-xs/inherit text-muted">{PLAN_CHANGE_COPY.blockedPending}</p>}
                   {waiting && (
