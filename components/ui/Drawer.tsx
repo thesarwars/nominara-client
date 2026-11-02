@@ -1,16 +1,31 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { Icon } from "./Icon";
 
 /** Right-side panel (Live Answer, displacement detail, task detail). */
 export function Drawer({ open, onOpenChange, title, subtitle, children, footer }: { open: boolean; onOpenChange: (o: boolean) => void; title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
+  // The drawers here are opened by URL state, so there is no Dialog.Trigger for Radix to hand focus back to (it focuses
+  // `triggerRef`, which is empty, and focus fell to <body>). Remember the element focused when the drawer opens and return to it.
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim" />
-        <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-180 flex-col border-l border-line bg-surface shadow-pop">
+        <Dialog.Content
+          onOpenAutoFocus={() => {
+            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(e) => {
+            const el = opener.current;
+            opener.current = null;
+            if (el?.isConnected) {
+              e.preventDefault();
+              el.focus();
+            }
+          }}
+          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-180 flex-col border-l border-line bg-surface shadow-pop">
           <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
             <div className="min-w-0">
               <Dialog.Title className="text-title font-semibold text-fg">{title}</Dialog.Title>
