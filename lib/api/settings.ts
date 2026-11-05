@@ -93,7 +93,7 @@ export async function getAuditLog(q: Pick<AuditLogQuery, "category" | "actor_id"
 }
 
 /** Answers "what spent my credits?" for every debit (FR-SET-05). */
-export async function getLedger(q: Pick<LedgerQuery, "action" | "project_id" | "entry_type" | "from" | "to">): Promise<ApiResult<Ledger>> {
+export async function getLedger(q: Pick<LedgerQuery, "action" | "project_id" | "actor_id" | "entry_type" | "from" | "to" | "cursor" | "limit">): Promise<ApiResult<Ledger>> {
   return settle((await client()).GET("/v1/billing/wallet/ledger", params({}, q as Record<string, string | undefined>)));
 }
 

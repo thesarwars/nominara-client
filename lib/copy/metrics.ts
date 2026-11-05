@@ -113,6 +113,17 @@ export type MetricKey = Exclude<
   | "blend_includes_demo"
 >;
 
+/** FR-SET-02: permissions are cached, so a role change is stated as a window, not as immediate. */
+export const TEAM_COPY = {
+  roleChangeWindow: "A role change applies at once to new requests, and within a minute for anyone who already has the app open.",
+  roleChangeApplied: "It applies at once to new requests, and within a minute for anyone who already has the app open.",
+} as const;
+
+/** STORY-096 / FR-MKT-11: a grant that gives prompt slots says so on the purchase control, whatever sentence the server wrote. */
+export const ADDON_COPY = {
+  promptSlotGrant: (n: number) => `with its own ${n} prompt ${n === 1 ? "slot" : "slots"}`,
+} as const;
+
 /**
  * STORY-077 slice B: the retention behaviour as built. A plan change that shortens retention emails, per project, what will be
  * purged and when; the first purge waits until day 15 after the change. No export and no in-app notice is offered (owner

@@ -6,6 +6,7 @@ import { ApiError, unwrap } from "@/lib/api/errors";
 import { changeRole, listInvitations, removeMember, revokeInvitation, transferOwnership } from "@/lib/api/settings";
 import { inviteMember, listMembers } from "@/lib/api/workspaces";
 import { fmtDate } from "@/lib/format";
+import { TEAM_COPY } from "@/lib/copy/metrics";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { useCan } from "@/lib/permissions/useCan";
 import { qk } from "@/lib/query/keys";
@@ -65,7 +66,7 @@ export function TeamSettings() {
   const err = (title: string) => (e: Error) => push({ title, body: e.message, tone: "critical" });
   const setMemberRole = useMutation({ mutationFn: async (v: { id: string; role: Role }) => unwrap(await changeRole(v.id, v.role)), onSuccess: () => {
       refresh();
-      push({ title: "Role changed", body: "It applies within 30 seconds." });
+      push({ title: "Role changed", body: TEAM_COPY.roleChangeApplied });
     }, onError: err("Couldn't change the role") });
   const remove = useMutation({ mutationFn: async (id: string) => unwrap(await removeMember(id)), onSuccess: refresh, onError: err("Couldn't remove the member") });
   const invite = useMutation({
@@ -150,6 +151,7 @@ export function TeamSettings() {
             ))}
           </tbody>
         </table>
+        <p className="mt-2 text-xs/inherit text-muted">{TEAM_COPY.roleChangeWindow}</p>
         <PermissionReason id="role-perm-reason" can={canRole} className="mt-2 block" />
       </Section>
 

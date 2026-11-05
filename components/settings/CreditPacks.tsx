@@ -25,7 +25,7 @@ const DEFAULT_POLL_MS = 3000;
  * on return it polls the wallet (bounded, and ONLY while a return is in progress) and reports the
  * credits once the balance shows them.
  */
-export function CreditPacks({ ws, navigate = (url) => window.location.assign(url), pollMs = DEFAULT_POLL_MS }: { ws: string | null; navigate?: (url: string) => void; pollMs?: number }) {
+export function CreditPacks({ ws, rolloverMonths = null, navigate = (url) => window.location.assign(url), pollMs = DEFAULT_POLL_MS }: { ws: string | null; /** `credits.rollover_purchased_months` from the entitlements endpoint; unknown renders without a figure, never a typed one. */ rolloverMonths?: number | null; navigate?: (url: string) => void; pollMs?: number }) {
   const push = useToasts((s) => s.push);
   const search = useSearchParams();
   const returned = parsePackReturn(search.get("credit_pack"));
@@ -67,7 +67,7 @@ export function CreditPacks({ ws, navigate = (url) => window.location.assign(url
   const highlight = search.get("pack");
 
   return (
-    <Section title="Buy credits" subtitle="One-time packs; purchased credits last 12 months. You pay on Stripe's secure page.">
+    <Section title="Buy credits" subtitle={`One-time packs; purchased credits ${rolloverMonths === null ? "roll over" : `last ${rolloverMonths} months`}. You pay on Stripe's secure page.`}>
       {returned === "cancel" && (
         <p role="status" className="mb-3 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
           Checkout was cancelled — no charge was made.
