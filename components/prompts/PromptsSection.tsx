@@ -16,6 +16,7 @@ import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
 import { useCan } from "@/lib/permissions/useCan";
 import { ent, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
+import { useDegradedEngines, useDisabledEngines } from "@/components/project/useDegradedEngines";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { inputCls } from "@/components/onboarding/Frame";
 import { PauseBadge } from "@/components/billing/PauseBadge";
@@ -31,12 +32,18 @@ import { GenerateDialog } from "./GenerateDialog";
 import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
 import { ReactivateDialog } from "./ReactivateDialog";
 import { DataSourceTag } from "@/components/metrics";
+import { UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
 import { MatrixCell, MatrixLegend } from "./MatrixCell";
 
-const UNSTABLE = 0.6;
+const UNSTABLE = UNSTABLE_STABILITY_BELOW;
 
+/**
+ * Share of the answers we HAVE that name the brand. A cell with `brand_present: null` (failed, blocked, pending, or not yet parsed)
+ * is a missing measurement, not an absence: counting it would make an outage read as a visibility collapse. A cache-answered cell
+ * (`skipped`) is an answer and counts.
+ */
 function rowPresence(r: MatrixRow): number | null {
-  const measured = r.cells.filter((c) => c.status === "parsed" || c.status === "failed");
+  const measured = r.cells.filter((c) => c.brand_present !== null);
   if (!measured.length) return null;
   return measured.filter((c) => c.brand_present).length / measured.length;
 }
@@ -60,6 +67,8 @@ export function PromptsSection() {
   const write = useCan("prompt:write", { projectId: pid || null });
   const writeReason = reasonId(write, "prompt-write-reason");
   const tz = useWorkspaceTimezone();
+  const disabledEngines = useDisabledEngines(ws);
+  const availability = useDegradedEngines(ws);
   const mq = { timeframe: ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d", engines: filters.engines.join(",") };
 
   const matrix = useQuery({ queryKey: qk.matrix(ws ?? "", pid, mq), queryFn: async () => unwrap(await getMatrix(pid, mq), sink), enabled, staleTime: STALE.matrix, placeholderData: (p) => p });
@@ -96,7 +105,8 @@ export function PromptsSection() {
       const meta = byId.get(r.prompt_id);
       if (filters.topics.length && !filters.topics.includes(meta?.cluster_id ?? "")) return false;
       if (pres === "present" && !r.cells.some((c) => c.brand_present)) return false;
-      if (pres === "absent" && r.cells.some((c) => c.brand_present)) return false;
+      // "Not mentioned anywhere" needs at least one measured absence: a row whose cells all failed is unknown, not absent.
+      if (pres === "absent" && (r.cells.some((c) => c.brand_present) || !r.cells.some((c) => c.brand_present === false))) return false;
       if (sent && !r.cells.some((c) => c.sentiment_label === sent)) return false;
       if (intent && r.intent_archetype !== intent) return false;
       if (stab === "unstable" && !((meta?.stability_score ?? 1) < UNSTABLE)) return false;
@@ -334,6 +344,19 @@ export function PromptsSection() {
                     <th key={e} className="px-2 py-2 font-medium">
                       {engineLabel(e)}
                       <DataSourceTag source={matrix.data?.engines?.find((x) => x.engine_key === e)?.data_source} className="ml-1.5" />
+                      {disabledEngines.has(e) ? (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 font-normal text-subtle" title="This engine is not running yet; its cells will stay empty.">
+                          <Icon name="ban" size={11} /> not running
+                        </span>
+                      ) : e in availability.degraded ? (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 font-normal text-warn" title="The engine is degraded; new captures may be late or missing.">
+                          <Icon name="alert" size={11} /> degraded
+                        </span>
+                      ) : e in availability.delayed ? (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 font-normal text-warn" title="The engine is rate-limited or retrying; captures are delayed, not lost.">
+                          <Icon name="clock" size={11} /> delayed
+                        </span>
+                      ) : null}
                     </th>
                   ))}
                   <th className="px-2 py-2 text-right font-medium" title="Share of measured answers that mention you">
@@ -363,8 +386,8 @@ export function PromptsSection() {
                           {meta?.stability_score !== null && meta?.stability_score !== undefined && <span>stab {meta.stability_score.toFixed(2)}</span>}
                           {meta && <PauseBadge status={meta.status} paused_by_downgrade_at={meta.paused_by_downgrade_at} />}
                           {unstable && (
-                            <span className="inline-flex items-center gap-0.5 text-warn" title="The engine gives different answers to the same question between samples. That is engine behaviour, not a Nominara error.">
-                              <Icon name="alert" size={11} /> unstable — the engine&apos;s answers vary
+                            <span className="inline-flex items-center gap-0.5 text-warn" title={UNSTABLE_PROMPT_COPY.rowTitle}>
+                              <Icon name="alert" size={11} /> {UNSTABLE_PROMPT_COPY.rowLabel}
                             </span>
                           )}
                           {displaced.map((d) => (
@@ -376,7 +399,7 @@ export function PromptsSection() {
                       </td>
                       {r.cells.map((c) => (
                         <td key={c.engine_key} className={cx("px-1 align-top", ROW_PAD[density])}>
-                          <MatrixCell cell={c} timeZone={tz} onOpen={() => openCellUrl(r.prompt_id, c.engine_key)} />
+                          <MatrixCell cell={c} timeZone={tz} engineDisabled={disabledEngines.has(c.engine_key)} onOpen={() => openCellUrl(r.prompt_id, c.engine_key)} />
                         </td>
                       ))}
                       <td className={cx("tnum px-2 text-right align-top text-fg-2", ROW_PAD[density])}>{presence === null ? "—" : presence.toFixed(2)}</td>
@@ -457,6 +480,7 @@ export function PromptsSection() {
         resultId={openCell?.result_id ?? null}
         displacement={openId && openEngine ? (dispByCell.get(`${openId}|${openEngine}`) ?? null) : null}
         timeZone={tz}
+        stability={openId ? (byId.get(openId)?.stability_score ?? null) : null}
         onClose={closeDrawer}
       />
       <p className="sr-only">{fmtInt(rows.length)} prompts shown</p>

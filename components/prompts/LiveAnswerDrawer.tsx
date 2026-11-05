@@ -20,6 +20,8 @@ import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { HighlightedText } from "./HighlightedText";
+import { HIGHLIGHTS_WITHHELD_COPY, HIGHLIGHTS_WITHHELD_FLAG, UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
+
 
 const CLASS_WORD: Record<string, string> = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" };
 
@@ -35,6 +37,7 @@ export function LiveAnswerDrawer({
   resultId,
   displacement,
   timeZone,
+  stability,
   onClose,
 }: {
   ws: string;
@@ -43,6 +46,8 @@ export function LiveAnswerDrawer({
   resultId: string | null;
   displacement: Displacement | null;
   timeZone: string;
+  /** The prompt's stability score (0..1, 1 = identical every time); null until a stability window exists. */
+  stability?: number | null;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -83,8 +88,13 @@ export function LiveAnswerDrawer({
   };
 
   const d = doc.data;
-  const evidence = (start: number | null, end: number | null) => (d && start !== null && end !== null ? d.raw_response.text.slice(start, end + 1).trim() : null);
+  // evidence_char_start/end are HALF-OPEN (api/src/lib/parser/normalize.ts Span: what String.prototype.slice takes), so end === text.length is valid.
+  // A span that does not fit the answer is not quoted: a negative start would slice from the END of the text, a false quote.
+  const evidence = (start: number | null, end: number | null) =>
+    d && start !== null && end !== null && Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start < end && end <= d.raw_response.text.length ? d.raw_response.text.slice(start, end).trim() || null : null;
   const cached = d && d.cache.layer !== "live";
+  // The API withholds highlights it cannot vouch for (stale normalizer): show the text whole, never marks from offsets that may not fit.
+  const withheld = !!d && d.flags.includes(HIGHLIGHTS_WITHHELD_FLAG);
 
   return (
     <Drawer
@@ -143,6 +153,15 @@ export function LiveAnswerDrawer({
             ))}
           </dl>
 
+          {stability !== null && stability !== undefined && stability < UNSTABLE_STABILITY_BELOW && (
+            <p role="note" className="flex items-start gap-1.5 rounded-md border border-line bg-surface-2 px-3 py-2 text-ui text-fg-2">
+              <Icon name="alert" size={13} className="mt-0.5 text-warn" />
+              <span>
+                <span className="font-medium text-fg">{UNSTABLE_PROMPT_COPY.drawerLead}</span>{UNSTABLE_PROMPT_COPY.drawerBody(stability.toFixed(2))}
+              </span>
+            </p>
+          )}
+
           {reparse.isError && (
             <p role="alert" className="flex items-start gap-1.5 rounded-md bg-surface-2 px-3 py-2 text-ui text-critical">
               <Icon name="alert" size={13} className="mt-0.5" /> {reparse.error instanceof ApiError && reparse.error.problem.code === "forbidden" ? "Only a workspace owner or admin can re-parse a stored answer." : reparse.error.message}
@@ -159,8 +178,13 @@ export function LiveAnswerDrawer({
               Verbatim answer
             </h3>
             <div className="rounded-lg border border-line bg-canvas p-4">
-              <HighlightedText text={d.raw_response.text} highlights={d.highlight_map} />
+              <HighlightedText text={d.raw_response.text} highlights={withheld ? [] : d.highlight_map} />
             </div>
+            {withheld && (
+              <p role="note" className="mt-2 text-xs/inherit text-muted">
+                {HIGHLIGHTS_WITHHELD_COPY}
+              </p>
+            )}
           </section>
 
           <section aria-labelledby="ent-h">

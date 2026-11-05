@@ -18,10 +18,14 @@ function age(ms: number): string {
  * One prompt × engine cell (FR-PA-01a): rank · share of voice · sentiment glyph · cache state.
  * "We could not ask" (failed) and "the engine did not mention you" (absent) look different.
  */
-export function MatrixCell({ cell, timeZone, onOpen }: { cell: Cell; timeZone: string; onOpen: () => void }) {
+export function MatrixCell({ cell, timeZone, onOpen, engineDisabled = false }: { cell: Cell; timeZone: string; onOpen: () => void; engineDisabled?: boolean }) {
   // `skipped` is a cache layer ANSWERING the cell (matrix-response.schema.ts): it has a row and an answer.
-  if (cell.status === "pending" || cell.status === "captured")
+  if (cell.status === "pending" || cell.status === "captured") {
+    // An engine the catalog has switched off will not answer a PENDING cell: "waiting" would promise a capture that is not coming.
+    // A `captured` cell already holds an answer awaiting the parse stage, which does not depend on the engine.
+    if (engineDisabled && cell.status === "pending") return <span className="inline-flex items-center gap-1 text-xs/inherit text-subtle" title="This engine is not running, so nothing will be captured for this cell."><Icon name="ban" size={12} /> not running</span>;
     return <span className="text-xs/inherit text-subtle" title="Waiting for the first capture">…</span>;
+  }
   if (cell.status === "failed" || cell.status === "blocked")
     return (
       <span className="inline-flex items-center gap-1 text-xs/inherit text-critical" title={`Capture failed (${cell.error_code ?? cell.status})${cell.last_success_at ? ` · last success ${fmtDateTime(cell.last_success_at, timeZone)}` : ""}`}>

@@ -75,14 +75,26 @@ function merge(view: StatusView | undefined, live: Record<string, DegradedPush>)
 /** True while the merged view shows any warning: only then is the status re-read (a push the read has overruled does not count). */
 const showsWarning = (v: EngineAvailability): boolean => Object.keys(v.degraded).length > 0 || Object.keys(v.delayed).length > 0;
 
+async function readStatus(): Promise<StatusRead> {
+  const requestedAt = nextObservation();
+  return { status: unwrap(await getEngineStatus()), requestedAt };
+}
+
+/**
+ * STORY-091 - the engines the catalog says are `disabled`, so a matrix column can say "not running" instead of leaving its
+ * cells to read as "waiting for the first capture" forever. Same cache entry as useDegradedEngines (one request); a failed or
+ * missing read yields an empty set, i.e. no claim is made.
+ */
+export function useDisabledEngines(ws: string | null | undefined): ReadonlySet<string> {
+  const read = useQuery({ queryKey: qk.engineStatus(ws ?? ""), queryFn: readStatus, enabled: !!ws, staleTime: STALE.engineStatus }).data;
+  return useMemo(() => new Set(read?.status.engines.filter((e) => e.status === "disabled").map((e) => e.engine_key) ?? []), [read]);
+}
+
 export function useDegradedEngines(ws: string | null | undefined): EngineAvailability {
   const live = useLiveStore((s) => s.degradedEngines);
   const server = useQuery({
     queryKey: qk.engineStatus(ws ?? ""),
-    queryFn: async (): Promise<StatusRead> => {
-      const requestedAt = nextObservation();
-      return { status: unwrap(await getEngineStatus()), requestedAt };
-    },
+    queryFn: readStatus,
     enabled: !!ws,
     staleTime: STALE.engineStatus,
     refetchInterval: (query) => {

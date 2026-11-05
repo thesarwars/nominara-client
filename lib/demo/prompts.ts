@@ -209,7 +209,7 @@ export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: strin
         confidence: 0.9,
         method: "lexicon",
         evidence_char_start: start,
-        evidence_char_end: end + sentence.length - 1,
+        evidence_char_end: end + sentence.length,
         negative_reasons: sentimentLabel === "negative" ? ["performance_caveat"] : [],
       },
     });
@@ -276,6 +276,7 @@ export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: strin
       sentiment_score: cell.brand_present ? (brand.sentiment === "positive" ? 0.72 : brand.sentiment === "negative" ? -0.55 : 0.05) : null,
     },
     highlight_map: highlights,
-    flags: cell.brand_present ? [] : ["brand_absent"],
+    // The API stores a refused/empty answer as brand_present=false with this flag; one in nine demo absences mimics it (flag only, so the matrix is unchanged).
+    flags: cell.brand_present ? [] : hash(`refuse|${prompt.id}|${engine}`) % 9 === 0 ? ["engine_refused_to_answer"] : ["brand_absent"],
   };
 }
