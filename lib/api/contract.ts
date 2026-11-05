@@ -58,6 +58,7 @@ export const GROWTH_MAP_TIMEFRAMES: readonly GrowthMapTimeframe[] = (Object.keys
 type ListItem<T> = T extends readonly (infer E)[] ? E : T;
 export type ApiToolRun = ListItem<DataOf<paths["/v1/tools/runs"]["get"]>>;
 export type ApiToolRunDetail = DataOf<paths["/v1/tools/runs/{id}"]["get"]>;
+export type VisibilityScanEstimate = DataOf<paths["/v1/tools/visibility-scan/estimate"]["get"]>;
 export type ConvertToolRunBody = BodyOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type ConvertToolRunResult = DataOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;

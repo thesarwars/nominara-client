@@ -25,6 +25,62 @@ export const price = {
   audit: (pages: number) => TOOL_SCHEDULE.find((t) => t.key === "aux_audit")!.parts[1]!.credits + Math.max(0, pages - 25),
 };
 
+/** The strings nominara-api stores with a scan (contracts/tools/visibility-scan.schema.ts, src/lib/tools/presentation.ts): the demo mirrors them so a stored run carries its own caveats. */
+export const SCAN_SAMPLE_STATEMENT = "One sample per engine: each figure comes from a single answer at a single moment, so every figure is an estimate.";
+export const SCAN_DID_NOT_CHECK = "One query, one sample per engine, one moment: no other prompts, no repeat samples, and no trend.";
+
+const FAILURE_REASON: Record<string, string> = { engine_timeout: "The engine did not answer in time." };
+const humanReason = (code: string | null) => (code ? (FAILURE_REASON[code] ?? "The engine did not return an answer.") : "The engine did not return an answer.");
+
+/** An answered engine row in the wire shape (`scan.engine_result`, and the same rows inside a stored snapshot). */
+export function wireEngine(r: ScanEngineResult) {
+  const at = r.captured_at ?? new Date().toISOString();
+  return {
+    engine: r.engine,
+    cache_layer: r.cache_layer === "live" || r.cache_layer === null ? ("none" as const) : r.cache_layer,
+    captured_at: at,
+    latency_ms: r.latency_ms ?? 0,
+    brand_present: r.brand_present ?? false,
+    rank_position: r.rank_position,
+    sov: r.sov ?? 0,
+    sentiment: r.sentiment ?? { label: "absent" as const, score: null },
+    citations: r.citations,
+    excerpt: r.excerpt ?? "",
+    age_ms: r.cache_layer === "live" || r.cache_layer === null ? 0 : Math.max(0, Date.now() - Date.parse(at)),
+    estimated: true as const,
+  };
+}
+
+export const wireFailures = (rows: ScanEngineResult[]) => rows.filter((x) => x.status === "failed").map((x) => ({ engine: x.engine, code: x.error ?? "engine_error", reason: humanReason(x.error) }));
+
+/** The `scan.completed` event / the 201 body of a scan, in the wire shape. */
+export function wireCompleted(id: string, rows: ScanEngineResult[], agg: ScanAggregate, duration: number, credits: number, prefill: ConvertPrefill | null) {
+  const captured = agg.engines_succeeded.length > 0;
+  return {
+    tool_run_id: id,
+    status: !captured ? ("failed" as const) : agg.engines_failed.length ? ("partial" as const) : ("completed" as const),
+    duration_ms: duration,
+    aggregate: {
+      sov_estimate: agg.sov_estimate,
+      citation_count: captured ? agg.citation_count : null,
+      owned_citation_count: captured ? agg.owned_citation_count : null,
+      sentiment_label: captured ? (agg.sentiment_label ?? "absent") : null,
+      brand_present: captured ? agg.brand_present : null,
+      engines_succeeded: agg.engines_succeeded,
+      engines_failed: agg.engines_failed,
+      estimated_fields: ["sov_estimate", "citation_count", "sentiment_label", "brand_present"],
+    },
+    engine_failures: wireFailures(rows),
+    settled: true,
+    credits: { charged: captured ? credits : 0, refunded: captured ? 0 : credits },
+    deadline_reached: false,
+    not_tracked: true as const,
+    did_not_check: SCAN_DID_NOT_CHECK,
+    sample_statement: SCAN_SAMPLE_STATEMENT,
+    convert_cta: captured && prefill ? { endpoint: `/v1/tools/runs/${id}/convert`, prefill: { project_name: prefill.project_name || null, root_url: prefill.root_url, prompts: prefill.prompts, competitors: prefill.competitors } } : null,
+  };
+}
+
 const POOLS: [RegExp, string[], string][] = [
   [/crm|sales|pipeline/i, ["Salesforce", "Pipedrive", "Zoho CRM", "HubSpot CRM"], "CRM"],
   [/billing|payment|subscription|checkout/i, ["Chargebee", "Recurly", "Paddle", "Stripe Billing"], "subscription billing"],
@@ -79,7 +135,7 @@ export function aggregate(rows: ScanEngineResult[]): ScanAggregate {
   const cites = ok.flatMap((x) => x.citations);
   const pos = ok.filter((x) => x.sentiment?.label === "positive").length;
   const counts = new Map<string, number>();
-  for (const c of cites) counts.set(c.domain, (counts.get(c.domain) ?? 0) + 1);
+  for (const c of cites) if (c.domain) counts.set(c.domain, (counts.get(c.domain) ?? 0) + 1);
   return {
     sov_estimate: ok.length ? Math.round((ok.reduce((a, x) => a + (x.sov ?? 0), 0) / ok.length) * 1000) / 1000 : null,
     citation_count: cites.length,
@@ -136,7 +192,7 @@ export function notesFor(r: ToolResult): string[] {
   const nt = METRIC_COPY.tools_not_tracked;
   switch (r.tool_key) {
     case "visibility_scan":
-      return [nt, `One question, asked once, on ${r.engines.length} engines. This is a snapshot, not a score — which is why share of voice shows "≈". A tracked project asks 30–50 questions, repeatedly, over weeks.`, "Not checked: other phrasings of the question, repeat samples, your site's AUX health."];
+      return [nt, SCAN_DID_NOT_CHECK];
     case "prompt_research":
       return r.mode === "discover" ? [nt, "Generated from archetype patterns — not estimated search volume. Generating and discarding are free; you pay only for prompts you keep."] : [nt, "Brand-agnostic: every entity is listed on the same footing. Not checked: repeat samples or other engines."];
     case "competitor_finder":
@@ -284,8 +340,8 @@ export function compare(a: ToolRunDetail, b: ToolRunDetail): CompareResult {
       scan: engines.map((engine) => {
         const x = o.engines.find((e) => e.engine === engine);
         const y = nw.engines.find((e) => e.engine === engine);
-        const cx = new Set(x?.citations.map((c) => c.domain) ?? []);
-        const cy = new Set(y?.citations.map((c) => c.domain) ?? []);
+        const cx = new Set(x?.citations.flatMap((c) => (c.domain ? [c.domain] : [])) ?? []);
+        const cy = new Set(y?.citations.flatMap((c) => (c.domain ? [c.domain] : [])) ?? []);
         return {
           engine,
           presence: [x?.brand_present ?? null, y?.brand_present ?? null],
@@ -387,8 +443,13 @@ export function contractDetail(ws: DemoWorkspace, id: string) {
   if (!full) return null;
   const { _detail: d, ...item } = full;
   const prefill = "prefill" in d.result ? d.result.prefill : { project_name: "", root_url: null, prompts: [], competitors: [] };
-  const { prefill: _p, ...result } = d.result as ToolResult & { prefill?: ConvertPrefill };
+  const { prefill: _p, ...rest } = d.result as ToolResult & { prefill?: ConvertPrefill };
   void _p;
+  // A stored scan is the STORY-079 snapshot, not the richer view the other tools still return.
+  const result =
+    d.result.tool_key === "visibility_scan"
+      ? { schema_version: 1 as const, sample_statement: SCAN_SAMPLE_STATEMENT, one_sample_per_engine: true as const, engines: d.result.engines.filter((x) => x.status === "ok").map(wireEngine), engine_failures: wireFailures(d.result.engines), competitors: prefill.competitors, deadline_reached: false }
+      : rest;
   return {
     ...item,
     result,

@@ -48,6 +48,13 @@ export const TOOL_SCHEDULE: readonly ToolPrice[] = [
   { key: "compare_runs", name: "Compare Runs", href: "/tools/compare-runs", parts: [{ credits: 0 }] },
 ] as const;
 
+/** The launcher groups the six tools by what they do (FR-DASH-08). Every tool is in exactly one group. */
+export const TOOL_GROUPS: readonly { title: string; blurb: string; tools: readonly ToolKey[] }[] = [
+  { title: "See what AI says", blurb: "Ask the engines", tools: ["visibility_scan", "competitor_finder", "prompt_research"] },
+  { title: "Fix how AI reads your site", blurb: "Check and write", tools: ["aux_audit", "schema_builder"] },
+  { title: "See what changed", blurb: "Compare saved results", tools: ["compare_runs"] },
+];
+
 /** Prompt activation beyond the free allowance (plans-and-entitlements §4). */
 export const PROMPTS_PER_GENERATION_PASS = 15;
 

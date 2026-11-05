@@ -49,23 +49,28 @@ describe("STORY-146: every /v1/tools/* call is served or badged demo", () => {
     const page = read("app/(dashboard)/tools/[tool]/page.tsx");
     const routes = [...page.matchAll(/route: (null|\["(\w+)", "([^"]+)"\])/g)];
     expect(routes.length).toBe(6);
-    for (const r of routes) {
-      expect(r[1], "a tool with route: null claims the API serves it").not.toBe("null");
-      expect(isDemoListed(r[2]!, r[3]!)).toBe(true);
+    // STORY-095: a tool may carry `route: null` only when the typed client serves its POST (the Visibility Scan, STORY-079).
+    const served = clientServed();
+    const slugs = [...page.matchAll(/"([a-z-]+)": \{ title: "[^"]+", C: \w+, route: (null|\[)/g)];
+    expect(slugs.length).toBe(6);
+    for (const [i, r] of routes.entries()) {
+      if (r[1] === "null") expect(served.has(`POST /v1/tools/${slugs[i]![1]}`), `${slugs[i]![1]} claims the API serves it`).toBe(true);
+      else expect(isDemoListed(r[2]!, r[3]!)).toBe(true);
     }
   });
 
-  it("STORY-146 AC1: the streamed scan and prompt-research run are answered by the demo backend with no API request", async () => {
+  it("STORY-146 AC1: the prompt-research run is answered by the demo backend with no API request; the scan (STORY-079) goes to the API", async () => {
     const fetchSpy = vi.fn(async () => new Response("{}", { status: 404 }));
     vi.stubGlobal("fetch", fetchSpy);
     vi.resetModules();
     const { upstream } = await import("@/lib/api/transport");
     const { DEMO_SOURCE_HEADER } = await import("@/lib/api/demo-served");
-    for (const path of ["/v1/tools/visibility-scan", "/v1/tools/prompt-research/run"]) {
-      const res = await upstream(new Request(`http://api.test${path}`, { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
-      expect(res.headers.get(DEMO_SOURCE_HEADER), path).toBe("demo");
-    }
+    const run = await upstream(new Request("http://api.test/v1/tools/prompt-research/run", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
+    expect(run.headers.get(DEMO_SOURCE_HEADER)).toBe("demo");
     expect(fetchSpy).not.toHaveBeenCalled();
+    const scan = await upstream(new Request("http://api.test/v1/tools/visibility-scan", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
+    expect(scan.headers.get(DEMO_SOURCE_HEADER)).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });
 });

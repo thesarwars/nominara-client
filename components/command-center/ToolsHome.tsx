@@ -7,7 +7,7 @@ import { useState } from "react";
 import { unwrap } from "@/lib/api/errors";
 import { listToolRuns, pinToolRun } from "@/lib/api/tools";
 import { METRIC_COPY } from "@/lib/copy/metrics";
-import { fmtDateTime, fmtInt } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtInt, fmtPct } from "@/lib/format";
 import { PLAN_NAME, planValue } from "@/lib/plans/snapshot";
 import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { qk } from "@/lib/query/keys";
@@ -44,7 +44,7 @@ export function ToolsHome() {
         <h1 className="text-xl font-semibold tracking-tight text-fg">Tools</h1>
         <DemoDataBadge data={runs.data} listed={["GET", "/v1/tools/runs"]} />
       </div>
-      <ToolsStrip available={wallet.data?.available ?? null} ents={ents.data} />
+      <ToolsStrip variant="launcher" available={wallet.data?.available ?? null} ents={ents.data} />
       <div className={zeroProjectTier ? "grid gap-4 lg:grid-cols-[1fr_360px]" : "grid gap-4"}>
         <Card title="History" subtitle="Every tool run you’ve made, in one timeline. Reopening one is always free." icon="calendar">
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -69,26 +69,39 @@ export function ToolsHome() {
             <EmptyState title={toolKey || brand || pinned ? "Nothing matches" : "No tool runs yet"} body={toolKey || brand || pinned ? "Clear the filters to see every run." : "Run a Visibility Scan to see how AI answers about any brand."} />
           ) : (
             <ul className="divide-y divide-line">
-              {runs.data!.map((r) => (
-                <li key={r.tool_run_id} className="flex items-center justify-between gap-3 py-2.5 text-ui">
-                  <div className="min-w-0">
-                    <p className="truncate text-fg">
-                      {r.title}
+              {runs.data!.map((r) =>
+                r.expired ? (
+                  <li key={r.tool_run_id} className="space-y-0.5 py-2.5 text-ui">
+                    <p className="truncate text-fg">{r.title}</p>
+                    <p className="text-xs/inherit text-fg-2">
+                      <span className="font-medium">Result removed</span> {fmtDate(r.expired.removed_at, workspaceTz)} — {r.expired.summary}
                     </p>
-                    <p className="text-xs/inherit text-muted">
-                      {fmtDateTime(r.created_at, workspaceTz)} · {priceLabel(r.credits_charged)} · <span className="italic">{METRIC_COPY.tools_not_tracked}</span>
+                    <p className="tnum text-xs/inherit text-muted">
+                      {fmtDateTime(r.created_at, workspaceTz)} · {priceLabel(r.credits_charged)}
+                      {r.headline?.sov_estimate != null && ` · share of voice ≈ ${fmtPct(r.headline.sov_estimate, 1)}`}
+                      {r.headline?.citation_count != null && ` · ${fmtInt(r.headline.citation_count)} citations`}
+                      {r.headline?.aux_score != null && ` · AUX ${Math.round(r.headline.aux_score)}`}
                     </p>
-                  </div>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <button type="button" onClick={() => pin.mutate({ id: r.tool_run_id, pinned: !r.pinned })} aria-label={r.pinned ? "Unpin" : "Pin"} aria-pressed={r.pinned} className={`grid size-7 place-items-center rounded-md hover:bg-surface-2 ${r.pinned ? "text-primary" : "text-muted"}`}>
-                      <Icon name="pin" size={13} />
-                    </button>
-                    <Link href={`/tools/runs/${r.tool_run_id}`} className="text-xs/inherit font-medium text-primary-ink hover:underline">
-                      Open — free
-                    </Link>
-                  </span>
-                </li>
-              ))}
+                  </li>
+                ) : (
+                  <li key={r.tool_run_id} className="flex items-center justify-between gap-3 py-2.5 text-ui">
+                    <div className="min-w-0">
+                      <p className="truncate text-fg">{r.title}</p>
+                      <p className="text-xs/inherit text-muted">
+                        {fmtDateTime(r.created_at, workspaceTz)} · {priceLabel(r.credits_charged)} · <span className="italic">{METRIC_COPY.tools_not_tracked}</span>
+                      </p>
+                    </div>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <button type="button" onClick={() => pin.mutate({ id: r.tool_run_id, pinned: !r.pinned })} aria-label={r.pinned ? "Unpin" : "Pin"} aria-pressed={r.pinned} className={`grid size-7 place-items-center rounded-md hover:bg-surface-2 ${r.pinned ? "text-primary" : "text-muted"}`}>
+                        <Icon name="pin" size={13} />
+                      </button>
+                      <Link href={`/tools/runs/${r.tool_run_id}`} className="text-xs/inherit font-medium text-primary-ink hover:underline">
+                        Open — free
+                      </Link>
+                    </span>
+                  </li>
+                ),
+              )}
             </ul>
           )}
         </Card>

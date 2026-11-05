@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ConvertPrefill } from "@/lib/api/pending";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { listProjects } from "@/lib/api/projects";
@@ -12,6 +12,7 @@ import { getWorkspaceSummary } from "@/lib/api/workspaces";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { entNumber } from "@/lib/session";
+import { emitFunnel } from "@/lib/tools/funnel";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -24,7 +25,7 @@ const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-u
  * prompt slots it uses, and that tracking afterwards costs 0 credits. At the cap the add-on or
  * upgrade choice renders here, in place (FR-SCAN-01g).
  */
-export function ConvertModal({ open, onOpenChange, runId, prefill }: { open: boolean; onOpenChange: (o: boolean) => void; runId: string; prefill: ConvertPrefill }) {
+export function ConvertModal({ open, onOpenChange, runId, toolKey, prefill }: { open: boolean; onOpenChange: (o: boolean) => void; runId: string; toolKey: string; prefill: ConvertPrefill }) {
   const router = useRouter();
   const qc = useQueryClient();
   const { ws, ents } = useShell();
@@ -35,6 +36,16 @@ export function ConvertModal({ open, onOpenChange, runId, prefill }: { open: boo
    * (a dropped response, a double click); editing a field is a different action, so it mints a fresh one.
    */
   const actionKey = useRef<string | null>(null);
+  // One funnel event per opening of the one modal, whichever tool opened it (FR-TL-09).
+  // The ref makes it per opening: StrictMode's second effect run and a toolKey change while open do not emit again.
+  const announced = useRef(false);
+  useEffect(() => {
+    if (!open) announced.current = false;
+    else if (!announced.current) {
+      announced.current = true;
+      emitFunnel({ name: "tool_convert_opened", tool_key: toolKey });
+    }
+  }, [open, toolKey]);
   const summary = useQuery({ queryKey: qk.summary(ws ?? ""), queryFn: async () => unwrap(await getWorkspaceSummary(ws!)), enabled: open && !!ws });
   const projectsMax = entNumber(ents.data, "projects.max");
   const promptsMax = entNumber(ents.data, "prompts.max_total");

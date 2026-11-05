@@ -8,6 +8,7 @@
  */
 import type { ApiToolRun, ApiToolRunDetail } from "./contract";
 import type { ToolResult, ToolRun, ToolRunDetail } from "./pending";
+import { isScanSnapshot, scanResultView } from "@/lib/tools/scan-wire";
 
 const LABEL: Record<ApiToolRun["tool_key"], string> = {
   visibility_scan: "Visibility Scan",
@@ -52,15 +53,29 @@ export function toolRunView(r: ApiToolRun): ToolRun {
     pinned: r.pinned,
     brand: r.inputs.brand_name,
     input_key: toolRunInputKey(r),
+    expired: r.expired ? { removed_at: r.expired.removed_at, summary: r.expired.summary } : null,
+    headline: { sov_estimate: r.headline.sov_estimate, citation_count: r.headline.citation_count, aux_score: r.headline.aux_score, entities_found: r.headline.entities_found, pages_scanned: r.headline.pages_scanned },
   };
 }
 
 export function toolRunDetailView(d: ApiToolRunDetail): ToolRunDetail {
-  const result = { tool_key: d.tool_key, ...(d.result ?? {}), prefill: { ...d.conversion.prefill, project_name: d.conversion.prefill.project_name ?? "" } } as unknown as ToolResult;
+  const prefill = { ...d.conversion.prefill, project_name: d.conversion.prefill.project_name ?? "" };
+  // A stored scan is the STORY-079 snapshot; every other tool's `result` is still an open record read as the view the UI renders.
+  const snapshot = d.tool_key === "visibility_scan" && isScanSnapshot(d.result) ? d.result : null;
+  const result = snapshot
+    ? scanResultView(snapshot, { brand: d.inputs.brand_name, url: d.inputs.brand_url, query: d.inputs.query_text, duration_ms: d.duration_ms, headline: { sov_estimate: d.headline.sov_estimate, citation_count: d.headline.citation_count, sentiment: d.headline.sentiment_label, brand_present: d.headline.brand_present }, succeeded: d.engines_succeeded, failed: d.engines_failed, prefill })
+    : ({ tool_key: d.tool_key, ...(d.result ?? {}), prefill } as unknown as ToolResult);
+  // Only a RUNNING run with no result and no expiry is settling (the stream can end before the worker writes it). A terminal run with no result
+  // (abandoned enqueue, job failed on its last attempt) is final and refunded: it renders from its own fields, never as pending.
+  const noResult = !d.expired && (d.result === null || d.result === undefined);
+  const settling = noResult && d.status === "running";
   return {
     ...toolRunView(d),
+    settling,
+    noResult: noResult && !settling,
     engines: d.engines_succeeded,
-    notes: [d.presentation.not_tracked_note, d.presentation.did_not_check].filter(Boolean),
+    // Only `sample_statement` is the snapshot's own; the other two notes are composed by the API when the run is read (presentation).
+    notes: [d.presentation.not_tracked_note, d.presentation.did_not_check, snapshot?.sample_statement].filter((n): n is string => !!n),
     expires_at: d.expires_at,
     converted_project_id: d.converted_project_id,
     expired: d.expired ? { removed_at: d.expired.removed_at, summary: d.expired.summary } : null,

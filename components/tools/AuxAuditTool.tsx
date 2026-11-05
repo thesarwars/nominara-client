@@ -46,7 +46,7 @@ export function AuxAuditTool() {
             Site files only — free
           </Button>
           <Button variant="primary" onClick={() => audit.mutate({ mode: "full", credits: band.credits })} disabled={audit.isPending || !url.trim()}>
-            Full audit — {priceLabel(band.credits)} up to 25 pages
+            Full audit — {priceLabel(band.credits)} up to 25 pages, site files included
           </Button>
           <span className="text-xs/inherit text-muted">34 rules, raw and rendered, every copy-ready patch included. Beyond 25 pages, 1 credit per page — you confirm first.</span>
         </div>

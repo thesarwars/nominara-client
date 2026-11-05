@@ -20,6 +20,7 @@ import { RunResult } from "./RunResult";
 import { Refusal, ToolHeader } from "./shared";
 
 const MAX_RUN = 10;
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none";
 
 /** Prompt Research — /tools/prompt-research (FR-TL-01a…h): Discover writes the questions, Run asks them. */
@@ -132,7 +133,7 @@ export function PromptResearch() {
               const blocked = !on && picked.length >= MAX_RUN;
               return (
                 <li key={c.id} className="flex items-center gap-3 px-3 py-2 text-ui">
-                  <input type="checkbox" id={`c-${c.id}`} checked={on} disabled={blocked} onChange={() => toggle(c.id)} className="size-4 accent-[var(--n-primary)]" />
+                  <input type="checkbox" id={`c-${c.id}`} checked={on} disabled={blocked} aria-describedby={blocked ? "pr-cap" : undefined} onChange={() => toggle(c.id)} className="size-4 accent-[var(--n-primary)]" />
                   <label htmlFor={`c-${c.id}`} className="min-w-0 flex-1 text-fg">
                     {c.text}
                   </label>
@@ -146,22 +147,31 @@ export function PromptResearch() {
               );
             })}
           </ul>
-          {picked.length >= MAX_RUN && <p className="text-xs/inherit text-warn">Up to {MAX_RUN} prompts per run — clear one to pick another.</p>}
+          {picked.length >= MAX_RUN && <p id="pr-cap" className="text-xs/inherit text-warn">Up to {MAX_RUN} prompts per run — clear one to pick another.</p>}
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => keep.mutate()} disabled={!toKeep.length || keep.isPending || (available !== null && available < keepCost)}>
-              Keep {toKeep.length || ""} — {priceLabel(keepCost)}
+              Keep{toKeep.length ? ` ${toKeep.length}` : ""} — {priceLabel(keepCost)}
             </Button>
             <Button variant="primary" onClick={() => void run()} disabled={!picked.length || running || (available !== null && available < runCost)}>
-              <Icon name="play" size={13} /> {running ? `Asking… ${progress}/${picked.length}` : `Run ${picked.length || ""} on ${engines.length} engines — ${priceLabel(runCost)}`}
+              <Icon name="play" size={13} /> {running ? `Asking… ${progress}/${picked.length}` : picked.length ? `Run ${picked.length} on ${engines.length} engines — ${priceLabel(runCost)}` : `Run on ${engines.length} engines — pick prompts first`}
             </Button>
             {candidates.some((c) => c.kept) && (
               <Button variant="ghost" onClick={exportKept}>
                 <Icon name="download" size={13} /> Export kept prompts
               </Button>
             )}
-            <span className="text-xs/inherit text-muted">
-              {picked.length} × {engines.map((e) => engineLabel(e)).join(", ")} × {answerRate} credits per answer{available !== null ? ` · ${fmtInt(available)} available` : ""}
-            </span>
+            <span className="text-xs/inherit text-muted">{available !== null ? `${fmtInt(available)} available` : ""}</span>
+          </div>
+          <div className="space-y-0.5 text-xs/inherit text-fg-2">
+            <p>
+              Keep: {plural(toKeep.length, "prompt")} × {plural(keepRate, "credit")} = {priceLabel(keepCost)}
+            </p>
+            {picked.length > 0 && (
+              <p>
+                Run: {plural(picked.length, "prompt")} × {plural(engines.length, "engine")} × {plural(answerRate, "credit")} = {priceLabel(runCost)}
+              </p>
+            )}
+            <p className="text-muted">Engines: {engines.map((e) => engineLabel(e)).join(", ")}. Discovering and discarding are free; a prompt you already kept is never charged again.</p>
           </div>
           <p className="text-xs/inherit text-muted">
             Results are not scored into any project.

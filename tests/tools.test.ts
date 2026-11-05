@@ -16,17 +16,20 @@ describe("Tools (page-inventory §14)", () => {
     const before = (await data(await call("GET", "/v1/billing/wallet", cookie))).available;
     expect((await call("POST", "/v1/tools/visibility-scan", cookie, { brand_name: "Acme", query_text: "best crm" }, { "x-nominara-confirmed-credits": "9" })).status).toBe(409);
 
-    const res = await call("POST", "/v1/tools/visibility-scan", cookie, { brand_name: "Acme CRM", url: "https://acme.test", query_text: "best crm for startups" }, { "x-nominara-confirmed-credits": "10" });
+    const res = await call("POST", "/v1/tools/visibility-scan", cookie, { brand_name: "Acme CRM", brand_url: "https://acme.test", query_text: "best crm for startups" }, { "x-nominara-confirmed-credits": "10" });
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     const text = await res.text();
     const events = [...text.matchAll(/^event: (.*)$/gm)].map((m) => m[1]);
     expect(events[0]).toBe("scan.accepted");
     expect(events.at(-1)).toBe("scan.completed");
-    expect(events.filter((e) => e === "scan.engine_result").length).toBe(4);
     const done = JSON.parse(/event: scan.completed\ndata: (.*)/.exec(text)![1]!);
+    // Answered engines stream; a failed one is named in the terminal event (the wire the API serves).
+    expect(events.filter((e) => e === "scan.engine_result").length + done.engine_failures.length).toBe(4);
+    expect(done.credits).toEqual({ charged: 10, refunded: 0 });
+    expect(done.sample_statement).toMatch(/One sample per engine/);
     expect(done.convert_cta.prefill.prompts).toEqual(["best crm for startups"]);
     const after = (await data(await call("GET", "/v1/billing/wallet", cookie))).available;
-    expect(after).toBe(before - done.charged);
+    expect(after).toBe(before - done.credits.charged);
 
     const run = await data(await call("GET", `/v1/tools/runs/${done.tool_run_id}`, cookie));
     expect(run.presentation.not_tracked_note).toMatch(/Not tracked/);
@@ -34,7 +37,7 @@ describe("Tools (page-inventory §14)", () => {
     expect(run.result.engines.every((e: { engine: string }) => !["gemini", "claude"].includes(e.engine))).toBe(true);
     expect((await data(await call("GET", "/v1/billing/wallet", cookie))).available).toBe(after);
 
-    const res2 = await call("POST", "/v1/tools/visibility-scan", cookie, { brand_name: "Acme CRM", url: "https://acme.test", query_text: "best crm for startups" }, { "x-nominara-confirmed-credits": "10" });
+    const res2 = await call("POST", "/v1/tools/visibility-scan", cookie, { brand_name: "Acme CRM", brand_url: "https://acme.test", query_text: "best crm for startups" }, { "x-nominara-confirmed-credits": "10" });
     const id2 = JSON.parse(/event: scan.completed\ndata: (.*)/.exec(await res2.text())![1]!).tool_run_id;
     const diff = await data(await call("POST", "/v1/tools/compare-runs", cookie, { a: done.tool_run_id, b: id2 }));
     expect(diff.scan.length).toBe(4);

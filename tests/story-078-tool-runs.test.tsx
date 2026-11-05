@@ -25,7 +25,7 @@ function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <ConvertModal open onOpenChange={() => undefined} runId="run-1" prefill={prefill} />
+      <ConvertModal open onOpenChange={() => undefined} runId="run-1" toolKey="visibility_scan" prefill={prefill} />
     </QueryClientProvider>,
   );
 }
