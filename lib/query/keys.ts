@@ -29,6 +29,7 @@ export const qk = {
   geoAnalysis: (ws: string, id: string, slug: string) => ["ws", ws, "project", id, "geo", slug] as const,
   alignment: (ws: string, alignmentId: string) => ["ws", ws, "alignment", alignmentId] as const,
   auxAudit: (ws: string, id: string) => ["ws", ws, "project", id, "aux", "audit"] as const,
+  auxPreview: (ws: string, id: string) => ["ws", ws, "project", id, "aux", "preview"] as const,
   auxFindings: (ws: string, id: string) => ["ws", ws, "project", id, "aux", "findings"] as const,
   verification: (ws: string, id: string) => ["ws", ws, "project", id, "verification"] as const,
   topics: (ws: string, id: string) => ["ws", ws, "project", id, "topics"] as const,

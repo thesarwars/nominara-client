@@ -34,6 +34,11 @@ function findFinding(ctx: Ctx, id: string) {
   return null;
 }
 
+/** The price breakdown the API serves: a flat band up to 25 pages, then per page (see manualPrice). */
+function pricing(credits: number, pages: number) {
+  return { pages_priced: pages, base_credits: 10, base_page_band: 25, extra_page_credits: credits - 10 };
+}
+
 export const auxRoutes: Route[] = [
   [
     "GET",
@@ -71,7 +76,19 @@ export const auxRoutes: Route[] = [
       const w = state().wallets.get(ws.id)!;
       if (available(w) < price) return problem(402, "insufficient_credits", `This audit needs ${price} credits.`, { required: price, available: available(w), packs: [] }, { kind: "purchase_credits", url: "/settings/billing" });
       debit(ws.id, price, "aux_audit_manual", p.id, "aux_audit");
-      return json(wireAudit(p, runAudit(p, "manual", price)), 201, walletHeaders(ws.id));
+      const done = runAudit(p, "manual", price);
+      // The API answers 202 with the audit queued; the demo runs it inline, so it is already completed.
+      return json({ audit_id: done.audit_id, status: "completed", trigger: "manual", requested_scope: "key_pages", credits_charged: price, credits_refunded: 0, pricing: pricing(price, done.pages_crawled) }, 202, walletHeaders(ws.id));
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/aux-audits\/preview$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p || !p.profile) return problem(404, "not_found", "Project not found.");
+      const pages = latestAudit(p)?.pages_crawled ?? 10;
+      return json({ credits: manualPrice(pages), requested_scope: "key_pages", pricing: pricing(manualPrice(pages), pages), credits_charged: 0 });
     },
   ],
   [

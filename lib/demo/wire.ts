@@ -9,6 +9,9 @@ import type { AuxAudit, AuxFinding, AuxPatch, Displacement } from "@/lib/api/con
 import type { AuxAuditExtras, AuxFindingExtras, Patch } from "@/lib/api/pending";
 import type { DemoAuxAudit, DemoAuxFinding, DemoDisplacement } from "./models";
 import type { DemoProject } from "./state";
+import { ruleCategory } from "./aux";
+
+const AUX_CATEGORIES = ["crawler_access", "structured_data", "context_fitness", "render_mode", "entity_clarity", "freshness"] as const;
 
 type SourceClass = Displacement["citation_gap"][number]["source_class"];
 
@@ -67,6 +70,7 @@ export function toWireDisplacement(d: DemoDisplacement, p: DemoProject, opts: { 
 const SEVERITIES = ["critical", "high", "medium", "low"] as const;
 
 export function toWireAudit(a: DemoAuxAudit, open: DemoAuxFinding[], nextScheduledAt: string | null = a.next_scheduled_at): AuxAudit & AuxAuditExtras {
+  const unmeasured = AUX_CATEGORIES.filter((c) => !a.categories.some((x) => x.category === c));
   const counts = { critical: 0, high: 0, medium: 0, low: 0 };
   for (const f of open) if ((SEVERITIES as readonly string[]).includes(f.severity)) counts[f.severity]++;
   return {
@@ -81,10 +85,14 @@ export function toWireAudit(a: DemoAuxAudit, open: DemoAuxFinding[], nextSchedul
     pages_crawled: a.pages_crawled,
     pages_failed: 0,
     aux_score: a.aux_score,
+    // Decision 52: partial when a category is missing or a published one lists a rule that did not run.
+    score_partial: unmeasured.length > 0 || a.excluded_rules.length > 0,
+    unmeasured_categories: unmeasured,
     capped: a.capped,
     delta: a.delta,
     rule_version: a.rule_version,
-    categories: a.categories,
+    // A rule held back on an unverified domain is not evaluated, so its category's subscore is not a full measurement (decision 52).
+    categories: a.categories.map((c) => ({ ...c, rules_not_evaluated: a.excluded_rules.filter((r) => ruleCategory(r.rule_code) === c.category).map((r) => r.rule_code) })),
     excluded_rules: a.excluded_rules,
     findings: counts,
     llms_txt_present: null,

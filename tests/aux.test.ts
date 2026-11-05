@@ -47,11 +47,17 @@ describe("AUX Health (page-inventory §10)", () => {
     expect(wf.resurfaces_at).toBeTruthy(); // not served by the API (AuxFindingExtras): the demo keeps the review date
 
     const [before] = (await call("GET", `/v1/projects/${hub.id}/aux-audits?limit=1`, cookie)).json.data;
-    const price = before.manual_price.credits;
+    const preview = (await call("POST", `/v1/projects/${hub.id}/aux-audits/preview`, cookie, { scope: "key_pages" })).json.data;
+    const price = preview.credits;
+    expect(preview).toMatchObject({ credits_charged: 0 });
+    expect(price).toBe(before.manual_price.credits);
     expect((await call("POST", `/v1/projects/${hub.id}/aux-audits`, cookie, { scope: "key_pages" }, { "X-Nominara-Confirmed-Credits": String(price + 1) })).res.status).toBe(409);
     const wallet = (await call("GET", "/v1/billing/wallet", cookie)).json.data.available;
-    const after = (await call("POST", `/v1/projects/${hub.id}/aux-audits`, cookie, { scope: "key_pages" }, { "X-Nominara-Confirmed-Credits": String(price) })).json.data;
-    expect(after).toMatchObject({ trigger: "manual", credits_charged: price });
+    const triggered = await call("POST", `/v1/projects/${hub.id}/aux-audits`, cookie, { scope: "key_pages" }, { "X-Nominara-Confirmed-Credits": String(price) });
+    expect(triggered.res.status).toBe(202);
+    expect(triggered.json.data).toMatchObject({ trigger: "manual", credits_charged: price, credits_refunded: 0 });
+    const [after] = (await call("GET", `/v1/projects/${hub.id}/aux-audits?limit=1`, cookie)).json.data;
+    expect(after).toMatchObject({ trigger: "manual", credits_charged: price, audit_id: triggered.json.data.audit_id });
     expect(after.aux_score).toBeGreaterThan(before.aux_score);
     expect((await call("GET", "/v1/billing/wallet", cookie)).json.data.available).toBe(wallet - price);
 

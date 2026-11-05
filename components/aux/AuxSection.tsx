@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { AuxAuditView as AuxAudit, AuxCategory, AuxFindingView as AuxFinding } from "@/lib/api/pending";
 import { routeServed } from "@/lib/api/availability";
-import { createFindingTask, getLatestAudit, listFindings, startAudit, updateFinding } from "@/lib/api/aux";
+import { createFindingTask, getLatestAudit, listFindings, previewAudit, startAudit, updateFinding } from "@/lib/api/aux";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { getRenderingQuality } from "@/lib/api/projects";
 import { METRIC_COPY } from "@/lib/copy/metrics";
@@ -77,6 +77,9 @@ export function AuxSection() {
   const sink = useWalletSink(ws);
   const wallet = useWallet(ws);
   const audits = useQuery({ queryKey: qk.auxAudit(ws ?? "", pid), queryFn: async () => unwrap(await getLatestAudit(pid)), enabled });
+  const hasAudit = !!audits.data?.[0];
+  // The price is the API's own preview (owner decision 39), fetched with nothing charged; the same figure is echoed on confirm.
+  const preview = useQuery({ queryKey: qk.auxPreview(ws ?? "", pid), queryFn: async () => unwrap(await previewAudit(pid)), enabled: enabled && hasAudit });
   const findings = useQuery({ queryKey: qk.auxFindings(ws ?? "", pid), queryFn: async () => unwrap(await listFindings(pid)), enabled });
   // The rendering attributes each finding suppresses, for the way back from a finding to the Overview card (FR-AX-UI-03).
   const rendering = useQuery({ queryKey: qk.rendering(ws ?? "", pid), queryFn: async () => unwrap(await getRenderingQuality(pid)), enabled });
@@ -130,16 +133,20 @@ export function AuxSection() {
   });
   const audit = audits.data?.[0] ?? null;
   const reaudit = useMutation({
-    mutationFn: async () => unwrap(await startAudit(pid, audit!.manual_price!.credits), sink),
+    mutationFn: async () => unwrap(await startAudit(pid, preview.data!.credits), sink),
     onSuccess: (a) => {
       setConfirm(false);
-      qc.setQueryData(qk.auxAudit(ws ?? "", pid), [a]);
+      qc.invalidateQueries({ queryKey: qk.auxAudit(ws ?? "", pid) });
+      qc.invalidateQueries({ queryKey: qk.auxPreview(ws ?? "", pid) });
       refresh();
       qc.invalidateQueries({ queryKey: qk.summary(ws ?? "") });
-      push({ title: "Audit complete", body: `${a.credits_charged === undefined ? "" : `Charged ${priceLabel(a.credits_charged)}. `}AUX ${a.aux_score ?? "—"}.` });
+      // The API answers 202: the audit is queued, or it already failed and was refunded. Say which; the score arrives with the audit.
+      const charged = `Charged ${priceLabel(a.credits_charged)}.`;
+      if (a.status === "failed") push({ title: "The audit didn't run", body: `${charged} ${a.credits_refunded > 0 ? `${priceLabel(a.credits_refunded)} refunded.` : "Nothing was refunded."}`, tone: "critical" });
+      else push({ title: a.status === "completed" || a.status === "partial" ? "Audit complete" : "Audit started", body: `${charged}${a.credits_refunded > 0 ? ` ${priceLabel(a.credits_refunded)} refunded.` : ""}${a.status === "partial" ? " Some rules could not run." : ""}` });
     },
     onError: (e: Error) => {
-      if (e instanceof ApiError && e.problem.code === "price_changed") qc.invalidateQueries({ queryKey: qk.auxAudit(ws ?? "", pid) });
+      if (e instanceof ApiError && e.problem.code === "price_changed") qc.invalidateQueries({ queryKey: qk.auxPreview(ws ?? "", pid) });
       push({ title: "The audit didn't start", body: e.message, tone: "critical" });
     },
   });
@@ -156,8 +163,8 @@ export function AuxSection() {
   const resolved = all.filter((f) => f.status === "resolved");
   const untasked = open.filter((f) => !f.task_id);
   const available = wallet.data?.available ?? null;
-  // The re-audit is priced from the figure the API serves; without one the control cannot show a cost, so it is not offered.
-  const price = routeServed.manualAudit ? (audit?.manual_price?.credits ?? null) : null;
+  // The re-audit is priced from the API's preview; without one the control cannot show a cost, so it is not offered.
+  const price = preview.data?.credits ?? null;
   const short = price !== null && available !== null && available < price;
 
   return (

@@ -3,9 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
- * STORY-094 FR-AX-UI-06 (scenario 10). The manual re-audit POST is not in the published client, so the
- * priced control exists only where the route is served (demo mode, routeServed.manualAudit): it is
- * isolated here because that flag is read once at import.
+ * STORY-094 FR-AX-UI-06 (scenario 10). The priced control takes its figure from the API's preview
+ * (decision 39), mocked here.
  */
 vi.mock("@/lib/env", () => ({ DATA_SOURCE: "demo", IS_DEMO: true }));
 const project = { id: "p1", slug: "acme", name: "Acme", prompts_active: 5, status: "active" };
@@ -26,6 +25,7 @@ const audit = {
 };
 vi.mock("@/lib/api/aux", async (orig) => ({
   ...(await orig<object>()),
+  previewAudit: async () => ({ ok: true, data: { credits: 12, requested_scope: "key_pages", credits_charged: 0 }, wallet: null }),
   getLatestAudit: async () => ({ ok: true, data: [audit], wallet: null }),
   listFindings: async () => ({ ok: true, data: [], wallet: null }),
 }));
@@ -36,7 +36,8 @@ afterEach(cleanup);
 describe("STORY-094 AUX re-audit price", () => {
   it("STORY-094-S10 FR-AX-UI-06: the manual re-audit shows its credit cost on the control, and the next scheduled audit is labelled free", async () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuxSection /></QueryClientProvider>);
-    const btn = await screen.findByRole("button", { name: /re-audit/i });
+    // the figure arrives from the preview after the audit loads
+    const btn = await screen.findByRole("button", { name: /re-audit — 12 credits/i });
     expect(btn.textContent).toMatch(/12 credits/);
     expect(screen.getByText(/Next scheduled audit .* · free/)).toBeTruthy();
   });

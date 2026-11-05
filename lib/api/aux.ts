@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, DomainVerification, UpdateAuxFindingBody, VerificationMethod, VerificationState } from "./contract";
+import type { ApiResult, AuxAuditPreview, AuxAuditTriggered, DomainVerification, UpdateAuxFindingBody, VerificationMethod, VerificationState } from "./contract";
 import type { AuxAuditView, AuxFindingView, Task } from "./pending";
 import { routeServed } from "./availability";
 import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
@@ -24,11 +24,22 @@ export async function createFindingTask(findingId: string): Promise<ApiResult<Ta
   return routeServed.findingTask ? pending<Task>("POST", `/aux-findings/${findingId}/create-task`, {}, { "Idempotency-Key": idempotencyKey("finding-task") }) : notAvailableYet("Creating a task from a finding");
 }
 
-/** A manual re-audit, priced; the confirmed figure is echoed so a changed price is a 409 (FR-CRD-04b). */
-export async function startAudit(projectId: string, confirmedCredits: number): Promise<ApiResult<AuxAuditView>> {
-  return routeServed.manualAudit
-    ? pending<AuxAuditView>("POST", `/projects/${projectId}/aux-audits`, { scope: "key_pages", target_urls: [] }, { "Idempotency-Key": idempotencyKey("aux-audit"), "X-Nominara-Confirmed-Credits": String(confirmedCredits) })
-    : notAvailableYet("The manual re-audit");
+const MANUAL_AUDIT_BODY = { scope: "key_pages" as const, target_urls: [] as string[] };
+
+/** The price of a manual re-audit, before anything is charged (owner decision 39): the figure to show and then echo. */
+export async function previewAudit(projectId: string): Promise<ApiResult<AuxAuditPreview>> {
+  return settle((await client()).POST("/v1/projects/{id}/aux-audits/preview", { ...params({ id: projectId }), body: MANUAL_AUDIT_BODY }));
+}
+
+/** A manual re-audit, priced; the confirmed figure is echoed so a changed price is a 409 (FR-CRD-04b). Answers 202 with the audit queued, not the finished audit. */
+export async function startAudit(projectId: string, confirmedCredits: number): Promise<ApiResult<AuxAuditTriggered>> {
+  return settle(
+    (await client()).POST("/v1/projects/{id}/aux-audits", {
+      ...params({ id: projectId }),
+      body: MANUAL_AUDIT_BODY,
+      headers: { "Idempotency-Key": idempotencyKey("aux-audit"), "X-Nominara-Confirmed-Credits": String(confirmedCredits) },
+    }),
+  );
 }
 
 export async function getDomainVerification(projectId: string): Promise<ApiResult<DomainVerification>> {

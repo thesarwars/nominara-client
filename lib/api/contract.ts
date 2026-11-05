@@ -115,6 +115,10 @@ export type VerificationMethod = VerificationState["method"];
  */
 type RowOf<D> = D extends readonly (infer I)[] ? I : D;
 export type AuxAudit = RowOf<DataOf<paths["/v1/projects/{id}/aux-audits"]["get"]>>;
+/** POST /v1/projects/{id}/aux-audits answers 202: the audit queued (or already failed and refunded), not the finished audit. */
+export type AuxAuditTriggered = DataOf<paths["/v1/projects/{id}/aux-audits"]["post"]>;
+/** POST /v1/projects/{id}/aux-audits/preview: the price, with nothing charged. */
+export type AuxAuditPreview = DataOf<paths["/v1/projects/{id}/aux-audits/preview"]["post"]>;
 export type AuxFinding = RowOf<DataOf<paths["/v1/projects/{id}/aux-findings"]["get"]>>;
 /** The copy-ready patch an AUX finding carries (STORY-053): served as `patch` on the finding and by GET /v1/patches/{id}. */
 export type AuxPatch = NonNullable<AuxFinding["patch"]>;
