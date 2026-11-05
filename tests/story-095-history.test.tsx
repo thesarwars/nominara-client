@@ -161,7 +161,7 @@ describe("STORY-095 review round 1", () => {
     expect(text).not.toMatch(/Refunded in full/);
     expect(text).not.toMatch(/No engine answered/);
     cleanup();
-    const paid = { ...free, tool_key: "aux_audit" } as ReturnType<typeof storedScan>;
+    const paid = { ...free, tool_key: "aux_audit", result: { tool_key: "aux_audit", mode: "full" } } as unknown as ReturnType<typeof storedScan>;
     mount(<RunResult run={paid} tz="UTC" />);
     text = screen.getByRole("region", { name: "Result" }).textContent!;
     expect(text).toMatch(/Refunded in full/);
@@ -171,6 +171,17 @@ describe("STORY-095 review round 1", () => {
     text = screen.getByRole("region", { name: "Result" }).textContent!;
     expect(text).toMatch(/Refunded in full/);
     expect(text).toMatch(/No engine answered/);
+  });
+
+  it("STORY-095 (FR-SCAN-01f): a failed free site-files aux_audit run with 0 charged does not claim a refund", () => {
+    for (const result of [{ tool_key: "aux_audit", mode: "site_files" }, { tool_key: "aux_audit" }]) {
+      const run = { ...storedScan({ status: "failed", engines: [], credits: 0, noResult: true }), tool_key: "aux_audit", result } as unknown as ReturnType<typeof storedScan>;
+      mount(<RunResult run={run} tz="UTC" />);
+      const text = screen.getByRole("region", { name: "Result" }).textContent!;
+      expect(text).not.toMatch(/Refunded in full/);
+      expect(text).toMatch(/Charged/);
+      cleanup();
+    }
   });
 
   it("STORY-095 review 1 (FR-SCAN-01f): a stored scan that captured nothing states the full refund without quoting a price the run does not carry", () => {
