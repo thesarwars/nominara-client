@@ -154,6 +154,25 @@ describe("STORY-095 review round 1", () => {
     expect(text).not.toMatch(/still settling/i);
   });
 
+  it("STORY-095 review 3 (FR-SCAN-01f): a free engine-less tool with no stored result claims no refund and no engine answer; a paid or engine-backed one still does", () => {
+    const free = { ...storedScan({ status: "failed", engines: [], credits: 0, noResult: true }), tool_key: "schema_builder" } as ReturnType<typeof storedScan>;
+    mount(<RunResult run={free} tz="UTC" />);
+    let text = screen.getByRole("region", { name: "Result" }).textContent!;
+    expect(text).not.toMatch(/Refunded in full/);
+    expect(text).not.toMatch(/No engine answered/);
+    cleanup();
+    const paid = { ...free, tool_key: "aux_audit" } as ReturnType<typeof storedScan>;
+    mount(<RunResult run={paid} tz="UTC" />);
+    text = screen.getByRole("region", { name: "Result" }).textContent!;
+    expect(text).toMatch(/Refunded in full/);
+    expect(text).not.toMatch(/No engine answered/);
+    cleanup();
+    mount(<RunResult run={storedScan({ status: "failed", engines: [], credits: 0, noResult: true })} tz="UTC" />);
+    text = screen.getByRole("region", { name: "Result" }).textContent!;
+    expect(text).toMatch(/Refunded in full/);
+    expect(text).toMatch(/No engine answered/);
+  });
+
   it("STORY-095 review 1 (FR-SCAN-01f): a stored scan that captured nothing states the full refund without quoting a price the run does not carry", () => {
     mount(<RunResult run={storedScan({ status: "failed", engines: [], failures: [{ engine: "gemini", code: "engine_timeout", reason: "The engine did not answer in time." }], credits: 0 })} tz="UTC" />);
     const text = screen.getByRole("region", { name: "Result" }).textContent!;

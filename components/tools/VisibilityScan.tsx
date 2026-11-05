@@ -163,10 +163,11 @@ export function VisibilityScan() {
 
       {problem && <Refusal problem={problem} tz={tz} counters={{ available, daily: daily ?? undefined }} />}
 
-      {done ? (
+      {done && !done.noResult ? (
         <RunResult run={done} tz={tz} />
       ) : (
-        (busy || rows.length > 0) && (
+        (busy || rows.length > 0 || done) && (
+          <>
           <section aria-live="polite" className="space-y-3 rounded-lg border border-line bg-surface p-4">
             <header className="flex items-center gap-2 text-ui">
               <span className="font-semibold text-fg">Result</span>
@@ -197,6 +198,8 @@ export function VisibilityScan() {
             </ul>
             {completed && <p className="text-xs/inherit text-fg-2">{completed.sample_statement}</p>}
           </section>
+          {done && <RunResult run={done} tz={tz} />}
+          </>
         )
       )}
       {done === null && !busy && rows.length === 0 && !problem && <p className="text-xs/inherit text-muted">Results are saved to your history and reopening them is free.</p>}

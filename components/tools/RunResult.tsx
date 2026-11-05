@@ -5,7 +5,7 @@ import type { ScanAggregate, ScanEngineResult, ToolResult, ToolRunDetail } from 
 import { engineLabel } from "@/lib/engines";
 import { fmtDateTime, fmtInt, fmtPct } from "@/lib/format";
 import { METRIC_COPY } from "@/lib/copy/metrics";
-import { priceLabel } from "@/lib/credits/schedule";
+import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { SentimentLabel } from "@/components/metrics";
 import { PatchBlock } from "@/components/patch/PatchBlock";
 import { Badge } from "@/components/ui/Badge";
@@ -14,6 +14,11 @@ import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { ConvertModal } from "./ConvertModal";
 import { Excerpt, NotTracked, Notes } from "./shared";
+
+/** Tools that ask an engine; a run of any other tool never says "no engine answered". */
+const ENGINE_BACKED = new Set(["visibility_scan", "prompt_research", "competitor_finder"]);
+/** A tool that can charge: the scan, or any tool with a nonzero price part. A free tool has nothing to refund. */
+const isPaid = (toolKey: string) => toolKey === "visibility_scan" || TOOL_SCHEDULE.some((t) => t.key === toolKey && t.parts.some((p) => p.credits > 0));
 
 const approx = (v: number | null) => (v === null ? "—" : `≈ ${fmtPct(v, 1)}`);
 
@@ -145,12 +150,12 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
       <section aria-label="Result" className="space-y-2 rounded-lg border border-line bg-surface p-4 text-ui">
         <p className="font-semibold text-fg">{run.status === "failed" ? "This run did not complete" : "No stored result for this run"}</p>
         <p className="text-fg-2">{fmtDateTime(run.created_at, tz)}</p>
-        {run.status === "failed" && run.credits_charged === 0 ? (
+        {run.status === "failed" && run.credits_charged === 0 && isPaid(run.tool_key) ? (
           <p className="font-medium text-ok">Refunded in full. Nothing was captured, so nothing was charged.</p>
         ) : (
           <p className="text-fg-2">Charged {priceLabel(run.credits_charged)}.</p>
         )}
-        {run.engines.length === 0 && <p className="text-fg-2">No engine answered.</p>}
+        {run.engines.length === 0 && ENGINE_BACKED.has(run.tool_key) && <p className="text-fg-2">No engine answered.</p>}
         <NotTracked />
       </section>
     );
