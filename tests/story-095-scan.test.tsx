@@ -164,6 +164,20 @@ describe("STORY-095 Visibility Scan surface", () => {
     expect(getToolRun).not.toHaveBeenCalled();
   });
 
+  it("STORY-095 review 2 (FR-SCAN-01f): a settled scan.completed with status failed and no stored result shows the refund, not 'still settling'", async () => {
+    streamTool.mockImplementation(async (_t: string, _b: unknown, _p: number, onEvent: (e: { event: string; data: unknown }) => void) => {
+      onEvent({ event: "scan.completed", data: completedEvent({ status: "failed", settled: true, credits: { charged: 0, refunded: 10 } }) });
+      return { ok: true };
+    });
+    getToolRun.mockResolvedValue(ok(storedScan({ status: "failed", engines: [], credits: 0, noResult: true })));
+    await openAndFill();
+    run();
+    await waitFor(() => expect(getToolRun).toHaveBeenCalled());
+    const region = await screen.findByRole("region", { name: "Result" });
+    expect(region.textContent).toMatch(/Refunded in full/);
+    expect(region.textContent).not.toMatch(/still settling/i);
+  });
+
   it("STORY-095 review 1 (FR-SCAN-01j): the daily cap from the plan's entitlement shows before any run, as a separate shared line, with no wallet daily field", async () => {
     useShell.mockReturnValue(shell({ ents: { data: { plan_key: "free", entitlements: { "credits.lookups_per_day_max": { value: 3, live: true } } } } }));
     mount(<VisibilityScan />);

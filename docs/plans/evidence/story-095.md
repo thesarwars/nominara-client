@@ -17,3 +17,11 @@ Review round 1 corrections:
 - The pre-run daily line comes from the `credits.lookups_per_day_max` entitlement; the used count still needs the API wallet to serve it.
 - A stored nothing-captured scan states the full refund without a number: the run carries no refund figure (API follow-up: expose one).
 - Merge order: api STORY-079 must be pushed, reviewed and merged first, then re-pin the dist to api main's build and rerun check:client-pin.
+
+## Review round 2
+
+- Settling is now derived from status (`running` only). A finished run with no stored result (`failed` via `scan_not_queued` / `scan_job_failed`, refunded) sets `noResult` and renders from its own fields (status, credits_charged, engines): "Refunded in full" for a failed 0-credit run, never "still settling". Tests: story-095-history (RunResult + History) and story-095-scan (settled `scan.completed` failed). Red: plans-7day/logs/s095-r2-red.log (EXIT=1); green: s095-r2-green.log (EXIT=0).
+- Correction: s095-r1-green.log ends EXIT=1 (a wrong selector in the rewritten unsettled-stream test); it is not a green run. The real green run is s095-r2-green.log. The rewritten test was shown red against ec68580's VisibilityScan/RunResult (s095-r2-red-unsettled.log, EXIT=1).
+- ConvertModal funnel test now mounts already open under StrictMode, rerenders with another toolKey, then closes and reopens (1, 1, 2 events). Red against ec68580's ConvertModal: s095-r2-red-convert.log (EXIT=1).
+- Gates: s095-r2-gates.log (client-pin, lint, typecheck, test 1165 all EXIT=0). Full `pnpm test:e2e` not re-run this round; still open as below.
+- Open, owner-gated, must precede merge: rebaseline of the 4 tools pixel baselines (separate labelled commit after sign-off) then full `pnpm test:e2e` EXIT=0; merge api STORY-079 first, re-pin the client dist to the merged build, re-run check:client-pin, record the merge order in the PR.

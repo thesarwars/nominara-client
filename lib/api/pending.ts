@@ -420,6 +420,8 @@ export interface ToolRunDetail extends ToolRun {
   result: ToolResult;
   /** True while the run is stored but its result is not yet (a running run, `result` null, not expired): shown as pending, never cast. */
   settling?: boolean;
+  /** True for a finished (failed/partial/completed) run that has no stored result: render it from the run's own fields, never `result`. */
+  noResult?: boolean;
 }
 
 export interface CompareResult {

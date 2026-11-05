@@ -1,8 +1,10 @@
-import { StrictMode } from "react";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode, type ReactNode } from "react";
+import { cleanup, render, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToolsHome } from "@/components/command-center/ToolsHome";
 import { ToolsStrip } from "@/components/command-center/ToolsStrip";
+import { ConvertModal } from "@/components/tools/ConvertModal";
 import { RunResult } from "@/components/tools/RunResult";
 import { RunView } from "@/components/tools/RunView";
 import type { Entitlements } from "@/lib/api/contract";
@@ -137,11 +139,47 @@ describe("STORY-095 review round 1", () => {
     expect((await screen.findByRole("region", { name: "Result" })).textContent).toMatch(/still settling/i);
   });
 
+  it("STORY-095 review 2 (FR-SCAN-01f): a failed, refunded run with no stored result (abandoned or job failed) states the refund, never 'still settling', from RunResult and History", async () => {
+    const failed = storedScan({ status: "failed", engines: [], credits: 0, noResult: true });
+    expect(failed.settling).toBe(false);
+    mount(<RunResult run={failed} tz="UTC" />);
+    let text = screen.getByRole("region", { name: "Result" }).textContent!;
+    expect(text).toMatch(/Refunded in full/);
+    expect(text).not.toMatch(/still settling/i);
+    cleanup();
+    getToolRun.mockResolvedValue(ok(failed));
+    mount(<RunView id="r-1" />);
+    text = (await screen.findByRole("region", { name: "Result" })).textContent!;
+    expect(text).toMatch(/Refunded in full/);
+    expect(text).not.toMatch(/still settling/i);
+  });
+
   it("STORY-095 review 1 (FR-SCAN-01f): a stored scan that captured nothing states the full refund without quoting a price the run does not carry", () => {
     mount(<RunResult run={storedScan({ status: "failed", engines: [], failures: [{ engine: "gemini", code: "engine_timeout", reason: "The engine did not answer in time." }], credits: 0 })} tz="UTC" />);
     const text = screen.getByRole("region", { name: "Result" }).textContent!;
     expect(text).toMatch(/Refunded in full/);
     expect(text).not.toMatch(/Refunded in full — \d/);
+  });
+
+  it("STORY-095 review 2 (FR-TL-09): ConvertModal mounted already open under StrictMode emits once, a toolKey change while open does not re-emit, close and reopen emits twice", () => {
+    const events: FunnelEvent[] = [];
+    const off = onFunnel((e) => events.push(e));
+    const prefill = { project_name: "Acme", root_url: "https://acme.test", prompts: ["best crm"], competitors: ["Zoho"] };
+    const el = (open: boolean, toolKey: string) => (
+      <StrictMode>
+        <ConvertModal open={open} onOpenChange={() => undefined} runId="r-1" toolKey={toolKey} prefill={prefill} />
+      </StrictMode>
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrap = (ui: ReactNode) => <QueryClientProvider client={qc}>{ui}</QueryClientProvider>;
+    const { rerender } = render(wrap(el(true, "visibility_scan")));
+    expect(events).toHaveLength(1);
+    rerender(wrap(el(true, "ai_site_audit")));
+    expect(events).toHaveLength(1);
+    rerender(wrap(el(false, "ai_site_audit")));
+    rerender(wrap(el(true, "ai_site_audit")));
+    expect(events).toHaveLength(2);
+    off();
   });
 
   it("STORY-095 review 1 (FR-TL-09): one opening emits one funnel event even under StrictMode's double effect, and a toolKey change while open does not re-emit", async () => {

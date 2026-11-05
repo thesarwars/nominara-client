@@ -140,6 +140,20 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
         <NotTracked />
       </section>
     );
+  if (run.noResult)
+    return (
+      <section aria-label="Result" className="space-y-2 rounded-lg border border-line bg-surface p-4 text-ui">
+        <p className="font-semibold text-fg">{run.status === "failed" ? "This run did not complete" : "No stored result for this run"}</p>
+        <p className="text-fg-2">{fmtDateTime(run.created_at, tz)}</p>
+        {run.status === "failed" && run.credits_charged === 0 ? (
+          <p className="font-medium text-ok">Refunded in full. Nothing was captured, so nothing was charged.</p>
+        ) : (
+          <p className="text-fg-2">Charged {priceLabel(run.credits_charged)}.</p>
+        )}
+        {run.engines.length === 0 && <p className="text-fg-2">No engine answered.</p>}
+        <NotTracked />
+      </section>
+    );
   return (
     <section aria-label="Result" className="space-y-4 rounded-lg border border-line bg-surface p-4">
       <header className="flex flex-wrap items-center gap-2 text-xs/inherit text-muted">

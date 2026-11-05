@@ -65,11 +65,14 @@ export function toolRunDetailView(d: ApiToolRunDetail): ToolRunDetail {
   const result = snapshot
     ? scanResultView(snapshot, { brand: d.inputs.brand_name, url: d.inputs.brand_url, query: d.inputs.query_text, duration_ms: d.duration_ms, headline: { sov_estimate: d.headline.sov_estimate, citation_count: d.headline.citation_count, sentiment: d.headline.sentiment_label, brand_present: d.headline.brand_present }, succeeded: d.engines_succeeded, failed: d.engines_failed, prefill })
     : ({ tool_key: d.tool_key, ...(d.result ?? {}), prefill } as unknown as ToolResult);
-  // A stored run with no result and no expiry is still settling (the stream can end before the worker writes it): say so, never cast {}.
-  const settling = !d.expired && (d.result === null || d.result === undefined);
+  // Only a RUNNING run with no result and no expiry is settling (the stream can end before the worker writes it). A terminal run with no result
+  // (abandoned enqueue, job failed on its last attempt) is final and refunded: it renders from its own fields, never as pending.
+  const noResult = !d.expired && (d.result === null || d.result === undefined);
+  const settling = noResult && d.status === "running";
   return {
     ...toolRunView(d),
     settling,
+    noResult: noResult && !settling,
     engines: d.engines_succeeded,
     // Only `sample_statement` is the snapshot's own; the other two notes are composed by the API when the run is read (presentation).
     notes: [d.presentation.not_tracked_note, d.presentation.did_not_check, snapshot?.sample_statement].filter((n): n is string => !!n),
