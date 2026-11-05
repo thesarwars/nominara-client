@@ -3,8 +3,9 @@
 import { Fragment, useState } from "react";
 import type { ScanAggregate, ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
 import { engineLabel } from "@/lib/engines";
-import { fmtDateTime, fmtPct } from "@/lib/format";
-import { priceLabel } from "@/lib/credits/schedule";
+import { fmtDateTime, fmtInt, fmtPct } from "@/lib/format";
+import { METRIC_COPY } from "@/lib/copy/metrics";
+import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { SentimentLabel } from "@/components/metrics";
 import { PatchBlock } from "@/components/patch/PatchBlock";
 import { Badge } from "@/components/ui/Badge";
@@ -16,11 +17,22 @@ import { Excerpt, NotTracked, Notes } from "./shared";
 
 const approx = (v: number | null) => (v === null ? "—" : `≈ ${fmtPct(v, 1)}`);
 
-/** Cache age at the moment of the scan — the true capture age, never "now". */
-function age(iso: string | null, at: string): string {
-  if (!iso) return "";
-  const h = Math.round((Date.parse(at) - Date.parse(iso)) / 3_600_000);
+/** The answer's true capture age, from the API's own `age_ms` when it carries one, otherwise from `captured_at` — never "now". */
+function age(r: ScanEngineResult, at: string): string {
+  if (!r.captured_at && r.age_ms === undefined) return "";
+  const ms = r.age_ms ?? Date.parse(at) - Date.parse(r.captured_at!);
+  const h = Math.round(ms / 3_600_000);
   return h <= 0 ? "under an hour old" : `${h}h old`;
+}
+
+const scanPrice = TOOL_SCHEDULE.find((t) => t.key === "visibility_scan")!.parts[0]!.credits;
+
+/** What a scan cost, as the API settled it. `null` is "not final yet", never 0 (FR-SCAN-01f). */
+export function ScanMoney({ credits, settled = true }: { credits: { charged: number | null; refunded: number | null }; settled?: boolean }) {
+  if (!settled || credits.charged === null) return <p className="text-xs/inherit text-fg-2">The final charge is not settled yet. Reopen this run from History to see it.</p>;
+  if (credits.charged === 0 && (credits.refunded ?? 0) > 0) return <p className="text-ui font-medium text-ok">Refunded in full — {priceLabel(credits.refunded!)}. Nothing was captured, so nothing was charged.</p>;
+  if ((credits.refunded ?? 0) > 0) return <p className="text-xs/inherit text-fg-2">Charged {priceLabel(credits.charged)}; {priceLabel(credits.refunded!)} refunded.</p>;
+  return <p className="text-xs/inherit text-fg-2">Charged {priceLabel(credits.charged)}.</p>;
 }
 
 /** One engine's answer, as it streams in or as stored (FR-SCAN-01b/c). */
@@ -31,7 +43,7 @@ export function EngineRow({ r, at }: { r: ScanEngineResult; at: string }) {
       <li className="flex items-center gap-3 px-3 py-2 text-ui">
         <span className="w-28 font-medium text-fg">{engineLabel(r.engine)}</span>
         <span className="inline-flex items-center gap-1 text-critical">
-          <Icon name="alert" size={12} /> no answer — {r.error?.replace(/_/g, " ")}
+          <Icon name="alert" size={12} /> no answer — {r.error?.includes(" ") ? r.error : r.error?.replace(/_/g, " ")}
         </span>
       </li>
     );
@@ -41,7 +53,7 @@ export function EngineRow({ r, at }: { r: ScanEngineResult; at: string }) {
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} className="text-muted" />
         <span className="w-28 font-medium text-fg">{engineLabel(r.engine)}</span>
         <span className="text-xs/inherit text-muted">
-          {r.cache_layer === "live" ? "live" : `cached ${age(r.captured_at, at)}`} · {r.latency_ms !== null && r.latency_ms < 1000 ? `${r.latency_ms}ms` : `${((r.latency_ms ?? 0) / 1000).toFixed(1)}s`}
+          {r.cache_layer === "live" ? "live" : `cached ${age(r, at)}`} · {r.latency_ms !== null && r.latency_ms < 1000 ? `${r.latency_ms}ms` : `${((r.latency_ms ?? 0) / 1000).toFixed(1)}s`}
         </span>
         <span className="tnum text-fg-2">{r.brand_present ? `rank #${r.rank_position}` : "not named"}</span>
         <span className="tnum text-fg-2">SoV {approx(r.sov)}</span>
@@ -59,8 +71,8 @@ export function EngineRow({ r, at }: { r: ScanEngineResult; at: string }) {
             {r.citations.map((c, i) => (
               <Fragment key={c.slot}>
                 {i > 0 && " · "}
-                {c.slot} {c.domain}
-                {c.is_owned && <span className="text-ok"> (owned)</span>}
+                {c.slot} {c.domain ?? "source unknown"}
+                {c.is_owned === true && <span className="text-ok"> (owned)</span>}
               </Fragment>
             ))}
           </p>
@@ -79,7 +91,7 @@ export function Aggregate({ a }: { a: ScanAggregate }) {
       </div>
       <div>
         <p className="text-2xs text-muted">Present</p>
-        <p className="font-semibold text-fg">{a.brand_present ? "yes" : "no"}</p>
+        <p className="font-semibold text-fg">{a.brand_present === null ? "—" : a.brand_present ? "yes" : "no"}</p>
       </div>
       <div>
         <p className="text-2xs text-muted">Best rank</p>
@@ -92,7 +104,7 @@ export function Aggregate({ a }: { a: ScanAggregate }) {
       <div>
         <p className="text-2xs text-muted">Citations</p>
         <p className="tnum font-semibold text-fg">
-          {a.citation_count} <span className="font-normal text-muted">({a.owned_citation_count} owned)</span>
+          {a.citation_count ?? "—"} <span className="font-normal text-muted">({a.owned_citation_count ?? "—"} owned)</span>
         </p>
       </div>
       <div>
@@ -107,13 +119,14 @@ function ConvertBox({ run, text }: { run: ToolRunDetail; text: string }) {
   const [open, setOpen] = useState(false);
   const r = run.result as Extract<ToolResult, { prefill: unknown }>;
   if (run.converted_project_id) return <p className="text-ui text-ok">Converted into a tracking project.</p>;
+  if (run.status === "failed") return null;
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary-soft bg-primary-soft/40 px-4 py-3 text-ui">
       <p className="min-w-0 flex-1 text-fg">{text}</p>
       <Button size="sm" variant="primary" onClick={() => setOpen(true)}>
         Convert into a tracking project <Icon name="arrowRight" size={12} />
       </Button>
-      <ConvertModal open={open} onOpenChange={setOpen} runId={run.tool_run_id} prefill={r.prefill} />
+      <ConvertModal open={open} onOpenChange={setOpen} runId={run.tool_run_id} toolKey={run.tool_key} prefill={r.prefill} />
     </div>
   );
 }
@@ -126,7 +139,11 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
       <header className="flex flex-wrap items-center gap-2 text-xs/inherit text-muted">
         <span className="text-ui font-semibold text-fg">Result</span>
         <span>· {fmtDateTime(run.created_at, tz)}</span>
-        <span>· charged {priceLabel(run.credits_charged)}</span>
+        {r.tool_key === "visibility_scan" && run.credits_charged === 0 && run.status === "failed" ? (
+          <ScanMoney credits={{ charged: 0, refunded: scanPrice }} />
+        ) : (
+          <span>· charged {priceLabel(run.credits_charged)}</span>
+        )}
         {run.status === "partial" && <Badge tone="warn">partial</Badge>}
         <span className="ml-auto">
           <NotTracked />
@@ -146,6 +163,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
             ))}
           </ul>
           <Notes notes={run.notes} />
+          <p className="text-xs/inherit text-fg-2">{METRIC_COPY.scan_vs_tracked}</p>
           <ConvertBox run={run} text={`Track ${r.brand} properly: scheduled answers on your plan's engines, trends, AUX, displacement and tasks — 0 credits once set up.`} />
         </>
       )}
@@ -264,7 +282,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
           )}
           {r.raw_vs_rendered && (
             <p className="tnum text-xs/inherit text-fg-2">
-              Raw HTML {r.raw_vs_rendered.raw_tokens} tokens · rendered {r.raw_vs_rendered.rendered_tokens} tokens — {fmtPct(1 - r.raw_vs_rendered.raw_tokens / r.raw_vs_rendered.rendered_tokens)} visible only after JavaScript
+              Raw HTML {fmtInt(r.raw_vs_rendered.raw_tokens)} tokens · rendered {fmtInt(r.raw_vs_rendered.rendered_tokens)} tokens — {fmtPct(1 - r.raw_vs_rendered.raw_tokens / r.raw_vs_rendered.rendered_tokens)} visible only after JavaScript
             </p>
           )}
           {r.excluded_rules.length > 0 && <p className="rounded-md bg-warn-bg px-3 py-2 text-xs/inherit text-warn">Not run without verification: {r.excluded_rules.map((x) => `${x.rule_code} ${x.title}`).join(" · ")}</p>}

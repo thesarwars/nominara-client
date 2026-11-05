@@ -41,7 +41,6 @@ export const DEMO_SERVED_ROUTES: readonly DemoServedRoute[] = [
   { method: "POST", path: "/v1/projects/{id}/attribution/config", screen: ATTRIBUTION, why: `Attribution setup: ${NOT_SERVED}.` },
   { method: "DELETE", path: "/v1/projects/{id}/attribution/config", screen: ATTRIBUTION, why: `Attribution setup: ${NOT_SERVED}.` },
   { method: "GET", path: "/v1/projects/{id}/attribution", screen: ATTRIBUTION, why: `Attribution report: ${NOT_SERVED}.` },
-  { method: "POST", path: "/v1/tools/visibility-scan", screen: TOOLS_PAGE, why: `Visibility Scan (streamed): ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/prompt-research/run", screen: TOOLS_PAGE, why: `Prompt Research run (streamed): ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/prompt-research/discover", screen: TOOLS_PAGE, why: `Prompt Research: ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/prompt-research/keep", screen: TOOLS_PAGE, why: `Prompt Research: ${NOT_SERVED}.` },

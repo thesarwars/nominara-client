@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult } from "./contract";
+import type { ApiResult, ApiToolRun, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, VisibilityScanEstimate } from "./contract";
 import type { CompareResult, ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -24,6 +24,11 @@ export async function getToolRun(id: string): Promise<ApiResult<ToolRunDetail>> 
 
 export async function pinToolRun(id: string, pinned: boolean): Promise<ApiResult<ToolRun>> {
   return mapData(await settle<ApiToolRun>((await client()).PATCH("/v1/tools/runs/{id}", { ...params({ id }), body: { pinned } })), toolRunView);
+}
+
+/** The free paired estimate (NFR-API-11): the flat price, the engines it will use (no picker), the wallet before and after. */
+export async function estimateVisibilityScan(): Promise<ApiResult<VisibilityScanEstimate>> {
+  return settle((await client()).GET("/v1/tools/visibility-scan/estimate"));
 }
 
 export async function discoverPrompts(topic: string, brand: string | null): Promise<ApiResult<ToolRunDetail>> {

@@ -1,9 +1,10 @@
 /** DEMO ONLY. The Tools resource family (api-specification §3 Tools, §9 SSE contract). */
 import type { ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
 import { available, debit, json, jsonPage, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { engineLabel } from "@/lib/engines";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { state, type DemoWorkspace } from "../state";
-import { aggregate, auditTool, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
+import { aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auditTool, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
 
 const enc = new TextEncoder();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -17,7 +18,7 @@ function guard(ctx: Ctx, ws: DemoWorkspace, credits: number, captureBacked: bool
   const key = `${ws.id}|${today()}`;
   if (captureBacked && typeof cap === "number" && (state().dailyLookups.get(key) ?? 0) >= cap) {
     const t = new Date();
-    return problem(429, "daily_limit_reached", `You've used all ${cap} scans for today. Resets at midnight UTC.`, { limit: cap, resets_at: new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1)).toISOString(), note: "Buying credits does not lift the daily cap." });
+    return problem(429, "daily_limit_reached", `You've used all ${cap} scans for today. Resets at midnight UTC.`, { action_code: "lookup", used: cap, limit: cap, resets_at: new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1)).toISOString(), note: "Buying credits does not lift the daily cap." });
   }
   const w = state().wallets.get(ws.id)!;
   if (available(w) < credits) return problem(402, "insufficient_credits", `This needs ${credits} credits. Your wallet has ${available(w)} available.`, { required: credits, available: available(w), packs: CREDIT_PACKS }, { kind: "purchase_credits", url: "/settings/billing" });
@@ -36,33 +37,53 @@ function sse(run: (send: (event: string, data: unknown) => void) => Promise<void
 }
 
 /** Reserve → stream → commit; a run that captured nothing releases the hold and is not charged. */
-function streamed(ws: DemoWorkspace, credits: number, action: string, emit: (send: (e: string, d: unknown) => void, id: string) => Promise<{ captured: boolean; detail: () => ToolRunDetail; final: Record<string, unknown> }>, engines: string[]) {
+function streamed(ws: DemoWorkspace, credits: number, action: string, emit: (send: (e: string, d: unknown) => void, id: string) => Promise<{ captured: boolean; storeFailed?: boolean; detail: () => ToolRunDetail; final: Record<string, unknown> }>, engines: string[]) {
   const w = state().wallets.get(ws.id)!;
   w.reserved += credits;
   ledger(ws.id, { entry_type: "reserve", action_code: action, credits: -credits, reference_type: "tool_run" });
   const id = crypto.randomUUID();
   return sse(async (send) => {
-    send("scan.accepted", { tool_run_id: id, engines, credits: { reserved: credits, rate: "flat", available_after: available(w) } });
+    send("scan.accepted", { tool_run_id: id, engines, credits: { reserved: credits, rate: "flat", available_after: available(w) }, one_sample_per_engine: true, sample_statement: SCAN_SAMPLE_STATEMENT });
     const r = await emit(send, id);
     w.reserved -= credits;
     if (r.captured) debit(ws.id, credits, action, null, "tool_run");
     else ledger(ws.id, { entry_type: "release", action_code: action, credits, reference_type: "tool_run", reason: "nothing_captured" });
-    const d = r.captured ? r.detail() : null;
-    send("scan.completed", { tool_run_id: d?.tool_run_id ?? id, ...r.final, charged: r.captured ? credits : 0 });
+    const d = r.captured || r.storeFailed ? r.detail() : null;
+    // A scan's terminal event carries its own `credits` block (the wire shape); the prompt-research run keeps the flat `charged`.
+    send("scan.completed", { tool_run_id: d?.tool_run_id ?? id, ...r.final, ...("credits" in r.final ? {} : { charged: r.captured ? credits : 0 }) });
   }, walletHeaders(ws.id));
 }
 
 export const toolRoutes: Route[] = [
   [
+    "GET",
+    /^\/v1\/tools\/visibility-scan\/estimate$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx)!;
+      const credits = price.scan();
+      const have = available(state().wallets.get(ws.id)!);
+      return json({
+        tool_key: "visibility_scan",
+        credits,
+        rate: "flat",
+        engines: toolEngines(ws.plan).map((e) => ({ engine_key: e, display_name: engineLabel(e) })),
+        engines_selectable: false,
+        sample_statement: SCAN_SAMPLE_STATEMENT,
+        wallet: { available: have, available_after: have - credits, shortfall: Math.max(0, credits - have) },
+        consumes: { project_slots: 0, prompt_slots: 0, scheduled_envelope: false },
+      });
+    },
+  ],
+  [
     "POST",
     /^\/v1\/tools\/visibility-scan$/,
     (ctx) => {
       const ws = workspaceOf(ctx)!;
-      const b = ctx.body as { brand_name?: string; url?: string | null; query_text?: string };
+      const b = ctx.body as { brand_name?: string; brand_url?: string | null; query_text?: string; competitors?: string[] };
       if (!b.brand_name?.trim() || !b.query_text?.trim()) return problem(400, "validation_failed", "Enter a brand and a question.");
       const brand = b.brand_name.trim();
       const query = b.query_text.trim();
-      const url = b.url?.trim() || null;
+      const url = b.brand_url?.trim() || null;
       const credits = price.scan();
       const blocked = guard(ctx, ws, credits, true);
       if (blocked) return blocked;
@@ -75,19 +96,22 @@ export const toolRoutes: Route[] = [
         async (send, id) => {
           const t0 = Date.now();
           const rows: ScanEngineResult[] = engines.map((e) => scanEngine(brand, url, query, e, variant));
-          for (const row of [...rows].sort((a, c) => (a.latency_ms ?? 9e9) - (c.latency_ms ?? 9e9))) {
+          // Only answered engines stream; a failed one is named in the terminal event's `engine_failures`, as the API does.
+          for (const row of [...rows].filter((x) => x.status === "ok").sort((a, c) => (a.latency_ms ?? 9e9) - (c.latency_ms ?? 9e9))) {
             await sleep(row.cache_layer === "l1" ? 150 : 700);
-            send("scan.engine_result", row);
+            send("scan.engine_result", wireEngine(row));
           }
           const agg = aggregate(rows);
           const prefill = prefillFor(brand, url, [query], query);
           // The engines answer in parallel: the run lasts as long as the slowest one.
           const duration = Math.max(0, ...rows.map((x) => x.latency_ms ?? 0)) || Date.now() - t0;
           const result: ToolResult = { tool_key: "visibility_scan", brand, url, query, engines: rows, aggregate: agg, duration_ms: duration, prefill };
+          const captured = agg.engines_succeeded.length > 0;
           return {
-            captured: agg.engines_succeeded.length > 0,
-            detail: () => store(ws, { tool_key: "visibility_scan", title: `Visibility Scan — ${brand} · “${query}”`, status: agg.engines_failed.length ? "partial" : "completed", credits_charged: credits, brand, input_key: `${brand}|${query}`.toLowerCase() }, { engines, notes: notesFor(result), result }, id),
-            final: { status: agg.engines_succeeded.length === 0 ? "failed" : agg.engines_failed.length ? "partial" : "completed", duration_ms: duration, aggregate: agg, convert_cta: { prefill } },
+            captured,
+            storeFailed: true,
+            detail: () => store(ws, { tool_key: "visibility_scan", title: `Visibility Scan — ${brand} · “${query}”`, status: !captured ? "failed" : agg.engines_failed.length ? "partial" : "completed", credits_charged: captured ? credits : 0, brand, input_key: `${brand}|${query}`.toLowerCase() }, { engines, notes: notesFor(result), result }, id),
+            final: wireCompleted(id, rows, agg, duration, credits, prefill),
           };
         },
         engines,

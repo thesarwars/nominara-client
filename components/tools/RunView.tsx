@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { unwrap } from "@/lib/api/errors";
 import { getToolRun, pinToolRun } from "@/lib/api/tools";
+import { fmtDateTime } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -51,6 +52,7 @@ export function RunView({ id }: { id: string }) {
             <section aria-label="Result removed" className="space-y-1 rounded-lg border border-line bg-surface p-4 text-ui">
               <p className="font-semibold text-fg">The stored result has expired</p>
               <p className="text-fg-2">{run.data.expired.summary}</p>
+              <p className="text-xs/inherit text-muted">Removed {fmtDateTime(run.data.expired.removed_at, tz)}. The headline figures stay on the timeline.</p>
             </section>
           ) : (
             <RunResult run={run.data} tz={tz} />

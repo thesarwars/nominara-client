@@ -1,66 +1,88 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { Problem } from "@/lib/api/contract";
+import { unwrap } from "@/lib/api/errors";
 import type { DailyLookups, ScanAggregate, ScanEngineResult, ToolRunDetail } from "@/lib/api/pending";
-import { getToolRun } from "@/lib/api/tools";
+import { estimateVisibilityScan, getToolRun } from "@/lib/api/tools";
 import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
-import { engineLabel, TOOLS_ENGINE_ORDER } from "@/lib/engines";
+import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { entNumber, useWorkspaceTimezone } from "@/lib/session";
+import { useWorkspaceTimezone } from "@/lib/session";
+import { aggregateView, failedEngineView, scanEngineView, type WireScanCompleted, type WireScanEngine } from "@/lib/tools/scan-wire";
 import { streamTool } from "@/lib/tools/sse";
+import { METRIC_COPY } from "@/lib/copy/metrics";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { Aggregate, EngineRow, RunResult } from "./RunResult";
+import { ErrorState, Skeleton } from "@/components/ui/States";
+import { Aggregate, EngineRow, RunResult, ScanMoney } from "./RunResult";
 import { NotTracked, Refusal, ToolHeader } from "./shared";
 
 const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none";
 
+/** Competitor hints: comma- or line-separated, trimmed, empty dropped. The API takes up to 10, 120 characters each. */
+const hints = (raw: string) => raw.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+
 /** Visibility Scan — /tools/visibility-scan (FR-SCAN-01a…j): one question, asked once, streamed per engine. */
 export function VisibilityScan() {
   const qc = useQueryClient();
-  const { ws, ents, wallet } = useShell();
+  const { ws, wallet } = useShell();
   const tz = useWorkspaceTimezone();
   const [brand, setBrand] = useState("");
   const [url, setUrl] = useState("");
   const [query, setQuery] = useState("");
+  const [competitors, setCompetitors] = useState("");
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<ScanEngineResult[]>([]);
   const [agg, setAgg] = useState<ScanAggregate | null>(null);
+  const [completed, setCompleted] = useState<WireScanCompleted | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [done, setDone] = useState<ToolRunDetail | null>(null);
   const [startedAt, setStartedAt] = useState("");
   const abort = useRef<AbortController | null>(null);
 
-  const price = TOOL_SCHEDULE.find((t) => t.key === "visibility_scan")!.parts[0]!.credits;
-  const engines = TOOLS_ENGINE_ORDER.slice(0, entNumber(ents.data, "tools.engine_set") ?? 0);
-  const available = wallet.data?.available ?? null;
+  // The price and the engine set come from the API's free estimate (NFR-API-11), never from a constant: a plan whose engines cannot capture yet says so.
+  const est = useQuery({ queryKey: qk.scanEstimate(ws ?? ""), queryFn: async () => unwrap(await estimateVisibilityScan()), enabled: !!ws, staleTime: 30_000 });
+  const price = est.data?.credits ?? TOOL_SCHEDULE.find((t) => t.key === "visibility_scan")!.parts[0]!.credits;
+  const engines = est.data?.engines ?? [];
+  const noEngine = est.isSuccess && engines.length === 0;
+  const available = wallet.data?.available ?? est.data?.wallet.available ?? null;
   const daily = (wallet.data as { daily_lookups?: DailyLookups | null } | undefined)?.daily_lookups ?? null;
   const short = available !== null && available < price;
+  const ready = est.isSuccess && !noEngine;
 
   const run = async () => {
     setBusy(true);
     setRows([]);
     setAgg(null);
+    setCompleted(null);
     setProblem(null);
     setDone(null);
     setStartedAt(new Date().toISOString());
     abort.current = new AbortController();
     let runId: string | null = null;
+    const landed: ScanEngineResult[] = [];
+    const names = hints(competitors);
     const r = await streamTool(
       "visibility-scan",
-      { brand_name: brand.trim(), url: url.trim() || null, query_text: query.trim() },
+      { brand_name: brand.trim(), ...(url.trim() ? { brand_url: url.trim() } : {}), query_text: query.trim(), ...(names.length ? { competitors: names } : {}) },
       price,
       (e) => {
-        if (e.event === "scan.engine_result") setRows((x) => [...x, e.data as ScanEngineResult]);
+        if (e.event === "scan.engine_result") {
+          const row = scanEngineView(e.data as WireScanEngine);
+          landed.push(row);
+          setRows((x) => [...x, row]);
+        }
         if (e.event === "scan.completed") {
-          const d = e.data as { tool_run_id: string; aggregate?: ScanAggregate };
+          const d = e.data as WireScanCompleted;
           runId = d.tool_run_id;
-          if (d.aggregate) setAgg(d.aggregate);
+          setCompleted(d);
+          setRows((x) => [...x, ...d.engine_failures.filter((f) => !x.some((y) => y.engine === f.engine)).map(failedEngineView)]);
+          setAgg(aggregateView(d.aggregate, landed));
         }
       },
       abort.current.signal,
@@ -72,6 +94,7 @@ export function VisibilityScan() {
     }
     if (ws) {
       qc.invalidateQueries({ queryKey: qk.wallet(ws) });
+      qc.invalidateQueries({ queryKey: qk.scanEstimate(ws) });
       qc.invalidateQueries({ queryKey: qk.toolRuns(ws) });
     }
     setBusy(false);
@@ -101,16 +124,28 @@ export function VisibilityScan() {
           <span className="mb-1 block text-fg-2">Conversational query</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)} required maxLength={300} placeholder="best subscription billing engine for SaaS" className={input} />
         </label>
-        <p className="text-xs/inherit text-fg-2">
-          Engines: {engines.map((e) => engineLabel(e)).join(" · ")} <span className="text-muted">(your plan&apos;s set — there is no picker)</span>
-        </p>
+        <label className="block text-ui">
+          <span className="mb-1 block text-fg-2">Competitors (optional, comma-separated — up to 10)</span>
+          <input value={competitors} onChange={(e) => setCompetitors(e.target.value)} placeholder="Chargebee, Recurly" className={input} />
+        </label>
+        {est.isPending ? (
+          <Skeleton className="h-4 w-64" />
+        ) : est.isError ? (
+          <ErrorState message="The scan's price and engines could not be loaded, so nothing can be run yet." onRetry={() => est.refetch()} />
+        ) : noEngine ? (
+          <p className="text-xs/inherit text-fg-2">No engine on your plan can capture a Visibility Scan yet. You are not charged and nothing is run.</p>
+        ) : (
+          <p className="text-xs/inherit text-fg-2">
+            Engines: {engines.map((e) => engineLabel(e.engine_key, e.display_name)).join(" · ")} <span className="text-muted">(your plan&apos;s set — there is no picker)</span>
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="primary" disabled={busy || short || !brand.trim() || !query.trim()}>
+          <Button type="submit" variant="primary" disabled={busy || short || !ready || !brand.trim() || !query.trim()}>
             <Icon name="play" size={13} /> {busy ? "Scanning…" : `Run Visibility Scan — ${priceLabel(price)}`}
           </Button>
           <span className="text-xs/inherit text-muted">
-            {available !== null && `${fmtInt(available)} available this cycle`}
-            {daily && ` · today ${daily.used} of ${daily.limit} scans (shared by every capture-backed tool)`} · scheduled tracking: unaffected
+            Credits: {available !== null ? `${fmtInt(available)} available this cycle` : "balance unavailable"}
+            {daily && ` · Daily scans: ${daily.used} of ${daily.limit}, shared by every capture-backed tool`} · {METRIC_COPY.scheduled_tracking_continues}
           </span>
         </div>
         {short && (
@@ -119,12 +154,12 @@ export function VisibilityScan() {
             <Link href="/settings/billing" className="font-medium text-primary-ink hover:underline">
               Buy a credit pack
             </Link>{" "}
-            — scheduled tracking is unaffected.
+            — {METRIC_COPY.scheduled_tracking_continues.toLowerCase()}
           </p>
         )}
       </form>
 
-      {problem && <Refusal problem={problem} tz={tz} />}
+      {problem && <Refusal problem={problem} tz={tz} counters={{ available, daily: daily ?? undefined }} />}
 
       {done ? (
         <RunResult run={done} tz={tz} />
@@ -140,26 +175,29 @@ export function VisibilityScan() {
                 <NotTracked />
               </span>
             </header>
-            {agg && <Aggregate a={agg} />}
+            {completed && <ScanMoney credits={completed.credits} settled={completed.settled} />}
+            {agg && completed && <Aggregate a={agg} />}
             <ul className="divide-y divide-line rounded-md border border-line">
               {rows.map((r) => (
                 <EngineRow key={r.engine} r={r} at={startedAt} />
               ))}
-              {engines
-                .filter((e) => !rows.some((r) => r.engine === e))
-                .map((e) => (
-                  <li key={e} className="flex items-center gap-3 px-3 py-2 text-ui text-muted">
-                    <span className="w-28 font-medium text-fg-2">{engineLabel(e)}</span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="size-1.5 animate-pulse rounded-full bg-primary" /> asking…
-                    </span>
-                  </li>
-                ))}
+              {!completed &&
+                engines
+                  .filter((e) => !rows.some((r) => r.engine === e.engine_key))
+                  .map((e) => (
+                    <li key={e.engine_key} className="flex items-center gap-3 px-3 py-2 text-ui text-muted">
+                      <span className="w-28 font-medium text-fg-2">{engineLabel(e.engine_key, e.display_name)}</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="size-1.5 animate-pulse rounded-full bg-primary" /> asking…
+                      </span>
+                    </li>
+                  ))}
             </ul>
+            {completed && <p className="text-xs/inherit text-fg-2">{completed.sample_statement}</p>}
           </section>
         )
       )}
-      {done === null && !busy && rows.length === 0 && !problem && <p className="text-xs/inherit text-muted">One sample per engine. Results are saved to your history and reopening them is free.</p>}
+      {done === null && !busy && rows.length === 0 && !problem && <p className="text-xs/inherit text-muted">Results are saved to your history and reopening them is free.</p>}
     </div>
   );
 }

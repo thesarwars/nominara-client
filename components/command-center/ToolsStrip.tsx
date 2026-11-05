@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Entitlements } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
-import { priceLabel, TOOL_SCHEDULE, type ToolPrice } from "@/lib/credits/schedule";
+import { priceLabel, TOOL_GROUPS, TOOL_SCHEDULE, type ToolPrice } from "@/lib/credits/schedule";
 import { fmtInt } from "@/lib/format";
 import { minPlanFor, PLAN_NAME, type Tier } from "@/lib/plans/snapshot";
 import { ent } from "@/lib/session";
@@ -24,7 +24,36 @@ export function toolGate(t: ToolPrice, ents: Entitlements | undefined, unlock: U
  * The six tools with their cost ON the tile — including those that cost nothing, which say "free",
  * never blank (FR-DASH-08). Tools never touch scheduled tracking (FR-CRD-23).
  */
-export function ToolsStrip({ available, ents, tools = TOOL_SCHEDULE, unlockPlan = lowestPlanGranting }: { available: number | null; ents?: Entitlements; tools?: readonly ToolPrice[]; unlockPlan?: Unlock }) {
+export function ToolsStrip({ available, ents, tools = TOOL_SCHEDULE, unlockPlan = lowestPlanGranting, variant = "strip" }: { available: number | null; ents?: Entitlements; tools?: readonly ToolPrice[]; unlockPlan?: Unlock; variant?: "strip" | "launcher" }) {
+  const tile = (t: ToolPrice) => {
+    const gate = toolGate(t, ents, unlockPlan);
+    const body = (
+      <>
+        <span className="text-ui font-medium text-fg">{t.name}</span>
+        {t.parts.map((p, i) => (
+          <span key={i} className="tnum block text-xs/inherit text-muted">
+            {p.scope ? `${p.scope}: ` : ""}
+            {priceLabel(p.credits)}
+            {p.unit && p.credits > 0 ? ` per ${p.unit}` : ""}
+          </span>
+        ))}
+      </>
+    );
+    return (
+      <li key={t.key}>
+        {gate.disabled ? (
+          <div aria-disabled="true" className="flex h-full flex-col gap-1 rounded-md border border-dashed border-line bg-surface-2 p-3 text-subtle">
+            {body}
+            <span className="text-2xs text-muted">{gate.plan ? `Requires the ${PLAN_NAME[gate.plan]} plan` : "Not available on your plan"}</span>
+          </div>
+        ) : (
+          <Link href={t.href} className="flex h-full flex-col gap-1 rounded-md border border-line p-3 hover:border-line-strong hover:bg-surface-2">
+            {body}
+          </Link>
+        )}
+      </li>
+    );
+  };
   return (
     <section aria-labelledby="tools-h" className="rounded-lg border border-line bg-surface">
       <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
@@ -43,38 +72,30 @@ export function ToolsStrip({ available, ents, tools = TOOL_SCHEDULE, unlockPlan 
           All tools <Icon name="arrowRight" size={12} />
         </Link>
       </header>
-      <ul className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {tools.map((t) => {
-          const gate = toolGate(t, ents, unlockPlan);
-          const body = (
-            <>
-              <span className="text-ui font-medium text-fg">{t.name}</span>
-              {t.parts.map((p, i) => (
-                <span key={i} className="tnum block text-xs/inherit text-muted">
-                  {p.scope ? `${p.scope}: ` : ""}
-                  {priceLabel(p.credits)}
-                  {p.unit && p.credits > 0 ? ` per ${p.unit}` : ""}
-                </span>
-              ))}
-            </>
-          );
-          return (
-            <li key={t.key}>
-              {gate.disabled ? (
-                <div aria-disabled="true" className="flex h-full flex-col gap-1 rounded-md border border-dashed border-line bg-surface-2 p-3 text-subtle">
-                  {body}
-                  <span className="text-2xs text-muted">{gate.plan ? `Requires the ${PLAN_NAME[gate.plan]} plan` : "Not available on your plan"}</span>
-                </div>
-              ) : (
-                <Link href={t.href} className="flex h-full flex-col gap-1 rounded-md border border-line p-3 hover:border-line-strong hover:bg-surface-2">
-                  {body}
-                </Link>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <p className="sr-only">{METRIC_COPY.tools_not_tracked}</p>
+      {variant === "launcher" ? (
+        <div className="space-y-4 p-4">
+          {TOOL_GROUPS.map((g, gi) => {
+            const members = g.tools.flatMap((k) => tools.filter((t) => t.key === k));
+            return (
+              <div key={g.title} role="group" aria-labelledby={`tools-g-${gi}`} className="space-y-2">
+                <h3 id={`tools-g-${gi}`} className="text-xs/inherit font-semibold text-fg-2">
+                  {g.title}
+                </h3>
+                <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{members.map((t) => tile(t))}</ul>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <ul className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">{tools.map((t) => tile(t))}</ul>
+      )}
+      {variant === "launcher" ? (
+        <p className="border-t border-line px-4 py-3 text-ui text-fg-2">
+          <span>{METRIC_COPY.tools_not_tracked}</span> <span>{METRIC_COPY.scheduled_tracking_continues}</span>
+        </p>
+      ) : (
+        <p className="sr-only">{METRIC_COPY.tools_not_tracked}</p>
+      )}
     </section>
   );
 }

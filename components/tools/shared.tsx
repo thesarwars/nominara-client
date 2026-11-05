@@ -70,8 +70,8 @@ export function Excerpt({ text }: { text: string }) {
  * The in-place remedy for a refused run: insufficient credits shows the split and both packs; the
  * daily cap says when it resets and that buying credits will not lift it (FR-SCAN-01i/j).
  */
-export function Refusal({ problem, tz }: { problem: Problem; tz: string }) {
-  const d = (problem.details ?? {}) as { required?: number; available?: number; packs?: { key: string; credits: number; price_usd: string }[]; resets_at?: string; recomputed?: number };
+export function Refusal({ problem, tz, counters }: { problem: Problem; tz: string; counters?: { available: number | null; daily?: { used: number; limit: number } } }) {
+  const d = (problem.details ?? {}) as { required?: number; available?: number; packs?: { key: string; credits: number; price_usd: string }[]; resets_at?: string; recomputed?: number; used?: number; limit?: number };
   if (problem.code === "insufficient_credits")
     return (
       <div role="alert" className="space-y-2 rounded-md border border-line p-3 text-ui">
@@ -90,18 +90,29 @@ export function Refusal({ problem, tz }: { problem: Problem; tz: string }) {
         <p className="text-xs/inherit text-muted">{METRIC_COPY.scheduled_tracking_continues}</p>
       </div>
     );
-  if (problem.code === "daily_limit_reached")
+  if (problem.code === "daily_limit_reached") {
+    const used = d.used ?? counters?.daily?.used;
+    const limit = d.limit ?? counters?.daily?.limit;
     return (
-      <div role="alert" className="space-y-1 rounded-md border border-line p-3 text-ui">
+      <div role="alert" className="space-y-2 rounded-md border border-line p-3 text-ui">
         <p className="font-medium text-fg">{problem.message}</p>
+        <ul className="space-y-1 text-xs/inherit text-fg-2">
+          <li>
+            <span className="font-medium text-fg">Daily scans</span>: {used !== undefined && limit !== undefined ? `${fmtInt(used)} of ${fmtInt(limit)} used today` : "limit reached"}. Resets {fmtDateTime(d.resets_at ?? null, tz)}.
+          </li>
+          <li>
+            <span className="font-medium text-fg">Credits</span>: {counters?.available != null ? `${fmtInt(counters.available)} available` : "balance shown on your billing page"} — a separate limit.
+          </li>
+        </ul>
         <p className="text-xs/inherit text-fg-2">
-          Resets {fmtDateTime(d.resets_at ?? null, tz)}. The daily limit is shared by every capture-backed tool, and buying credits does not lift it.{" "}
+          The daily limit is shared by every capture-backed tool, and buying credits will not lift it.{" "}
           <Link href="/settings/plan" className="text-primary-ink hover:underline">
             Compare plans
           </Link>
         </p>
       </div>
     );
+  }
   return (
     <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-ui text-critical">
       {problemMessage(problem)}

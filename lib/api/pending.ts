@@ -161,6 +161,9 @@ export interface ToolRun {
   /** Pending fields on the timeline row: the brand searched and the normalised input key Compare Runs matches on. */
   brand?: string | null;
   input_key?: string;
+  /** Set when retention removed the stored result; the row keeps its headline figures (STORY-078). */
+  expired?: { removed_at: string; summary: string } | null;
+  headline?: { sov_estimate: number | null; citation_count: number | null; aux_score: number | null; entities_found: number | null; pages_scanned: number | null } | null;
 }
 
 export interface Fingerprint {
@@ -341,16 +344,19 @@ export interface ScanEngineResult {
   rank_position: number | null;
   sov: number | null;
   sentiment: { label: "positive" | "neutral" | "negative"; score: number } | null;
-  citations: { slot: number; domain: string; is_owned: boolean }[];
+  /** `domain` / `is_owned` are null when the engine returned a redirect wrapper whose real host is unknown: not foreign, not owned. */
+  citations: { slot: number; domain: string | null; is_owned: boolean | null }[];
   excerpt: string | null;
+  /** How old the answer is when it came from cache, from the stored capture time. 0 for a live capture. */
+  age_ms?: number;
 }
 
 export interface ScanAggregate {
   sov_estimate: number | null;
-  citation_count: number;
-  owned_citation_count: number;
+  citation_count: number | null;
+  owned_citation_count: number | null;
   sentiment_label: "positive" | "neutral" | "negative" | null;
-  brand_present: boolean;
+  brand_present: boolean | null;
   best_rank: number | null;
   top_domains: string[];
   engines_succeeded: string[];

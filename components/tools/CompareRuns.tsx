@@ -97,11 +97,11 @@ export function CompareRuns() {
         </div>
         {!runs.isLoading && comparable.length === 0 && (
           <p className="text-fg-2">
-            No two runs of the same {tool === "visibility_scan" ? "scan" : "audit"} yet. Run it again to compare —{" "}
+            You need two saved results of the same {tool === "visibility_scan" ? "scan" : "audit"} to compare, and there is not one pair yet.{" "}
             <Link href={scanPrice.href} className="font-medium text-primary-ink hover:underline">
-              {scanPrice.name}, {scanPrice.parts.map((p) => priceLabel(p.credits)).join(" or ")}
-            </Link>
-            .
+              Run it again — {scanPrice.parts.map((p) => priceLabel(p.credits)).join(" or ")}
+            </Link>{" "}
+            at its normal price, then compare — comparing itself is free.
           </p>
         )}
       </section>

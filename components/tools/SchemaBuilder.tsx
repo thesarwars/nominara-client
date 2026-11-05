@@ -99,9 +99,17 @@ export function SchemaBuilder() {
               Paste JSON-LD — checked in your browser, nothing is sent
             </label>
             <textarea id="paste" value={paste} onChange={(e) => setPaste(e.target.value)} spellCheck={false} className={`${input} h-56 py-2 font-mono text-xs/inherit`} />
-            <Button size="sm" variant="primary" onClick={() => setChecked(check(paste))} disabled={!paste.trim()}>
-              Check — free
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="primary" onClick={() => setChecked(check(paste))} disabled={!paste.trim()}>
+                Check — free
+              </Button>
+              <Button size="sm" disabled aria-describedby="contradiction-why">
+                Run contradiction check
+              </Button>
+            </div>
+            <p id="contradiction-why" className="text-2xs text-muted">
+              Unavailable for pasted markup: the contradiction check compares markup with a page an audit in this workspace already fetched, and pasted markup has no page to compare with.
+            </p>
             {checked &&
               (checked.length === 0 ? (
                 <p className="flex items-center gap-1.5 text-ui text-ok">
