@@ -12,7 +12,7 @@ import type { Task } from "@/lib/api/pending";
 const TASK: Task = {
   task_id: "t1", project_id: "p1", short_ref: "T-1", title: "Fix the thing", status: "todo", severity: null, kind: "content", impact_score: 5, effort: null, rule_code: null,
   source: { type: "manual", label: "Added by hand", href: null }, affects_engines: [], assignee: null, goal_id: null, due_date: null, created_at: "2026-10-27T10:00:00Z",
-  completed_at: null, measured: null, dismissed: null, patch: null, playbook_domain: null,
+  completed_at: null, measured: null, dismissed: null, patch: null, playbook_domain: null, seeding: false, review: null,
 };
 
 afterEach(cleanup);
@@ -24,7 +24,7 @@ describe("STORY-091 shared Drawer: task detail", () => {
       return (
         <>
           <button type="button" onClick={() => setT(TASK)}>open task</button>
-          <TaskDrawer task={t} goals={[]} members={[]} ws="w1" projectId="p1" base="/p/acme" tz="UTC" onClose={() => setT(null)} />
+          <TaskDrawer task={t} goals={[]} members={[]} ws="w1" projectId="p1" base="/p/acme" tz="UTC" askUrl={false} onAskUrl={() => {}} onClose={() => setT(null)} />
         </>
       );
     }

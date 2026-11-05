@@ -33,6 +33,11 @@ const RULES: Record<string, { title: string; category: AuxCategory; w: number; a
   "AUX-R-034": { title: "No canonical entity anchor", category: "entity_clarity", w: 0.36, autofix: true },
 };
 
+/** The category a demo rule belongs to (undefined for a code the demo does not use). */
+export function ruleCategory(code: string): AuxCategory | undefined {
+  return RULES[code]?.category;
+}
+
 /** Rules that need ownership context; named as excluded on an unverified domain (FR-AX-UI-05). */
 const OWNER_ONLY = ["AUX-R-005", "AUX-R-028", "AUX-R-029", "AUX-R-031"];
 

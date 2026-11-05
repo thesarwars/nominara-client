@@ -10,8 +10,6 @@ import { IS_DEMO } from "@/lib/env";
  * client instead (tests/track-a-unserved.test.ts fails until both are gone).
  */
 export const routeServed = {
-  /** POST /v1/projects/{id}/aux-audits (the manual, priced re-audit; only the GET list is served) */
-  manualAudit: IS_DEMO,
   /** POST /v1/aux-findings/{id}/create-task */
   findingTask: IS_DEMO,
   /** POST /v1/projects/fingerprint (in no spec: FR-ONB-04 allows it to be absent) */

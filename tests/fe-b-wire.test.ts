@@ -63,10 +63,23 @@ describe("FE-B aux: GET aux-audits, GET aux-findings, PATCH aux-findings/{id}", 
     expect(r).toMatchObject({ ok: false, status: 403, error: { code: "forbidden" } });
   });
 
-  it("FE-B-AUX-5: the two aux routes the API does not serve (manual re-audit POST, finding create-task) make no request and say not-available-yet", async () => {
-    const { startAudit, createFindingTask } = await import("@/lib/api/aux");
-    for (const r of [await startAudit("p1", 12), await createFindingTask("f1")]) expect(r).toMatchObject({ ok: false, status: 404, error: { details: { reason: "not_available_yet" } } });
+  it("FE-B-AUX-5: the aux route the API still does not serve (finding create-task) makes no request and says not-available-yet", async () => {
+    const { createFindingTask } = await import("@/lib/api/aux");
+    expect(await createFindingTask("f1")).toMatchObject({ ok: false, status: 404, error: { details: { reason: "not_available_yet" } } });
     expect(seen).toEqual([]);
+  });
+
+  it("FE-B-AUX-6: the manual re-audit is the typed POST, echoes the previewed figure, and previews without charging (decision 39)", async () => {
+    const { previewAudit, startAudit } = await import("@/lib/api/aux");
+    reply = { status: 200, body: { data: { credits: 12, requested_scope: "key_pages", pricing: { pages_priced: 12, base_credits: 10, base_page_band: 25, extra_page_credits: 2 }, credits_charged: 0 }, meta } };
+    expect(await previewAudit("p1")).toMatchObject({ ok: true, data: { credits: 12, credits_charged: 0 } });
+    expect(last()).toMatchObject({ method: "POST", path: "/v1/projects/p1/aux-audits/preview" });
+    expect(last().headers.get("x-nominara-confirmed-credits")).toBeNull();
+    reply = { status: 202, body: { data: { audit_id: "a2", status: "queued", trigger: "manual", requested_scope: "key_pages", credits_charged: 12, credits_refunded: 0, pricing: { pages_priced: 12, base_credits: 10, base_page_band: 25, extra_page_credits: 2 } }, meta } };
+    expect(await startAudit("p1", 12)).toMatchObject({ ok: true, data: { status: "queued", credits_charged: 12 } });
+    expect(last()).toMatchObject({ method: "POST", path: "/v1/projects/p1/aux-audits" });
+    expect(last().headers.get("x-nominara-confirmed-credits")).toBe("12");
+    expect(last().headers.get("idempotency-key")).toBeTruthy();
   });
 });
 
