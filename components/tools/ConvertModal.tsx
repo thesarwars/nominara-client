@@ -37,8 +37,14 @@ export function ConvertModal({ open, onOpenChange, runId, toolKey, prefill }: { 
    */
   const actionKey = useRef<string | null>(null);
   // One funnel event per opening of the one modal, whichever tool opened it (FR-TL-09).
+  // The ref makes it per opening: StrictMode's second effect run and a toolKey change while open do not emit again.
+  const announced = useRef(false);
   useEffect(() => {
-    if (open) emitFunnel({ name: "tool_convert_opened", tool_key: toolKey });
+    if (!open) announced.current = false;
+    else if (!announced.current) {
+      announced.current = true;
+      emitFunnel({ name: "tool_convert_opened", tool_key: toolKey });
+    }
   }, [open, toolKey]);
   const summary = useQuery({ queryKey: qk.summary(ws ?? ""), queryFn: async () => unwrap(await getWorkspaceSummary(ws!)), enabled: open && !!ws });
   const projectsMax = entNumber(ents.data, "projects.max");

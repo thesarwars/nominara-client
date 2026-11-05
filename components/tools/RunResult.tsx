@@ -5,7 +5,7 @@ import type { ScanAggregate, ScanEngineResult, ToolResult, ToolRunDetail } from 
 import { engineLabel } from "@/lib/engines";
 import { fmtDateTime, fmtInt, fmtPct } from "@/lib/format";
 import { METRIC_COPY } from "@/lib/copy/metrics";
-import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
+import { priceLabel } from "@/lib/credits/schedule";
 import { SentimentLabel } from "@/components/metrics";
 import { PatchBlock } from "@/components/patch/PatchBlock";
 import { Badge } from "@/components/ui/Badge";
@@ -24,8 +24,6 @@ function age(r: ScanEngineResult, at: string): string {
   const h = Math.round(ms / 3_600_000);
   return h <= 0 ? "under an hour old" : `${h}h old`;
 }
-
-const scanPrice = TOOL_SCHEDULE.find((t) => t.key === "visibility_scan")!.parts[0]!.credits;
 
 /** What a scan cost, as the API settled it. `null` is "not final yet", never 0 (FR-SCAN-01f). */
 export function ScanMoney({ credits, settled = true }: { credits: { charged: number | null; refunded: number | null }; settled?: boolean }) {
@@ -134,13 +132,21 @@ function ConvertBox({ run, text }: { run: ToolRunDetail; text: string }) {
 /** A stored run, rendered entirely from its snapshot (FR-SCAN-01e) — the same view as the live result. */
 export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
   const r = run.result;
+  if (run.settling)
+    return (
+      <section aria-label="Result" className="space-y-2 rounded-lg border border-line bg-surface p-4 text-ui">
+        <p className="font-semibold text-fg">This run is still settling</p>
+        <p className="text-fg-2">The result has not been stored yet and the final charge is not settled. Reopen this run from History in a moment; reopening is free.</p>
+        <NotTracked />
+      </section>
+    );
   return (
     <section aria-label="Result" className="space-y-4 rounded-lg border border-line bg-surface p-4">
       <header className="flex flex-wrap items-center gap-2 text-xs/inherit text-muted">
         <span className="text-ui font-semibold text-fg">Result</span>
         <span>· {fmtDateTime(run.created_at, tz)}</span>
         {r.tool_key === "visibility_scan" && run.credits_charged === 0 && run.status === "failed" ? (
-          <ScanMoney credits={{ charged: 0, refunded: scanPrice }} />
+          <span className="font-medium text-ok">· Refunded in full. Nothing was captured, so nothing was charged.</span>
         ) : (
           <span>· charged {priceLabel(run.credits_charged)}</span>
         )}

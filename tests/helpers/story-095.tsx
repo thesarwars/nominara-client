@@ -49,7 +49,7 @@ export const completedEvent = (over: Record<string, unknown> = {}) => ({
 });
 
 /** A stored scan as GET /v1/tools/runs/{id} returns it, mapped to the view the surfaces render. */
-export function storedScan(over: { status?: "completed" | "partial" | "failed"; engines?: unknown[]; failures?: unknown[]; credits?: number; converted?: string | null } = {}): ToolRunDetail {
+export function storedScan(over: { status?: "completed" | "partial" | "failed" | "running"; settling?: boolean; engines?: unknown[]; failures?: unknown[]; credits?: number; converted?: string | null } = {}): ToolRunDetail {
   const engines = over.engines ?? [wireEngine("gemini")];
   const failures = over.failures ?? [];
   const detail = {
@@ -74,7 +74,7 @@ export function storedScan(over: { status?: "completed" | "partial" | "failed"; 
     converted_at: null,
     presentation: { not_tracked: true, not_tracked_note: NOT_TRACKED, did_not_check: DID_NOT_CHECK, estimated_fields: ["sov_estimate", "citation_count", "sentiment_label", "brand_present"] },
     expired: null,
-    result: { schema_version: 1, sample_statement: SAMPLE, one_sample_per_engine: true, engines, engine_failures: failures, competitors: ["Zoho"], deadline_reached: false },
+    result: over.settling ? null : { schema_version: 1, sample_statement: SAMPLE, one_sample_per_engine: true, engines, engine_failures: failures, competitors: ["Zoho"], deadline_reached: false },
     conversion: { state: "available", reason: null, credits: 0, prefill: { project_name: "Acme", root_url: "https://acme.test", prompts: ["best crm"], competitors: ["Zoho"] } },
   } as unknown as ApiToolRunDetail;
   return toolRunDetailView(detail);

@@ -11,7 +11,7 @@ import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { useWorkspaceTimezone } from "@/lib/session";
+import { entNumber, useWorkspaceTimezone } from "@/lib/session";
 import { aggregateView, failedEngineView, scanEngineView, type WireScanCompleted, type WireScanEngine } from "@/lib/tools/scan-wire";
 import { streamTool } from "@/lib/tools/sse";
 import { METRIC_COPY } from "@/lib/copy/metrics";
@@ -30,7 +30,7 @@ const hints = (raw: string) => raw.split(/[,\n]/).map((x) => x.trim()).filter(Bo
 /** Visibility Scan — /tools/visibility-scan (FR-SCAN-01a…j): one question, asked once, streamed per engine. */
 export function VisibilityScan() {
   const qc = useQueryClient();
-  const { ws, wallet } = useShell();
+  const { ws, wallet, ents } = useShell();
   const tz = useWorkspaceTimezone();
   const [brand, setBrand] = useState("");
   const [url, setUrl] = useState("");
@@ -52,6 +52,7 @@ export function VisibilityScan() {
   const noEngine = est.isSuccess && engines.length === 0;
   const available = wallet.data?.available ?? est.data?.wallet.available ?? null;
   const daily = (wallet.data as { daily_lookups?: DailyLookups | null } | undefined)?.daily_lookups ?? null;
+  const dailyMax = entNumber(ents.data, "credits.lookups_per_day_max");
   const short = available !== null && available < price;
   const ready = est.isSuccess && !noEngine;
 
@@ -64,7 +65,7 @@ export function VisibilityScan() {
     setDone(null);
     setStartedAt(new Date().toISOString());
     abort.current = new AbortController();
-    let runId: string | null = null;
+    let settledId: string | null = null;
     const landed: ScanEngineResult[] = [];
     const names = hints(competitors);
     const r = await streamTool(
@@ -79,7 +80,8 @@ export function VisibilityScan() {
         }
         if (e.event === "scan.completed") {
           const d = e.data as WireScanCompleted;
-          runId = d.tool_run_id;
+          // Only a settled terminal event has a stored result to swap in; otherwise the streamed rows and the not-settled message stay.
+          if (d.settled && d.status !== "running") settledId = d.tool_run_id;
           setCompleted(d);
           setRows((x) => [...x, ...d.engine_failures.filter((f) => !x.some((y) => y.engine === f.engine)).map(failedEngineView)]);
           setAgg(aggregateView(d.aggregate, landed));
@@ -88,8 +90,8 @@ export function VisibilityScan() {
       abort.current.signal,
     ).catch(() => ({ ok: false as const, status: 0, problem: { code: "degraded", message: "The scan was interrupted.", request_id: "" } as Problem }));
     if (!r.ok) setProblem(r.problem);
-    if (runId) {
-      const stored = await getToolRun(runId);
+    if (settledId) {
+      const stored = await getToolRun(settledId);
       if (stored.ok) setDone(stored.data);
     }
     if (ws) {
@@ -145,7 +147,7 @@ export function VisibilityScan() {
           </Button>
           <span className="text-xs/inherit text-muted">
             Credits: {available !== null ? `${fmtInt(available)} available this cycle` : "balance unavailable"}
-            {daily && ` · Daily scans: ${daily.used} of ${daily.limit}, shared by every capture-backed tool`} · {METRIC_COPY.scheduled_tracking_continues}
+            {daily ? ` · Daily scans: ${daily.used} of ${daily.limit}, shared by every capture-backed tool` : dailyMax !== null && ` · Daily scans: up to ${fmtInt(dailyMax)} per day, shared by every capture-backed tool; buying credits does not lift it`} · {METRIC_COPY.scheduled_tracking_continues}
           </span>
         </div>
         {short && (

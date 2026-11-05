@@ -418,6 +418,8 @@ export interface ToolRunDetail extends ToolRun {
   /** Set when retention removed the snapshot: the summary replaces the result (the run's row stays on the timeline). */
   expired?: { removed_at: string; summary: string } | null;
   result: ToolResult;
+  /** True while the run is stored but its result is not yet (a running run, `result` null, not expired): shown as pending, never cast. */
+  settling?: boolean;
 }
 
 export interface CompareResult {

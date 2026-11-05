@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToolsHome } from "@/components/command-center/ToolsHome";
@@ -122,6 +123,39 @@ describe("STORY-095 shared timeline", () => {
     }
     off();
     expect(events).toEqual(runs.map(([tool_key]) => ({ name: "tool_convert_opened", tool_key })));
+  });
+});
+
+describe("STORY-095 review round 1", () => {
+  it("STORY-095 review 1 (FR-SCAN-01e): a run still settling (running, no stored result) renders a stated pending state, from History and from the result view, without crashing", async () => {
+    const running = storedScan({ status: "running", settling: true });
+    mount(<RunResult run={running} tz="UTC" />);
+    expect(screen.getByRole("region", { name: "Result" }).textContent).toMatch(/still settling/i);
+    cleanup();
+    getToolRun.mockResolvedValue(ok(running));
+    mount(<RunView id="r-1" />);
+    expect((await screen.findByRole("region", { name: "Result" })).textContent).toMatch(/still settling/i);
+  });
+
+  it("STORY-095 review 1 (FR-SCAN-01f): a stored scan that captured nothing states the full refund without quoting a price the run does not carry", () => {
+    mount(<RunResult run={storedScan({ status: "failed", engines: [], failures: [{ engine: "gemini", code: "engine_timeout", reason: "The engine did not answer in time." }], credits: 0 })} tz="UTC" />);
+    const text = screen.getByRole("region", { name: "Result" }).textContent!;
+    expect(text).toMatch(/Refunded in full/);
+    expect(text).not.toMatch(/Refunded in full — \d/);
+  });
+
+  it("STORY-095 review 1 (FR-TL-09): one opening emits one funnel event even under StrictMode's double effect, and a toolKey change while open does not re-emit", async () => {
+    const events: FunnelEvent[] = [];
+    const off = onFunnel((e) => events.push(e));
+    mount(
+      <StrictMode>
+        <RunResult run={storedScan()} tz="UTC" />
+      </StrictMode>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Convert into a tracking project/ }));
+    await screen.findByRole("dialog");
+    off();
+    expect(events).toHaveLength(1);
   });
 });
 

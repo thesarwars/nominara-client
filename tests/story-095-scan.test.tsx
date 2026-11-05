@@ -149,4 +149,26 @@ describe("STORY-095 Visibility Scan surface", () => {
     expect(alert.textContent).toMatch(/shared by every capture-backed tool/);
     expect(alert.textContent).toMatch(/buying credits will not lift it/i);
   });
+
+  it("STORY-095 review 1 (FR-SCAN-01f): a stream that ends before the run settled keeps the streamed rows and says the charge is not settled; the unsettled stored run never crashes the page", async () => {
+    streamTool.mockImplementation(async (_t: string, _b: unknown, _p: number, onEvent: (e: { event: string; data: unknown }) => void) => {
+      onEvent({ event: "scan.engine_result", data: wireEngine("gemini") });
+      onEvent({ event: "scan.completed", data: completedEvent({ status: "running", settled: false, credits: { charged: null, refunded: null }, deadline_reached: true }) });
+      return { ok: true };
+    });
+    getToolRun.mockResolvedValue(ok(storedScan({ status: "running", settling: true })));
+    await openAndFill();
+    run();
+    const msg = await screen.findByText(/final charge is not settled yet/);
+    expect(msg.closest("section")!.textContent).toMatch(/Gemini/);
+    expect(getToolRun).not.toHaveBeenCalled();
+  });
+
+  it("STORY-095 review 1 (FR-SCAN-01j): the daily cap from the plan's entitlement shows before any run, as a separate shared line, with no wallet daily field", async () => {
+    useShell.mockReturnValue(shell({ ents: { data: { plan_key: "free", entitlements: { "credits.lookups_per_day_max": { value: 3, live: true } } } } }));
+    mount(<VisibilityScan />);
+    await screen.findByText(/Gemini/);
+    const form = screen.getByRole("button", { name: /Run Visibility Scan/ }).closest("form")!;
+    expect(form.textContent).toMatch(/Daily scans: up to 3 per day, shared by every capture-backed tool; buying credits does not lift it/);
+  });
 });
