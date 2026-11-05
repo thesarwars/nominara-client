@@ -138,12 +138,12 @@ export function ReportPreview({
             <H>{SECTION_LABEL.tasks}</H>
             <ul className="space-y-0.5">
               {tasks
-                .filter((t) => t.status === "todo" || t.status === "in_progress")
+                .filter((t) => t.status === "todo" || t.status === "in_progress" || t.status === "in_review")
                 .slice(0, 5)
                 .map((t) => (
                   <li key={t.task_id} className="flex justify-between gap-3">
                     <span className="truncate">{t.title}</span>
-                    <span className="shrink-0 opacity-70">{t.status === "in_progress" ? "in progress" : "to do"}</span>
+                    <span className="shrink-0 opacity-70">{t.status === "in_progress" ? "in progress" : t.status === "in_review" ? "in review" : "to do"}</span>
                   </li>
                 ))}
             </ul>

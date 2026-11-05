@@ -142,10 +142,12 @@ export const auxRoutes: Route[] = [
         due_date: null,
         created_at: new Date().toISOString(),
         completed_at: null,
+        review: null,
         measured: null,
         dismissed: null,
         patch: f.patch,
         playbook_domain: null,
+        seeding: false,
       };
       list.unshift(t);
       f.task_id = t.task_id;

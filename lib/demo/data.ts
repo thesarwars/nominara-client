@@ -453,7 +453,7 @@ function dailyGrowthMap(p: DemoProject, plan: Tier, f: Filters, timezone: string
 export function openBySeverity(p: DemoProject): Record<Severity, number> {
   const out: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0 };
   if (!p.profile) return out;
-  for (const t of tasksOf(p)) if (t.severity && (t.status === "todo" || t.status === "in_progress")) out[t.severity] += 1;
+  for (const t of tasksOf(p)) if (t.severity && (t.status === "todo" || t.status === "in_progress" || t.status === "in_review")) out[t.severity] += 1;
   return out;
 }
 

@@ -6,11 +6,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
+import { completeErrorCopy } from "@/lib/api/task-review";
 import { getTopics } from "@/lib/api/projects";
 import { completeTask, createGoal, createTask, listGoals, listTasks, updateTask } from "@/lib/api/tasks";
 import { listMembers } from "@/lib/api/workspaces";
 import { evidenceHref } from "@/lib/api/task-model";
 import { GOAL_COPY, METRIC_COPY } from "@/lib/copy/metrics";
+import { REVIEW_COPY } from "@/lib/copy/task-review";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate } from "@/lib/format";
 import { qk, STALE } from "@/lib/query/keys";
@@ -23,17 +25,21 @@ import { Select } from "@/components/ui/Select";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { SeverityBadge, StatusChip } from "./bits";
+import { ReviewLine } from "./Review";
 import { TaskDrawer } from "./TaskDrawer";
 import { useWorkspaceTimezone } from "@/lib/session";
 
 type Sort = "impact" | "priority" | "age" | "goal";
 const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
-const OPEN: Task["status"][] = ["todo", "in_progress"];
+/** in_review is unfinished work: a seeding task whose post is being verified must not drop out of the open list or count. */
+const OPEN: Task["status"][] = ["todo", "in_progress", "in_review"];
+/** How often the list is re-read while at least one post awaits its check. */
+const REVIEW_POLL_MS = 5000;
 const KINDS = ["content", "technical", "authority", "monitoring"] as const;
 
 /**
  * Action Plan — /p/{project}/plan (page-inventory §11, D5): a simple to-do list ordered by impact.
- * Four statuses, no manual ordering, every auto task linked to its evidence, patches but no deploy.
+ * Five statuses (in_review is a seeding task whose post URL is being verified), no manual ordering, every auto task linked to its evidence, patches but no deploy.
  */
 export function PlanSection() {
   const router = useRouter();
@@ -46,11 +52,20 @@ export function PlanSection() {
   const enabled = !!ws && !!project;
   const tz = useWorkspaceTimezone();
   const base = `/p/${slug}`;
-  const tasks = useQuery({ queryKey: qk.tasks(ws ?? "", pid), queryFn: async () => unwrap(await listTasks(pid)), enabled, staleTime: STALE.tasks });
+  // While a submitted post is being verified the list is re-read every few seconds, and only then: the job's answer is not pushed to this screen yet.
+  const tasks = useQuery({
+    queryKey: qk.tasks(ws ?? "", pid),
+    queryFn: async () => unwrap(await listTasks(pid)),
+    enabled,
+    staleTime: STALE.tasks,
+    refetchInterval: (query) => (query.state.data?.some((t) => t.review?.state === "pending") ? REVIEW_POLL_MS : false),
+  });
   const goals = useQuery({ queryKey: qk.goals(ws ?? "", pid), queryFn: async () => unwrap(await listGoals(pid)), enabled });
   const members = useQuery({ queryKey: qk.members(ws ?? ""), queryFn: async () => unwrap(await listMembers(ws!)), enabled });
   const topics = useQuery({ queryKey: qk.topics(ws ?? "", pid), queryFn: async () => unwrap(await getTopics(pid)), enabled });
 
+  /** The task whose post-URL form is open in the drawer. */
+  const [askUrlFor, setAskUrlFor] = useState<string | null>(null);
   const [newTask, setNewTask] = useState(false);
   const [newGoal, setNewGoal] = useState(false);
   const [title, setTitle] = useState("");
@@ -58,7 +73,7 @@ export function PlanSection() {
 
   // Status, type, assignee and sort live in the URL (FR-AP-UI-07), so a link reproduces the view; defaults are left out of it.
   const statusParam = search.get("status");
-  const status: "open" | Task["status"] | "all" = statusParam === "all" || statusParam === "todo" || statusParam === "in_progress" || statusParam === "done" || statusParam === "dismissed" ? statusParam : "open";
+  const status: "open" | Task["status"] | "all" = statusParam === "all" || statusParam === "todo" || statusParam === "in_progress" || statusParam === "in_review" || statusParam === "done" || statusParam === "dismissed" ? statusParam : "open";
   const kindParam = search.get("type");
   const kind = KINDS.includes(kindParam as (typeof KINDS)[number]) ? (kindParam as string) : "";
   const assignee = search.get("assignee") ?? "";
@@ -74,6 +89,11 @@ export function PlanSection() {
     router.replace(`${pathname}?${q}`, { scroll: false });
   };
 
+  const openUrlForm = (id: string) => {
+    setAskUrlFor(id);
+    setParam("task", id);
+  };
+
   const refresh = () => {
     qc.invalidateQueries({ queryKey: qk.tasks(ws ?? "", pid) });
     qc.invalidateQueries({ queryKey: qk.goals(ws ?? "", pid) });
@@ -85,10 +105,13 @@ export function PlanSection() {
     mutationFn: async (t: Task) => unwrap(await completeTask(t.task_id)),
     onSuccess: (r) => {
       refresh();
+      if (r.task.status === "in_review") return push({ title: REVIEW_COPY.submitted, body: REVIEW_COPY.submittedBody });
       qc.invalidateQueries({ queryKey: qk.growthMap(ws ?? "", pid) });
       push({ title: "Done — milestone pinned", body: r.verification ? `Re-measured ${fmtDate(r.verification.at_48h, tz)} and ${fmtDate(r.verification.at_14d, tz)}. ${METRIC_COPY.milestone_caveat}` : `No re-measurement is scheduled. ${METRIC_COPY.milestone_caveat}` });
     },
-    onError: (e: Error) => push({ title: "Couldn't complete the task", body: e.message, tone: "critical" }),
+    onError: (e: Error) => {
+      push({ title: "Couldn't complete the task", body: completeErrorCopy(e), tone: "critical" });
+    },
   });
   const addTask = useMutation({
     mutationFn: async () => unwrap(await createTask(pid, { title: title.trim(), goal_id: goal?.id ?? null })),
@@ -204,6 +227,7 @@ export function PlanSection() {
             <option value="open">Open</option>
             <option value="todo">To do</option>
             <option value="in_progress">In progress</option>
+            <option value="in_review">In review</option>
             <option value="done">Done</option>
             <option value="dismissed">Dismissed</option>
             <option value="all">All statuses</option>
@@ -288,6 +312,7 @@ export function PlanSection() {
                       )}
                     </span>
                   )}
+                  {t.status === "in_review" && t.review && <ReviewLine review={t.review} />}
                   {t.status === "dismissed" && t.dismissed && <span>dismissed · {t.dismissed.resurfaces_at ? `back for review ${fmtDate(t.dismissed.resurfaces_at, tz)}` : "not scheduled to resurface"}</span>}
                   <span className="ml-auto flex gap-1.5">
                     {t.patch && OPEN.includes(t.status) && (
@@ -306,8 +331,13 @@ export function PlanSection() {
                       </Button>
                     )}
                     {t.status === "in_progress" && (
-                      <Button size="sm" variant="primary" className="h-7 px-2.5 text-xs/inherit" onClick={() => done.mutate(t)} disabled={done.isPending}>
+                      <Button size="sm" variant="primary" className="h-7 px-2.5 text-xs/inherit" onClick={() => (t.seeding ? openUrlForm(t.task_id) : done.mutate(t))} disabled={done.isPending}>
                         Mark done
+                      </Button>
+                    )}
+                    {t.status === "in_review" && t.review?.state === "unverified" && (
+                      <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => openUrlForm(t.task_id)}>
+                        {REVIEW_COPY.submitAnother}
                       </Button>
                     )}
                     {t.status === "done" && (
@@ -324,7 +354,10 @@ export function PlanSection() {
         <p className="border-t border-line px-4 py-2 text-2xs text-muted">There is no manual ordering and no deploy control: copy a patch and apply it on your site. Completing a task pins a milestone and re-measures at +48 h and +14 d.</p>
       </section>
 
-      <TaskDrawer task={drawerTask} goals={goals.data ?? []} members={members.data ?? []} ws={ws} projectId={pid} base={base} tz={tz} onClose={() => setParam("task", null)} />
+      <TaskDrawer task={drawerTask} goals={goals.data ?? []} members={members.data ?? []} ws={ws} projectId={pid} base={base} tz={tz} askUrl={!!drawerTask && askUrlFor === drawerTask.task_id} onAskUrl={(on) => setAskUrlFor(on && drawerTask ? drawerTask.task_id : null)} onClose={() => {
+          setAskUrlFor(null);
+          setParam("task", null);
+        }} />
 
       <Modal open={newTask} onOpenChange={setNewTask} title="New task" description={goal ? `Added to “${goal.title}”.` : "A task you write yourself."}>
         <form

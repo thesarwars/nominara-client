@@ -46,10 +46,12 @@ export function tasksOf(p: WithPlan): Task[] {
     due_date: null,
     created_at: new Date(now - (i + 1) * DAY).toISOString(),
     completed_at: null,
+    review: null,
     measured: null,
     dismissed: null,
     patch: PATCHES[a.rule_code]?.(p) ?? null,
     playbook_domain: a.kind === "authority" ? (a.title.match(/[a-z0-9-]+\.(com|org|io)/)?.[0] ?? "reddit.com") : null,
+    seeding: a.kind === "authority",
   }));
   if (p.profile) {
     tasks.push({
@@ -70,10 +72,12 @@ export function tasksOf(p: WithPlan): Task[] {
       due_date: null,
       created_at: new Date(now - 30 * DAY).toISOString(),
       completed_at: new Date(now - 14 * DAY).toISOString(),
+      review: null,
       measured: p.slug === "hubspot-crm" ? { delta: 6.4, confidence: "medium", window_days: 14, caveat: METRIC_COPY.milestone_caveat } : null,
       dismissed: null,
       patch: null,
       playbook_domain: null,
+      seeding: false,
     });
     tasks.push({
       task_id: uuidFrom(p.id, "task", "dismissed-1"),
@@ -93,10 +97,12 @@ export function tasksOf(p: WithPlan): Task[] {
       due_date: null,
       created_at: new Date(now - 40 * DAY).toISOString(),
       completed_at: null,
+      review: null,
       measured: null,
       dismissed: { reason: "Pages are evergreen legal copy; freshness does not apply.", resurfaces_at: new Date(now + 140 * DAY).toISOString() },
       patch: null,
       playbook_domain: null,
+      seeding: false,
     });
   }
   p.tasks = tasks;

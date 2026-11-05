@@ -8,7 +8,9 @@ import type { MemberRow, Task } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { addComment, completeTask, getTaskEvents, updateTask } from "@/lib/api/tasks";
 import { actorLabel, evidenceHref } from "@/lib/api/task-model";
+import { completeErrorCopy } from "@/lib/api/task-review";
 import { METRIC_COPY } from "@/lib/copy/metrics";
+import { REVIEW_COPY } from "@/lib/copy/task-review";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
@@ -20,12 +22,13 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/States";
 import { SeverityBadge, StatusChip } from "./bits";
+import { PostUrlForm, ReviewPanel } from "./Review";
 
 /**
  * A task in full (?task={id}): status, assignee, goal, due date, the rule and evidence that created
  * it, its patch or playbook, the measured result with its caveat, and the comment timeline.
  */
-export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onClose }: { task: Task | null; goals: Goal[]; members: MemberRow[]; ws: string; projectId: string; base: string; tz: string; onClose: () => void }) {
+export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, askUrl, onAskUrl, onClose }: { task: Task | null; goals: Goal[]; members: MemberRow[]; ws: string; projectId: string; base: string; tz: string; /** The post-URL form is open (a seeding task is completed with the address of the post). */ askUrl: boolean; onAskUrl: (open: boolean) => void; onClose: () => void }) {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
   const [dismissing, setDismissing] = useState(false);
@@ -50,13 +53,18 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
     onError: (e: Error) => push({ title: "Couldn't update the task", body: e.message, tone: "critical" }),
   });
   const complete = useMutation({
-    mutationFn: async () => unwrap(await completeTask(task!.task_id)),
+    mutationFn: async (url?: string) => unwrap(await completeTask(task!.task_id, url)),
     onSuccess: (r) => {
       refresh();
+      onAskUrl(false);
+      if (r.task.status === "in_review") return push({ title: REVIEW_COPY.submitted, body: REVIEW_COPY.submittedBody });
       qc.invalidateQueries({ queryKey: qk.growthMap(ws, projectId) });
       push({ title: "Done — milestone pinned", body: r.verification ? `Re-measured ${fmtDate(r.verification.at_48h, tz)} and ${fmtDate(r.verification.at_14d, tz)}. ${METRIC_COPY.milestone_caveat}` : `No re-measurement is scheduled. ${METRIC_COPY.milestone_caveat}` });
     },
-    onError: (e: Error) => push({ title: "Couldn't complete the task", body: e.message, tone: "critical" }),
+    onError: (e: Error, url) => {
+      // With the form open the refusal is shown next to the field; otherwise it is a toast.
+      if (url === undefined) push({ title: "Couldn't complete the task", body: completeErrorCopy(e), tone: "critical" });
+    },
   });
   const post = useMutation({
     mutationFn: async () => unwrap(await addComment(task!.task_id, comment.trim())),
@@ -69,6 +77,10 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
 
   const t = task;
   const closed = t?.status === "done" || t?.status === "dismissed";
+  const inReview = t?.status === "in_review";
+  const showForm = !!t && askUrl && !closed && t.review?.state !== "pending";
+  const formError = complete.error ? completeErrorCopy(complete.error) : null;
+  const verified = t?.status === "done" && (events.data ?? []).some((e) => e.kind === "verification_submitted");
   return (
     <Drawer open={!!t} onOpenChange={(o) => !o && onClose()} title={t ? t.title : ""} subtitle={t ? `${t.short_ref} · created ${fmtDate(t.created_at, tz)}` : undefined}>
       {t && (
@@ -146,8 +158,12 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
             </Link>
           )}
 
+          {inReview && t.review && <ReviewPanel review={t.review} onSubmitAnother={() => onAskUrl(true)} />}
+          {showForm && <PostUrlForm busy={complete.isPending} error={formError} onSubmit={(url) => complete.mutate(url)} onCancel={() => onAskUrl(false)} />}
+
           {t.status === "done" && (
             <section className="rounded-md border border-line px-3 py-2">
+              {verified && <p className="mb-1 font-medium text-fg">{REVIEW_COPY.verifiedNote}</p>}
               {t.measured ? (
                 <p className="text-fg">
                   <span className="tnum font-semibold">
@@ -177,8 +193,8 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
                 <Icon name="play" size={12} /> Start
               </Button>
             )}
-            {!closed && (
-              <Button size="sm" variant="primary" onClick={() => complete.mutate()} disabled={complete.isPending} title="Captures the baseline, pins a milestone and schedules re-measurement at +48 h and +14 d">
+            {!closed && !inReview && !showForm && (
+              <Button size="sm" variant="primary" onClick={() => (t.seeding ? onAskUrl(true) : complete.mutate(undefined))} disabled={complete.isPending} title="Captures the baseline, pins a milestone and schedules re-measurement at +48 h and +14 d">
                 <Icon name="check" size={13} /> Mark done
               </Button>
             )}
@@ -234,7 +250,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, onCl
               <ol className="space-y-2">
                 {(events.data ?? []).map((e) => (
                   <li key={e.event_id} className="flex gap-2">
-                    <Icon name={e.kind === "comment" ? "mail" : e.kind === "completed" || e.kind === "measured" ? "check" : "clock"} size={13} className="mt-0.5 text-muted" />
+                    <Icon name={e.kind === "comment" ? "mail" : e.kind === "completed" || e.kind === "measured" ? "check" : e.kind === "verification_failed" ? "alert" : "clock"} size={13} className="mt-0.5 text-muted" />
                     <div className="min-w-0">
                       <p className={e.kind === "comment" ? "whitespace-pre-wrap text-fg" : "text-fg-2"}>{e.text}</p>
                       <p className="text-2xs text-muted">

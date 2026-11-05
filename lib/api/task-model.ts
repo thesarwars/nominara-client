@@ -1,5 +1,6 @@
 import type { ServedTask, ServedTaskEvent } from "./contract";
 import type { MemberRow, Task, TaskEvent } from "./pending";
+import { failureCopy } from "./task-review";
 
 /**
  * The UI's Task / TaskEvent models, built from the rows GET /v1/projects/{id}/tasks and
@@ -48,6 +49,8 @@ export function taskFromServed(t: ServedTask): Task {
     due_date: t.due_at ? t.due_at.slice(0, 10) : null,
     created_at: t.created_at,
     completed_at: t.completed_at,
+    seeding: t.seeding,
+    review: t.review,
     measured: null,
     dismissed: t.dismissed_reason ? { reason: t.dismissed_reason, resurfaces_at: t.resurface_at } : null,
     patch: null,
@@ -67,6 +70,8 @@ const EVENT_KIND: Record<ServedTaskEvent["event"], TaskEvent["kind"]> = {
   dismissed: "status",
   evidence_refreshed: "measured",
   due_changed: "due",
+  verification_submitted: "verification_submitted",
+  verification_failed: "verification_failed",
 };
 
 const EVENT_TEXT: Record<ServedTaskEvent["event"], (e: ServedTaskEvent) => string> = {
@@ -81,6 +86,8 @@ const EVENT_TEXT: Record<ServedTaskEvent["event"], (e: ServedTaskEvent) => strin
   dismissed: (e) => (e.to_value ? `Dismissed: ${e.to_value}` : "Dismissed"),
   evidence_refreshed: () => "Evidence refreshed",
   due_changed: (e) => (e.to_value ? `Due ${e.to_value.slice(0, 10)}` : "Due date cleared"),
+  verification_submitted: (e) => (typeof e.payload?.url === "string" ? `Submitted ${e.payload.url} for verification` : "Submitted a post for verification"),
+  verification_failed: (e) => `Verification failed: ${failureCopy(typeof e.payload?.reason === "string" ? e.payload.reason : null)}`,
 };
 
 export function eventFromServed(e: ServedTaskEvent): TaskEvent {

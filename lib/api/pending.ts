@@ -17,7 +17,7 @@
  * onboarding step 4 (FR-ONB-04 asks for suggestions on URL blur, before a project id exists).
  */
 
-import type { AuxAudit, AuxFinding, GeoAction, GeoAnalysisSummary } from "./contract";
+import type { AuxAudit, AuxFinding, GeoAction, GeoAnalysisSummary, ServedTask } from "./contract";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 
@@ -183,7 +183,10 @@ export interface Patch {
   explanation: string;
 }
 
-export type TaskStatus = "todo" | "in_progress" | "done" | "dismissed";
+/** Read from the generated client (GET /v1/projects/{id}/tasks), so a status the API adds cannot be forgotten here again. */
+export type TaskStatus = ServedTask["status"];
+/** Why a task sits in_review (STORY-055): `pending` while the check runs, `unverified` with a `reason` once it did not pass. A passed check makes the task done, so a verified task has no review. */
+export type TaskReview = NonNullable<ServedTask["review"]>;
 
 /** An action-plan task (page-inventory §11). There is no ordering field — order is by impact. */
 export interface Task {
@@ -206,6 +209,10 @@ export interface Task {
   due_date: string | null;
   created_at: string;
   completed_at: string | null;
+  /** Served by the API: true when the task can be completed with a URL (it has a source domain). Decides whether the post-URL form is offered. */
+  seeding: boolean;
+  /** Null unless the task is in_review. */
+  review: TaskReview | null;
   /** Measured at +14 d after completion — observational (FR-AP-UI-05). */
   measured: { delta: number; confidence: "low" | "medium" | "high"; window_days: number; caveat: string } | null;
   dismissed: { reason: string; resurfaces_at: string | null } | null;
@@ -280,7 +287,7 @@ export interface ToolAuxFinding {
 /** GET /tasks/{id}/events — the task timeline, comments included. */
 export interface TaskEvent {
   event_id: string;
-  kind: "created" | "status" | "assigned" | "goal" | "due" | "comment" | "completed" | "measured";
+  kind: "created" | "status" | "assigned" | "goal" | "due" | "comment" | "completed" | "measured" | "verification_submitted" | "verification_failed";
   actor: string;
   /** The acting user's id when the event carries one, so the UI can resolve the member's name. */
   actor_id?: string | null;

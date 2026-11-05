@@ -31,11 +31,83 @@ export function eventsOf(p: object, t: Task): TaskEvent[] {
   return store.get(t.task_id)!;
 }
 
-function log(p: object, t: Task, ctx: Ctx, kind: TaskEvent["kind"], text: string) {
-  eventsOf(p, t).push({ event_id: crypto.randomUUID(), kind, actor: actorOf(ctx), at: new Date().toISOString(), text });
+function log(p: object, t: Task, ctx: Ctx, kind: TaskEvent["kind"], text: string, payload?: Record<string, unknown>) {
+  const e: TaskEvent = { event_id: crypto.randomUUID(), kind, actor: actorOf(ctx), at: new Date().toISOString(), text };
+  if (payload) EVENT_PAYLOAD.set(e, payload);
+  eventsOf(p, t).push(e);
 }
 
-const STATUS_TEXT: Record<Task["status"], string> = { todo: "Moved to To do", in_progress: "Started", done: "Completed", dismissed: "Dismissed" };
+// ---- STORY-055: completing a seeding task with the URL of the contribution, verified later -------------------------------------
+// A seeding task is the demo's playbook task (the real API: a playbook_slug or a source_domain_id). The API checks the page in a
+// job, never in the request; the demo settles a submission lazily on the next read, once DEMO_CHECK_MS has passed.
+export const DEMO_CHECK_MS = 2500;
+const MAX_URL = 2048;
+const INTERNAL_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home", ".corp"];
+
+const isSeeding = (t: Task) => t.playbook_domain !== null;
+
+type UrlCheck = { ok: true; url: string } | { ok: false; reason: "credentials" | "unsafe" };
+
+/** The API's submission rules (verify-submission.ts), as far as they can be decided without a network: a private, loopback or non-http target is unsafe. */
+function checkUrl(raw: string): UrlCheck {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return { ok: false, reason: "unsafe" };
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return { ok: false, reason: "unsafe" };
+  if (u.username !== "" || u.password !== "") return { ok: false, reason: "credentials" };
+  if (u.port !== "" && u.port !== "80" && u.port !== "443") return { ok: false, reason: "unsafe" };
+  const host = u.hostname.toLowerCase().replace(/\.$/u, "");
+  if (host === "" || host.startsWith("[") || host === "localhost" || !host.includes(".") || INTERNAL_SUFFIXES.some((x) => host.endsWith(x))) return { ok: false, reason: "unsafe" };
+  const ip = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (ip) {
+    const [a, b] = [Number(ip[1]), Number(ip[2])];
+    const priv = a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
+    if (priv) return { ok: false, reason: "unsafe" };
+  }
+  return { ok: true, url: u.href };
+}
+
+/** Resolves every submission whose check has had time to run: a page on the task's domain passes (the task is done, a milestone is pinned); any other does not. */
+function settleReviews(p: object): void {
+  for (const t of tasksOf(p as Parameters<typeof tasksOf>[0])) {
+    if (t.status !== "in_review" || t.review?.state !== "pending" || Date.now() - Date.parse(t.review.submitted_at) < DEMO_CHECK_MS) continue;
+    const host = new URL(t.review.url).hostname.replace(/^www\./, "");
+    const domain = t.playbook_domain!.replace(/^www\./, "");
+    const onDomain = host === domain || host.endsWith(`.${domain}`);
+    // A search or listing page on the right site repeats the brand from its address, so it proves nothing (the API's echo rule).
+    const u = new URL(t.review.url);
+    const echoes = onDomain && (/^\/(search|results|find)(\/|$)/i.test(u.pathname) || u.searchParams.has("q") || u.searchParams.has("query"));
+    if (onDomain && !echoes) {
+      t.status = "done";
+      t.completed_at = new Date().toISOString();
+      t.review = null;
+      eventsOf(p, t).push({ event_id: crypto.randomUUID(), kind: "completed", actor: "Nominara", at: t.completed_at, text: "Completed — baseline captured, milestone pinned" });
+      ((p as WithEvents).extraMilestones ??= []).push({
+        milestone_id: crypto.randomUUID(),
+        occurred_at: t.completed_at,
+        kind: "task_completed",
+        title: t.title,
+        detail: `Re-measured at +48 h and +14 d. ${METRIC_COPY.milestone_caveat}`,
+        severity: "info",
+        source: null,
+        affected_engines: t.affects_engines,
+        measured_impact: null,
+        visible_in_portal: true,
+      } as Milestone);
+    } else {
+      const reason = echoes ? "url_echoes_brand" : "wrong_domain";
+      t.review = { ...t.review, state: "unverified", reason };
+      const e: TaskEvent = { event_id: crypto.randomUUID(), kind: "verification_failed", actor: "Nominara", at: new Date().toISOString(), text: `Verification failed: ${reason}` };
+      EVENT_PAYLOAD.set(e, { reason });
+      eventsOf(p, t).push(e);
+    }
+  }
+}
+
+const STATUS_TEXT: Record<Task["status"], string> = { todo: "Moved to To do", in_progress: "Started", in_review: "Moved to in review", done: "Completed", dismissed: "Dismissed" };
 
 const LIST_PAGE = { cursor_next: null, has_more: false, limit: 100 };
 
@@ -76,12 +148,17 @@ function toServed(t: Task, ws: DemoWorkspace | null): ServedTask {
     resurface_at: t.dismissed?.resurfaces_at ?? null,
     completed_at: t.completed_at,
     affected_url: null,
+    seeding: isSeeding(t),
+    review: t.review,
     created_at: t.created_at,
     updated_at: t.completed_at ?? t.created_at,
   };
 }
 
-const SERVED_EVENT: Record<TaskEvent["kind"], ServedTaskEvent["event"]> = { created: "created", status: "status_changed", assigned: "assigned", goal: "goal_linked", due: "due_changed", comment: "commented", completed: "completed", measured: "evidence_refreshed" };
+const SERVED_EVENT: Record<TaskEvent["kind"], ServedTaskEvent["event"]> = { created: "created", status: "status_changed", assigned: "assigned", goal: "goal_linked", due: "due_changed", comment: "commented", completed: "completed", measured: "evidence_refreshed", verification_submitted: "verification_submitted", verification_failed: "verification_failed" };
+
+/** What the real API keeps in `payload` for the two verification events (the UI model keeps only text). */
+const EVENT_PAYLOAD = new WeakMap<TaskEvent, Record<string, unknown>>();
 
 function eventToServed(e: TaskEvent, taskId: string): ServedTaskEvent {
   const dismissed = e.kind === "status" && e.text.startsWith("Dismissed");
@@ -93,7 +170,7 @@ function eventToServed(e: TaskEvent, taskId: string): ServedTaskEvent {
     from_value: null,
     to_value: dismissed ? e.text.replace(/^Dismissed:\s*/, "") : null,
     comment_body: e.kind === "comment" ? e.text : null,
-    payload: null,
+    payload: EVENT_PAYLOAD.get(e) ?? null,
     occurred_at: e.at,
   };
 }
@@ -101,6 +178,7 @@ function eventToServed(e: TaskEvent, taskId: string): ServedTaskEvent {
 function findTask(ws: string | null, id: string) {
   for (const p of state().projects.values()) {
     if (p.workspaceId !== ws) continue;
+    settleReviews(p);
     const t = tasksOf(p).find((x) => x.task_id === id);
     if (t) return { p, t };
   }
@@ -113,6 +191,7 @@ export const planRoutes: Route[] = [
     /^\/v1\/projects\/([^/]+)\/tasks$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
+      if (p) settleReviews(p);
       return p ? json(tasksOf(p).map((t) => toServed(t, workspaceOf(ctx))), 200, {}, LIST_PAGE) : problem(404, "not_found", "Project not found.");
     },
   ],
@@ -143,10 +222,12 @@ export const planRoutes: Route[] = [
         due_date: null,
         created_at: new Date().toISOString(),
         completed_at: null,
+        review: null,
         measured: null,
         dismissed: null,
         patch: null,
         playbook_domain: null,
+        seeding: false,
       };
       list.push(t);
       return json(toServed(t, workspaceOf(ctx)), 201);
@@ -190,7 +271,25 @@ export const planRoutes: Route[] = [
     (ctx, m) => {
       const hit = findTask(ctx.workspaceId, m[1]!);
       if (!hit) return problem(404, "not_found", "Task not found.");
+      const seeding = isSeeding(hit.t);
       if (hit.t.status === "done" || hit.t.status === "dismissed") return problem(409, "conflict", `This task is already ${hit.t.status}.`, { current_state: hit.t.status });
+      // The body is strict: nothing but a non-empty `url`.
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      const url = body.url;
+      if (Object.keys(body).some((k) => k !== "url") || (url !== undefined && (typeof url !== "string" || url.trim().length < 1 || url.trim().length > MAX_URL))) return problem(400, "validation_failed", "url: a non-empty address, and nothing else, is accepted.", { issues: [{ path: ["url"], message: "invalid" }] });
+      if (!seeding && url !== undefined) return problem(400, "validation_failed", "url: only a seeding task is completed with a URL", { issues: [{ path: ["url"], message: "not accepted: this task has no playbook or source class" }] });
+      if (seeding) {
+        if (url === undefined) return problem(400, "validation_failed", "url: completing a seeding task requires the URL of your contribution", { issues: [{ path: ["url"], message: "required: the URL of the contribution to verify" }] });
+        const checked = checkUrl(url as string);
+        if (!checked.ok && checked.reason === "credentials") return problem(400, "validation_failed", "url: must not contain a user name or password", { issues: [{ path: ["url"], message: "must not contain credentials" }] });
+        if (!checked.ok) return problem(422, "unsafe_target", "that address is not a public web page");
+        // Still being checked: refused (the real API also re-queues the lost check).
+        if (hit.t.status === "in_review" && hit.t.review?.state === "pending") return problem(409, "conflict", "the submitted URL is still being verified", { current_state: "in_review" });
+        hit.t.status = "in_review";
+        hit.t.review = { state: "pending", url: checked.url, submitted_at: new Date().toISOString(), reason: null };
+        log(hit.p, hit.t, ctx, "verification_submitted", `Submitted ${checked.url} for verification`, { url: checked.url });
+        return json({ task: toServed(hit.t, workspaceOf(ctx)), milestone: null, verification: null });
+      }
       hit.t.status = "done";
       hit.t.completed_at = new Date().toISOString();
       hit.t.measured = null; // measured at +14 d; until then the UI says it is scheduled
