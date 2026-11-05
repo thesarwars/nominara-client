@@ -284,6 +284,10 @@ export const GOAL_COPY = {
 /** FR-PA-07 / edge-cases-and-slos §Stability score: below 0.5 a prompt is unstable in the UI. One constant for the matrix row, its filter and the drawer. */
 export const UNSTABLE_STABILITY_BELOW = 0.5;
 
+/** The result document carries this flag when the stored highlight offsets belong to an out-of-date normalizer and the API withholds them. */
+export const HIGHLIGHTS_WITHHELD_FLAG = "highlights_withheld_normalizer_stale";
+export const HIGHLIGHTS_WITHHELD_COPY = "Highlights are unavailable until this answer is re-processed.";
+
 /** STORY-091 AC (s18): the unstable-prompt wording, shared by the matrix row and the Live Answer drawer. The observed spread is not exposed by the API yet, so only the score is quoted. */
 export const UNSTABLE_PROMPT_COPY = {
   rowLabel: "unstable — the engine’s answers vary",

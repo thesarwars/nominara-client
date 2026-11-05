@@ -177,6 +177,40 @@ describe("STORY-091 drawer", () => {
     expect(screen.getByText("Acme CRM", { selector: "span.font-medium" }).closest("li")!.querySelector("p")).toBeNull();
   });
 
+  it("STORY-091 s14: a negative start with an end that IS inside the answer quotes nothing (-4 must not read the tail of the text)", async () => {
+    for (const end of [TEXT.length - 2, TEXT.length, 10]) {
+      api.getResult.mockResolvedValue({ ok: true, wallet: null, data: doc({ entities: [{ ...doc().entities[0]!, sentiment: { label: "positive", evidence_char_start: -4, evidence_char_end: end } }] }) });
+      const { unmount } = show();
+      await screen.findByText(/Verbatim answer/i);
+      expect(screen.getByText("Acme CRM", { selector: "span.font-medium" }).closest("li")!.querySelector("p")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("STORY-091 s14: when the flags say highlights are withheld, the answer shows whole without any mark, with the re-process note", async () => {
+    api.getResult.mockResolvedValue({ ok: true, wallet: null, data: doc({ flags: ["highlights_withheld_normalizer_stale"] }) });
+    const { baseElement } = show();
+    await screen.findByText(/Verbatim answer/i);
+    expect(baseElement.querySelectorAll("mark")).toHaveLength(0);
+    expect(answerOf(baseElement)).toBe(TEXT);
+    expect(screen.getByText("Highlights are unavailable until this answer is re-processed.")).toBeTruthy();
+  });
+
+  it("STORY-091 s14: without the withheld flag the marks render and there is no re-process note", async () => {
+    const { baseElement } = show();
+    await screen.findByText(/Verbatim answer/i);
+    expect(baseElement.querySelectorAll("mark").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Highlights are unavailable/)).toBeNull();
+  });
+
+  it("STORY-091 s2: an answer the engine refused to give is shown as a refusal (flag named), mentioned = No", async () => {
+    api.getResult.mockResolvedValue({ ok: true, wallet: null, data: doc({ flags: ["engine_refused_to_answer"], metrics: { ...doc().metrics, brand_present: false, brand_rank_position: null } }) });
+    show();
+    await screen.findByText(/Verbatim answer/i);
+    expect(screen.getByText("engine refused to answer")).toBeTruthy();
+    expect(screen.getByText("Mentioned").nextElementSibling!.textContent).toBe("No");
+  });
+
   it("STORY-091 s19: keyboard only: focus moves into the drawer, Tab stays inside it, Escape closes, and focus returns to the cell that opened it", async () => {
     function Harness() {
       const [id, setId] = useState<string | null>(null);

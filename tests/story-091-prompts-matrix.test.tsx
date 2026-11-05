@@ -142,6 +142,20 @@ describe("STORY-091 matrix", () => {
     expect(within(rowOf("cached answer")).getByText("1.00")).toBeTruthy();
   });
 
+  it("STORY-091 s2: a parsed refusal (brand_present false, engine_refused_to_answer) counts in the denominator as an absence, and is not 'not measured'", async () => {
+    // The matrix cell carries no flags (the refusal flag lives on the result document), so the cell reads as an absence: measured, not mentioned.
+    const refused = { ...absent, flags: ["engine_refused_to_answer"] };
+    const m = { ...MATRIX, prompts: [row("r", "one refused one present", [cell("gemini", refused), cell("chatgpt")])] };
+    setup({ matrix: m });
+    mount();
+    await screen.findByRole("table", { name: "Prompt matrix" });
+    const refusedCell = within(rowOf("one refused one present")).getAllByRole("button")[0]!;
+    expect(refusedCell.getAttribute("aria-label")).toMatch(/not mentioned/i);
+    expect(refusedCell.getAttribute("aria-label")).not.toMatch(/not measured/i);
+    // 1 present of 2 measured = 0.50, not 1/1
+    expect(within(rowOf("one refused one present")).getByText("0.50")).toBeTruthy();
+  });
+
   it("STORY-091 s4: every filter and the sort are written to the URL, and a fresh mount from that URL reproduces the view", async () => {
     setup();
     const first = mount();

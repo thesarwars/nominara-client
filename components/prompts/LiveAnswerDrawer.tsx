@@ -20,7 +20,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { HighlightedText } from "./HighlightedText";
-import { UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
+import { HIGHLIGHTS_WITHHELD_COPY, HIGHLIGHTS_WITHHELD_FLAG, UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
 
 
 const CLASS_WORD: Record<string, string> = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" };
@@ -93,6 +93,8 @@ export function LiveAnswerDrawer({
   const evidence = (start: number | null, end: number | null) =>
     d && start !== null && end !== null && Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start < end && end <= d.raw_response.text.length ? d.raw_response.text.slice(start, end).trim() || null : null;
   const cached = d && d.cache.layer !== "live";
+  // The API withholds highlights it cannot vouch for (stale normalizer): show the text whole, never marks from offsets that may not fit.
+  const withheld = !!d && d.flags.includes(HIGHLIGHTS_WITHHELD_FLAG);
 
   return (
     <Drawer
@@ -176,8 +178,13 @@ export function LiveAnswerDrawer({
               Verbatim answer
             </h3>
             <div className="rounded-lg border border-line bg-canvas p-4">
-              <HighlightedText text={d.raw_response.text} highlights={d.highlight_map} />
+              <HighlightedText text={d.raw_response.text} highlights={withheld ? [] : d.highlight_map} />
             </div>
+            {withheld && (
+              <p role="note" className="mt-2 text-xs/inherit text-muted">
+                {HIGHLIGHTS_WITHHELD_COPY}
+              </p>
+            )}
           </section>
 
           <section aria-labelledby="ent-h">
