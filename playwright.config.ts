@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { DEMO_NOW } from "./e2e/demo-clock";
 
 /** Journeys against the demo backend (`pnpm dev`). Run: pnpm test:e2e */
 export default defineConfig({
@@ -21,5 +22,5 @@ export default defineConfig({
     { name: "pixels", testMatch: "design-literal-sweep-visual.spec.ts", snapshotPathTemplate: "{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}-chromium{-platform}{ext}", use: { ...devices["Desktop Chrome"] } },
     { name: "chromium", testIgnore: ["api-mode/**", "api-stack/**", "design-literal-sweep-visual.spec.ts"], dependencies: ["pixels"], use: { ...devices["Desktop Chrome"] } },
   ],
-  webServer: process.env.E2E_BASE_URL ? undefined : { command: "pnpm dev", url: "http://localhost:3000", reuseExistingServer: true, timeout: 120_000 },
+  webServer: process.env.E2E_BASE_URL ? undefined : { command: "pnpm dev", url: "http://localhost:3000", reuseExistingServer: true, timeout: 120_000, env: { NOMINARA_DEMO_NOW: DEMO_NOW } },
 });
