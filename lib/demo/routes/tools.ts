@@ -2,9 +2,10 @@
 import type { ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
 import { available, debit, json, jsonPage, ledger, problem, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { engineLabel } from "@/lib/engines";
+import { METRIC_COPY } from "@/lib/copy/metrics";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { state, type DemoWorkspace } from "../state";
-import { aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auditTool, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
+import { PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auditTool, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
 
 const enc = new TextEncoder();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -119,14 +120,53 @@ export const toolRoutes: Route[] = [
     },
   ],
   [
+    "GET",
+    /^\/v1\/tools\/prompt-research\/estimate$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx)!;
+      const mode = ctx.url.searchParams.get("mode");
+      const count = Number(ctx.url.searchParams.get("prompt_count"));
+      if ((mode !== "keep" && mode !== "run") || !Number.isInteger(count) || count < 0 || count > PR.discover) return problem(400, "validation_failed", "Ask about keep or run, with a prompt count from 0 to 15.");
+      const engines = mode === "run" ? toolEngines(ws.plan) : [];
+      const perUnit = mode === "run" ? price.answer() : price.keep(ws.plan);
+      const units = mode === "run" ? count * engines.length : count;
+      const total = units * perUnit;
+      const max = mode === "run" ? PR.maxRun : PR.maxKeep;
+      const have = available(state().wallets.get(ws.id)!);
+      return json({
+        mode,
+        prompt_count: count,
+        max_prompts: max,
+        within_cap: count <= max,
+        engines: engines.map((e) => ({ engine_key: e, display_name: engineLabel(e) })),
+        unit: mode === "run" ? "answer" : "prompt_kept",
+        credits_per_unit: perUnit,
+        units,
+        total_credits: total,
+        wallet: { available: have, available_after: have - total, shortfall: Math.max(0, total - have) },
+        not_tracked: true,
+        not_tracked_note: METRIC_COPY.tools_not_tracked,
+      });
+    },
+  ],
+  [
     "POST",
     /^\/v1\/tools\/prompt-research\/discover$/,
     (ctx) => {
-      const ws = workspaceOf(ctx)!;
-      const b = ctx.body as { topic?: string; brand?: string | null };
-      if (!b.topic?.trim()) return problem(400, "validation_failed", "Enter a brand or a topic.");
-      const result: ToolResult = { tool_key: "prompt_research", mode: "discover", topic: b.topic.trim(), candidates: discover(b.topic.trim(), b.brand ?? null), prefill: prefillFor(b.brand || b.topic.trim(), null, [], b.topic) };
-      return json(store(ws, { tool_key: "prompt_research", title: `Prompt Research — discover “${b.topic.trim()}”`, status: "completed", credits_charged: 0, brand: b.brand ?? null, input_key: `discover|${b.topic.trim()}`.toLowerCase() }, { engines: [], notes: notesFor(result), result }), 201);
+      const b = ctx.body as { topic?: string; brand_name?: string };
+      const topic = b.topic?.trim();
+      const brand = b.brand_name?.trim();
+      if (!topic && !brand) return problem(400, "validation_failed", "Enter a brand or a topic.");
+      const candidates = discover(topic || brand!, brand || null);
+      return json({
+        candidates,
+        requested: PR.discover,
+        generated: candidates.length,
+        credits_charged: 0,
+        keep: { credits_per_prompt: price.keep(workspaceOf(ctx)!.plan), unavailable_reason: null, max_per_save: PR.maxKeep },
+        not_tracked: true,
+        did_not_check: PR_DID_NOT_CHECK,
+      });
     },
   ],
   [
@@ -134,21 +174,20 @@ export const toolRoutes: Route[] = [
     /^\/v1\/tools\/prompt-research\/keep$/,
     (ctx) => {
       const ws = workspaceOf(ctx)!;
-      const b = ctx.body as { tool_run_id?: string; prompt_ids?: string[] };
-      const d = b.tool_run_id ? detailOf(ws, b.tool_run_id) : null;
-      if (!d || d.result.tool_key !== "prompt_research" || d.result.mode !== "discover") return problem(404, "not_found", "Discovery run not found.");
-      const fresh = d.result.candidates.filter((c) => (b.prompt_ids ?? []).includes(c.id) && !c.kept);
-      const credits = fresh.length * price.keep(ws.plan);
+      const b = ctx.body as { prompts?: string[]; brand_name?: string; topic?: string };
+      const prompts = (b.prompts ?? []).map((p) => p.trim()).filter(Boolean);
+      if (!prompts.length) return problem(400, "validation_failed", "Keep at least one prompt.");
+      if (prompts.length > PR.maxKeep) return problem(400, "validation_failed", `At most ${PR.maxKeep} prompts can be kept in one save.`);
+      if (new Set(prompts.map((p) => p.toLowerCase())).size !== prompts.length) return problem(400, "validation_failed", "Each prompt may appear once.");
+      const rate = price.keep(ws.plan);
+      const credits = prompts.length * rate;
       const blocked = guard(ctx, ws, credits, false);
       if (blocked) return blocked;
-      for (const c of fresh) c.kept = true;
-      d.credits_charged += credits;
-      const row = (state().toolRuns.get(ws.id) ?? []).find((r) => r.tool_run_id === d.tool_run_id);
-      if (row) row.credits_charged = d.credits_charged;
-      d.result.prefill.prompts = d.result.candidates.filter((c) => c.kept).map((c) => c.text);
-      state().toolDetails.set(d.tool_run_id, d);
       debit(ws.id, credits, "prompt_keep", null, "tool_run");
-      return json(d, 200, walletHeaders(ws.id));
+      const subject = b.brand_name?.trim() || b.topic?.trim() || "";
+      const result: ToolResult = { tool_key: "prompt_research", mode: "keep", prompts, kept_count: prompts.length, credits_per_prompt: rate, prefill: { project_name: subject, root_url: null, prompts, competitors: [] } };
+      const d = store(ws, { tool_key: "prompt_research", title: `Prompt Research — keep ${prompts.length}`, status: "completed", credits_charged: credits, brand: null, input_key: `keep|${prompts.join("|")}`.toLowerCase() }, { engines: [], notes: notesFor(result), result });
+      return json({ tool_run_id: d.tool_run_id, kept_count: prompts.length, credits_per_prompt: rate, credits_charged: credits, prompts, convert_endpoint: `/v1/tools/runs/${d.tool_run_id}/convert`, not_tracked: true, did_not_check: PR_DID_NOT_CHECK }, 200, walletHeaders(ws.id));
     },
   ],
   [
@@ -157,31 +196,31 @@ export const toolRoutes: Route[] = [
     (ctx) => {
       const ws = workspaceOf(ctx)!;
       const prompts = ((ctx.body as { prompt_texts?: string[] }).prompt_texts ?? []).map((p) => p.trim()).filter(Boolean);
-      if (!prompts.length) return problem(400, "validation_failed", "Pick at least one prompt.");
-      if (prompts.length > 10) return problem(400, "validation_failed", "Up to 10 prompts per run.");
+      if (!prompts.length) return problem(400, "validation_failed", "Select at least one prompt.");
+      if (prompts.length > PR.maxRun) return problem(400, "validation_failed", `A run is capped at ${PR.maxRun} prompts.`);
+      if (new Set(prompts.map((p) => p.toLowerCase())).size !== prompts.length) return problem(400, "validation_failed", "Each prompt may appear once.");
       const engines = toolEngines(ws.plan);
-      const credits = prompts.length * engines.length * price.answer();
+      const answers = prompts.length * engines.length;
+      const credits = answers * price.answer();
       const blocked = guard(ctx, ws, credits, true);
       if (blocked) return blocked;
-      return streamed(
-        ws,
-        credits,
-        "prompt_research_run",
-        async (send, id) => {
-          for (const [i, p] of prompts.entries()) {
-            await sleep(250);
-            send("scan.engine_result", { prompt_index: i, prompt: p, engines });
-          }
-          const r = research(prompts, engines);
-          const result: ToolResult = { tool_key: "prompt_research", mode: "run", prompts, engines, ...r, prefill: prefillFor(r.entities[0]?.label ?? "Project", null, prompts, prompts.join(" ")) };
-          return {
-            captured: true,
-            detail: () => store(ws, { tool_key: "prompt_research", title: `Prompt Research — ${prompts.length} prompt${prompts.length === 1 ? "" : "s"} on ${engines.length} engines`, status: "completed", credits_charged: credits, brand: null, input_key: `run|${prompts.join("|")}`.toLowerCase() }, { engines, notes: notesFor(result), result }, id),
-            final: { status: "completed" },
-          };
-        },
-        engines,
-      );
+      debit(ws.id, credits, "prompt_research_run", null, "tool_run");
+      const r = research(prompts, engines);
+      const result: ToolResult = { tool_key: "prompt_research", ...r, prefill: { project_name: "", root_url: null, prompts, competitors: [] } };
+      const d = store(ws, { tool_key: "prompt_research", title: `Prompt Research — ${prompts.length} prompt${prompts.length === 1 ? "" : "s"}`, status: "running", credits_charged: credits, brand: null, input_key: `run|${prompts.join("|")}`.toLowerCase() }, { engines, notes: notesFor(result), result });
+      // Nothing answered: refunded in full. Some failed: a partial, charged in full. The worker is the demo's settle-on-read.
+      startSettling(d.tool_run_id, 2500, credits, () => {
+        const status = r.answers.answered === 0 ? "failed" : r.answers.failed > 0 ? "partial" : "completed";
+        const refund = status === "failed" ? credits : 0;
+        const row = (state().toolRuns.get(ws.id) ?? []).find((x) => x.tool_run_id === d.tool_run_id);
+        const stored = state().toolDetails.get(d.tool_run_id);
+        for (const x of [row, stored]) if (x) Object.assign(x, { status, credits_charged: credits - refund });
+        if (refund > 0) {
+          state().wallets.get(ws.id)!.included += refund;
+          ledger(ws.id, { entry_type: "refund", action_code: "prompt_research_run", credits: refund, reference_type: "tool_run", reason: "nothing_captured" });
+        }
+      });
+      return json({ tool_run_id: d.tool_run_id, status: "running", prompts: prompts.length, engines, answers, credits: { charged: credits, per_answer: price.answer(), available_after: available(state().wallets.get(ws.id)!) }, poll: { run: `/v1/tools/runs/${d.tool_run_id}` }, not_tracked: true, did_not_check: PR_DID_NOT_CHECK }, 202, walletHeaders(ws.id));
     },
   ],
   [

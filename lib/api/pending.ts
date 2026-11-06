@@ -3,8 +3,6 @@
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
- *   POST  /tools/prompt-research/discover      Prompt Research: generate candidates
- *   POST  /tools/prompt-research/keep          Prompt Research: keep (charge) chosen prompts
  *   POST  /tools/competitor-finder             Competitor Finder
  *   POST  /tools/aux-audit                     AUX Audit tool
  *   POST  /tools/schema-builder                Schema Builder check
@@ -379,15 +377,21 @@ export interface ConvertPrefill {
 
 export type ToolResult =
   | { tool_key: "visibility_scan"; brand: string; url: string | null; query: string; engines: ScanEngineResult[]; aggregate: ScanAggregate; duration_ms: number; prefill: ConvertPrefill }
-  | { tool_key: "prompt_research"; mode: "discover"; topic: string; candidates: { id: string; text: string; archetype: string; kept: boolean }[]; prefill: ConvertPrefill }
+  // STORY-080: the stored `result_json` of a Prompt Research run (contracts/tools/prompt-research.schema.ts). Discover stores nothing.
+  // Brand-agnostic by construction: no field names, flags or highlights any brand.
+  | { tool_key: "prompt_research"; mode: "keep"; prompts: string[]; kept_count: number; credits_per_prompt: number; prefill: ConvertPrefill }
   | {
       tool_key: "prompt_research";
       mode: "run";
       prompts: string[];
-      engines: string[];
-      entities: { label: string; share: number; mentions: number }[];
-      also_once: string[];
-      domains: { domain: string; citations: number }[];
+      answers: { asked: number; answered: number; failed: number };
+      entities: { name: string; answers_named: number; share_of_answer: number }[];
+      also_mentioned: { name: string; answers_named: number }[];
+      also_mentioned_threshold: number;
+      domains: { domain: string; citations: number; answers_cited: number }[];
+      engines: { engine: string; answered: number; failed: number }[];
+      engine_failures: { engine: string; prompt_index: number | null; code: string; reason: string }[];
+      estimated: true;
       prefill: ConvertPrefill;
     }
   | { tool_key: "competitor_finder"; url: string; category: string; query: string; engine: string; captured_at: string; entities: { label: string; rank: number; domain: string; excerpt: string }[]; prefill: ConvertPrefill }

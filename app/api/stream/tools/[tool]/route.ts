@@ -1,7 +1,7 @@
 /**
  * The SSE relay for capture-backed tools (api-specification §9). Streaming cannot go through a
  * server action, so this handler forwards the browser's cookies server-to-server — exactly like the
- * auth proxy — and pipes the event stream back unbuffered. It reaches only these two endpoints.
+ * auth proxy — and pipes the event stream back unbuffered. It reaches only the Visibility Scan stream (Prompt Research Run is a 202 the typed client serves; the result is polled).
  */
 import { forwardedHeaders, upstream, upstreamUrl } from "@/lib/api/transport";
 
@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic";
 
 const TARGETS: Record<string, string> = {
   "visibility-scan": "/v1/tools/visibility-scan",
-  "prompt-research-run": "/v1/tools/prompt-research/run",
 };
 
 export async function POST(req: Request, ctx: { params: Promise<{ tool: string }> }) {

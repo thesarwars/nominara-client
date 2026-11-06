@@ -21,6 +21,7 @@ export const qk = {
   toolRuns: (ws: string, f?: object) => (f ? (["ws", ws, "tool-runs", f] as const) : (["ws", ws, "tool-runs"] as const)),
   toolRun: (ws: string, id: string) => ["ws", ws, "tool-run", id] as const,
   /** STORY-079: the free paired estimate for a Visibility Scan (price, engines, wallet). */
+  promptResearchEstimate: (ws: string, mode: "keep" | "run", count: number) => ["ws", ws, "tool-prompt-research-estimate", mode, count] as const,
   scanEstimate: (ws: string) => ["ws", ws, "tool-scan-estimate"] as const,
   project: (ws: string, id: string) => ["ws", ws, "project", id] as const,
   scorecards: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "scorecards", f] as const) : (["ws", ws, "project", id, "scorecards"] as const)),

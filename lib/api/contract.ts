@@ -59,6 +59,11 @@ type ListItem<T> = T extends readonly (infer E)[] ? E : T;
 export type ApiToolRun = ListItem<DataOf<paths["/v1/tools/runs"]["get"]>>;
 export type ApiToolRunDetail = DataOf<paths["/v1/tools/runs/{id}"]["get"]>;
 export type VisibilityScanEstimate = DataOf<paths["/v1/tools/visibility-scan/estimate"]["get"]>;
+/** STORY-080 — Prompt Research: Discover (free, stores nothing), Keep (charged per prompt kept), Run (accepted, answered by the worker). */
+export type PromptResearchDiscover = DataOf<paths["/v1/tools/prompt-research/discover"]["post"]>;
+export type PromptResearchKeep = DataOf<paths["/v1/tools/prompt-research/keep"]["post"]>;
+export type PromptResearchEstimate = DataOf<paths["/v1/tools/prompt-research/estimate"]["get"]>;
+export type PromptResearchAccepted = DataOf<paths["/v1/tools/prompt-research/run"]["post"]>;
 export type ConvertToolRunBody = BodyOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type ConvertToolRunResult = DataOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;

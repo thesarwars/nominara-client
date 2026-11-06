@@ -9,7 +9,7 @@ import { TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { findingsOf, isVerified, latestAudit, scoreOf } from "./aux";
 import { planValue, type Tier } from "./plans";
-import { ARCHETYPES, uuidFrom } from "./prompts";
+import { ARCHETYPES } from "./prompts";
 import { clamp, DAY, hash, rng } from "./random";
 import { state, type DemoProject, type DemoWorkspace } from "./state";
 
@@ -27,6 +27,8 @@ export const price = {
 
 /** The strings nominara-api stores with a scan (contracts/tools/visibility-scan.schema.ts, src/lib/tools/presentation.ts): the demo mirrors them so a stored run carries its own caveats. */
 export const SCAN_SAMPLE_STATEMENT = "One sample per engine: each figure comes from a single answer at a single moment, so every figure is an estimate.";
+/** The did-not-check line nominara-api stores for Prompt Research (src/lib/tools/presentation.ts). */
+export const PR_DID_NOT_CHECK = "Only the prompts you selected, asked once; no tracked history, no competitor set, and no volume data.";
 export const SCAN_DID_NOT_CHECK = "One query, one sample per engine, one moment: no other prompts, no repeat samples, and no trend.";
 
 const FAILURE_REASON: Record<string, string> = { engine_timeout: "The engine did not answer in time." };
@@ -194,7 +196,7 @@ export function notesFor(r: ToolResult): string[] {
     case "visibility_scan":
       return [nt, SCAN_DID_NOT_CHECK];
     case "prompt_research":
-      return r.mode === "discover" ? [nt, "Generated from archetype patterns — not estimated search volume. Generating and discarding are free; you pay only for prompts you keep."] : [nt, "Brand-agnostic: every entity is listed on the same footing. Not checked: repeat samples or other engines."];
+      return [nt, PR_DID_NOT_CHECK];
     case "competitor_finder":
       return [nt, `Scope: one engine, one category query ("${r.query}"), one moment. Every name comes from that answer — none is recalled.`];
     case "aux_audit":
@@ -205,34 +207,75 @@ export function notesFor(r: ToolResult): string[] {
 }
 
 // ── prompt research ─────────────────────────────────────────────────────────────────────────────
-export function discover(topic: string, brand: string | null): { id: string; text: string; archetype: string; kept: boolean }[] {
+/** FR-TL-01: Discover generates 15; a run is capped at 10; a Keep saves up to 15; an entity named fewer than 3 times is "also mentioned". */
+export const PR = { discover: 15, maxRun: 10, maxKeep: 15, threshold: 3 } as const;
+
+export function discover(topic: string, brand: string | null): { text: string; archetype: string; priority: boolean }[] {
   const { names, category } = poolFor(topic);
   const cat = topic.trim() || category;
-  return ARCHETYPES.slice(0, 15).map((a, i) => {
+  return ARCHETYPES.slice(0, PR.discover).map((a, i) => {
     const tpl = a.t[i % a.t.length]!;
-    return { id: uuidFrom("pr", topic, i), text: tpl.replace("{cat}", cat).replace("{brand}", brand || names[0]!).replace("{comp}", names[1]!), archetype: a.a, kept: false };
+    return { text: tpl.replace("{cat}", cat).replace("{brand}", brand || names[0]!).replace("{comp}", names[1]!), archetype: a.a, priority: i < 3 };
   });
 }
 
+/**
+ * A run's stored result in the shape nominara-api writes (contracts/tools/prompt-research.schema.ts). Brand-agnostic: nothing here names a
+ * brand. Some answers fail, deterministically per prompt and engine, so the partial path is exercised; an engine that fails every answer is named.
+ */
 export function research(prompts: string[], engines: string[]) {
   const { names } = poolFor(prompts.join(" "));
   const tally = new Map<string, number>();
-  const domains = new Map<string, number>();
+  const domains = new Map<string, { citations: number; answers: number }>();
+  const perEngine = new Map(engines.map((e) => [e, { answered: 0, failed: 0 }]));
+  const failures: { engine: string; prompt_index: number | null; code: string; reason: string }[] = [];
   prompts.forEach((p, i) =>
     engines.forEach((e) => {
+      const counts = perEngine.get(e)!;
+      if (rng(hash(`fail|${p}|${e}`))() < 0.1) {
+        counts.failed++;
+        failures.push({ engine: e, prompt_index: i, code: "engine_timeout", reason: "The engine did not answer in time." });
+        return;
+      }
+      counts.answered++;
       const r = rng(hash(`${p}|${e}|${i}`));
       for (const n of names) if (r() < 0.7) tally.set(n, (tally.get(n) ?? 0) + 1);
       if (r() < 0.3) tally.set("Acme Suite", (tally.get("Acme Suite") ?? 0) + 1);
-      for (const d of DOMAINS) if (r() < 0.45) domains.set(d, (domains.get(d) ?? 0) + 1);
+      for (const d of DOMAINS) if (r() < 0.45) {
+        const cur = domains.get(d) ?? { citations: 0, answers: 0 };
+        domains.set(d, { citations: cur.citations + 1 + Math.floor(r() * 2), answers: cur.answers + 1 });
+      }
     }),
   );
   const total = [...tally.values()].reduce((a, b) => a + b, 0) || 1;
   const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+  const asked = prompts.length * engines.length;
+  const failed = failures.length;
   return {
-    entities: ranked.filter(([, n]) => n >= 3).map(([label, n]) => ({ label, share: Math.round((n / total) * 1000) / 1000, mentions: n })),
-    also_once: ranked.filter(([, n]) => n < 3).map(([l]) => l),
-    domains: [...domains.entries()].sort((a, b) => b[1] - a[1]).map(([domain, citations]) => ({ domain, citations })),
+    schema_version: 1 as const,
+    mode: "run" as const,
+    prompts,
+    answers: { asked, answered: asked - failed, failed },
+    entities: ranked.filter(([, n]) => n >= PR.threshold).map(([name, n]) => ({ name, answers_named: n, share_of_answer: Math.round((n / total) * 1000) / 1000 })),
+    also_mentioned: ranked.filter(([, n]) => n < PR.threshold).map(([name, n]) => ({ name, answers_named: n })),
+    also_mentioned_threshold: PR.threshold,
+    domains: [...domains.entries()].sort((a, b) => b[1].citations - a[1].citations).map(([domain, d]) => ({ domain, citations: d.citations, answers_cited: d.answers })),
+    engines: engines.map((engine) => ({ engine, ...perEngine.get(engine)! })),
+    engine_failures: failures,
+    estimated: true as const,
   };
+}
+
+/** A run still being answered: it settles on the first read after `readyAt` (demo has no worker). The charge was taken at accept; a run with no answer is refunded. */
+const settling = new Map<string, { readyAt: number; charged: number; settle: () => void }>();
+export const startSettling = (id: string, delayMs: number, charged: number, settle: () => void) => settling.set(id, { readyAt: Date.now() + delayMs, charged, settle });
+export const isSettling = (id: string) => settling.has(id);
+export function settleDue(id: string): void {
+  const s = settling.get(id);
+  if (s && Date.now() >= s.readyAt) {
+    settling.delete(id);
+    s.settle();
+  }
 }
 
 // ── competitor finder ───────────────────────────────────────────────────────────────────────────
@@ -369,12 +412,14 @@ export function compare(a: ToolRunDetail, b: ToolRunDetail): CompareResult {
 // documented shape. The stored rows keep the richer view shape the other (still pending) tool routes return directly.
 
 export function contractRun(ws: DemoWorkspace, id: string) {
+  settleDue(id);
   const d = detailOf(ws, id);
   if (!d) return null;
   const r = d.result;
   const scan = r.tool_key === "visibility_scan" ? r : null;
   const audit = r.tool_key === "aux_audit" ? r : null;
   const research = r.tool_key === "prompt_research" ? r : null;
+  const researchRun = research?.mode === "run" ? research : null;
   const finder = r.tool_key === "competitor_finder" ? r : null;
   const schema = r.tool_key === "schema_builder" ? r : null;
   const url = scan?.url ?? finder?.url ?? audit?.url ?? schema?.url ?? null;
@@ -393,8 +438,8 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       brand_name: scan?.brand ?? (research ? (d.brand ?? null) : (d.title.split(" — ").slice(1).join(" — ") || null)),
       brand_url: scan?.url ?? null,
       target_url: scan ? null : url,
-      query_text: scan?.query ?? finder?.query ?? (research?.mode === "discover" ? research.topic : null),
-      prompt_texts: research?.mode === "run" ? research.prompts : null,
+      query_text: scan?.query ?? finder?.query ?? null,
+      prompt_texts: research ? research.prompts : null,
       engine_keys: d.engines,
       locale: "en-US",
     },
@@ -404,12 +449,12 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       sentiment_label: scan ? (scan.aggregate.sentiment_label ?? "absent") : null,
       brand_present: scan?.aggregate.brand_present ?? null,
       aux_score: audit?.score?.aux_score ?? null,
-      entities_found: finder?.entities.length ?? null,
+      entities_found: finder?.entities.length ?? researchRun?.entities.length ?? null,
       pages_scanned: audit?.pages ?? null,
-      items_kept: null,
+      items_kept: research?.mode === "keep" ? research.kept_count : null,
     },
-    engines_succeeded: scan ? scan.aggregate.engines_succeeded : d.engines,
-    engines_failed: scan ? scan.aggregate.engines_failed : [],
+    engines_succeeded: scan ? scan.aggregate.engines_succeeded : researchRun ? researchRun.engines.filter((e) => e.answered > 0).map((e) => e.engine) : d.engines,
+    engines_failed: scan ? scan.aggregate.engines_failed : (researchRun?.engines.filter((e) => e.answered === 0).map((e) => e.engine) ?? []),
     credits_charged: d.credits_charged,
     duration_ms: scan?.duration_ms ?? null,
     cache_layer: "live" as const,
@@ -422,7 +467,7 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       not_tracked: true as const,
       not_tracked_note: d.notes[0] ?? METRIC_COPY.tools_not_tracked,
       did_not_check: d.notes.slice(1).join(" "),
-      estimated_fields: scan ? (["sov_estimate"] as const) : [],
+      estimated_fields: scan ? (["sov_estimate"] as const) : researchRun ? (["sov_estimate", "entities_found"] as const) : [],
     },
     expired: null,
     _detail: d,
@@ -452,7 +497,7 @@ export function contractDetail(ws: DemoWorkspace, id: string) {
       : rest;
   return {
     ...item,
-    result,
+    result: isSettling(id) ? null : result,
     conversion: {
       state: d.converted_project_id ? ("converted" as const) : d.status === "failed" ? ("unavailable" as const) : ("available" as const),
       reason: d.status === "failed" && !d.converted_project_id ? ("run_failed" as const) : null,

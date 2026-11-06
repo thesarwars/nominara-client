@@ -109,7 +109,7 @@ describe("STORY-095 shared timeline", () => {
     const base = { tool_run_id: "r", status: "completed" as const, credits_charged: 0, created_at: "2026-10-27T12:00:00.000Z", pinned: false, engines: [], expires_at: "2026-11-26T12:00:00.000Z", converted_project_id: null, notes: [] as string[], title: "t" };
     const runs: [string, ToolRunDetail][] = [
       ["visibility_scan", storedScan()],
-      ["prompt_research", { ...base, tool_key: "prompt_research", result: { tool_key: "prompt_research", mode: "discover", topic: "crm", candidates: [{ id: "c", text: "q", archetype: "scale_fit", kept: true }], prefill } as ToolResult }],
+      ["prompt_research", { ...base, tool_key: "prompt_research", result: { tool_key: "prompt_research", mode: "keep", prompts: ["q"], kept_count: 1, credits_per_prompt: 1, prefill } as ToolResult }],
       ["competitor_finder", { ...base, tool_key: "competitor_finder", result: { tool_key: "competitor_finder", url: "https://acme.test", category: "CRM", query: "q", engine: "gemini", captured_at: base.created_at, entities: [], prefill } as ToolResult }],
       ["aux_audit", { ...base, tool_key: "aux_audit", result: { tool_key: "aux_audit", mode: "site_files", domain: "acme.test", url: "https://acme.test", verified: false, cached: false, site_files: [], score: null, findings: [], excluded_rules: [], raw_vs_rendered: null, pages: 0, prefill } as ToolResult }],
     ];

@@ -11,7 +11,6 @@ import { PatchBlock } from "@/components/patch/PatchBlock";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { cx } from "@/components/ui/cx";
 import { ConvertModal } from "./ConvertModal";
 import { Excerpt, NotTracked, Notes } from "./shared";
 
@@ -21,7 +20,7 @@ const ENGINE_BACKED = new Set(["visibility_scan", "prompt_research", "competitor
  * Was this run actually debited? The run carries no refunded or price field, so: the scan always is, and an AUX audit only when it is the
  * full audit (a site-files run charges nothing). Never decided from TOOL_SCHEDULE, which prices the tool's paid part, not this run.
  */
-const isPaid = (run: ToolRunDetail) => run.tool_key === "visibility_scan" || (run.tool_key === "aux_audit" && (run.result as { mode?: string } | null)?.mode === "full");
+const isPaid = (run: ToolRunDetail) => run.tool_key === "visibility_scan" || run.tool_key === "prompt_research" || (run.tool_key === "aux_audit" && (run.result as { mode?: string } | null)?.mode === "full");
 
 const approx = (v: number | null) => (v === null ? "—" : `≈ ${fmtPct(v, 1)}`);
 
@@ -137,6 +136,101 @@ function ConvertBox({ run, text }: { run: ToolRunDetail; text: string }) {
   );
 }
 
+type ResearchRunResult = Extract<ToolResult, { tool_key: "prompt_research"; mode: "run" }>;
+
+/**
+ * A Prompt Research run (FR-TL-01e/f/i). Brand-agnostic by construction: the stored result names no brand, so every entity is rendered
+ * on the same footing and no row can be highlighted. Absence is stated, partial results are explained, and a partial run says it was charged in full.
+ */
+function ResearchRun({ run, r }: { run: ToolRunDetail; r: ResearchRunResult }) {
+  const failedAnswers = r.answers.failed;
+  return (
+    <>
+      <p className="text-ui text-fg-2">
+        {r.prompts.length} prompt{r.prompts.length === 1 ? "" : "s"} on {r.engines.map((e) => engineLabel(e.engine)).join(", ")} · {r.answers.answered} of {r.answers.asked} answers came back
+      </p>
+      {(failedAnswers > 0 || r.engine_failures.length > 0) && (
+        <div role="alert" className="space-y-1.5 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
+          <p className="flex items-center gap-1.5 font-medium">
+            <Icon name="alert" size={13} />
+            {failedAnswers} of {r.answers.asked} answers did not come back.
+            {run.status === "partial" && ` Charged ${priceLabel(run.credits_charged)} in full — a partial run is not refunded.`}
+          </p>
+          <ul className="space-y-0.5 text-xs/inherit">
+            {r.engine_failures.map((f) => (
+              <li key={`${f.engine}-${f.prompt_index ?? "all"}`}>
+                {engineLabel(f.engine)} — {f.prompt_index === null ? "every prompt" : `prompt ${f.prompt_index + 1} “${r.prompts[f.prompt_index] ?? ""}”`}: {f.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ul aria-label="Engines" className="divide-y divide-line rounded-md border border-line">
+        {r.engines.map((e) => (
+          <li key={e.engine} className="flex flex-wrap items-center gap-3 px-3 py-2 text-ui">
+            <Icon name={e.failed > 0 ? "alert" : "check"} size={12} className={e.failed > 0 ? "text-warn" : "text-ok"} />
+            <span className="w-28 font-medium text-fg">{engineLabel(e.engine)}</span>
+            <span className="tnum text-fg-2">
+              {e.answered} answered, {e.failed} failed
+            </span>
+          </li>
+        ))}
+      </ul>
+      {r.entities.length > 0 ? (
+        <table className="w-full text-ui">
+          <thead className="border-b border-line text-left text-2xs text-muted">
+            <tr>
+              <th className="py-1.5 font-medium">#</th>
+              <th className="py-1.5 font-medium">Entity</th>
+              <th className="py-1.5 text-right font-medium">Share of answer</th>
+              <th className="py-1.5 text-right font-medium">Answers named</th>
+            </tr>
+          </thead>
+          <tbody className="tnum divide-y divide-line">
+            {r.entities.map((e, i) => (
+              <tr key={e.name}>
+                <td className="py-1.5 text-muted">{i + 1}</td>
+                <td className="py-1.5 text-fg">{e.name}</td>
+                <td className="py-1.5 text-right">{approx(e.share_of_answer)}</td>
+                <td className="py-1.5 text-right">{e.answers_named}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-ui text-fg-2">No entity was named in at least {r.also_mentioned_threshold} answers.</p>
+      )}
+      {r.also_mentioned.length > 0 && (
+        <details className="text-xs/inherit text-fg-2">
+          <summary className="cursor-pointer">
+            Named in fewer than {r.also_mentioned_threshold} answers ({r.also_mentioned.length})
+          </summary>
+          <p className="mt-1">{r.also_mentioned.map((e) => `${e.name} (${e.answers_named})`).join(" · ")}</p>
+        </details>
+      )}
+      <p className="text-xs/inherit text-fg-2">A name that is not listed here was not named in any of these answers.</p>
+      <section aria-label="Feeding domains" className="space-y-1">
+        <h3 className="text-ui font-semibold text-fg">Domains feeding these answers</h3>
+        {r.domains.length > 0 ? (
+          <ul className="divide-y divide-line rounded-md border border-line">
+            {r.domains.map((d) => (
+              <li key={d.domain} className="flex flex-wrap items-center gap-3 px-3 py-1.5 text-ui">
+                <span className="font-medium text-fg">{d.domain}</span>
+                <span className="tnum text-xs/inherit text-fg-2">
+                  {d.citations} citation{d.citations === 1 ? "" : "s"} · cited in {d.answers_cited} answer{d.answers_cited === 1 ? "" : "s"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-ui text-fg-2">No domain was cited in these answers.</p>
+        )}
+      </section>
+      <Notes notes={run.notes} />
+    </>
+  );
+}
+
 /** A stored run, rendered entirely from its snapshot (FR-SCAN-01e) — the same view as the live result. */
 export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
   const r = run.result;
@@ -167,7 +261,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
       <header className="flex flex-wrap items-center gap-2 text-xs/inherit text-muted">
         <span className="text-ui font-semibold text-fg">Result</span>
         <span>· {fmtDateTime(run.created_at, tz)}</span>
-        {r.tool_key === "visibility_scan" && run.credits_charged === 0 && run.status === "failed" ? (
+        {(r.tool_key === "visibility_scan" || r.tool_key === "prompt_research") && run.credits_charged === 0 && run.status === "failed" ? (
           <span className="font-medium text-ok">· Refunded in full. Nothing was captured, so nothing was charged.</span>
         ) : (
           <span>· charged {priceLabel(run.credits_charged)}</span>
@@ -196,57 +290,23 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
         </>
       )}
 
-      {r.tool_key === "prompt_research" && r.mode === "run" && (
-        <>
-          <p className="text-ui text-fg-2">
-            {r.prompts.length} prompt{r.prompts.length === 1 ? "" : "s"} on {r.engines.map((e) => engineLabel(e)).join(", ")}
-          </p>
-          <table className="w-full text-ui">
-            <thead className="border-b border-line text-left text-2xs text-muted">
-              <tr>
-                <th className="py-1.5 font-medium">#</th>
-                <th className="py-1.5 font-medium">Entity</th>
-                <th className="py-1.5 text-right font-medium">Share of answer</th>
-                <th className="py-1.5 text-right font-medium">Mentions</th>
-              </tr>
-            </thead>
-            <tbody className="tnum divide-y divide-line">
-              {r.entities.map((e, i) => (
-                <tr key={e.label}>
-                  <td className="py-1.5 text-muted">{i + 1}</td>
-                  <td className="py-1.5 text-fg">{e.label}</td>
-                  <td className="py-1.5 text-right">{approx(e.share)}</td>
-                  <td className="py-1.5 text-right">{e.mentions}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {r.also_once.length > 0 && (
-            <details className="text-xs/inherit text-fg-2">
-              <summary className="cursor-pointer">Also mentioned fewer than 3 times ({r.also_once.length})</summary>
-              <p className="mt-1">{r.also_once.join(" · ")}</p>
-            </details>
-          )}
-          <p className="text-xs/inherit text-fg-2">Domains feeding these answers: {r.domains.map((d) => `${d.domain} (${d.citations})`).join(" · ")}</p>
-          <Notes notes={run.notes} />
-        </>
-      )}
+      {r.tool_key === "prompt_research" && r.mode === "run" && <ResearchRun run={run} r={r} />}
 
-      {r.tool_key === "prompt_research" && r.mode === "discover" && (
+      {r.tool_key === "prompt_research" && r.mode === "keep" && (
         <>
-          <p className="text-ui text-fg-2">
-            {r.candidates.filter((c) => c.kept).length} of {r.candidates.length} kept for “{r.topic}”
+          <p className="text-ui font-medium text-fg">
+            Kept {r.kept_count} prompt{r.kept_count === 1 ? "" : "s"} — charged {priceLabel(run.credits_charged)}
           </p>
           <ul className="space-y-1 text-ui">
-            {r.candidates.map((c) => (
-              <li key={c.id} className={cx("flex items-center gap-2", c.kept ? "text-fg" : "text-muted")}>
-                <Icon name={c.kept ? "check" : "x"} size={12} className={c.kept ? "text-ok" : "text-subtle"} />
-                {c.text} <span className="text-2xs text-subtle">{c.archetype.replace(/_/g, " ")}</span>
+            {r.prompts.map((p) => (
+              <li key={p} className="flex items-center gap-2 text-fg">
+                <Icon name="check" size={12} className="text-ok" />
+                {p}
               </li>
             ))}
           </ul>
           <Notes notes={run.notes} />
-          {r.candidates.some((c) => c.kept) && <ConvertBox run={run} text="Start a tracking project with the prompts you kept — they are not charged again." />}
+          <ConvertBox run={run} text="Start a tracking project with the prompts you kept — they are not charged again." />
         </>
       )}
 

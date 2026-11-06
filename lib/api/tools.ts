@@ -1,11 +1,15 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, VisibilityScanEstimate } from "./contract";
+import type { ApiResult, ApiToolRun, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
 import type { CompareResult, ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 type ToolKey = ApiToolRun["tool_key"];
+
+const newKey = (prefix: string) => idempotencyKey(prefix);
+/** The two guard headers of a charged call. The generated header types list only Idempotency-Key, so the confirmed figure is added past them. */
+const confirmed = (key: string, credits: number) => ({ "Idempotency-Key": key, "X-Nominara-Confirmed-Credits": String(credits) }) as { "Idempotency-Key": string };
 
 function mapData<A, B>(r: ApiResult<A>, f: (a: A) => B): ApiResult<B> {
   return r.ok ? { ...r, data: f(r.data) } : r;
@@ -31,12 +35,26 @@ export async function estimateVisibilityScan(): Promise<ApiResult<VisibilityScan
   return settle((await client()).GET("/v1/tools/visibility-scan/estimate"));
 }
 
-export async function discoverPrompts(topic: string, brand: string | null): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/prompt-research/discover", { topic, brand }, { "Idempotency-Key": idempotencyKey("pr-discover") });
+/** The free paired estimate for what is selected (NFR-API-11): recomputed per selection, the figure the control restates and the execute call echoes. */
+export async function estimatePromptResearch(mode: "keep" | "run", promptCount: number): Promise<ApiResult<PromptResearchEstimate>> {
+  return settle((await client()).GET("/v1/tools/prompt-research/estimate", { params: { query: { mode, prompt_count: promptCount } } }));
 }
 
-export async function keepPrompts(runId: string, promptIds: string[], confirmedCredits: number): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/prompt-research/keep", { tool_run_id: runId, prompt_ids: promptIds }, { "Idempotency-Key": idempotencyKey("pr-keep"), "X-Nominara-Confirmed-Credits": String(confirmedCredits) });
+/** Discover is free and stores nothing: the candidates live on the screen until they are kept or discarded. */
+export async function discoverPrompts(topic: string, brand: string | null, idempotencyKey: string = newKey("pr-discover")): Promise<ApiResult<PromptResearchDiscover>> {
+  const body = { topic, ...(brand ? { brand_name: brand } : {}) };
+  return settle((await client()).POST("/v1/tools/prompt-research/discover", { ...params({}), body, headers: { "Idempotency-Key": idempotencyKey } }));
+}
+
+/** Keep charges per prompt kept. `confirmedCredits` is the total the control showed; a mismatch is a 409 price_changed. */
+export async function keepPrompts(prompts: string[], subject: { topic?: string; brand?: string | null }, confirmedCredits: number, idempotencyKey: string = newKey("pr-keep")): Promise<ApiResult<PromptResearchKeep>> {
+  const body = { prompts, ...(subject.topic ? { topic: subject.topic } : {}), ...(subject.brand ? { brand_name: subject.brand } : {}) };
+  return settle((await client()).POST("/v1/tools/prompt-research/keep", { ...params({}), body, headers: confirmed(idempotencyKey, confirmedCredits) }));
+}
+
+/** The run is accepted (202) and answered by the worker; the result is read from the stored run (getToolRun), free, any time. */
+export async function startPromptResearch(promptTexts: string[], confirmedCredits: number, idempotencyKey: string = newKey("pr-run")): Promise<ApiResult<PromptResearchAccepted>> {
+  return settle((await client()).POST("/v1/tools/prompt-research/run", { ...params({}), body: { prompt_texts: promptTexts }, headers: confirmed(idempotencyKey, confirmedCredits) }));
 }
 
 export async function findCompetitors(url: string, confirmedCredits: number): Promise<ApiResult<ToolRunDetail>> {
