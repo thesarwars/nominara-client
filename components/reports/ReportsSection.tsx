@@ -8,12 +8,13 @@ import { getGrowthMap, getScorecards } from "@/lib/api/analytics";
 import { getLatestAudit } from "@/lib/api/aux";
 import { getCompetitorPanel } from "@/lib/api/competitors";
 import { unwrap } from "@/lib/api/errors";
-import { createSchedule, deleteSchedule, exportReport, getMethodology, listSchedules, listShareTokens, listThemes, mintShareToken, revokeShareToken, sendScheduleNow, setSchedulePaused } from "@/lib/api/reports";
+import { createSchedule, deleteSchedule, exportReport, getMethodology, revokeReportLink, listSchedules, listShareTokens, listThemes, mintShareToken, revokeShareToken, sendScheduleNow, setSchedulePaused } from "@/lib/api/reports";
 import { getSourceIndex } from "@/lib/api/sources";
 import { listTasks } from "@/lib/api/tasks";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
+import { useCan } from "@/lib/permissions/useCan";
 import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { useToasts } from "@/components/feedback/toast";
@@ -24,6 +25,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
+import { exportFailureBody, openDownload } from "./exportDownload";
+import { RecentExports, type RecentExport } from "./RecentExports";
 import { DeliveryStatusLine, scheduleRefetchInterval } from "./DeliveryStatus";
 import { ReportPreview, SECTION_LABEL } from "./ReportPreview";
 
@@ -37,13 +40,6 @@ const TABS: { key: PortalTab; label: string }[] = [
 ];
 const CADENCE_LABEL: Record<ScheduledReport["cadence"], string> = { weekly: "Weekly", biweekly: "Every two weeks", monthly: "Monthly", quarterly: "Quarterly" };
 const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
-
-function download(url: string, filename: string) {
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-}
 
 /**
  * Reports — /p/{project}/reports (page-inventory §13): compose, preview, export, share read-only, and
@@ -65,6 +61,8 @@ export function ReportsSection() {
   const [hideCosts, setHideCosts] = useState(true);
   const [share, setShare] = useState(false);
   const [schedule, setSchedule] = useState(false);
+  const [recent, setRecent] = useState<RecentExport[]>([]);
+  const canBrand = useCan("agency:branding");
   const [minted, setMinted] = useState<{ url: string; label: string } | null>(null);
 
   const themes = useQuery({ queryKey: qk.themes(ws ?? ""), queryFn: async () => unwrap(await listThemes()), enabled });
@@ -82,10 +80,19 @@ export function ReportsSection() {
   const exp = useMutation({
     mutationFn: async (format: "pdf" | "csv") => unwrap(await exportReport(pid, { format, sections, timeframe: tf, hide_competitors: hideCompetitors, hide_costs: hideCosts })),
     onSuccess: (r) => {
-      download(r.download_url, r.filename);
+      setRecent((x) => [{ export_id: r.export_id, filename: r.filename, format: r.format, at: new Date().toISOString(), download_url: r.download_url, link_revoked_at: null }, ...x].slice(0, 10));
+      openDownload(r.download_url);
       push({ title: `${r.format.toUpperCase()} ready`, body: r.format === "pdf" && r.pdf.cap !== null ? `${r.pdf.used} of ${r.pdf.cap} PDF exports used this cycle. Free.` : "Free — exports never cost credits." });
     },
-    onError: (e: Error) => push({ title: "Export failed", body: e.message, tone: "critical" }),
+    onError: (e: Error) => push({ title: "Export failed", body: exportFailureBody(e), tone: "critical" }),
+  });
+  const revokeLink = useMutation({
+    mutationFn: async (x: RecentExport) => unwrap(await revokeReportLink(x.export_id)),
+    onSuccess: (r) => {
+      setRecent((x) => x.map((e) => (e.export_id === r.export_id ? { ...e, link_revoked_at: r.link_revoked_at } : e)));
+      push({ title: "Report link revoked", body: "The emailed link now shows “This link was revoked.”" });
+    },
+    onError: (e: Error) => push({ title: "Couldn't revoke the link", body: e.message, tone: "critical" }),
   });
   const revoke = useMutation({
     mutationFn: async (t: ShareToken) => unwrap(await revokeShareToken(t.id)),
@@ -245,6 +252,8 @@ export function ReportsSection() {
           <p className="mt-2 text-2xs text-muted">The full link is shown once, when you create it. A lost link is re-created, never recovered.</p>
         </div>
       </section>
+
+      <RecentExports exports={recent} canRevoke={canBrand.allowed} tz={tz} onRevoke={(x) => revokeLink.mutate(x)} />
 
       <section aria-labelledby="sr-h" className="rounded-lg border border-line bg-surface">
         <header className="flex items-center justify-between px-4 pt-4">
