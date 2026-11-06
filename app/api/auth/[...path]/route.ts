@@ -6,7 +6,8 @@
  *
  *   /api/auth/<rest>          → /v1/auth/<rest>
  *   /api/auth/switch/<id>     → /v1/workspaces/<id>/switch   (a token is never valid for two tenants)
- *   /api/auth/portal-session  → /v1/portal/session           (the client portal's scoped cookie)
+ *   /api/auth/portal-session  → /v1/portal/session           (the client portal's scoped cookie); a body carrying `code` is the
+ *                               emailed-code step and goes to /v1/portal/session/verify
  *   /api/auth/me/passkeys/{options,verify} → /v1/me/passkeys/{options,verify}  (add a passkey, signed in)
  */
 import { cookies } from "next/headers";
@@ -22,9 +23,18 @@ const CSRF_COOKIE = "__Host-nominara-csrf";
  */
 const needsSession = (target: string) => target === "/v1/auth/logout" || /^\/v1\/workspaces\/[^/]+\/switch$/.test(target);
 
+/** The portal's second step posts the same path with the emailed `code` in the body (STORY-098). */
+function isCodeStep(body: string | undefined): boolean {
+  try {
+    return typeof (JSON.parse(body ?? "") as { code?: unknown }).code === "string";
+  } catch {
+    return false;
+  }
+}
+
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
-  const target =
+  let target =
     path[0] === "switch" && path[1]
       ? `/v1/workspaces/${encodeURIComponent(path[1])}/switch`
       : path[0] === "portal-session" && path.length === 1
@@ -37,6 +47,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
   const type = req.headers.get("content-type");
   if (type) headers.set("content-type", type);
   const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.text();
+  if (target === "/v1/portal/session" && isCodeStep(body)) target = "/v1/portal/session/verify";
 
   const url = upstreamUrl(`${target}${search}`);
   // Refresh is single-flight: a rotated-away token replayed by a second caller would revoke the session.

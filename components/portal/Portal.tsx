@@ -22,41 +22,91 @@ const TAB_LABEL: Record<PortalTab, string> = { overview: "Overview", growth_map:
  * carries no data, and every read after it is scoped by the token's own row (FR-POR-01/04).
  */
 export function Portal({ secret }: { secret: string }) {
-  const [state, setState] = useState<"gate" | "open" | "gone">("gate");
+  const [state, setState] = useState<"gate" | "code" | "open" | "gone">("gate");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [needEmail, setNeedEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const gone = useCallback(() => setState("gone"), []);
-  const submit = async () => {
+  // One path for both steps. The request step (POST /portal/session) answers 200 with the cookie, or 202 `{code_sent}` for a link with allowed
+  // email domains; the code step (the same path with `code`, which the route forwards to POST /portal/session/verify) answers 200 with the cookie. The refusals are the API's (api-specification §2).
+  const send = async (url: string, payload: Record<string, string>, onOk: (status: number) => void) => {
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/auth/portal-session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret, password, ...(email ? { email } : {}) }) });
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
     setBusy(false);
-    if (res.ok) return setState("open");
+    if (res.ok) return onOk(res.status);
     const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string; details?: { issues?: { path?: (string | number)[] }[]; retry_after_ms?: number } } } | null;
     const e = body?.error;
-    // The refusals are the API's (api-specification §2): a revoked or expired link is 401 token_revoked and
-    // gets the neutral page; a wrong password, an unknown link and a refused domain are one message.
+    // A revoked or expired link is 401 token_revoked and gets the neutral page; a wrong password, an unknown link and a refused domain are one message.
     if (e?.code === "token_revoked") return setState("gone");
     if (e?.code === "validation_failed" && e.details?.issues?.some((i) => i.path?.[0] === "email")) {
       setNeedEmail(true);
       return setError("Enter the work email this link was shared with.");
     }
     if (e?.code === "rate_limited") {
-      const minutes = Math.max(1, Math.ceil((e.details?.retry_after_ms ?? 0) / 60_000));
-      return setError(`Too many attempts. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+      const wait = waitText(e.details?.retry_after_ms ?? 0);
+      return setError("code" in payload ? `Too many attempts. Try again in ${wait}.` : /codes/i.test(e.message ?? "") ? `Too many codes have been requested for this link. Try again in ${wait}.` : `Too many attempts. Try again in ${wait}.`);
     }
     if (res.status >= 500) return setError("The report is temporarily unavailable. Try again in a moment.");
     setError(e?.message ?? "Something went wrong. Try again.");
   };
+  const submit = () =>
+    send("/api/auth/portal-session", { secret, password, ...(email ? { email } : {}) }, (status) => {
+      if (status === 202) {
+        setCode("");
+        return setState("code");
+      }
+      setState("open");
+    });
+  const verify = () => send("/api/auth/portal-session", { secret, ...(password ? { password } : {}), email, code: code.trim() }, () => setState("open"));
 
   if (state === "gone")
     return (
       <div className="grid min-h-screen place-items-center bg-canvas px-6">
         <p className="text-title text-fg-2">This link has expired.</p>
+      </div>
+    );
+  if (state === "code")
+    return (
+      <div className="grid min-h-screen place-items-center bg-canvas px-6">
+        <form
+          className="w-full max-w-sm space-y-3 rounded-lg border border-line bg-surface p-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void verify();
+          }}
+        >
+          <h1 className="text-heading font-semibold text-fg">Check your email</h1>
+          <p className="text-ui text-muted">
+            If <span className="font-medium text-fg-2">{email}</span> is allowed to view this report, we have sent it a 6-digit code. It is valid for 10 minutes.
+          </p>
+          <label className="block text-ui">
+            <span className="mb-1 block text-fg-2">Code</span>
+            <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required className="h-9 w-full rounded-md border border-line px-3 tnum tracking-widest focus:border-primary focus:outline-none" />
+          </label>
+          {error && (
+            <p role="alert" className="text-ui text-critical">
+              {error}
+            </p>
+          )}
+          <Button type="submit" variant="primary" className="w-full" disabled={busy || code.trim().length < 6}>
+            Verify code
+          </Button>
+          <button
+            type="button"
+            className="text-ui text-muted underline"
+            onClick={() => {
+              setError(null);
+              setState("gate");
+            }}
+          >
+            Use a different address
+          </button>
+        </form>
       </div>
     );
   if (state === "gate")
@@ -93,6 +143,14 @@ export function Portal({ secret }: { secret: string }) {
       </div>
     );
   return <PortalView onGone={gone} onGate={() => setState("gate")} />;
+}
+
+/** "15 minutes", "5 hours": the wait a rate-limit answer carries, in plain words (a daily cap runs to hours). */
+function waitText(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  const hours = Math.ceil(minutes / 60);
+  return `${hours} ${hours === 1 ? "hour" : "hours"}`;
 }
 
 function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void }) {

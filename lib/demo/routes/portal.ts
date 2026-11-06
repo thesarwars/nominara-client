@@ -49,6 +49,15 @@ function portal(ctx: Ctx) {
   return { ws, t };
 }
 
+/** Seals a portal session for a token that has cleared its gate: counts the view and sets the scoped cookie. */
+function open(hit: { ws: WsExt; t: NonNullable<ReturnType<typeof tokenFor>>["t"] }) {
+  const sid = crypto.randomUUID();
+  store().sessions.set(sid, { tokenId: hit.t.id, wsId: hit.ws.id, until: Date.now() + TTL });
+  hit.t.view_count += 1;
+  hit.t.last_viewed_at = new Date().toISOString();
+  return json({ expires_at: new Date(Date.now() + TTL).toISOString() }, 200, { "set-cookie": `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL / 1000}` });
+}
+
 export const portalRoutes: Route[] = [
   [
     "POST",
@@ -70,14 +79,29 @@ export const portalRoutes: Route[] = [
       if (hit.t.allowed_email_domains.length) {
         const domain = b.email?.split("@")[1]?.toLowerCase();
         if (!domain) return problem(400, "validation_failed", "An email address is required for this link.", { issues: [{ path: ["email"], message: "required for this link" }] });
+        // Owner decision 71 (b): an allowed address is answered 202 and no cookie; the cookie comes from /portal/session/verify.
         if (!hit.t.allowed_email_domains.includes(domain)) return refused();
+        store().locks.delete(hit.t.id);
+        return json({ code_sent: true }, 202);
       }
       store().locks.delete(hit.t.id);
-      const sid = crypto.randomUUID();
-      store().sessions.set(sid, { tokenId: hit.t.id, wsId: hit.ws.id, until: Date.now() + TTL });
-      hit.t.view_count += 1;
-      hit.t.last_viewed_at = new Date().toISOString();
-      return json({ expires_at: new Date(Date.now() + TTL).toISOString() }, 200, { "set-cookie": `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL / 1000}` });
+      return open(hit);
+    },
+    { auth: false },
+  ],
+  [
+    "POST",
+    /^\/v1\/portal\/session\/verify$/,
+    (ctx) => {
+      const b = ctx.body as { secret?: string; password?: string; email?: string; code?: string };
+      const hit = b.secret ? tokenFor(b.secret) : null;
+      const domain = b.email?.split("@")[1]?.toLowerCase();
+      if (!hit || !domain || !hit.t.allowed_email_domains.includes(domain)) return problem(401, "unauthenticated", "The link or code is not valid.");
+      if (!usable(hit.t, true)) return gone();
+      if (hit.t.password_required && b.password !== hit.t.password) return problem(401, "unauthenticated", "The link or code is not valid.");
+      // DEMO ONLY: no mail is sent; the one code that verifies is 123456.
+      if (b.code !== "123456") return problem(401, "unauthenticated", "The link or code is not valid.");
+      return open(hit);
     },
     { auth: false },
   ],
