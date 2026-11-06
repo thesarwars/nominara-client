@@ -81,7 +81,7 @@ export function ReportsSection() {
     mutationFn: async (format: "pdf" | "csv") => unwrap(await exportReport(pid, { format, sections, timeframe: tf, hide_competitors: hideCompetitors, hide_costs: hideCosts })),
     onSuccess: (r) => {
       setRecent((x) => [{ export_id: r.export_id, filename: r.filename, format: r.format, at: new Date().toISOString(), download_url: r.download_url, link_revoked_at: null }, ...x].slice(0, 10));
-      openDownload(r.download_url);
+      openDownload(r.export_id);
       push({ title: `${r.format.toUpperCase()} ready`, body: r.format === "pdf" && r.pdf.cap !== null ? `${r.pdf.used} of ${r.pdf.cap} PDF exports used this cycle. Free.` : "Free — exports never cost credits." });
     },
     onError: (e: Error) => push({ title: "Export failed", body: exportFailureBody(e), tone: "critical" }),

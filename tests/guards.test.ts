@@ -30,9 +30,9 @@ describe("repository guards (ui-ux §5–§7, project-structure §3)", () => {
     expect(direct).toEqual([]);
   });
 
-  it("app/api holds only the auth proxy, the tool SSE relay (streams cannot use server actions) and the demo event stream", () => {
+  it("app/api holds only the auth proxy, the tool SSE relay (streams cannot use server actions), the report download door (a browser navigation, STORY-180) and the demo event stream", () => {
     const routes = files("app/api").map((f) => f.split("/").slice(2).join("/"));
-    expect(routes.every((r) => r.startsWith("auth/") || r.startsWith("demo/") || r === "stream/tools/[tool]/route.ts")).toBe(true);
+    expect(routes.every((r) => r.startsWith("auth/") || r.startsWith("demo/") || r === "stream/tools/[tool]/route.ts" || r === "exports/[id]/download/route.ts")).toBe(true);
   });
 
   it("the portal build target compiles only the portal: its root layout, /r/{token} and the session mint", () => {

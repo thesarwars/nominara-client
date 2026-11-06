@@ -21,10 +21,10 @@ function shareLimit(plan: string): number | null | false {
   return null;
 }
 
-/** Keeps the artifact and points download_url at the app's demo route for it (a browser can't reach the demo backend's host). */
+/** Keeps the artifact and points download_url at the app's download route for it. */
 function store(ws: WsExt, body: ReportExport, mime: string, bytes: Uint8Array): ReportExport {
   (ws.artifacts ??= new Map()).set(body.export_id, { filename: body.filename, mime, bytes, link_revoked_at: null });
-  return { ...body, download_url: `${APP_URL}/api/demo/exports/${body.export_id}/download` };
+  return { ...body, download_url: `${APP_URL}/api/exports/${body.export_id}/download` };
 }
 
 export const reportRoutes: Route[] = [

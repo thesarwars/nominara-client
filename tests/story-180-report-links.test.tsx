@@ -9,16 +9,16 @@ afterEach(cleanup);
 const row = (over: Partial<RecentExport> = {}): RecentExport => ({ export_id: "e1", filename: "hubspot-crm-30d.pdf", format: "pdf", at: "2026-10-27T12:00:00Z", download_url: "https://api.nominara.test/v1/exports/e1/download", link_revoked_at: null, ...over });
 
 describe("STORY-180 AC4: the export download", () => {
-  it("STORY-180 AC4: opens the API route by navigation (so the session cookie travels), without decoding it", () => {
+  it("STORY-180 AC4: opens the app-origin download route for the export id (the API host never sees the browser)", () => {
     const assign = vi.fn();
-    openDownload("https://api.nominara.test/v1/exports/e1/download", assign);
-    expect(assign).toHaveBeenCalledExactlyOnceWith("https://api.nominara.test/v1/exports/e1/download");
+    openDownload("0b9d3c1e-1111-4222-8333-444455556666", assign);
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/api/exports/0b9d3c1e-1111-4222-8333-444455556666/download");
   });
 
-  it("STORY-180 AC4: refuses a non-http(s) URL rather than navigating to it", () => {
+  it("STORY-180 AC4: an id that is not one path segment is refused, nothing is navigated", () => {
     const assign = vi.fn();
+    expect(() => openDownload("../x", assign)).toThrow();
     expect(() => openDownload("data:application/pdf;base64,AAAA", assign)).toThrow();
-    expect(() => openDownload("javascript:alert(1)", assign)).toThrow();
     expect(assign).not.toHaveBeenCalled();
   });
 
