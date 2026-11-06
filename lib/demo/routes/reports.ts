@@ -6,6 +6,7 @@ import { planValue } from "../plans";
 import { DAY } from "../random";
 import { csvOf, footerFor, mintToken, nextRun, pdfCap, pdfOf, publicToken, reportRows, schedulesOf, SECTION_LABEL, themesOf, tokensOf, type WsExt } from "../reports";
 import { state } from "../state";
+import { accessOf } from "@/lib/permissions/can";
 
 const TIMEFRAMES = ["24h", "7d", "30d", "90d"] as const;
 const SECTIONS: ReportSection[] = ["overview", "growth_map", "matrix", "competitors", "sources", "tasks", "aux"];
@@ -18,6 +19,12 @@ function shareLimit(plan: string): number | null | false {
   if (v === false || v === undefined) return false;
   if (typeof v === "string" && /^\d+_active$/.test(v)) return Number(v.split("_")[0]);
   return null;
+}
+
+/** Keeps the artifact and points download_url at the app's download route for it. */
+function store(ws: WsExt, body: ReportExport, mime: string, bytes: Uint8Array): ReportExport {
+  (ws.artifacts ??= new Map()).set(body.export_id, { filename: body.filename, mime, bytes, link_revoked_at: null });
+  return { ...body, download_url: `${APP_URL}/api/exports/${body.export_id}/download` };
 }
 
 export const reportRoutes: Route[] = [
@@ -46,17 +53,40 @@ export const reportRoutes: Route[] = [
       if (b.format === "csv") {
         if (planValue(ws.plan, "exports.csv") !== true) return problem(403, "feature_not_in_plan", "CSV export is not in your plan.", { key: "exports.csv", min_plan: "growth" });
         const csv = csvOf(reportRows(p, ws, tf, sections, !!b.hide_competitors), footer);
-        const body: ReportExport = { export_id: crypto.randomUUID(), format: "csv", filename: `${p.slug}-${tf}.csv`, download_url: `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`, footer, pdf: { used: ws.pdfUsed ?? 0, cap } };
-        return json(body, 201);
+        const body: ReportExport = { export_id: crypto.randomUUID(), format: "csv", filename: `${p.slug}-${tf}.csv`, download_url: "", footer, pdf: { used: ws.pdfUsed ?? 0, cap } };
+        return json(store(ws, body, "text/csv;charset=utf-8", new TextEncoder().encode(csv)), 201);
       }
       if (cap === 0) return problem(403, "feature_not_in_plan", "PDF export is not in your plan.", { key: "exports.pdf_per_cycle", min_plan: "growth" });
       if (cap !== null && (ws.pdfUsed ?? 0) >= cap) return problem(429, "quota_exceeded", `You've used all ${cap} PDF exports this cycle.`, { key: "exports.pdf_per_cycle", limit: cap, resets_at: state().wallets.get(ws.id)?.cycleEnd });
       ws.pdfUsed = (ws.pdfUsed ?? 0) + 1;
       const lines = sections.map((s) => `- ${SECTION_LABEL[s]}`);
       const pdf = pdfOf(`${p.name} — AI visibility report (${tf})`, ["Sections:", ...lines], footer);
-      const b64 = btoa(Array.from(pdf, (c) => String.fromCharCode(c)).join(""));
-      const body: ReportExport = { export_id: crypto.randomUUID(), format: "pdf", filename: `${p.slug}-${tf}.pdf`, download_url: `data:application/pdf;base64,${b64}`, footer, pdf: { used: ws.pdfUsed, cap } };
-      return json(body, 201);
+      const body: ReportExport = { export_id: crypto.randomUUID(), format: "pdf", filename: `${p.slug}-${tf}.pdf`, download_url: "", footer, pdf: { used: ws.pdfUsed, cap } };
+      return json(store(ws, body, "application/pdf", pdf), 201);
+    },
+  ],
+  // STORY-180: the API answers 302 to a 15-minute presign. The demo has no object store, so it answers the bytes.
+  [
+    "GET",
+    /^\/v1\/exports\/([^/]+)\/download$/,
+    (ctx, m) => {
+      const a = (workspaceOf(ctx) as WsExt | null)?.artifacts?.get(m[1]!);
+      if (!a) return problem(404, "not_found", "Export not found.");
+      return new Response(a.bytes as BodyInit, { status: 200, headers: { "content-type": a.mime, "content-disposition": `attachment; filename="${a.filename}"` } });
+    },
+  ],
+  // STORY-180: owner/admin only (agency:branding). Revoking twice answers the first revocation.
+  [
+    "POST",
+    /^\/v1\/exports\/([^/]+)\/revoke-link$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as WsExt | null;
+      if (!ws) return problem(404, "not_found", "Export not found.");
+      if (accessOf(ws.members.find((x) => x.userId === ctx.userId)?.role, "agency:branding") !== "allow") return problem(403, "forbidden", "Revoking a report link needs agency:branding (owner or admin).");
+      const a = ws.artifacts?.get(m[1]!);
+      if (!a) return problem(404, "not_found", "Export not found.");
+      a.link_revoked_at ??= new Date().toISOString();
+      return json({ export_id: m[1]!, link_revoked_at: a.link_revoked_at });
     },
   ],
   // share tokens

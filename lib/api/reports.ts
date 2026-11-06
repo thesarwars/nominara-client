@@ -20,6 +20,11 @@ export async function exportReport(projectId: string, body: ReportExportBody): P
   return settle((await client()).POST("/v1/projects/{id}/reports/export", { ...params({ id: projectId }), body, headers: { "Idempotency-Key": idempotencyKey("report-export") } }));
 }
 
+/** Owner/admin only (agency:branding). Stops the emailed 7-day link for this export; the answer is stable on repeat. */
+export async function revokeReportLink(exportId: string): Promise<ApiResult<{ export_id: string; link_revoked_at: string }>> {
+  return settle((await client()).POST("/v1/exports/{id}/revoke-link", { ...params({ id: exportId }), headers: { "Idempotency-Key": idempotencyKey("report-link-revoke") } }));
+}
+
 export async function listShareTokens(): Promise<ApiResult<ShareToken[]>> {
   return readAllPages<ShareToken>((cursor) => settle<ShareToken[]>(client().then((c) => c.GET("/v1/share-tokens", params({}, { cursor })))), "The share link list did not end.");
 }

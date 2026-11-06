@@ -17,6 +17,8 @@ type WsExt = DemoWorkspace & {
   shareTokens?: (ShareToken & { secret_hash: string; password: string | null })[];
   schedules?: ScheduledReport[];
   pdfUsed?: number;
+  /** STORY-180: the stored artifact behind each export's download_url (the API keeps it in object storage). */
+  artifacts?: Map<string, { filename: string; mime: string; bytes: Uint8Array; link_revoked_at: string | null }>;
 };
 
 export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibility overview", growth_map: "Growth Map", matrix: "Prompt matrix", competitors: "Competitors", sources: "Sources", tasks: "Action plan", aux: "AUX health" };

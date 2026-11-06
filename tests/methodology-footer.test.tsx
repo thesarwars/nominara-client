@@ -132,7 +132,11 @@ describe("NEW-E-FE: the demo methodology and export routes speak the contract", 
     const { json } = await api("POST", `/v1/projects/${hub.id}/reports/export`, cookie, { format: "csv", sections: ["overview"], timeframe: "30d", hide_competitors: true, hide_costs: true });
     expect(Object.keys(json.data.footer).sort()).toEqual(KEYS);
     expect(Object.keys(json.data).sort()).toEqual(["download_url", "export_id", "filename", "footer", "format", "pdf"]);
-    const text = decodeURIComponent(json.data.download_url.split(",")[1]);
+    expect(json.data.download_url).toMatch(/^https?:\/\//);
+    expect(json.data.download_url).not.toMatch(/^data:/);
+    const artifact = await demoFetch(new Request(`http://demo.nominara.internal/v1/exports/${json.data.export_id}/download`, { headers: { cookie } }));
+    expect(artifact.status).toBe(200);
+    const text = await artifact.text();
     expect(text).toMatch(/# Data through \d{4}-\d{2}-\d{2}/);
     expect(text).toMatch(/Gemini \(demo\)|ChatGPT \(demo\)|Perplexity \(demo\)/);
   });

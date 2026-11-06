@@ -21,9 +21,9 @@ const RELAYS = new Set(["forwardedHeaders", "arrivedForwardedFor", "relayForward
 
 /**
  * Pinned: 9 server-side call sites at STORY-148's port, +2 in app/api/auth/[...path]/route.ts (STORY-125: the refresh
- * and the one retry of a switch/logout whose access cookie expired; both relay). Change this only by adding a caller that relays.
+ * and the one retry of a switch/logout whose access cookie expired; both relay), +1 in app/api/exports/[id]/download/route.ts (STORY-180: the report download; it relays). Change this only by adding a caller that relays.
  */
-export const EXPECTED_SITES = 11;
+export const EXPECTED_SITES = 12;
 
 export type Site = { path: string; line: number; callee: string };
 export type ScanResult = { sites: Site[]; problems: string[] };
