@@ -64,6 +64,8 @@ export type PromptResearchDiscover = DataOf<paths["/v1/tools/prompt-research/dis
 export type PromptResearchKeep = DataOf<paths["/v1/tools/prompt-research/keep"]["post"]>;
 export type PromptResearchEstimate = DataOf<paths["/v1/tools/prompt-research/estimate"]["get"]>;
 export type PromptResearchAccepted = DataOf<paths["/v1/tools/prompt-research/run"]["post"]>;
+/** STORY-081 — Competitor Finder: accepted (202) and answered by the worker; the result is read from the stored run. */
+export type CompetitorFinderAccepted = DataOf<paths["/v1/tools/competitor-finder"]["post"]>;
 export type ConvertToolRunBody = BodyOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type ConvertToolRunResult = DataOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;

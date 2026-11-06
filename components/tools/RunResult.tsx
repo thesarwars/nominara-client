@@ -20,7 +20,7 @@ const ENGINE_BACKED = new Set(["visibility_scan", "prompt_research", "competitor
  * Was this run actually debited? The run carries no refunded or price field, so: the scan always is, and an AUX audit only when it is the
  * full audit (a site-files run charges nothing). Never decided from TOOL_SCHEDULE, which prices the tool's paid part, not this run.
  */
-const isPaid = (run: ToolRunDetail) => run.tool_key === "visibility_scan" || run.tool_key === "prompt_research" || (run.tool_key === "aux_audit" && (run.result as { mode?: string } | null)?.mode === "full");
+const isPaid = (run: ToolRunDetail) => run.tool_key === "visibility_scan" || run.tool_key === "prompt_research" || run.tool_key === "competitor_finder" || (run.tool_key === "aux_audit" && (run.result as { mode?: string } | null)?.mode === "full");
 
 const approx = (v: number | null) => (v === null ? "—" : `≈ ${fmtPct(v, 1)}`);
 
@@ -231,6 +231,67 @@ function ResearchRun({ run, r }: { run: ToolRunDetail; r: ResearchRunResult }) {
   );
 }
 
+type FinderResult = Extract<ToolResult, { tool_key: "competitor_finder" }>;
+
+/**
+ * A Competitor Finder run (FR-TL-02a…g). Every row is a detection from one answer: the excerpt that named it is always shown, and a row with
+ * no cited website is labelled rather than dropped (decision 67b). The scope statement is the API's own; nothing here offers to add a name to
+ * the competitor list - adding is a separate action, and converting carries the server's prefill.
+ */
+function FinderRun({ run, r, tz }: { run: ToolRunDetail; r: FinderResult; tz: string }) {
+  const failedAnswers = r.answers?.failed ?? 0;
+  const failedEngines = run.engines_failed ?? [];
+  const partial = run.status === "partial" || failedAnswers > 0;
+  return (
+    <>
+      <p className="text-ui text-fg-2">
+        {engineLabel(r.scope.engine)} answered “{r.scope.query}” at {fmtDateTime(r.scope.captured_at, tz)}
+      </p>
+      <p className="text-ui font-medium text-fg">{r.scope.statement}</p>
+      {partial && (
+        <div role="alert" className="space-y-1 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
+          <p className="flex items-center gap-1.5 font-medium">
+            <Icon name="alert" size={13} />
+            Partial run.
+            {run.status === "partial" && ` Charged ${priceLabel(run.credits_charged)} in full — a partial run is not refunded.`}
+          </p>
+          <p className="text-xs/inherit">
+            {failedAnswers > 0
+              ? `${failedAnswers} of ${r.answers!.asked} answers did not come back.`
+              : failedEngines.length > 0
+                ? `No answer from ${failedEngines.map((e) => engineLabel(e)).join(", ")}.`
+                : "The API did not say which part failed."}
+          </p>
+        </div>
+      )}
+      {r.entities.length > 0 ? (
+        <ol aria-label="Detected entities" className="space-y-2">
+          {r.entities.map((e) => (
+            <li key={`${e.span.char_start}-${e.name}`} className="rounded-md border border-line px-3 py-2 text-ui">
+              <p className="flex flex-wrap items-center gap-x-2 font-medium text-fg">
+                <span data-entity>{e.name}</span>
+                {e.source_status === "cited" && e.cited_domain !== null ? (
+                  <span className="font-normal text-muted">· evidenced by {e.cited_domain}</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 font-normal text-fg-2">
+                    <Icon name="info" size={12} /> {METRIC_COPY.no_source_cited}
+                  </span>
+                )}
+              </p>
+              <p className="mt-0.5 text-xs/inherit text-fg-2">“{e.excerpt}”</p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-ui text-fg-2">This capture named no entity. A name that is not listed here was not named in the answer.</p>
+      )}
+      <p className="text-xs/inherit text-fg-2">{METRIC_COPY.finder_detections_only}</p>
+      <Notes notes={run.notes} />
+      <ConvertBox run={run} text="Track this site against these competitors — 0 credits once set up." />
+    </>
+  );
+}
+
 /** A stored run, rendered entirely from its snapshot (FR-SCAN-01e) — the same view as the live result. */
 export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
   const r = run.result;
@@ -261,7 +322,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
       <header className="flex flex-wrap items-center gap-2 text-xs/inherit text-muted">
         <span className="text-ui font-semibold text-fg">Result</span>
         <span>· {fmtDateTime(run.created_at, tz)}</span>
-        {(r.tool_key === "visibility_scan" || r.tool_key === "prompt_research") && run.credits_charged === 0 && run.status === "failed" ? (
+        {(r.tool_key === "visibility_scan" || r.tool_key === "prompt_research" || r.tool_key === "competitor_finder") && run.credits_charged === 0 && run.status === "failed" ? (
           <span className="font-medium text-ok">· Refunded in full. Nothing was captured, so nothing was charged.</span>
         ) : (
           <span>· charged {priceLabel(run.credits_charged)}</span>
@@ -310,27 +371,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
         </>
       )}
 
-      {r.tool_key === "competitor_finder" && (
-        <>
-          <p className="text-ui text-fg-2">
-            {engineLabel(r.engine)} answered “{r.query}” ({r.category}) at {fmtDateTime(r.captured_at, tz)}
-          </p>
-          <ol className="space-y-2">
-            {r.entities.map((e) => (
-              <li key={e.label} className="rounded-md border border-line px-3 py-2 text-ui">
-                <p className="font-medium text-fg">
-                  #{e.rank} {e.label} <span className="font-normal text-muted">· evidenced by {e.domain}</span>
-                </p>
-                <p className="mt-0.5 text-xs/inherit text-fg-2">
-                  “<Excerpt text={e.excerpt} />”
-                </p>
-              </li>
-            ))}
-          </ol>
-          <Notes notes={run.notes} />
-          <ConvertBox run={run} text="Track this site against these competitors — 0 credits once set up." />
-        </>
-      )}
+      {r.tool_key === "competitor_finder" && <FinderRun run={run} r={r} tz={tz} />}
 
       {r.tool_key === "aux_audit" && (
         <>

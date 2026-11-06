@@ -5,7 +5,7 @@ import { engineLabel } from "@/lib/engines";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { state, type DemoWorkspace } from "../state";
-import { PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auditTool, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
+import { FINDER_SCOPE_STATEMENT, PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auditTool, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
 
 const enc = new TextEncoder();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -239,9 +239,29 @@ export const toolRoutes: Route[] = [
       if (blocked) return blocked;
       const engine = toolEngines(ws.plan)[0]!;
       const f = findCompetitors(url, engine);
-      const result: ToolResult = { tool_key: "competitor_finder", url, category: f.category, query: f.query, engine, captured_at: new Date().toISOString(), entities: f.entities, prefill: { project_name: new URL(url).hostname.replace(/^www\./, "").split(".")[0]!, root_url: url, prompts: [f.query], competitors: f.entities.map((e) => e.label) } };
+      const host = new URL(url).hostname;
+      const result: ToolResult = {
+        tool_key: "competitor_finder",
+        schema_version: 1,
+        scope: { engine, query: f.query, captured_at: new Date().toISOString(), statement: FINDER_SCOPE_STATEMENT },
+        entities: f.entities,
+        competitors: f.entities.map((e) => e.name),
+        prefill: { project_name: host.replace(/^www\./, "").split(".")[0]!, root_url: url, prompts: [f.query], competitors: f.entities.map((e) => e.name) },
+      };
       debit(ws.id, credits, "competitor_finder", null, "tool_run");
-      return json(store(ws, { tool_key: "competitor_finder", title: `Competitor Finder — ${new URL(url).hostname}`, status: "completed", credits_charged: credits, brand: new URL(url).hostname, input_key: `finder|${url}`.toLowerCase() }, { engines: [engine], notes: notesFor(result), result }), 201, walletHeaders(ws.id));
+      const d = store(ws, { tool_key: "competitor_finder", title: `Competitor Finder — ${host}`, status: "running", credits_charged: credits, brand: host, input_key: `finder|${url}`.toLowerCase() }, { engines: [engine], notes: notesFor(result), result });
+      // The worker is the demo's settle-on-read: a capture that named nothing settles failed and is refunded in full.
+      startSettling(d.tool_run_id, 2000, credits, () => {
+        const named = f.entities.length > 0;
+        const row = (state().toolRuns.get(ws.id) ?? []).find((x) => x.tool_run_id === d.tool_run_id);
+        const stored = state().toolDetails.get(d.tool_run_id);
+        for (const x of [row, stored]) if (x) Object.assign(x, { status: named ? "completed" : "failed", credits_charged: named ? credits : 0 });
+        if (!named) {
+          state().wallets.get(ws.id)!.included += credits;
+          ledger(ws.id, { entry_type: "refund", action_code: "competitor_finder", credits, reference_type: "tool_run", reason: "nothing_captured" });
+        }
+      });
+      return json({ tool_run_id: d.tool_run_id, status: "running", credits_charged: credits, engine: { engine_key: engine, display_name: engineLabel(engine) }, poll: `/v1/tools/runs/${d.tool_run_id}` }, 202, walletHeaders(ws.id));
     },
   ],
   [

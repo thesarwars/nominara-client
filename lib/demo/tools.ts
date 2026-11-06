@@ -3,7 +3,7 @@
  * same scan run twice differs only where the demo deliberately varies it (for Compare Runs).
  * Tool results never touch a project's scored data (FR-TL-11).
  */
-import type { CompareResult, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { CompareResult, FinderEntity, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
@@ -26,6 +26,8 @@ export const price = {
 };
 
 /** The strings nominara-api stores with a scan (contracts/tools/visibility-scan.schema.ts, src/lib/tools/presentation.ts): the demo mirrors them so a stored run carries its own caveats. */
+/** The scope statement nominara-api stores on a Competitor Finder result (contracts/tools/competitor-finder.schema.ts). */
+export const FINDER_SCOPE_STATEMENT = "One engine, one query, one moment: these are the names this engine produced for this query, once. They are detections, not a list of your competitors.";
 export const SCAN_SAMPLE_STATEMENT = "One sample per engine: each figure comes from a single answer at a single moment, so every figure is an estimate.";
 /** The did-not-check line nominara-api stores for Prompt Research (src/lib/tools/presentation.ts). */
 export const PR_DID_NOT_CHECK = "Only the prompts you selected, asked once; no tracked history, no competitor set, and no volume data.";
@@ -198,7 +200,7 @@ export function notesFor(r: ToolResult): string[] {
     case "prompt_research":
       return [nt, PR_DID_NOT_CHECK];
     case "competitor_finder":
-      return [nt, `Scope: one engine, one category query ("${r.query}"), one moment. Every name comes from that answer — none is recalled.`];
+      return [nt, "One engine, one category query, one moment: names the capture did not produce are not listed."];
     case "aux_audit":
       return [nt, r.mode === "site_files" ? "Site files only: robots.txt, llms.txt and sitemap.xml. Pages were not fetched." : r.verified ? "Full audit of key pages, raw and rendered." : "Unverified domain: the supplied URL plus site files. The rules that need ownership were not run — they are named below."];
     case "schema_builder":
@@ -287,9 +289,13 @@ export function findCompetitors(url: string, engine: string) {
   const entities = names
     .filter((n) => !host.startsWith(n.toLowerCase().split(" ")[0]!))
     .slice(0, 3)
-    .map((label, i) => {
+    .map((name, i): FinderEntity => {
       const domain = DOMAINS[Math.floor(r() * DOMAINS.length)]!;
-      return { label, rank: i + 1, domain, excerpt: `…teams comparing options usually look at **${label}**, which ${domain} reviewers rate highly for ease of setup…` };
+      // The last row has no cited website, so the demo exercises the labelled "no source cited" row too (decision 67b).
+      const cited = i === 2 ? null : domain;
+      const excerpt = `Teams comparing options usually look at ${name}${cited ? `, which ${cited} reviewers rate highly for ease of setup` : ""}.`;
+      const at = excerpt.indexOf(name);
+      return { name, span: { char_start: at, char_end: at + name.length }, excerpt, cited_domain: cited, source_status: cited === null ? "no_source_cited" : "cited" };
     });
   return { category, query, entities };
 }
@@ -422,7 +428,7 @@ export function contractRun(ws: DemoWorkspace, id: string) {
   const researchRun = research?.mode === "run" ? research : null;
   const finder = r.tool_key === "competitor_finder" ? r : null;
   const schema = r.tool_key === "schema_builder" ? r : null;
-  const url = scan?.url ?? finder?.url ?? audit?.url ?? schema?.url ?? null;
+  const url = scan?.url ?? finder?.prefill.root_url ?? audit?.url ?? schema?.url ?? null;
   const failed = d.status === "failed";
   return {
     id: d.tool_run_id,
@@ -438,7 +444,7 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       brand_name: scan?.brand ?? (research ? (d.brand ?? null) : (d.title.split(" — ").slice(1).join(" — ") || null)),
       brand_url: scan?.url ?? null,
       target_url: scan ? null : url,
-      query_text: scan?.query ?? finder?.query ?? null,
+      query_text: scan?.query ?? finder?.scope.query ?? null,
       prompt_texts: research ? research.prompts : null,
       engine_keys: d.engines,
       locale: "en-US",
@@ -453,12 +459,12 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       pages_scanned: audit?.pages ?? null,
       items_kept: research?.mode === "keep" ? research.kept_count : null,
     },
-    engines_succeeded: scan ? scan.aggregate.engines_succeeded : researchRun ? researchRun.engines.filter((e) => e.answered > 0).map((e) => e.engine) : d.engines,
-    engines_failed: scan ? scan.aggregate.engines_failed : (researchRun?.engines.filter((e) => e.answered === 0).map((e) => e.engine) ?? []),
+    engines_succeeded: scan ? scan.aggregate.engines_succeeded : finder ? (failed ? [] : d.engines) : researchRun ? researchRun.engines.filter((e) => e.answered > 0).map((e) => e.engine) : d.engines,
+    engines_failed: scan ? scan.aggregate.engines_failed : finder ? (failed ? d.engines : []) : (researchRun?.engines.filter((e) => e.answered === 0).map((e) => e.engine) ?? []),
     credits_charged: d.credits_charged,
     duration_ms: scan?.duration_ms ?? null,
     cache_layer: "live" as const,
-    error_code: failed ? "engine_unavailable" : null,
+    error_code: failed ? (finder ? "no_entities_named" : "engine_unavailable") : null,
     diff_base_run_id: null,
     diff_compare_run_id: null,
     converted_project_id: d.converted_project_id,

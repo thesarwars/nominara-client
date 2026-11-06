@@ -61,6 +61,8 @@ export const METRIC_COPY = {
     "A measured floor. Referrer stripping means some AI traffic is unattributable, and this figure is never extrapolated.",
   tools_not_tracked: "Not tracked — this result is not scored into any project.",
   scheduled_tracking_continues: "Your scheduled tracking is unaffected.",
+  no_source_cited: "No source cited",
+  finder_detections_only: "These names are detections from one answer. They are not added to your competitor list; adding a competitor is a separate action.",
   scan_vs_tracked:
     "A tracked project asks dozens of questions, on a schedule, and keeps the history. A scan asks one question once, and the answer is saved only as a result you can reopen.",
   scheduled_runs_free:
@@ -107,6 +109,8 @@ export type MetricKey = Exclude<
   | "attribution_floor"
   | "tools_not_tracked"
   | "scheduled_tracking_continues"
+  | "no_source_cited"
+  | "finder_detections_only"
   | "scan_vs_tracked"
   | "scheduled_runs_free"
   | "deep_scan_scope"

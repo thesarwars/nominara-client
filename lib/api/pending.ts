@@ -3,7 +3,6 @@
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
- *   POST  /tools/competitor-finder             Competitor Finder
  *   POST  /tools/aux-audit                     AUX Audit tool
  *   POST  /tools/schema-builder                Schema Builder check
  *   POST  /tools/compare-runs                  Compare Runs
@@ -375,6 +374,14 @@ export interface ConvertPrefill {
   competitors: string[];
 }
 
+export interface FinderEntity {
+  name: string;
+  span: { char_start: number; char_end: number };
+  excerpt: string;
+  cited_domain: string | null;
+  source_status: "cited" | "no_source_cited";
+}
+
 export type ToolResult =
   | { tool_key: "visibility_scan"; brand: string; url: string | null; query: string; engines: ScanEngineResult[]; aggregate: ScanAggregate; duration_ms: number; prefill: ConvertPrefill }
   // STORY-080: the stored `result_json` of a Prompt Research run (contracts/tools/prompt-research.schema.ts). Discover stores nothing.
@@ -394,7 +401,10 @@ export type ToolResult =
       estimated: true;
       prefill: ConvertPrefill;
     }
-  | { tool_key: "competitor_finder"; url: string; category: string; query: string; engine: string; captured_at: string; entities: { label: string; rank: number; domain: string; excerpt: string }[]; prefill: ConvertPrefill }
+  // STORY-081: the stored `result_json` of a Competitor Finder run (contracts/tools/competitor-finder.schema.ts; the typed client publishes `result` as an open record).
+  // Every row was built from a detected span; `cited_domain` is null (and `source_status` "no_source_cited") when the answer cited no website for it.
+  // `answers` is not part of the finder's stored shape; it is read only when a result carries one, to explain a partial run.
+  | { tool_key: "competitor_finder"; schema_version: 1; scope: { engine: string; query: string; captured_at: string; statement: string }; entities: FinderEntity[]; competitors: string[]; answers?: { asked: number; answered: number; failed: number }; prefill: ConvertPrefill }
   | {
       tool_key: "aux_audit";
       mode: "site_files" | "full";
@@ -422,6 +432,10 @@ export interface SchemaFinding {
 
 export interface ToolRunDetail extends ToolRun {
   engines: string[];
+  /** The engines the API recorded as not delivering; absent on a hand-built view. */
+  engines_failed?: string[];
+  /** The API's own reason a run did not deliver (e.g. no_entities_named); null on a run that delivered. */
+  error_code?: string | null;
   /** Verbatim notes: what the tool did and did not check (FR-TL-08). */
   notes: string[];
   expires_at: string;

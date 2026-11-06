@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
+import type { ApiResult, ApiToolRun, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
 import type { CompareResult, ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -57,8 +57,9 @@ export async function startPromptResearch(promptTexts: string[], confirmedCredit
   return settle((await client()).POST("/v1/tools/prompt-research/run", { ...params({}), body: { prompt_texts: promptTexts }, headers: confirmed(idempotencyKey, confirmedCredits) }));
 }
 
-export async function findCompetitors(url: string, confirmedCredits: number): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/competitor-finder", { url }, { "Idempotency-Key": idempotencyKey("finder"), "X-Nominara-Confirmed-Credits": String(confirmedCredits) });
+/** The run is accepted (202) and answered by the worker; the result is read from the stored run (getToolRun), free, any time. */
+export async function findCompetitors(url: string, confirmedCredits: number, idempotencyKey: string = newKey("finder")): Promise<ApiResult<CompetitorFinderAccepted>> {
+  return settle((await client()).POST("/v1/tools/competitor-finder", { ...params({}), body: { url }, headers: confirmed(idempotencyKey, confirmedCredits) }));
 }
 
 export async function auditSite(mode: "site_files" | "full", url: string, confirmedCredits: number): Promise<ApiResult<ToolRunDetail>> {

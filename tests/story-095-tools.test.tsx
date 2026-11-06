@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuxAuditTool } from "@/components/tools/AuxAuditTool";
 import { CompareRuns } from "@/components/tools/CompareRuns";
-import { CompetitorFinder } from "@/components/tools/CompetitorFinder";
 import { PromptResearch } from "@/components/tools/PromptResearch";
 import { SchemaBuilder } from "@/components/tools/SchemaBuilder";
 import type { ToolResult, ToolRunDetail } from "@/lib/api/pending";
@@ -19,7 +18,6 @@ const t = {
   startPromptResearch: vi.fn(),
   estimatePromptResearch: vi.fn(),
   getToolRun: vi.fn(),
-  findCompetitors: vi.fn(),
   auditSite: vi.fn(),
   checkSchemaUrl: vi.fn(),
   compareRuns: vi.fn(),
@@ -33,7 +31,6 @@ vi.mock("@/lib/api/tools", () => ({
   startPromptResearch: (...a: unknown[]) => t.startPromptResearch(...a),
   estimatePromptResearch: (...a: unknown[]) => t.estimatePromptResearch(...a),
   getToolRun: (...a: unknown[]) => t.getToolRun(...a),
-  findCompetitors: (...a: unknown[]) => t.findCompetitors(...a),
   auditSite: (...a: unknown[]) => t.auditSite(...a),
   checkSchemaUrl: (...a: unknown[]) => t.checkSchemaUrl(...a),
   compareRuns: (...a: unknown[]) => t.compareRuns(...a),
@@ -80,19 +77,9 @@ describe("STORY-095 Prompt Research", () => {
 });
 
 describe("STORY-095 the other four surfaces", () => {
-  it("STORY-095 scenario 20 (FR-TL-02a-d): Competitor Finder rows each carry the evidencing excerpt and source domain, and the result states its scope", async () => {
-    t.findCompetitors.mockResolvedValue(ok(detail("Competitor Finder — acme.test", "competitor_finder", { tool_key: "competitor_finder", url: "https://acme.test", category: "CRM", query: "best crm", engine: "gemini", captured_at: "2026-10-27T12:00:00.000Z", entities: [{ label: "HubSpot", rank: 1, domain: "g2.com", excerpt: "**HubSpot** leads the category." }, { label: "Zoho", rank: 2, domain: "capterra.com", excerpt: "**Zoho** is a budget pick." }], prefill }, ["One engine, one category query, one moment: names the capture did not produce are not listed."])));
-    mount(<CompetitorFinder />);
-    fireEvent.change(screen.getByLabelText(/Your site/), { target: { value: "https://acme.test" } });
-    fireEvent.click(screen.getByRole("button", { name: /Find competitors/ }));
-    await screen.findByText(/evidenced by g2\.com/);
-    for (const [name, domain, excerpt] of [["HubSpot", "g2.com", "leads the category"], ["Zoho", "capterra.com", "budget pick"]] as const) {
-      const row = screen.getAllByRole("listitem").find((li) => li.textContent!.includes(`${name} `) || li.textContent!.includes(`${name}·`))!;
-      expect(row.textContent).toContain(`evidenced by ${domain}`);
-      expect(row.textContent).toContain(excerpt);
-    }
-    expect(screen.getByText(/One engine, one category query, one moment/)).toBeTruthy();
-  });
+  // Scenario 20 (FR-TL-02a-d: each Competitor Finder row carries its excerpt and source domain, and the result states its scope) moved to
+  // tests/story-081-competitor-finder.test.tsx (scenarios 4 and 7) when the screen went onto the served contract (STORY-081): the old
+  // synchronous result (`label`, `rank`, `domain`) no longer exists on the wire.
 
   const files = (blockedLine: string | null) => [{ file: "robots.txt", status: 200, verdicts: [{ agent: "GPTBot", verdict: blockedLine ? "blocked" : "allowed", line: blockedLine }], note: null }];
   const audit = (over: Record<string, unknown>) => detail("AUX Audit — acme.test", "aux_audit", { tool_key: "aux_audit", mode: "site_files", domain: "acme.test", url: "https://acme.test/", verified: false, cached: false, site_files: files("Disallow: /"), score: null, findings: [], excluded_rules: [], raw_vs_rendered: null, pages: 0, prefill, ...over });
