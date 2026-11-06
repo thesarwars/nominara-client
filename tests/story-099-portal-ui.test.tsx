@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Portal } from "@/components/portal/Portal";
 import { PortalFrame } from "@/components/portal/PortalFrame";
 
-vi.mock("@/lib/api/portal", () => ({ getPortalOverview: vi.fn(), getPortalGrowthMap: vi.fn(), getPortalMatrix: vi.fn(), getPortalSources: vi.fn(), getPortalTasks: vi.fn() }));
+vi.mock("@/lib/api/portal", () => ({ getPortalOverview: vi.fn(), getPortalGrowthMap: vi.fn(), getPortalMatrix: vi.fn(), getPortalTasks: vi.fn() }));
 import * as portalApi from "@/lib/api/portal";
 
 const p = vi.mocked(portalApi);
@@ -24,7 +24,6 @@ const fail = (status = 403, code = "project_out_of_scope") => ({ ok: false, stat
 const GM = { series: [{ series_id: "b", entity_type: "brand", label: "HubSpot", points: [{ visibility_score: 40 }, { visibility_score: 42 }] }], milestones: [{ milestone_id: "m", occurred_at: "2026-10-01T00:00:00Z", title: "Schema fixed" }] };
 const MATRIX = { engines: [{ engine_key: "chatgpt", visibility_score: 41, presence_rate: 0.4, data_source: "live" }] };
 const TASKS = { completed: [{ title: "Add FAQ schema", completed_at: "2026-10-02T00:00:00Z", measured: null }], open: [{ title: "Fix pricing page", severity: "high", status: "todo" }] };
-const SOURCES = { domains: [{ domain: "g2.com", influence: 0.3, brand_present: true }] };
 const beats = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter(([u]) => String(u).includes("portal-telemetry"));
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -36,7 +35,6 @@ beforeEach(() => {
   p.getPortalGrowthMap.mockResolvedValue(ok(GM));
   p.getPortalMatrix.mockResolvedValue(ok(MATRIX));
   p.getPortalTasks.mockResolvedValue(ok(TASKS));
-  p.getPortalSources.mockResolvedValue(ok(SOURCES));
 });
 afterEach(() => {
   cleanup();
@@ -54,7 +52,7 @@ async function open() {
   await userEvent.click(screen.getByRole("button", { name: /view report/i }));
   await screen.findByText("read-only view");
 }
-const TAB_BUTTON = { growth_map: "Growth", matrix: "By engine", sources: "Sources", tasks: "Work done" } as const;
+const TAB_BUTTON = { growth_map: "Growth", matrix: "By engine", tasks: "Work done" } as const;
 const goTo = async (tab: keyof typeof TAB_BUTTON) => userEvent.click(screen.getByRole("button", { name: TAB_BUTTON[tab] }));
 
 describe("STORY-099 scenario 11: all four async states exist on every tab", () => {
@@ -62,7 +60,6 @@ describe("STORY-099 scenario 11: all four async states exist on every tab", () =
     { tab: "overview", set: (v: never) => p.getPortalGrowthMap.mockImplementation(v), ready: "Schema fixed", empty: { series: [], milestones: [] }, emptyText: /no measurements/i },
     { tab: "growth_map", set: (v: never) => p.getPortalGrowthMap.mockImplementation(v), ready: "Schema fixed", empty: { series: [], milestones: [] }, emptyText: /no measurements/i },
     { tab: "matrix", set: (v: never) => p.getPortalMatrix.mockImplementation(v), ready: /presence/i, empty: { engines: [] }, emptyText: /no engine results/i },
-    { tab: "sources", set: (v: never) => p.getPortalSources.mockImplementation(v), ready: "g2.com", empty: { domains: [] }, emptyText: /no sources/i },
     { tab: "tasks", set: (v: never) => p.getPortalTasks.mockImplementation(v), ready: "Add FAQ schema", empty: { completed: [], open: [] }, emptyText: /no work/i },
   ] as const;
 
@@ -104,7 +101,7 @@ describe("STORY-099 scenario 11: all four async states exist on every tab", () =
         let n = 0;
         // The By-engine read is shared with the KPI row (one key), so its first failure is the KPI row's; the tab fails on the second.
         const failures = t.tab === "matrix" ? 2 : 1;
-        t.set((async () => (n++ < failures ? fail(503, "degraded") : t.tab === "matrix" ? ok(MATRIX) : t.tab === "tasks" ? ok(TASKS) : t.tab === "sources" ? ok(SOURCES) : ok(GM))) as never);
+        t.set((async () => (n++ < failures ? fail(503, "degraded") : t.tab === "matrix" ? ok(MATRIX) : t.tab === "tasks" ? ok(TASKS) : ok(GM))) as never);
         await nav();
         await userEvent.click(await screen.findByRole("button", { name: /retry/i }));
         expect(await screen.findByText(t.ready)).toBeInTheDocument();
@@ -112,13 +109,12 @@ describe("STORY-099 scenario 11: all four async states exist on every tab", () =
     });
   }
 
-  it("STORY-099 scenario 11: a section the API does not serve yet says so neutrally, with no outage claim and no retry", async () => {
-    p.getPortalSources.mockResolvedValue({ ok: false, status: 404, error: { code: "not_found", message: "x", details: { reason: "not_available_yet" }, request_id: "" }, wallet: null } as never);
+  // Owner decision 76: no GET /v1/portal/sources exists, so the Sources tab is hidden (it returns with a scoped read, follow-up).
+  it("STORY-099 scenario 11 (decision 76): a token that still lists sources shows the four served tabs and no Sources tab", async () => {
     await open();
-    await goTo("sources");
-    expect(await screen.findByText(/not available in this report yet/i)).toBeInTheDocument();
-    expect(screen.queryByText(/short outage/i)).toBeNull();
-    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+    const nav = screen.getByRole("navigation");
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Overview", "Growth", "By engine", "Work done"]);
+    expect(screen.queryByRole("button", { name: "Sources" })).toBeNull();
   });
 
   it("STORY-099 scenario 11: the overview read failing is an error state that names neither the agency nor the reason", async () => {

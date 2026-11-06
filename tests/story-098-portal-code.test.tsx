@@ -6,7 +6,7 @@ import { Portal } from "@/components/portal/Portal";
 import { demoFetch } from "@/lib/demo/backend";
 import { DEMO_EMAIL } from "@/lib/demo/seed";
 
-vi.mock("@/lib/api/portal", () => ({ getPortalOverview: vi.fn(async () => ({ ok: false, status: 503, error: { code: "degraded", message: "x", request_id: "r" }, wallet: null })), getPortalGrowthMap: vi.fn(), getPortalMatrix: vi.fn(), getPortalSources: vi.fn(), getPortalTasks: vi.fn() }));
+vi.mock("@/lib/api/portal", () => ({ getPortalOverview: vi.fn(async () => ({ ok: false, status: 503, error: { code: "degraded", message: "x", request_id: "r" }, wallet: null })), getPortalGrowthMap: vi.fn(), getPortalMatrix: vi.fn(), getPortalTasks: vi.fn() }));
 
 const problem = (status: number, code: string, message: string, details?: Record<string, unknown>) => new Response(JSON.stringify({ error: { code, message, details, request_id: "r" } }), { status, headers: { "content-type": "application/problem+json" } });
 const codeSent = () => new Response(JSON.stringify({ data: { code_sent: true } }), { status: 202, headers: { "content-type": "application/json" } });

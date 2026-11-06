@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import type { PortalTab } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalSources, getPortalTasks } from "@/lib/api/portal";
+import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalTasks } from "@/lib/api/portal";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtPct, fmtScore } from "@/lib/format";
 import { DataSourceTag } from "@/components/metrics";
@@ -18,7 +18,14 @@ import { PortalFrame, PortalKpis } from "./PortalFrame";
 import { PortalPanel } from "./PortalPanel";
 import { usePortalBeats } from "./usePortalBeats";
 
-const TAB_LABEL: Record<PortalTab, string> = { overview: "Overview", growth_map: "Growth", matrix: "By engine", sources: "Sources", tasks: "Work done" };
+const TAB_LABEL: Record<Exclude<PortalTab, "sources">, string> = { overview: "Overview", growth_map: "Growth", matrix: "By engine", tasks: "Work done" };
+/**
+ * Owner decision 76: the Sources tab is hidden because the API has no /v1/portal/sources. A link whose
+ * token still lists "sources" simply does not show it. Follow-up: the tab returns with a scoped
+ * GET /v1/portal/sources.
+ */
+type ShownTab = Exclude<PortalTab, "sources">;
+const shown = (t: PortalTab): t is ShownTab => t !== "sources";
 
 /**
  * The client portal (page-inventory §16). Nothing renders before the password gate: the page HTML
@@ -161,7 +168,7 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
   const [tf, setTf] = useState<string | undefined>(undefined);
   const ov = useQuery({ queryKey: ["portal", "overview", tf], queryFn: async () => unwrap(await getPortalOverview(tf)), retry: false });
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [tab, setTab] = useState<PortalTab>("overview");
+  const [tab, setTab] = useState<ShownTab>("overview");
   // Revoked while open: the neutral page. An expired portal session: back to the gate. Anything else
   // (an outage) is an error with Retry — it is not evidence the link is dead.
   const code = ov.error instanceof ApiError ? ov.error.problem.code : null;
@@ -179,7 +186,7 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
   const o = ov.data;
   const p = o.projects.find((x) => x.id === projectId) ?? o.projects[0];
   if (!p) return null;
-  const tabs = o.tabs;
+  const tabs = o.tabs.filter(shown);
   const active = tabs.includes(tab) ? tab : tabs[0]!;
   const tz = "UTC";
   return (
@@ -225,7 +232,7 @@ function KpiRow({ projectId, timeframe, shared, visibility, delta, sentiment, ci
 }
 
 /** Reports the tab being read (decision 71(c)). Mounted only inside the opened report, so nothing is sent before the gate. */
-function TabBeats({ tab }: { tab: PortalTab }) {
+function TabBeats({ tab }: { tab: ShownTab }) {
   usePortalBeats(tab);
   return null;
 }
@@ -234,11 +241,10 @@ const SUB = "rounded-lg border p-4 text-ui";
 const BORDER = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
 type Panel = { projectId: string; timeframe: string; onGone: () => void; onGate: () => void };
 
-function TabBody({ tab, projectId, timeframe, hideCompetitors, onGone, onGate }: { tab: PortalTab; projectId: string; timeframe: string; hideCompetitors: boolean; onGone: () => void; onGate: () => void }) {
+function TabBody({ tab, projectId, timeframe, hideCompetitors, onGone, onGate }: { tab: ShownTab; projectId: string; timeframe: string; hideCompetitors: boolean; onGone: () => void; onGate: () => void }) {
   const panel = { projectId, timeframe, onGone, onGate };
   if (tab === "overview" || tab === "growth_map") return <TrendTab {...panel} competitors={tab === "growth_map"} hideCompetitors={hideCompetitors} />;
   if (tab === "tasks") return <TasksTab {...panel} />;
-  if (tab === "sources") return <SourcesTab {...panel} />;
   return <MatrixTab {...panel} />;
 }
 
@@ -312,28 +318,6 @@ function TasksTab({ projectId, onGone, onGate }: Panel) {
               ))}
             </ul>
           </div>
-        </div>
-      )}
-    </PortalPanel>
-  );
-}
-
-function SourcesTab({ projectId, timeframe, onGone, onGate }: Panel) {
-  const sources = useQuery({ queryKey: ["portal", "sources", projectId, timeframe], queryFn: async () => unwrap(await getPortalSources(projectId, timeframe)) });
-  return (
-    <PortalPanel query={sources} onGone={onGone} onGate={onGate} isEmpty={(d) => d.domains.length === 0} emptyTitle="No sources recorded for this period yet" emptyBody="The sites that AI engines cite will be listed here once answers have been captured.">
-      {(d) => (
-        <div className={SUB} style={BORDER}>
-          <ul className="space-y-1">
-            {d.domains.slice(0, 10).map((x) => (
-              <li key={x.domain} className="tnum flex justify-between">
-                <span>{x.domain}</span>
-                <span className="opacity-70">
-                  {fmtPct(x.influence, 1)} · {x.brand_present === null ? "n/a" : x.brand_present ? "present" : "absent"}
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
     </PortalPanel>
