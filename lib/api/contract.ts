@@ -66,6 +66,9 @@ export type PromptResearchEstimate = DataOf<paths["/v1/tools/prompt-research/est
 export type PromptResearchAccepted = DataOf<paths["/v1/tools/prompt-research/run"]["post"]>;
 /** STORY-081 — Competitor Finder: accepted (202) and answered by the worker; the result is read from the stored run. */
 export type CompetitorFinderAccepted = DataOf<paths["/v1/tools/competitor-finder"]["post"]>;
+/** STORY-082 — AUX Audit tool: accepted (202, already `completed` for a cached site-files answer) and the free paired estimate. */
+export type AuxAuditToolAccepted = DataOf<paths["/v1/tools/aux-audit"]["post"]>;
+export type AuxAuditToolEstimate = DataOf<paths["/v1/tools/aux-audit/estimate"]["get"]>;
 export type ConvertToolRunBody = BodyOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type ConvertToolRunResult = DataOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;

@@ -3,7 +3,6 @@
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
- *   POST  /tools/aux-audit                     AUX Audit tool
  *   POST  /tools/schema-builder                Schema Builder check
  *   POST  /tools/compare-runs                  Compare Runs
  *
@@ -405,22 +404,86 @@ export type ToolResult =
   // Every row was built from a detected span; `cited_domain` is null (and `source_status` "no_source_cited") when the answer cited no website for it.
   // `answers` is not part of the finder's stored shape; it is read only when a result carries one, to explain a partial run.
   | { tool_key: "competitor_finder"; schema_version: 1; scope: { engine: string; query: string; captured_at: string; statement: string }; entities: FinderEntity[]; competitors: string[]; answers?: { asked: number; answered: number; failed: number }; prefill: ConvertPrefill }
-  | {
-      tool_key: "aux_audit";
-      mode: "site_files" | "full";
-      domain: string;
-      url: string;
-      verified: boolean;
-      cached: boolean;
-      site_files: { file: string; status: number | null; verdicts: { agent: string; verdict: "allowed" | "blocked" | "not_mentioned"; line: string | null }[]; note: string | null }[];
-      score: { aux_score: number; capped: boolean; categories: { category: AuxCategory; subscore: number }[] } | null;
-      findings: ToolAuxFinding[];
-      excluded_rules: { rule_code: string; title: string }[];
-      raw_vs_rendered: { raw_tokens: number; rendered_tokens: number } | null;
-      pages: number;
-      prefill: ConvertPrefill;
-    }
+  // STORY-082: the stored `result_json` of an AUX Audit tool run (contracts/tools/aux-audit.schema.ts; the typed client publishes `result` as an open record).
+  | ({ tool_key: "aux_audit"; prefill: ConvertPrefill } & AuxToolResult)
   | { tool_key: "schema_builder"; url: string; findings: SchemaFinding[] };
+
+/** One AI agent, in terms of what robots.txt lets it do. `unknown` when robots.txt could not be read: never "allowed" by default. */
+export interface AuxAgentAccess {
+  agent: string;
+  access: "allowed" | "blocked" | "unknown";
+  meaning: string;
+}
+
+export interface AuxSiteFilesAccess {
+  summary: string;
+  agents: AuxAgentAccess[];
+  files: { file: "robots.txt" | "llms.txt" | "sitemap"; state: "present" | "absent" | "unreachable"; meaning: string }[];
+  checked_at: string;
+}
+
+/** A copy-ready patch as the tool returns it: free, and already part of the diagnosis. */
+export interface AuxToolPatch {
+  kind: "markdown" | "html_fragment" | "jsonld" | "robots";
+  target_url: string;
+  content_after: string;
+  unified_diff: string | null;
+  explanation: string | null;
+  derivation: string | null;
+  requires_human_review: boolean;
+  review_reason: string | null;
+  risk_flags: string[];
+  preconditions: { kind: "file_hash" | "page_hash" | "file_absent"; value: string | null }[];
+  free: true;
+  credits_charged: 0;
+}
+
+export interface AuxToolFinding {
+  /** The AI consequence leads; the rule is secondary text (the in-project renderer's order). */
+  consequence: string | null;
+  title: string;
+  rule_code: string;
+  category: AuxCategory | null;
+  severity: Severity | "info";
+  url: string | null;
+  affected_pages: number;
+  measured_value: number | null;
+  threshold_value: number | null;
+  evidence: Record<string, unknown>;
+  auto_fixable: boolean;
+  requires_human_review: boolean;
+  patch: AuxToolPatch | null;
+}
+
+export interface AuxExcludedRule {
+  rule_code: string;
+  title: string;
+  category: AuxCategory;
+  weight_points: number;
+  reason: string;
+}
+
+export interface AuxToolResult {
+  schema_version: 1;
+  mode: "site_files" | "full";
+  url: string;
+  host: string;
+  domain_verified: boolean;
+  scope: "public_surface" | "key_pages";
+  site_files: AuxSiteFilesAccess;
+  audit: {
+    /** `value` null = no page was judged (not measured), never 0. */
+    score: { value: number | null; partial: boolean; label: string; excluded_weight_points: number; unmeasured_categories: AuxCategory[]; capped: boolean };
+    excluded_rules: AuxExcludedRule[];
+    scope_note: string | null;
+    findings: AuxToolFinding[];
+    findings_total: number;
+    findings_omitted: number;
+    patches_included: number;
+    pages: { requested: number; raw_fetched: number; rendered_fetched: number; judged: number; unreachable: { url: string; failures: { stage: string; reason: string; http_status: number | null }[] }[] };
+    charge: { credits: number; band_label: string; site_files_included: true; patches_credits: 0 };
+  } | null;
+}
 
 export interface SchemaFinding {
   rule_code: string;

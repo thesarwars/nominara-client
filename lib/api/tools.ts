@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
+import type { ApiResult, ApiToolRun, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
 import type { CompareResult, ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -62,8 +62,18 @@ export async function findCompetitors(url: string, confirmedCredits: number, ide
   return settle((await client()).POST("/v1/tools/competitor-finder", { ...params({}), body: { url }, headers: confirmed(idempotencyKey, confirmedCredits) }));
 }
 
-export async function auditSite(mode: "site_files" | "full", url: string, confirmedCredits: number): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/aux-audit", { mode, url }, { "Idempotency-Key": idempotencyKey("aux-tool"), "X-Nominara-Confirmed-Credits": String(confirmedCredits) });
+/** The free paired estimate for the full audit (FR-TL-03): recomputed from the page count, never from the domain's verification. Free-plan workspaces get 403 feature_not_in_plan. */
+export async function estimateAuxAudit(pages: number | null): Promise<ApiResult<AuxAuditToolEstimate>> {
+  return settle((await client()).GET("/v1/tools/aux-audit/estimate", { params: { query: pages === null ? {} : { pages } } }));
+}
+
+/**
+ * Site files (free, cached per host, every tier) or the full audit (priced per page band; `confirmedCredits` is the estimate's figure). Accepted 202 and
+ * answered by the worker; the result is read from the stored run (getToolRun). Both modes carry the confirmed figure: 0 for site files.
+ */
+export async function auditSite(mode: "site_files" | "full", url: string, confirmedCredits: number, pages: number | null = null, idempotencyKey: string = newKey("aux-tool")): Promise<ApiResult<AuxAuditToolAccepted>> {
+  const body = mode === "site_files" ? ({ mode, url } as const) : ({ mode, url, ...(pages === null ? {} : { pages }) } as const);
+  return settle((await client()).POST("/v1/tools/aux-audit", { ...params({}), body, headers: confirmed(idempotencyKey, confirmedCredits) }));
 }
 
 /** Check a URL already fetched by an audit in this workspace — reads the stored fetch, never re-crawls. */

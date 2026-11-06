@@ -111,7 +111,7 @@ describe("STORY-095 shared timeline", () => {
       ["visibility_scan", storedScan()],
       ["prompt_research", { ...base, tool_key: "prompt_research", result: { tool_key: "prompt_research", mode: "keep", prompts: ["q"], kept_count: 1, credits_per_prompt: 1, prefill } as ToolResult }],
       ["competitor_finder", { ...base, tool_key: "competitor_finder", result: { tool_key: "competitor_finder", schema_version: 1, scope: { engine: "gemini", query: "q", captured_at: base.created_at, statement: "s" }, entities: [], competitors: [], prefill } as ToolResult }],
-      ["aux_audit", { ...base, tool_key: "aux_audit", result: { tool_key: "aux_audit", mode: "site_files", domain: "acme.test", url: "https://acme.test", verified: false, cached: false, site_files: [], score: null, findings: [], excluded_rules: [], raw_vs_rendered: null, pages: 0, prefill } as ToolResult }],
+      ["aux_audit", { ...base, tool_key: "aux_audit", result: { tool_key: "aux_audit", schema_version: 1, mode: "site_files", url: "https://acme.test", host: "acme.test", domain_verified: false, scope: "public_surface", site_files: { summary: "s", agents: [], files: [], checked_at: base.created_at }, audit: null, prefill } as ToolResult }],
     ];
     const events: FunnelEvent[] = [];
     const off = onFunnel((e) => events.push(e));

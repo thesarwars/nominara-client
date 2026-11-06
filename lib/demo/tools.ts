@@ -3,11 +3,11 @@
  * same scan run twice differs only where the demo deliberately varies it (for Compare Runs).
  * Tool results never touch a project's scored data (FR-TL-11).
  */
-import type { CompareResult, FinderEntity, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { AuxAgentAccess, AuxSiteFilesAccess, AuxToolFinding, AuxToolResult, CompareResult, FinderEntity, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
-import { findingsOf, isVerified, latestAudit, scoreOf } from "./aux";
+import { findingsOf, isVerified, latestAudit, ruleCategory, scoreOf } from "./aux";
 import { planValue, type Tier } from "./plans";
 import { ARCHETYPES } from "./prompts";
 import { clamp, DAY, hash, rng } from "./random";
@@ -25,6 +25,8 @@ export const price = {
   audit: (pages: number) => TOOL_SCHEDULE.find((t) => t.key === "aux_audit")!.parts[1]!.credits + Math.max(0, pages - 25),
 };
 
+/** The did-not-check line the AUX Audit tool presents (src/lib/tools/presentation.ts). */
+export const AUX_DID_NOT_CHECK = "Site files and up to the requested pages only; nothing is scored into a project and no history is kept.";
 /** The strings nominara-api stores with a scan (contracts/tools/visibility-scan.schema.ts, src/lib/tools/presentation.ts): the demo mirrors them so a stored run carries its own caveats. */
 /** The scope statement nominara-api stores on a Competitor Finder result (contracts/tools/competitor-finder.schema.ts). */
 export const FINDER_SCOPE_STATEMENT = "One engine, one query, one moment: these are the names this engine produced for this query, once. They are detections, not a list of your competitors.";
@@ -202,7 +204,7 @@ export function notesFor(r: ToolResult): string[] {
     case "competitor_finder":
       return [nt, "One engine, one category query, one moment: names the capture did not produce are not listed."];
     case "aux_audit":
-      return [nt, r.mode === "site_files" ? "Site files only: robots.txt, llms.txt and sitemap.xml. Pages were not fetched." : r.verified ? "Full audit of key pages, raw and rendered." : "Unverified domain: the supplied URL plus site files. The rules that need ownership were not run — they are named below."];
+      return [nt, AUX_DID_NOT_CHECK];
     case "schema_builder":
       return [nt, "Checked against the structured-data rules. Nothing was fetched."];
   }
@@ -336,6 +338,70 @@ export function auditTool(ws: DemoWorkspace, mode: "site_files" | "full", url: s
   return { domain, verified: false, project: null, findings: [] as ToolAuxFinding[], score: { aux_score: 88.4, capped: false, categories: [] }, excluded, pages: 1 };
 }
 
+/** The site-files half of an AUX Audit tool result: what each AI agent may do, in words (contracts/tools/aux-audit.schema.ts). */
+export function auxSiteFilesAccess(domain: string, project: DemoProject | null): AuxSiteFilesAccess {
+  const files = siteFiles(domain, project);
+  const robots = files[0]!;
+  const agents: AuxAgentAccess[] = robots.verdicts.map((v) => ({
+    agent: v.agent,
+    access: v.verdict === "blocked" ? "blocked" : "allowed",
+    meaning: v.verdict === "blocked" ? `${v.agent} cannot read any page, so the engine behind it cannot cite you.` : v.verdict === "not_mentioned" ? `${v.agent} is not named in robots.txt, so it follows the general rules and may read your pages.` : `${v.agent} may read your pages.`,
+  }));
+  const blocked = agents.filter((a) => a.access === "blocked").map((a) => a.agent);
+  const llms = files[1]!;
+  return {
+    summary: blocked.length > 0 ? `${blocked.join(" and ")} ${blocked.length === 1 ? "is" : "are"} blocked from your whole site; the other AI agents may read it.` : "No AI agent is blocked: every crawler we checked may read your site.",
+    agents,
+    files: [
+      { file: "robots.txt", state: "present", meaning: "Tells AI crawlers which paths they may read." },
+      { file: "llms.txt", state: llms.status === 200 ? "present" : "absent", meaning: llms.status === 200 ? "Gives engines a curated entry point to your site." : "No llms.txt: engines fall back to your sitemap and links." },
+      { file: "sitemap", state: "present", meaning: "Lets engines find pages without following every link." },
+    ],
+    checked_at: new Date().toISOString(),
+  };
+}
+
+const toToolFinding = (f: ToolAuxFinding): AuxToolFinding => ({
+  consequence: f.consequence,
+  title: f.title,
+  rule_code: f.rule_code,
+  category: f.category,
+  severity: f.severity,
+  url: f.url,
+  affected_pages: f.affected_pages,
+  measured_value: null,
+  threshold_value: null,
+  evidence: { snippet: f.evidence },
+  auto_fixable: f.auto_fixable,
+  requires_human_review: f.patch?.requires_human_review ?? false,
+  patch: f.patch
+    ? { kind: f.patch.kind === "llms_txt" ? "markdown" : f.patch.kind, target_url: f.patch.target, content_after: f.patch.content, unified_diff: null, explanation: f.patch.explanation, derivation: null, requires_human_review: f.patch.requires_human_review, review_reason: f.patch.review_reason, risk_flags: [], preconditions: [], free: true, credits_charged: 0 }
+    : null,
+});
+
+/** The stored result of an AUX Audit tool run: the wire shape nominara-api stores, built from the demo's audit state. */
+export function auxToolResult(ws: DemoWorkspace, mode: "site_files" | "full", url: string, pages: number): AuxToolResult {
+  const a = auditTool(ws, mode, url);
+  const base = { schema_version: 1 as const, mode, url, host: a.domain, domain_verified: a.verified, scope: a.verified ? ("key_pages" as const) : ("public_surface" as const), site_files: auxSiteFilesAccess(a.domain, a.project) };
+  if (mode === "site_files") return { ...base, scope: "public_surface", audit: null };
+  const excluded = a.excluded.map((x) => ({ rule_code: x.rule_code, title: x.title, category: ruleCategory(x.rule_code) ?? ("context_fitness" as const), weight_points: 2.5, reason: "Needs ownership of the domain to run." }));
+  const weight = excluded.reduce((n, x) => n + x.weight_points, 0);
+  return {
+    ...base,
+    audit: {
+      score: { value: a.score ? a.score.aux_score : null, partial: excluded.length > 0, label: excluded.length > 0 ? "Partial score — public surface only" : "AUX score", excluded_weight_points: weight, unmeasured_categories: [], capped: a.score?.capped ?? false },
+      excluded_rules: excluded,
+      scope_note: a.verified ? null : "This domain is not verified, so only the URL you gave and the site files were audited.",
+      findings: a.findings.map(toToolFinding),
+      findings_total: a.findings.length,
+      findings_omitted: 0,
+      patches_included: a.findings.filter((f) => f.patch).length,
+      pages: { requested: pages, raw_fetched: pages, rendered_fetched: pages, judged: pages, unreachable: [] },
+      charge: { credits: price.audit(pages), band_label: pages <= 25 ? "up to 25 pages" : `${pages} pages (25 included, +1 credit per extra page)`, site_files_included: true, patches_credits: 0 },
+    },
+  };
+}
+
 // ── schema check on a stored fetch ──────────────────────────────────────────────────────────────
 export function schemaCheck(wsId: string, url: string): SchemaFinding[] | null {
   const domain = domainOf(url, "site");
@@ -406,9 +472,10 @@ export function compare(a: ToolRunDetail, b: ToolRunDetail): CompareResult {
     };
   }
   if (older.result.tool_key === "aux_audit" && newer.result.tool_key === "aux_audit") {
-    const ox = new Set(older.result.findings.map((f) => f.rule_code));
-    const nx = new Set(newer.result.findings.map((f) => f.rule_code));
-    return { tool_key: "aux_audit", older: meta(older), newer: meta(newer), scan: null, audit: { score: [older.result.score?.aux_score ?? null, newer.result.score?.aux_score ?? null], resolved: [...ox].filter((r) => !nx.has(r)), regressed: [], new: [...nx].filter((r) => !ox.has(r)) } };
+    const rules = (x: typeof older.result) => new Set((x.audit?.findings ?? []).map((f) => f.rule_code));
+    const ox = rules(older.result);
+    const nx = rules(newer.result);
+    return { tool_key: "aux_audit", older: meta(older), newer: meta(newer), scan: null, audit: { score: [older.result.audit?.score.value ?? null, newer.result.audit?.score.value ?? null], resolved: [...ox].filter((r) => !nx.has(r)), regressed: [], new: [...nx].filter((r) => !ox.has(r)) } };
   }
   return { tool_key: older.tool_key, older: meta(older), newer: meta(newer), scan: null, audit: null };
 }
@@ -454,9 +521,9 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       citation_count: scan?.aggregate.citation_count ?? null,
       sentiment_label: scan ? (scan.aggregate.sentiment_label ?? "absent") : null,
       brand_present: scan?.aggregate.brand_present ?? null,
-      aux_score: audit?.score?.aux_score ?? null,
+      aux_score: audit?.audit?.score.value ?? null,
       entities_found: finder?.entities.length ?? researchRun?.entities.length ?? null,
-      pages_scanned: audit?.pages ?? null,
+      pages_scanned: audit?.audit?.pages.judged ?? null,
       items_kept: research?.mode === "keep" ? research.kept_count : null,
     },
     engines_succeeded: scan ? scan.aggregate.engines_succeeded : finder ? (failed ? [] : d.engines) : researchRun ? researchRun.engines.filter((e) => e.answered > 0).map((e) => e.engine) : d.engines,

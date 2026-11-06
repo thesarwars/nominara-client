@@ -41,7 +41,6 @@ export const DEMO_SERVED_ROUTES: readonly DemoServedRoute[] = [
   { method: "POST", path: "/v1/projects/{id}/attribution/config", screen: ATTRIBUTION, why: `Attribution setup: ${NOT_SERVED}.` },
   { method: "DELETE", path: "/v1/projects/{id}/attribution/config", screen: ATTRIBUTION, why: `Attribution setup: ${NOT_SERVED}.` },
   { method: "GET", path: "/v1/projects/{id}/attribution", screen: ATTRIBUTION, why: `Attribution report: ${NOT_SERVED}.` },
-  { method: "POST", path: "/v1/tools/aux-audit", screen: TOOLS_PAGE, why: `AUX Audit tool: ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/schema-builder", screen: TOOLS_PAGE, why: `Schema Builder: ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/tools/compare-runs", screen: TOOLS_PAGE, why: `Compare Runs: ${NOT_SERVED}.` },
   { method: "GET", path: "/v1/integrations/gsc", screen: INTEGRATIONS, why: `Search Console connection: ${NOT_SERVED}.` },

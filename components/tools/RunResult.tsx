@@ -3,10 +3,11 @@
 import { Fragment, useState } from "react";
 import type { ScanAggregate, ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
 import { engineLabel } from "@/lib/engines";
-import { fmtDateTime, fmtInt, fmtPct } from "@/lib/format";
+import { fmtDateTime, fmtPct } from "@/lib/format";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { priceLabel } from "@/lib/credits/schedule";
 import { SentimentLabel } from "@/components/metrics";
+import { toolPatchView } from "@/lib/api/patch-view";
 import { PatchBlock } from "@/components/patch/PatchBlock";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -292,6 +293,154 @@ function FinderRun({ run, r, tz }: { run: ToolRunDetail; r: FinderResult; tz: st
   );
 }
 
+type AuxResult = Extract<ToolResult, { tool_key: "aux_audit" }>;
+
+const ACCESS = { allowed: { icon: "check", tone: "text-ok" }, blocked: { icon: "x", tone: "text-critical" }, unknown: { icon: "info", tone: "text-muted" } } as const;
+const FILE_STATE = { present: "present", absent: "absent", unreachable: "could not be reached" } as const;
+const SEV = { critical: { tone: "critical", icon: "x" }, high: { tone: "warn", icon: "alert" }, medium: { tone: "neutral", icon: "alert" }, low: { tone: "neutral", icon: "info" }, info: { tone: "neutral", icon: "info" } } as const;
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** What the well-known site files let each AI agent do: framed as access, never as a file dump. */
+function SiteFilesAccess({ r, tz }: { r: AuxResult; tz: string }) {
+  const sf = r.site_files;
+  return (
+    <section aria-label="AI agent access" className="space-y-2">
+      <p className="text-ui font-medium text-fg">{sf.summary}</p>
+      <ul aria-label="AI agents" className="divide-y divide-line rounded-md border border-line">
+        {sf.agents.map((a) => (
+          <li key={a.agent} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5 text-ui">
+            <span className={`inline-flex w-36 items-center gap-1.5 font-medium text-fg`}>
+              <Icon name={ACCESS[a.access].icon} size={12} className={ACCESS[a.access].tone} />
+              <span>{a.agent}</span>
+            </span>
+            <span className="w-16 text-xs/inherit text-fg-2">{a.access}</span>
+            <span className="min-w-0 flex-1 text-xs/inherit text-fg-2">{a.meaning}</span>
+          </li>
+        ))}
+      </ul>
+      <ul aria-label="Site files" className="space-y-0.5 text-xs/inherit text-fg-2">
+        {sf.files.map((f) => (
+          <li key={f.file}>
+            <span className="font-mono text-fg">{f.file}</span> {FILE_STATE[f.state]} — {f.meaning}
+          </li>
+        ))}
+      </ul>
+      <p className="text-2xs text-muted">Checked {fmtDateTime(sf.checked_at, tz)}</p>
+    </section>
+  );
+}
+
+/**
+ * An AUX Audit tool run (FR-TL-03). Site-files mode is access in terms of AI agents; the full audit adds the score (labelled partial whenever any rule did
+ * not run, with the excluded rules and their weight named), the findings (consequence first, patches included at 0 credits) and what could not be reached.
+ */
+function AuxRun({ run, r, tz }: { run: ToolRunDetail; r: AuxResult; tz: string }) {
+  const a = r.audit;
+  const charged = run.credits_charged;
+  return (
+    <>
+      <p className="text-ui text-fg-2">
+        {r.host} · {r.mode === "site_files" ? "site files" : "full audit"} · {r.domain_verified ? "domain verified" : "domain not verified"}
+      </p>
+      <SiteFilesAccess r={r} tz={tz} />
+      {a && (
+        <>
+          {a.scope_note && <p className="rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">{a.scope_note}</p>}
+          <p aria-label="AUX score" className="text-ui">
+            <span className="tnum text-lg font-semibold text-fg">{a.score.value === null ? "—" : Math.round(a.score.value)}</span> <span className="text-muted">/ 100</span>
+            {a.score.partial && (
+              <Badge tone="warn" className="ml-2">
+                <Icon name="alert" size={11} /> partial score
+              </Badge>
+            )}
+            <span className="ml-2 text-fg-2">{a.score.label}</span>
+            {a.score.capped && <span className="ml-2 text-critical">capped while a crawler-access failure is open</span>}
+          </p>
+          {a.score.value === null && <p className="text-xs/inherit text-fg-2">No page was judged, so there is no score — this is not a zero.</p>}
+          {a.excluded_rules.length > 0 && (
+            <section aria-label="Rules not run" className="space-y-1 rounded-md bg-warn-bg px-3 py-2 text-xs/inherit text-warn">
+              <p className="font-medium">
+                {plural(a.excluded_rules.length, "rule")} did not run. They carry {a.score.excluded_weight_points} of the 100 points, so this score is partial.
+              </p>
+              <ul className="space-y-0.5">
+                {a.excluded_rules.map((x) => (
+                  <li key={x.rule_code}>
+                    <span className="font-mono">{x.rule_code}</span> {x.title} — {x.weight_points} points · {x.reason}
+                  </li>
+                ))}
+              </ul>
+              <p>{METRIC_COPY.aux_tool_verify_unlocks}</p>
+            </section>
+          )}
+          <p className="tnum text-xs/inherit text-fg-2">
+            Fetched {a.pages.raw_fetched} of {plural(a.pages.requested, "page")} raw and {a.pages.rendered_fetched} rendered · {a.pages.judged} judged
+          </p>
+          {a.pages.unreachable.length > 0 && (
+            <div role="alert" className="space-y-1 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
+              <p className="flex items-center gap-1.5 font-medium">
+                <Icon name="alert" size={13} />
+                {plural(a.pages.unreachable.length, "page")} could not be reached. Charged {priceLabel(charged)} in full — a partial audit is not refunded.
+              </p>
+              <ul className="space-y-0.5 text-xs/inherit">
+                {a.pages.unreachable.map((u) => (
+                  <li key={u.url}>
+                    {u.url} — {u.failures.map((f) => `${f.stage}: ${f.reason}${f.http_status ? ` (${f.http_status})` : ""}`).join("; ")}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-xs/inherit text-fg-2">
+            Charged {priceLabel(a.charge.credits)} — {a.charge.band_label}; site files included, not billed separately. {plural(a.patches_included, "copy-ready patch")} included at no additional charge.
+          </p>
+          <section aria-label="Findings" className="space-y-2">
+            <p className="text-xs/inherit text-fg-2">
+              {a.findings.length} of {plural(a.findings_total, "finding")}
+            </p>
+            {a.findings_omitted > 0 && <p className="text-xs/inherit text-warn">{plural(a.findings_omitted, "more finding")} {a.findings_omitted === 1 ? "is" : "are"} not shown here: the stored result is size-limited.</p>}
+            <ul className="space-y-2">
+              {a.findings.map((f, i) => (
+                <li key={`${f.rule_code}-${f.url}-${i}`} data-finding="" className="space-y-1.5 rounded-md border border-line px-3 py-2 text-ui">
+                  <div className="flex flex-wrap items-start gap-2">
+                    <Badge tone={SEV[f.severity].tone}>
+                      <Icon name={SEV[f.severity].icon} size={11} />
+                      {f.severity.toUpperCase()}
+                    </Badge>
+                    <p data-consequence="" className="min-w-0 flex-1 font-medium text-fg">
+                      {f.consequence ?? f.title}
+                    </p>
+                  </div>
+                  <p className="text-xs/inherit text-fg-2">
+                    {f.title} · <span className="font-mono text-2xs">{f.rule_code}</span>
+                    {f.url && ` · ${f.url}`}
+                    {f.affected_pages > 1 && ` · ${plural(f.affected_pages, "page")}`}
+                  </p>
+                  <p className="tnum text-xs/inherit text-fg-2">
+                    Measured {f.measured_value ?? "—"} · threshold {f.threshold_value ?? "—"}
+                    {typeof f.evidence.snippet === "string" && f.evidence.snippet && <code className="ml-2 font-mono text-2xs">{f.evidence.snippet}</code>}
+                  </p>
+                  {f.patch && (
+                    <div className="space-y-1">
+                      <p className="flex items-center gap-1.5 text-xs/inherit font-medium text-ok">
+                        <Icon name="check" size={12} /> Patch included — 0 credits
+                      </p>
+                      <PatchBlock patch={toolPatchView(f.patch, `${f.rule_code}-${i}`)} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+      {!a && <p className="text-xs/inherit text-fg-2">Free — 0 credits charged. Site-files checks are cached per host.</p>}
+      {run.status === "partial" && a?.pages.unreachable.length === 0 && <p role="alert" className="text-xs/inherit text-warn">Partial run. Charged {priceLabel(charged)} in full — a partial audit is not refunded.</p>}
+      <Notes notes={run.notes} />
+      <ConvertBox run={run} text={`Track ${r.host} with scheduled AUX audits — free, plus post-fix audits.`} />
+    </>
+  );
+}
+
 /** A stored run, rendered entirely from its snapshot (FR-SCAN-01e) — the same view as the live result. */
 export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
   const r = run.result;
@@ -373,69 +522,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
 
       {r.tool_key === "competitor_finder" && <FinderRun run={run} r={r} tz={tz} />}
 
-      {r.tool_key === "aux_audit" && (
-        <>
-          <p className="text-ui text-fg-2">
-            {r.domain} · {r.mode === "site_files" ? "site files" : `full audit · ${r.pages} page${r.pages === 1 ? "" : "s"}`} · {r.verified ? "domain verified" : "domain not verified"}
-            {r.cached && " · served from the 24-hour cache"}
-          </p>
-          <div className="grid gap-3 md:grid-cols-3">
-            {r.site_files.map((f) => (
-              <div key={f.file} className="rounded-md border border-line p-3 text-xs/inherit">
-                <p className="mb-1 font-mono text-xs/inherit text-fg">
-                  {f.file} <span className="text-muted">· {f.status ?? "—"}</span>
-                </p>
-                {f.verdicts.length > 0 ? (
-                  <ul className="space-y-0.5">
-                    {f.verdicts.map((v) => (
-                      <li key={v.agent} className="flex items-center gap-1.5">
-                        <Icon name={v.verdict === "allowed" ? "check" : v.verdict === "blocked" ? "x" : "info"} size={11} className={v.verdict === "allowed" ? "text-ok" : v.verdict === "blocked" ? "text-critical" : "text-muted"} />
-                        <span className="text-fg">{v.agent}</span>
-                        <span className="text-muted">{v.verdict.replace("_", " ")}</span>
-                        {v.line && <code className="ml-auto truncate font-mono text-2xs text-fg-2">{v.line}</code>}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-fg-2">{f.note}</p>
-                )}
-              </div>
-            ))}
-          </div>
-          {r.score && (
-            <p className="text-ui">
-              <span className="tnum text-lg font-semibold text-fg">{Math.round(r.score.aux_score)}</span> <span className="text-muted">/ 100</span>
-              {!r.verified && <span className="ml-2 text-warn">partial score — public surface only</span>}
-              {r.score.capped && <span className="ml-2 text-critical">capped at 72 while a crawler-access failure is open</span>}
-            </p>
-          )}
-          {r.raw_vs_rendered && (
-            <p className="tnum text-xs/inherit text-fg-2">
-              Raw HTML {fmtInt(r.raw_vs_rendered.raw_tokens)} tokens · rendered {fmtInt(r.raw_vs_rendered.rendered_tokens)} tokens — {fmtPct(1 - r.raw_vs_rendered.raw_tokens / r.raw_vs_rendered.rendered_tokens)} visible only after JavaScript
-            </p>
-          )}
-          {r.excluded_rules.length > 0 && <p className="rounded-md bg-warn-bg px-3 py-2 text-xs/inherit text-warn">Not run without verification: {r.excluded_rules.map((x) => `${x.rule_code} ${x.title}`).join(" · ")}</p>}
-          {r.findings.length > 0 && (
-            <ul className="space-y-2">
-              {r.findings.map((f) => (
-                <li key={f.finding_id} className="rounded-md border border-line px-3 py-2 text-ui">
-                  <p className="font-medium text-fg">{f.consequence}</p>
-                  <p className="text-xs/inherit text-fg-2">
-                    {f.title} · {f.rule_code} · {f.measured}
-                  </p>
-                  {f.patch && (
-                    <div className="mt-2">
-                      <PatchBlock patch={f.patch} />
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <Notes notes={run.notes} />
-          <ConvertBox run={run} text={`Track ${r.domain} with scheduled AUX audits — free, plus post-fix audits.`} />
-        </>
-      )}
+      {r.tool_key === "aux_audit" && <AuxRun run={run} r={r} tz={tz} />}
 
       {r.tool_key === "schema_builder" && (
         <>

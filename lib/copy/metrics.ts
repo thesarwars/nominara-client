@@ -63,6 +63,10 @@ export const METRIC_COPY = {
   scheduled_tracking_continues: "Your scheduled tracking is unaffected.",
   no_source_cited: "No source cited",
   finder_detections_only: "These names are detections from one answer. They are not added to your competitor list; adding a competitor is a separate action.",
+  aux_tool_patches_free: "Every copy-ready patch is included — 0 credits. The fix is never priced separately from the diagnosis.",
+  aux_tool_site_files_included: "Site files are included in the audit, not billed as a separate run.",
+  aux_tool_verification_scope: "Domain verification changes which rules can run, never the price. An unverified domain is audited at the same rate, and verifying it later unlocks the excluded rules at no extra charge.",
+  aux_tool_verify_unlocks: "Verifying the domain later unlocks these at no extra charge.",
   scan_vs_tracked:
     "A tracked project asks dozens of questions, on a schedule, and keeps the history. A scan asks one question once, and the answer is saved only as a result you can reopen.",
   scheduled_runs_free:
@@ -111,6 +115,10 @@ export type MetricKey = Exclude<
   | "scheduled_tracking_continues"
   | "no_source_cited"
   | "finder_detections_only"
+  | "aux_tool_patches_free"
+  | "aux_tool_site_files_included"
+  | "aux_tool_verification_scope"
+  | "aux_tool_verify_unlocks"
   | "scan_vs_tracked"
   | "scheduled_runs_free"
   | "deep_scan_scope"

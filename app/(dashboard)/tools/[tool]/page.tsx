@@ -13,7 +13,7 @@ const TOOLS = {
   "visibility-scan": { title: "Visibility Scan", C: VisibilityScan, route: null },
   "prompt-research": { title: "Prompt Research", C: PromptResearch, route: null },
   "competitor-finder": { title: "Competitor Finder", C: CompetitorFinder, route: null },
-  "aux-audit": { title: "AUX Audit", C: AuxAuditTool, route: ["POST", "/v1/tools/aux-audit"] },
+  "aux-audit": { title: "AUX Audit", C: AuxAuditTool, route: null },
   "schema-builder": { title: "Schema Builder", C: SchemaBuilder, route: ["POST", "/v1/tools/schema-builder"] },
   "compare-runs": { title: "Compare Runs", C: CompareRuns, route: ["POST", "/v1/tools/compare-runs"] },
 } as const;

@@ -5,8 +5,10 @@ import { engineLabel } from "@/lib/engines";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { state, type DemoWorkspace } from "../state";
-import { FINDER_SCOPE_STATEMENT, PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auditTool, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, siteFiles, store, toolEngines } from "../tools";
+import { FINDER_SCOPE_STATEMENT, PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auxToolResult, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, store, toolEngines } from "../tools";
 
+/** The plan's page cap the API enforces (src/lib/aux/page-selection.ts: provisional, the same on every plan). */
+const AUX_PAGE_CAP = 25;
 const enc = new TextEncoder();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -265,11 +267,33 @@ export const toolRoutes: Route[] = [
     },
   ],
   [
+    "GET",
+    /^\/v1\/tools\/aux-audit\/estimate$/,
+    (ctx) => {
+      const raw = ctx.url.searchParams.get("pages");
+      const pages = raw === null ? AUX_PAGE_CAP : Number(raw);
+      if (!Number.isInteger(pages) || pages < 1 || pages > AUX_PAGE_CAP) return problem(400, "validation_failed", `pages must be a whole number from 1 to ${AUX_PAGE_CAP}, the most pages your plan audits at once`);
+      const extra = Math.max(0, pages - 25);
+      return json({
+        mode: "full",
+        pages,
+        page_cap: AUX_PAGE_CAP,
+        credits: price.audit(pages),
+        band: { label: extra === 0 ? "up to 25 pages" : `${pages} pages (25 included, +1 credit per extra page)`, first_band_pages: 25, beyond_first_band: extra > 0, extra_pages: extra },
+        pricing: { pages_priced: pages, base_credits: price.audit(25), base_page_band: 25, extra_page_credits: 1 },
+        site_files_included: true,
+        patches_free: true,
+        price_depends_on_verification: false,
+        credits_charged: 0,
+      });
+    },
+  ],
+  [
     "POST",
     /^\/v1\/tools\/aux-audit$/,
     (ctx) => {
       const ws = workspaceOf(ctx)!;
-      const b = ctx.body as { mode?: "site_files" | "full"; url?: string };
+      const b = ctx.body as { mode?: "site_files" | "full"; url?: string; pages?: number };
       let url: URL;
       try {
         url = new URL(b.url ?? "");
@@ -277,28 +301,31 @@ export const toolRoutes: Route[] = [
         return problem(400, "validation_failed", "Enter a full URL, like https://example.com.");
       }
       const mode = b.mode === "full" ? "full" : "site_files";
-      const a = auditTool(ws, mode, url.toString());
-      const credits = mode === "full" ? price.audit(a.verified ? Math.max(a.pages, 1) : 1) : 0;
+      const pages = mode === "full" ? (b.pages ?? AUX_PAGE_CAP) : 0;
+      if (mode === "full" && (!Number.isInteger(pages) || pages < 1 || pages > AUX_PAGE_CAP)) return problem(400, "validation_failed", `pages must be a whole number from 1 to ${AUX_PAGE_CAP}`);
+      const credits = mode === "full" ? price.audit(pages) : 0;
       const blocked = guard(ctx, ws, credits, mode === "full");
       if (blocked) return blocked;
-      const prior = (state().toolRuns.get(ws.id) ?? []).find((r) => r.input_key === `aux|site_files|${a.domain}` && Date.now() - Date.parse(r.created_at) < 86_400_000);
-      const result: ToolResult = {
-        tool_key: "aux_audit",
-        mode,
-        domain: a.domain,
-        url: url.toString(),
-        verified: a.verified,
-        cached: mode === "site_files" && !!prior,
-        site_files: siteFiles(a.domain, a.project),
-        score: a.score,
-        findings: a.findings,
-        excluded_rules: mode === "full" && !a.verified ? a.excluded : [],
-        raw_vs_rendered: mode === "full" ? { raw_tokens: 612, rendered_tokens: 1037 } : null,
-        pages: a.pages,
-        prefill: { project_name: a.domain.split(".")[0]!, root_url: `https://${a.domain}`, prompts: [], competitors: [] },
-      };
+      const result = auxToolResult(ws, mode, url.toString(), pages);
+      const host = result.host;
+      // Site files are cached per host (24 h): a repeat is answered from the cache, completed in this very request, no fetch, no charge.
+      const cached = mode === "site_files" && (state().toolRuns.get(ws.id) ?? []).some((r) => r.input_key === `aux|site_files|${host}` && Date.now() - Date.parse(r.created_at) < 86_400_000);
       debit(ws.id, credits, "aux_audit_tool", null, "tool_run");
-      return json(store(ws, { tool_key: "aux_audit", title: `AUX Audit — ${a.domain} (${mode === "full" ? "full" : "site files"})`, status: "completed", credits_charged: credits, brand: a.domain, input_key: `aux|${mode}|${a.domain}` }, { engines: [], notes: notesFor(result), result }), 201, walletHeaders(ws.id));
+      const stored: ToolResult = { tool_key: "aux_audit", ...result, prefill: { project_name: host.split(".")[0]!, root_url: `https://${host}`, prompts: [], competitors: [] } };
+      const d = store(ws, { tool_key: "aux_audit", title: `AUX Audit — ${host} (${mode === "full" ? "full" : "site files"})`, status: cached ? "completed" : "running", credits_charged: credits, brand: host, input_key: `aux|${mode}|${host}` }, { engines: [], notes: notesFor(stored), result: stored });
+      if (!cached) {
+        // The worker is the demo's settle-on-read.
+        startSettling(d.tool_run_id, 1500, credits, () => {
+          const row = (state().toolRuns.get(ws.id) ?? []).find((x) => x.tool_run_id === d.tool_run_id);
+          const det = state().toolDetails.get(d.tool_run_id);
+          for (const x of [row, det]) if (x) Object.assign(x, { status: "completed" });
+        });
+      }
+      return json(
+        { tool_run_id: d.tool_run_id, mode, status: cached ? "completed" : "running", cached, credits_charged: credits, pages_requested: mode === "full" ? pages : null, scope: result.scope, domain_verified: result.domain_verified, poll: `/v1/tools/runs/${d.tool_run_id}` },
+        202,
+        walletHeaders(ws.id),
+      );
     },
   ],
   [

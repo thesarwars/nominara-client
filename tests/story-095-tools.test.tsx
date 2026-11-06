@@ -2,11 +2,9 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuxAuditTool } from "@/components/tools/AuxAuditTool";
 import { CompareRuns } from "@/components/tools/CompareRuns";
 import { PromptResearch } from "@/components/tools/PromptResearch";
 import { SchemaBuilder } from "@/components/tools/SchemaBuilder";
-import type { ToolResult, ToolRunDetail } from "@/lib/api/pending";
 import { mount, ok, shell } from "./helpers/story-095";
 
 // STORY-095 scenarios 13-27: Prompt Research, Competitor Finder, AUX Audit, Schema Builder and Compare Runs. Their routes are not in
@@ -18,7 +16,6 @@ const t = {
   startPromptResearch: vi.fn(),
   estimatePromptResearch: vi.fn(),
   getToolRun: vi.fn(),
-  auditSite: vi.fn(),
   checkSchemaUrl: vi.fn(),
   compareRuns: vi.fn(),
   listToolRuns: vi.fn(),
@@ -31,7 +28,6 @@ vi.mock("@/lib/api/tools", () => ({
   startPromptResearch: (...a: unknown[]) => t.startPromptResearch(...a),
   estimatePromptResearch: (...a: unknown[]) => t.estimatePromptResearch(...a),
   getToolRun: (...a: unknown[]) => t.getToolRun(...a),
-  auditSite: (...a: unknown[]) => t.auditSite(...a),
   checkSchemaUrl: (...a: unknown[]) => t.checkSchemaUrl(...a),
   compareRuns: (...a: unknown[]) => t.compareRuns(...a),
   listToolRuns: (...a: unknown[]) => t.listToolRuns(...a),
@@ -42,8 +38,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSea
 vi.mock("@/components/feedback/toast", () => ({ useToasts: (sel: (s: { push: () => void }) => unknown) => sel({ push: vi.fn() }) }));
 
 const base = { tool_run_id: "r-1", status: "completed" as const, credits_charged: 0, created_at: "2026-10-27T12:00:00.000Z", pinned: false, brand: null, engines: [], expires_at: "2026-11-26T12:00:00.000Z", converted_project_id: null };
-const prefill = { project_name: "Acme", root_url: "https://acme.test", prompts: [], competitors: [] };
-const detail = (title: string, tool_key: string, result: unknown, notes: string[] = []): ToolRunDetail => ({ ...base, title, tool_key, notes, result: result as ToolResult });
 
 beforeEach(() => useShell.mockReturnValue(shell({ projects: { data: [{ slug: "acme", name: "Acme" }] } })));
 afterEach(() => {
@@ -81,39 +75,9 @@ describe("STORY-095 the other four surfaces", () => {
   // tests/story-081-competitor-finder.test.tsx (scenarios 4 and 7) when the screen went onto the served contract (STORY-081): the old
   // synchronous result (`label`, `rank`, `domain`) no longer exists on the wire.
 
-  const files = (blockedLine: string | null) => [{ file: "robots.txt", status: 200, verdicts: [{ agent: "GPTBot", verdict: blockedLine ? "blocked" : "allowed", line: blockedLine }], note: null }];
-  const audit = (over: Record<string, unknown>) => detail("AUX Audit — acme.test", "aux_audit", { tool_key: "aux_audit", mode: "site_files", domain: "acme.test", url: "https://acme.test/", verified: false, cached: false, site_files: files("Disallow: /"), score: null, findings: [], excluded_rules: [], raw_vs_rendered: null, pages: 0, prefill, ...over });
-
-  it("STORY-095 scenario 21 (FR-TL-03a/b): site-files mode shows per-agent verdicts with the matching line, and a repeat is free from cache", async () => {
-    t.auditSite.mockResolvedValueOnce(ok(audit({}))).mockResolvedValueOnce(ok(audit({ cached: true })));
-    mount(<AuxAuditTool />);
-    fireEvent.change(screen.getByLabelText("URL"), { target: { value: "https://acme.test" } });
-    const free = screen.getByRole("button", { name: /Site files only — free/ });
-    fireEvent.click(free);
-    const verdict = (await screen.findByText("GPTBot")).closest("li")!;
-    expect(verdict.textContent).toContain("blocked");
-    expect(verdict.textContent).toContain("Disallow: /");
-    fireEvent.click(free);
-    await screen.findByText(/served from the 24-hour cache/);
-    expect(t.auditSite.mock.calls.map((c) => [c[0], c[2]])).toEqual([["site_files", 0], ["site_files", 0]]);
-  });
-
-  it("STORY-095 scenario 22 (FR-TL-03c-f): a full audit on an unverified domain is priced per band with site files included, names every excluded rule, and labels raw-versus-rendered as a figure", async () => {
-    t.auditSite.mockResolvedValue(ok(audit({ mode: "full", pages: 1, score: { aux_score: 61, capped: false, categories: [] }, excluded_rules: [{ rule_code: "R07", title: "Rendered links" }, { rule_code: "R12", title: "Canonical chain" }], raw_vs_rendered: { raw_tokens: 612, rendered_tokens: 1037 } })));
-    mount(<AuxAuditTool />);
-    fireEvent.change(screen.getByLabelText("URL"), { target: { value: "https://acme.test" } });
-    const full = screen.getByRole("button", { name: /Full audit/ });
-    expect(full.textContent).toMatch(/10 credits/);
-    expect(full.textContent).toMatch(/up to 25 pages/);
-    expect(full.textContent).toMatch(/site files included/i);
-    fireEvent.click(full);
-    await screen.findByText(/Not run without verification/);
-    const excluded = screen.getByText(/Not run without verification/).textContent!;
-    expect(excluded).toContain("R07 Rendered links");
-    expect(excluded).toContain("R12 Canonical chain");
-    expect(screen.getByText(/Raw HTML 612 tokens · rendered 1,037 tokens/)).toBeTruthy();
-    expect(screen.getByText(/visible only after JavaScript/).textContent).toMatch(/\d+(\.\d+)?%/);
-  });
+  // Scenarios 21 and 22 (FR-TL-03: site-files verdicts and cache, the banded full audit with its excluded rules) moved to
+  // tests/story-082-aux-audit.test.tsx when the screen went onto the served contract (STORY-082): the old synchronous result
+  // (`verdicts`, `verified`, `raw_vs_rendered`) no longer exists on the wire.
 
   it("STORY-095 scenario 23 (FR-TL-04a/b): a missing required field blocks copy; a missing recommended field does not", () => {
     mount(<SchemaBuilder />);

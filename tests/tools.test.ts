@@ -94,11 +94,28 @@ describe("Tools (page-inventory §14)", () => {
     expect(done.result.answers.asked).toBe(acc.answers);
     expect(done.result.answers.answered + done.result.answers.failed).toBe(acc.answers);
 
-    const sf = await data(await call("POST", "/v1/tools/aux-audit", cookie, { mode: "site_files", url: "https://zendesk.com/" }, { "x-nominara-confirmed-credits": "0" }));
+    // STORY-082: the AUX Audit tool is accepted (202) and answered by the worker; site files are free and cached per host.
+    const sfRes = await call("POST", "/v1/tools/aux-audit", cookie, { mode: "site_files", url: "https://zendesk.com/" }, { "x-nominara-confirmed-credits": "0" });
+    expect(sfRes.status).toBe(202);
+    const sf = await data(sfRes);
     expect(sf.credits_charged).toBe(0);
-    expect(sf.result.site_files[0].verdicts.find((v: { agent: string }) => v.agent === "GPTBot").verdict).toBe("blocked");
-    const full = await data(await call("POST", "/v1/tools/aux-audit", cookie, { mode: "full", url: "https://zendesk.com/pricing" }, { "x-nominara-confirmed-credits": "10" }));
-    expect(full.result.verified).toBe(false);
-    expect(full.result.excluded_rules.length).toBeGreaterThan(0);
+    expect(sf.cached).toBe(false);
+    const again = await data(await call("POST", "/v1/tools/aux-audit", cookie, { mode: "site_files", url: "https://zendesk.com/" }, { "x-nominara-confirmed-credits": "0" }));
+    expect(again.cached).toBe(true);
+    expect(again.status).toBe("completed");
+    const quote = await data(await call("GET", "/v1/tools/aux-audit/estimate?pages=3", cookie));
+    expect(quote).toMatchObject({ credits: 10, price_depends_on_verification: false, patches_free: true, site_files_included: true });
+    const fullRes = await call("POST", "/v1/tools/aux-audit", cookie, { mode: "full", url: "https://zendesk.com/pricing", pages: 3 }, { "x-nominara-confirmed-credits": "10" });
+    expect(fullRes.status).toBe(202);
+    const full = await data(fullRes);
+    expect(full.domain_verified).toBe(false);
+    expect(full.credits_charged).toBe(10);
+    await new Promise((r) => setTimeout(r, 1800));
+    const sfRun = await data(await call("GET", `/v1/tools/runs/${sf.tool_run_id}`, cookie));
+    expect(sfRun.result.site_files.agents.find((v: { agent: string }) => v.agent === "GPTBot").access).toBe("blocked");
+    const fullRun = await data(await call("GET", `/v1/tools/runs/${full.tool_run_id}`, cookie));
+    expect(fullRun.status).toBe("completed");
+    expect(fullRun.result.audit.excluded_rules.length).toBeGreaterThan(0);
+    expect(fullRun.result.audit.score.partial).toBe(true);
   });
 });
