@@ -35,7 +35,7 @@ describe("Settings (page-inventory §15)", () => {
     expect(after["projects.max"].value).toBe(before + 1);
     expect(after["projects.max"].source).toBe("addon");
 
-    expect((await call("PUT", "/v1/agency/theme", cookie, { color_fg: "#eeeeee", color_bg: "#ffffff" })).status).toBe(422);
+    expect((await call("PUT", "/v1/agency/theme", cookie, { color_fg: "#eeeeee", color_bg: "#ffffff" })).status).toBe(400); // the API answers 400 validation_failed (STORY-097), not 422
   });
 });
 

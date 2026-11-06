@@ -25,7 +25,7 @@ export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibil
 
 export function themesOf(ws: WsExt): AgencyTheme[] {
   ws.themes ??= [
-    { theme_id: "thm_apex", name: "Apex default", is_default: true, color_primary: "#0f766e", color_accent: "#b45309", color_bg: "#ffffff", color_fg: "#0f172a", font_family: "Geist", logo_url: null, hide_nominara_brand: false },
+    { theme_id: "thm_apex", name: "Apex default", is_default: true, color_primary: "#0f766e", color_accent: "#b45309", color_bg: "#ffffff", color_fg: "#0f172a", font_family: "Geist", logo_url: null, hide_nominara_brand: false, custom_css: null },
   ];
   return ws.themes;
 }

@@ -7,10 +7,11 @@ import { PICKER_FALLBACK } from "@/lib/design/theme-defaults";
 import type { AgencyThemeAdmin } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { getShareTokenViews, listSchedules, listShareTokens, listThemes, revokeShareToken } from "@/lib/api/reports";
-import { saveTheme } from "@/lib/api/settings";
+import { saveTheme, uploadThemeAsset } from "@/lib/api/settings";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
+import { checkLogoFile, fieldOfContrastToken, fileToBase64, isThemeAssetType, LOGO_MAX_BYTES } from "@/lib/theme/assets";
 import { ent, useWorkspaces, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { blendOfProject } from "@/components/metrics";
@@ -43,7 +44,8 @@ export function WhitelabelSettings() {
   const tokens = useQuery({ queryKey: qk.shareTokens(ws ?? ""), queryFn: async () => unwrap(await listShareTokens()), enabled: !!ws });
   const schedules = useQuery({ queryKey: qk.schedules(ws ?? ""), queryFn: async () => unwrap(await listSchedules()), enabled: !!ws });
   const [draft, setDraft] = useState<Partial<AgencyThemeAdmin>>({});
-  const [contrastError, setContrastError] = useState<{ message: string; suggestion?: string } | null>(null);
+  const [contrastError, setContrastError] = useState<{ message: string; suggestion?: string; field: (typeof COLORS)[number]["key"] | null } | null>(null);
+  const [logoError, setLogoError] = useState<string | null>(null);
   const [viewsOf, setViewsOf] = useState<string | null>(null);
   // The access log can outgrow any page: one page at a time, "Load more" follows the cursor.
   const views = useInfiniteQuery({
@@ -67,8 +69,27 @@ export function WhitelabelSettings() {
       push({ title: "Theme saved", body: "The portal, PDFs and emails use it from now on." });
     },
     onError: (e: Error) => {
-      if (e instanceof ApiError && e.problem.code === "validation_failed") setContrastError({ message: e.message, suggestion: (e.problem.details as { suggestion?: string } | undefined)?.suggestion });
-      else push({ title: "Couldn't save the theme", body: e.message, tone: "critical" });
+      if (e instanceof ApiError && e.problem.code === "validation_failed") {
+        const d = e.problem.details as { suggestion?: string; measured_ratio?: number; threshold?: number; token?: string } | undefined;
+        const measured = typeof d?.measured_ratio === "number" && typeof d.threshold === "number" ? ` Measured ${d.measured_ratio.toFixed(2)}:1; it needs ${d.threshold}:1.` : "";
+        setContrastError({ message: `${e.message}${measured}`, suggestion: d?.suggestion, field: d?.token ? fieldOfContrastToken(d.token) : null });
+      } else push({ title: "Couldn't save the theme", body: e.message, tone: "critical" });
+    },
+  });
+  const uploadLogo = useMutation({
+    mutationFn: async (file: File) => {
+      if (!isThemeAssetType(file.type)) throw new Error("A logo must be a PNG, JPEG or WebP image.");
+      return unwrap(await uploadThemeAsset(base!.theme_id, { slot: "logo_light", content_type: file.type, data_base64: await fileToBase64(file) }));
+    },
+    onSuccess: () => {
+      setLogoError(null);
+      qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
+      push({ title: "Logo uploaded", body: "The portal, PDFs and emails use it from now on." });
+    },
+    onError: (e: Error) => {
+      // The API names the construct it refused (size, dimensions, file type); say which, not just "failed".
+      const refused = e instanceof ApiError ? (e.problem.details as { refused?: { construct: string; message: string }[] } | undefined)?.refused : undefined;
+      setLogoError(refused?.length ? refused.map((r) => `${r.construct}: ${r.message}`).join("; ") : e.message);
     },
   });
   const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokeShareToken(id)), onSuccess: () => qc.invalidateQueries({ queryKey: qk.shareTokens(ws ?? "") }) });
@@ -104,9 +125,30 @@ export function WhitelabelSettings() {
                 ))}
               </div>
               <label className="block">
-                <span className="mb-1 block text-fg-2">Logo URL</span>
-                <input value={theme.logo_url ?? ""} onChange={(e) => setDraft({ ...draft, logo_url: e.target.value || null })} placeholder="https:// — PNG, SVG or WebP, up to 2 MB" className={field} />
+                <span className="mb-1 block text-fg-2">Logo</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  aria-label="Logo file"
+                  disabled={uploadLogo.isPending}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    const refusal = checkLogoFile(file);
+                    if (refusal) return setLogoError(refusal);
+                    setLogoError(null);
+                    uploadLogo.mutate(file);
+                  }}
+                  className={field}
+                />
+                <span className="mt-1 block text-xs/inherit text-muted">PNG, JPEG or WebP, up to {LOGO_MAX_BYTES / 1024} KB and 1200 × 400 px. Uploads save immediately.</span>
               </label>
+              {logoError && (
+                <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
+                  {logoError}
+                </p>
+              )}
               <label className="block">
                 <span className="mb-1 block text-fg-2">Email sender name</span>
                 <input
@@ -136,8 +178,8 @@ export function WhitelabelSettings() {
               {contrastError && (
                 <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
                   {contrastError.message}
-                  {contrastError.suggestion && (
-                    <button type="button" className="ml-1 underline" onClick={() => setDraft({ ...draft, [contrastError.message.includes("Text") || contrastError.message.includes("text") ? "color_fg" : "color_primary"]: contrastError.suggestion })}>
+                  {contrastError.suggestion && contrastError.field && (
+                    <button type="button" className="ml-1 underline" onClick={() => contrastError.field && setDraft({ ...draft, [contrastError.field]: contrastError.suggestion })}>
                       Use {contrastError.suggestion}
                     </button>
                   )}
