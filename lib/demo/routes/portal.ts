@@ -106,6 +106,20 @@ export const portalRoutes: Route[] = [
     { auth: false },
   ],
   [
+    "POST",
+    /^\/v1\/portal\/telemetry$/,
+    (ctx) => {
+      // Decision 71(c): the beat names only a tab; the view is the cookie's. Demo has no view table, so the beat is accepted and not stored.
+      const p = portal(ctx);
+      if (!p) return problem(401, "unauthenticated", "Open the link and enter the password.");
+      if (p === "gone") return gone();
+      const tab = (ctx.body as { tab?: string } | null)?.tab;
+      if (!tab || !p.t.scope_tabs.includes(tab as never)) return problem(403, "project_out_of_scope", "Not shared.");
+      return json({ recorded: true });
+    },
+    { auth: false },
+  ],
+  [
     "GET",
     /^\/v1\/portal\/overview$/,
     (ctx) => {

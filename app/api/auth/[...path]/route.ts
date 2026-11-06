@@ -8,6 +8,7 @@
  *   /api/auth/switch/<id>     → /v1/workspaces/<id>/switch   (a token is never valid for two tenants)
  *   /api/auth/portal-session  → /v1/portal/session           (the client portal's scoped cookie); a body carrying `code` is the
  *                               emailed-code step and goes to /v1/portal/session/verify
+ *   /api/auth/portal-telemetry → /v1/portal/telemetry         (the portal's tab-view beat, STORY-099)
  *   /api/auth/me/passkeys/{options,verify} → /v1/me/passkeys/{options,verify}  (add a passkey, signed in)
  */
 import { cookies } from "next/headers";
@@ -39,7 +40,9 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
       ? `/v1/workspaces/${encodeURIComponent(path[1])}/switch`
       : path[0] === "portal-session" && path.length === 1
         ? "/v1/portal/session"
-        : path[0] === "me" && path[1] === "passkeys" && (path[2] === "options" || path[2] === "verify") && path.length === 3
+        : path[0] === "portal-telemetry" && path.length === 1
+          ? "/v1/portal/telemetry"
+          : path[0] === "me" && path[1] === "passkeys" && (path[2] === "options" || path[2] === "verify") && path.length === 3
           ? `/v1/me/passkeys/${path[2]}`
           : `/v1/auth/${path.map(encodeURIComponent).join("/")}`;
   const search = new URL(req.url).search;

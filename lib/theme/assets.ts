@@ -29,3 +29,14 @@ export async function fileToBase64(file: Blob): Promise<string> {
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);
 }
+
+/**
+ * STORY-099 · decision 71(a): the portal serves the agency logo as an enveloped `data:` URL, and its CSP allows `img-src data:` and
+ * nothing else. So the only thing the portal will put in an <img> is a base64 data URL of a type the upload accepts (no SVG: it is not
+ * in THEME_ASSET_TYPES, and a vector is not a raster the 256 KB cap was sized for). Anything else is not requested at all.
+ */
+export function portalLogoSrc(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const m = /^data:(image\/[a-z]+);base64,[A-Za-z0-9+/]+={0,2}$/.exec(url);
+  return m && isThemeAssetType(m[1]!) ? url : null;
+}

@@ -11,7 +11,7 @@
     "dev": "next dev",
     "dev:stack": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/dev-stack.mjs",
     "build": "next build",
-    "build:portal": "NOMINARA_BUILD_TARGET=portal next build",
+    "build:portal": "NOMINARA_BUILD_TARGET=portal next build && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-portal-bundle.mjs",
     "start:portal": "NOMINARA_BUILD_TARGET=portal next start -p 3001",
     "start": "next start",
     "lint": "eslint .",
