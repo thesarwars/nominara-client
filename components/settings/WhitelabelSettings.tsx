@@ -11,7 +11,7 @@ import { saveTheme, uploadThemeAsset } from "@/lib/api/settings";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
-import { checkLogoFile, fieldOfContrastToken, fileToBase64, isThemeAssetType, LOGO_MAX_BYTES } from "@/lib/theme/assets";
+import { checkLogoFile, portalLogoSrc, fieldOfContrastToken, fileToBase64, isThemeAssetType, LOGO_MAX_BYTES } from "@/lib/theme/assets";
 import { ent, useWorkspaces, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { blendOfProject } from "@/components/metrics";
@@ -45,6 +45,7 @@ export function WhitelabelSettings() {
   const schedules = useQuery({ queryKey: qk.schedules(ws ?? ""), queryFn: async () => unwrap(await listSchedules()), enabled: !!ws });
   const [draft, setDraft] = useState<Partial<AgencyThemeAdmin>>({});
   const [contrastError, setContrastError] = useState<{ message: string; suggestion?: string; field: (typeof COLORS)[number]["key"] | null } | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [viewsOf, setViewsOf] = useState<string | null>(null);
   // The access log can outgrow any page: one page at a time, "Load more" follows the cursor.
@@ -60,6 +61,9 @@ export function WhitelabelSettings() {
   });
   const base = themes.data?.find((t) => t.is_default) ?? themes.data?.[0];
   const theme = base ? { ...base, ...draft } : null;
+  // The API names a stored logo by an authenticated path (`/v1/themes/{id}/assets/logo_light`, a 302 to a signed URL). This app has no
+  // such route, so an <img> must never get it: the preview shows only the bytes just uploaded from this browser, else the agency name.
+  const previewLogo = portalLogoSrc(logoPreview);
   const save = useMutation({
     mutationFn: async () => unwrap(await saveTheme({ theme_id: base!.theme_id, ...draft })),
     onSuccess: () => {
@@ -81,8 +85,9 @@ export function WhitelabelSettings() {
       if (!isThemeAssetType(file.type)) throw new Error("A logo must be a PNG, JPEG or WebP image.");
       return unwrap(await uploadThemeAsset(base!.theme_id, { slot: "logo_light", content_type: file.type, data_base64: await fileToBase64(file) }));
     },
-    onSuccess: () => {
+    onSuccess: (_r, file) => {
       setLogoError(null);
+      void fileToBase64(file).then((b64) => setLogoPreview(`data:${file.type};base64,${b64}`));
       qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
       push({ title: "Logo uploaded", body: "The portal, PDFs and emails use it from now on." });
     },
@@ -202,7 +207,7 @@ export function WhitelabelSettings() {
               </div>
             </form>
             <div className="overflow-hidden rounded-lg border border-line" aria-label="Portal preview">
-              <PortalFrame landmark={false} theme={theme} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} title={`${first?.name ?? "Your client"} — AI visibility`} subtitle="Preview of the client portal" footer={null} tz={tz}>
+              <PortalFrame landmark={false} theme={{ ...theme, logo_url: previewLogo }} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} title={`${first?.name ?? "Your client"} — AI visibility`} subtitle="Preview of the client portal" footer={null} tz={tz}>
                 <PortalKpis visibility={blendOfProject(first)} withheld="none" delta={null} sentiment={null} citations={null} timeframe="90d" />
               </PortalFrame>
             </div>

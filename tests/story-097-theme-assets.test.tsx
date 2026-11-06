@@ -72,7 +72,18 @@ describe("STORY-097 · the theme editor", () => {
     mount();
     await userEvent.upload(await screen.findByLabelText("Logo file"), new File([new Uint8Array([1, 2, 3])], "l.png", { type: "image/png" }));
     await waitFor(() => expect(s.uploadThemeAsset).toHaveBeenCalledWith("t1", { slot: "logo_light", content_type: "image/png", data_base64: "AQID" }));
-    await waitFor(() => expect(document.querySelector('img[src="/v1/themes/t1/assets/logo_light"]')).not.toBeNull());
+    // The API names the stored logo by an authenticated /v1 path this app does not serve: no <img> may ever point at it. The preview
+    // shows the bytes just uploaded (a data URL) instead.
+    await waitFor(() => expect(document.querySelector('img[src^="data:image/png;base64,AQID"]')).not.toBeNull());
+    expect(document.querySelector('img[src^="/v1/"]')).toBeNull();
+  });
+
+  it("a stored logo (API-shaped path) is never put in an <img>: the preview falls back to the agency name", async () => {
+    r.listThemes.mockReset();
+    r.listThemes.mockResolvedValue(ok([theme({ logo_url: "/v1/themes/t1/assets/logo_light" })]));
+    mount();
+    await screen.findByLabelText("Logo file");
+    expect(document.querySelector('img[src^="/v1/"]')).toBeNull();
   });
 
   it("a refused asset names the construct the API refused", async () => {

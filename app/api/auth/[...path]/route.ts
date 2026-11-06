@@ -14,6 +14,7 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, REFRESH_COOKIE, expiredCookie, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 import { FORWARDED_FOR_HEADER, relayForwardedFor, relayableChain } from "@/lib/api/forwarded-for";
+import { isCodeStep } from "@/lib/api/portal-relay";
 import { DATA_SOURCE, forwardedHeaders, upstream, upstreamUrl } from "@/lib/api/transport";
 
 const CSRF_COOKIE = "__Host-nominara-csrf";
@@ -23,15 +24,6 @@ const CSRF_COOKIE = "__Host-nominara-csrf";
  * 15-minute access cookie arrives with none, so these two recover here: refresh once, retry once.
  */
 const needsSession = (target: string) => target === "/v1/auth/logout" || /^\/v1\/workspaces\/[^/]+\/switch$/.test(target);
-
-/** The portal's second step posts the same path with the emailed `code` in the body (STORY-098). */
-function isCodeStep(body: string | undefined): boolean {
-  try {
-    return typeof (JSON.parse(body ?? "") as { code?: unknown }).code === "string";
-  } catch {
-    return false;
-  }
-}
 
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;

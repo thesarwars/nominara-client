@@ -10,6 +10,7 @@ import { BLEND_WITHHELD_COPY } from "@/lib/copy/metrics";
 import { DASH, fmtPct, fmtScore } from "@/lib/format";
 import { BlendedInline, blendOfScorecards } from "@/components/metrics";
 import { Skeleton } from "@/components/ui/States";
+import { portalLogoSrc } from "@/lib/theme/assets";
 
 export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibility overview", growth_map: "Growth Map", matrix: "Prompt matrix", competitors: "Competitors", sources: "Sources", tasks: "Action plan", aux: "AUX health" };
 
@@ -69,7 +70,7 @@ export function ReportPreview({
             <h2 className="text-lg/inherit font-semibold">{projectName} — AI visibility</h2>
             <p className="opacity-70">Last {timeframe}</p>
           </div>
-          {theme?.logo_url && <img src={theme.logo_url} alt="" className="h-8" />}
+          {portalLogoSrc(theme?.logo_url) && <img src={portalLogoSrc(theme?.logo_url)!} alt="" className="h-8" />}
         </header>
 
         {sections.length === 0 && <p className="opacity-60">Pick at least one section.</p>}

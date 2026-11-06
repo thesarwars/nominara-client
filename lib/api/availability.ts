@@ -14,6 +14,8 @@ export const routeServed = {
   findingTask: IS_DEMO,
   /** POST /v1/projects/fingerprint (in no spec: FR-ONB-04 allows it to be absent) */
   urlFingerprint: IS_DEMO,
+  /** GET /v1/portal/sources (the API serves no portal sources read yet) */
+  portalSources: IS_DEMO,
 } as const;
 
 export const NOT_AVAILABLE_REASON = "not_available_yet";

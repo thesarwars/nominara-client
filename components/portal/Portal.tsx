@@ -52,6 +52,7 @@ export function Portal({ secret }: { secret: string }) {
     }
     if (e?.code === "rate_limited") {
       const wait = waitText(e.details?.retry_after_ms ?? 0);
+      // Keyed on the API's wording ("too many codes requested; try again later", portal-session.service.ts); tests/story-098 pins that exact message.
       return setError("code" in payload ? `Too many attempts. Try again in ${wait}.` : /codes/i.test(e.message ?? "") ? `Too many codes have been requested for this link. Try again in ${wait}.` : `Too many attempts. Try again in ${wait}.`);
     }
     if (res.status >= 500) return setError("The report is temporarily unavailable. Try again in a moment.");

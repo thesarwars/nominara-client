@@ -5,6 +5,15 @@
  */
 import { forwardedHeaders, upstream, upstreamUrl } from "./transport";
 
+/** The portal's second step posts the same path with the emailed `code` in the body (STORY-098). One rule for both builds' handlers. */
+export function isCodeStep(body: string | undefined): boolean {
+  try {
+    return typeof (JSON.parse(body ?? "") as { code?: unknown }).code === "string";
+  } catch {
+    return false;
+  }
+}
+
 export async function relayPortalPost(req: Request, target: (body: string) => string): Promise<Response> {
   const headers = new Headers(await forwardedHeaders());
   headers.set("content-type", "application/json");

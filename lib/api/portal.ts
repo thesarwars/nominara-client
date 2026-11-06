@@ -1,7 +1,8 @@
 "use server";
 
 import type { ApiResult, PortalGrowthMap, PortalMatrix, PortalOverview, PortalTasks, SourceIndex } from "./contract";
-import { client, pending, settle } from "./transport";
+import { routeServed } from "./availability";
+import { client, notAvailableYet, pending, settle } from "./transport";
 
 /** The portal reads scope by `?project=` (the token's own row bounds it server-side), not by a path id. */
 function portalQuery(project: string, timeframe?: string) {
@@ -21,7 +22,7 @@ export async function getPortalTasks(projectId: string): Promise<ApiResult<Porta
 }
 
 export async function getPortalSources(projectId: string, timeframe: string): Promise<ApiResult<SourceIndex>> {
-  return pending<SourceIndex>("GET", `/portal/sources?project=${projectId}&timeframe=${timeframe}`);
+  return routeServed.portalSources ? pending<SourceIndex>("GET", `/portal/sources?project=${projectId}&timeframe=${timeframe}`) : notAvailableYet("The sources list");
 }
 
 export async function getPortalMatrix(projectId: string, timeframe: string): Promise<ApiResult<PortalMatrix>> {

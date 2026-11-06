@@ -5,7 +5,7 @@
  */
 import { json, problem, type Ctx, type Route } from "../http";
 import { growthMap, scorecards } from "../data";
-import { footerFor, themesOf, tokensOf, type WsExt } from "../reports";
+import { demoLogoData, footerFor, themesOf, tokensOf, type WsExt } from "../reports";
 import { hash } from "../random";
 import { sourceIndex } from "../sources";
 import { state } from "../state";
@@ -128,7 +128,9 @@ export const portalRoutes: Route[] = [
       if (p === "gone") return gone();
       const { ws, t } = p;
       const tf = t.timeframe_lock ?? ctx.url.searchParams.get("timeframe") ?? "90d";
-      const theme = themesOf(ws).find((x) => x.theme_id === t.theme_id) ?? themesOf(ws)[0]!;
+      const base = themesOf(ws).find((x) => x.theme_id === t.theme_id) ?? themesOf(ws)[0]!;
+      // Decision 71(a): the portal is served the logo enveloped as a data: URL; the admin theme only carries the authenticated path.
+      const theme = base.logo_url ? { ...base, logo_url: demoLogoData.get(`${ws.id}:${base.theme_id}`) ?? null } : base;
       const projects = t.scope_project_ids.map((id) => state().projects.get(id)).filter((x): x is NonNullable<typeof x> => !!x && x.workspaceId === ws.id);
       return json({
         agency: ws.name,

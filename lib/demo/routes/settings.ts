@@ -4,7 +4,7 @@ import type { CustomDomain, GscConnection } from "@/lib/api/pending";
 import { json, jsonPage, problem, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
-import { themesOf, type WsExt } from "../reports";
+import { demoLogoData, themesOf, type WsExt } from "../reports";
 import { promptsOf, uuidFrom } from "../prompts";
 import { state, type DemoWorkspace } from "../state";
 import { accessOf } from "@/lib/permissions/can";
@@ -865,8 +865,12 @@ export const settingsRoutes: Route[] = [
       const b = ctx.body as { slot: string; content_type: string; data_base64: string };
       const bytes = Math.floor((b.data_base64.length * 3) / 4);
       if (b.slot !== "favicon" && bytes > 256 * 1024) return problem(400, "validation_failed", "The upload was refused.", { issues: [], refused: [{ construct: "size", message: `the file is ${bytes} bytes; the limit for ${b.slot} is ${256 * 1024} bytes` }] });
-      // The demo has no object store: the logo is served back as a data URL of the bytes it was given.
-      if (b.slot === "logo_light") t.logo_url = `data:${b.content_type};base64,${b.data_base64}`;
+      // As the API does: the admin theme names the asset by its authenticated path, never by bytes. The demo has no object store, so
+      // the bytes are kept aside and only the portal overview projection turns them into the enveloped data: URL.
+      if (b.slot === "logo_light") {
+        t.logo_url = `/v1/themes/${t.theme_id}/assets/logo_light`;
+        demoLogoData.set(`${ws.id}:${t.theme_id}`, `data:${b.content_type};base64,${b.data_base64}`);
+      }
       audit(ws, ctx, "theme.updated", t.name, "workspace");
       return json({ theme_id: t.theme_id, slot: b.slot, url: `/v1/themes/${t.theme_id}/assets/${b.slot}`, content_type: b.content_type, width: 1, height: 1, bytes }, 201);
     },

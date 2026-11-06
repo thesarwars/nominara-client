@@ -2,7 +2,7 @@
 
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, isNotAvailable } from "@/lib/api/errors";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 
 /**
@@ -18,6 +18,8 @@ export function PortalPanel<T>({ query, isEmpty, emptyTitle, emptyBody, skeleton
     if (code === "token_revoked") onGone?.();
     else if (code === "unauthenticated") onGate?.();
   }, [code, onGone, onGate]);
+  // A section this report cannot show yet is not an outage: say so neutrally (no retry, nothing to retry).
+  if (query.isError && isNotAvailable(query.error)) return <EmptyState title="Not available in this report yet" body="This section will appear here once it is ready." />;
   if (query.isError) return code === "token_revoked" || code === "unauthenticated" ? null : <ErrorState message="This section couldn’t be loaded. It may be a short outage; try again." onRetry={() => void query.refetch()} />;
   if (query.data === undefined)
     return (

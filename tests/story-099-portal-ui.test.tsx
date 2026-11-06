@@ -112,6 +112,15 @@ describe("STORY-099 scenario 11: all four async states exist on every tab", () =
     });
   }
 
+  it("STORY-099 scenario 11: a section the API does not serve yet says so neutrally, with no outage claim and no retry", async () => {
+    p.getPortalSources.mockResolvedValue({ ok: false, status: 404, error: { code: "not_found", message: "x", details: { reason: "not_available_yet" }, request_id: "" }, wallet: null } as never);
+    await open();
+    await goTo("sources");
+    expect(await screen.findByText(/not available in this report yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/short outage/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+  });
+
   it("STORY-099 scenario 11: the overview read failing is an error state that names neither the agency nor the reason", async () => {
     p.getPortalOverview.mockResolvedValue(fail(404, "not_found"));
     await open().catch(() => undefined);
