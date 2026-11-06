@@ -11,9 +11,9 @@ import { VisibilityScan } from "@/components/tools/VisibilityScan";
 /** `route`: the API route a tool runs on while it is still on the demo allow-list (lib/api/demo-served.ts); none when the API serves it. */
 const TOOLS = {
   "visibility-scan": { title: "Visibility Scan", C: VisibilityScan, route: null },
-  "prompt-research": { title: "Prompt Research", C: PromptResearch, route: ["POST", "/v1/tools/prompt-research/discover"] },
-  "competitor-finder": { title: "Competitor Finder", C: CompetitorFinder, route: ["POST", "/v1/tools/competitor-finder"] },
-  "aux-audit": { title: "AUX Audit", C: AuxAuditTool, route: ["POST", "/v1/tools/aux-audit"] },
+  "prompt-research": { title: "Prompt Research", C: PromptResearch, route: null },
+  "competitor-finder": { title: "Competitor Finder", C: CompetitorFinder, route: null },
+  "aux-audit": { title: "AUX Audit", C: AuxAuditTool, route: null },
   "schema-builder": { title: "Schema Builder", C: SchemaBuilder, route: ["POST", "/v1/tools/schema-builder"] },
   "compare-runs": { title: "Compare Runs", C: CompareRuns, route: ["POST", "/v1/tools/compare-runs"] },
 } as const;

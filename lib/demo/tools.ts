@@ -3,13 +3,13 @@
  * same scan run twice differs only where the demo deliberately varies it (for Compare Runs).
  * Tool results never touch a project's scored data (FR-TL-11).
  */
-import type { CompareResult, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { AuxAgentAccess, AuxSiteFilesAccess, AuxToolFinding, AuxToolResult, CompareResult, FinderEntity, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
-import { findingsOf, isVerified, latestAudit, scoreOf } from "./aux";
+import { findingsOf, isVerified, latestAudit, ruleCategory, scoreOf } from "./aux";
 import { planValue, type Tier } from "./plans";
-import { ARCHETYPES, uuidFrom } from "./prompts";
+import { ARCHETYPES } from "./prompts";
 import { clamp, DAY, hash, rng } from "./random";
 import { state, type DemoProject, type DemoWorkspace } from "./state";
 
@@ -25,8 +25,14 @@ export const price = {
   audit: (pages: number) => TOOL_SCHEDULE.find((t) => t.key === "aux_audit")!.parts[1]!.credits + Math.max(0, pages - 25),
 };
 
+/** The did-not-check line the AUX Audit tool presents (src/lib/tools/presentation.ts). */
+export const AUX_DID_NOT_CHECK = "Site files and up to the requested pages only; nothing is scored into a project and no history is kept.";
 /** The strings nominara-api stores with a scan (contracts/tools/visibility-scan.schema.ts, src/lib/tools/presentation.ts): the demo mirrors them so a stored run carries its own caveats. */
+/** The scope statement nominara-api stores on a Competitor Finder result (contracts/tools/competitor-finder.schema.ts). */
+export const FINDER_SCOPE_STATEMENT = "One engine, one query, one moment: these are the names this engine produced for this query, once. They are detections, not a list of your competitors.";
 export const SCAN_SAMPLE_STATEMENT = "One sample per engine: each figure comes from a single answer at a single moment, so every figure is an estimate.";
+/** The did-not-check line nominara-api stores for Prompt Research (src/lib/tools/presentation.ts). */
+export const PR_DID_NOT_CHECK = "Only the prompts you selected, asked once; no tracked history, no competitor set, and no volume data.";
 export const SCAN_DID_NOT_CHECK = "One query, one sample per engine, one moment: no other prompts, no repeat samples, and no trend.";
 
 const FAILURE_REASON: Record<string, string> = { engine_timeout: "The engine did not answer in time." };
@@ -194,45 +200,86 @@ export function notesFor(r: ToolResult): string[] {
     case "visibility_scan":
       return [nt, SCAN_DID_NOT_CHECK];
     case "prompt_research":
-      return r.mode === "discover" ? [nt, "Generated from archetype patterns — not estimated search volume. Generating and discarding are free; you pay only for prompts you keep."] : [nt, "Brand-agnostic: every entity is listed on the same footing. Not checked: repeat samples or other engines."];
+      return [nt, PR_DID_NOT_CHECK];
     case "competitor_finder":
-      return [nt, `Scope: one engine, one category query ("${r.query}"), one moment. Every name comes from that answer — none is recalled.`];
+      return [nt, "One engine, one category query, one moment: names the capture did not produce are not listed."];
     case "aux_audit":
-      return [nt, r.mode === "site_files" ? "Site files only: robots.txt, llms.txt and sitemap.xml. Pages were not fetched." : r.verified ? "Full audit of key pages, raw and rendered." : "Unverified domain: the supplied URL plus site files. The rules that need ownership were not run — they are named below."];
+      return [nt, AUX_DID_NOT_CHECK];
     case "schema_builder":
       return [nt, "Checked against the structured-data rules. Nothing was fetched."];
   }
 }
 
 // ── prompt research ─────────────────────────────────────────────────────────────────────────────
-export function discover(topic: string, brand: string | null): { id: string; text: string; archetype: string; kept: boolean }[] {
+/** FR-TL-01: Discover generates 15; a run is capped at 10; a Keep saves up to 15; an entity named fewer than 3 times is "also mentioned". */
+export const PR = { discover: 15, maxRun: 10, maxKeep: 15, threshold: 3 } as const;
+
+export function discover(topic: string, brand: string | null): { text: string; archetype: string; priority: boolean }[] {
   const { names, category } = poolFor(topic);
   const cat = topic.trim() || category;
-  return ARCHETYPES.slice(0, 15).map((a, i) => {
+  return ARCHETYPES.slice(0, PR.discover).map((a, i) => {
     const tpl = a.t[i % a.t.length]!;
-    return { id: uuidFrom("pr", topic, i), text: tpl.replace("{cat}", cat).replace("{brand}", brand || names[0]!).replace("{comp}", names[1]!), archetype: a.a, kept: false };
+    return { text: tpl.replace("{cat}", cat).replace("{brand}", brand || names[0]!).replace("{comp}", names[1]!), archetype: a.a, priority: i < 3 };
   });
 }
 
+/**
+ * A run's stored result in the shape nominara-api writes (contracts/tools/prompt-research.schema.ts). Brand-agnostic: nothing here names a
+ * brand. Some answers fail, deterministically per prompt and engine, so the partial path is exercised; an engine that fails every answer is named.
+ */
 export function research(prompts: string[], engines: string[]) {
   const { names } = poolFor(prompts.join(" "));
   const tally = new Map<string, number>();
-  const domains = new Map<string, number>();
+  const domains = new Map<string, { citations: number; answers: number }>();
+  const perEngine = new Map(engines.map((e) => [e, { answered: 0, failed: 0 }]));
+  const failures: { engine: string; prompt_index: number | null; code: string; reason: string }[] = [];
   prompts.forEach((p, i) =>
     engines.forEach((e) => {
+      const counts = perEngine.get(e)!;
+      if (rng(hash(`fail|${p}|${e}`))() < 0.1) {
+        counts.failed++;
+        failures.push({ engine: e, prompt_index: i, code: "engine_timeout", reason: "The engine did not answer in time." });
+        return;
+      }
+      counts.answered++;
       const r = rng(hash(`${p}|${e}|${i}`));
       for (const n of names) if (r() < 0.7) tally.set(n, (tally.get(n) ?? 0) + 1);
       if (r() < 0.3) tally.set("Acme Suite", (tally.get("Acme Suite") ?? 0) + 1);
-      for (const d of DOMAINS) if (r() < 0.45) domains.set(d, (domains.get(d) ?? 0) + 1);
+      for (const d of DOMAINS) if (r() < 0.45) {
+        const cur = domains.get(d) ?? { citations: 0, answers: 0 };
+        domains.set(d, { citations: cur.citations + 1 + Math.floor(r() * 2), answers: cur.answers + 1 });
+      }
     }),
   );
   const total = [...tally.values()].reduce((a, b) => a + b, 0) || 1;
   const ranked = [...tally.entries()].sort((a, b) => b[1] - a[1]);
+  const asked = prompts.length * engines.length;
+  const failed = failures.length;
   return {
-    entities: ranked.filter(([, n]) => n >= 3).map(([label, n]) => ({ label, share: Math.round((n / total) * 1000) / 1000, mentions: n })),
-    also_once: ranked.filter(([, n]) => n < 3).map(([l]) => l),
-    domains: [...domains.entries()].sort((a, b) => b[1] - a[1]).map(([domain, citations]) => ({ domain, citations })),
+    schema_version: 1 as const,
+    mode: "run" as const,
+    prompts,
+    answers: { asked, answered: asked - failed, failed },
+    entities: ranked.filter(([, n]) => n >= PR.threshold).map(([name, n]) => ({ name, answers_named: n, share_of_answer: Math.round((n / total) * 1000) / 1000 })),
+    also_mentioned: ranked.filter(([, n]) => n < PR.threshold).map(([name, n]) => ({ name, answers_named: n })),
+    also_mentioned_threshold: PR.threshold,
+    domains: [...domains.entries()].sort((a, b) => b[1].citations - a[1].citations).map(([domain, d]) => ({ domain, citations: d.citations, answers_cited: d.answers })),
+    engines: engines.map((engine) => ({ engine, ...perEngine.get(engine)! })),
+    engine_failures: failures,
+    estimated: true as const,
   };
+}
+
+/** A run still being answered: it settles on the first read after `readyAt` (demo has no worker). The charge was taken at accept; a run with no answer is refunded. */
+const settling = new Map<string, { readyAt: number; charged: number; settle: () => void }>();
+export const startSettling = (id: string, delayMs: number, charged: number, settle: () => void) => settling.set(id, { readyAt: Date.now() + delayMs, charged, settle });
+export const isSettling = (id: string) => settling.has(id);
+export function settleDue(id: string): void {
+  const s = settling.get(id);
+  if (s && Date.now() >= s.readyAt) {
+    settling.delete(id);
+    s.settle();
+  }
 }
 
 // ── competitor finder ───────────────────────────────────────────────────────────────────────────
@@ -244,9 +291,13 @@ export function findCompetitors(url: string, engine: string) {
   const entities = names
     .filter((n) => !host.startsWith(n.toLowerCase().split(" ")[0]!))
     .slice(0, 3)
-    .map((label, i) => {
+    .map((name, i): FinderEntity => {
       const domain = DOMAINS[Math.floor(r() * DOMAINS.length)]!;
-      return { label, rank: i + 1, domain, excerpt: `…teams comparing options usually look at **${label}**, which ${domain} reviewers rate highly for ease of setup…` };
+      // The last row has no cited website, so the demo exercises the labelled "no source cited" row too (decision 67b).
+      const cited = i === 2 ? null : domain;
+      const excerpt = `Teams comparing options usually look at ${name}${cited ? `, which ${cited} reviewers rate highly for ease of setup` : ""}.`;
+      const at = excerpt.indexOf(name);
+      return { name, span: { char_start: at, char_end: at + name.length }, excerpt, cited_domain: cited, source_status: cited === null ? "no_source_cited" : "cited" };
     });
   return { category, query, entities };
 }
@@ -285,6 +336,70 @@ export function auditTool(ws: DemoWorkspace, mode: "site_files" | "full", url: s
     { rule_code: "AUX-R-031", title: "Content stale versus the category" },
   ];
   return { domain, verified: false, project: null, findings: [] as ToolAuxFinding[], score: { aux_score: 88.4, capped: false, categories: [] }, excluded, pages: 1 };
+}
+
+/** The site-files half of an AUX Audit tool result: what each AI agent may do, in words (contracts/tools/aux-audit.schema.ts). */
+export function auxSiteFilesAccess(domain: string, project: DemoProject | null): AuxSiteFilesAccess {
+  const files = siteFiles(domain, project);
+  const robots = files[0]!;
+  const agents: AuxAgentAccess[] = robots.verdicts.map((v) => ({
+    agent: v.agent,
+    access: v.verdict === "blocked" ? "blocked" : "allowed",
+    meaning: v.verdict === "blocked" ? `${v.agent} cannot read any page, so the engine behind it cannot cite you.` : v.verdict === "not_mentioned" ? `${v.agent} is not named in robots.txt, so it follows the general rules and may read your pages.` : `${v.agent} may read your pages.`,
+  }));
+  const blocked = agents.filter((a) => a.access === "blocked").map((a) => a.agent);
+  const llms = files[1]!;
+  return {
+    summary: blocked.length > 0 ? `${blocked.join(" and ")} ${blocked.length === 1 ? "is" : "are"} blocked from your whole site; the other AI agents may read it.` : "No AI agent is blocked: every crawler we checked may read your site.",
+    agents,
+    files: [
+      { file: "robots.txt", state: "present", meaning: "Tells AI crawlers which paths they may read." },
+      { file: "llms.txt", state: llms.status === 200 ? "present" : "absent", meaning: llms.status === 200 ? "Gives engines a curated entry point to your site." : "No llms.txt: engines fall back to your sitemap and links." },
+      { file: "sitemap", state: "present", meaning: "Lets engines find pages without following every link." },
+    ],
+    checked_at: new Date().toISOString(),
+  };
+}
+
+const toToolFinding = (f: ToolAuxFinding): AuxToolFinding => ({
+  consequence: f.consequence,
+  title: f.title,
+  rule_code: f.rule_code,
+  category: f.category,
+  severity: f.severity,
+  url: f.url,
+  affected_pages: f.affected_pages,
+  measured_value: null,
+  threshold_value: null,
+  evidence: { snippet: f.evidence },
+  auto_fixable: f.auto_fixable,
+  requires_human_review: f.patch?.requires_human_review ?? false,
+  patch: f.patch
+    ? { kind: f.patch.kind === "llms_txt" ? "markdown" : f.patch.kind, target_url: f.patch.target, content_after: f.patch.content, unified_diff: null, explanation: f.patch.explanation, derivation: null, requires_human_review: f.patch.requires_human_review, review_reason: f.patch.review_reason, risk_flags: [], preconditions: [], free: true, credits_charged: 0 }
+    : null,
+});
+
+/** The stored result of an AUX Audit tool run: the wire shape nominara-api stores, built from the demo's audit state. */
+export function auxToolResult(ws: DemoWorkspace, mode: "site_files" | "full", url: string, pages: number): AuxToolResult {
+  const a = auditTool(ws, mode, url);
+  const base = { schema_version: 1 as const, mode, url, host: a.domain, domain_verified: a.verified, scope: a.verified ? ("key_pages" as const) : ("public_surface" as const), site_files: auxSiteFilesAccess(a.domain, a.project) };
+  if (mode === "site_files") return { ...base, scope: "public_surface", audit: null };
+  const excluded = a.excluded.map((x) => ({ rule_code: x.rule_code, title: x.title, category: ruleCategory(x.rule_code) ?? ("context_fitness" as const), weight_points: 2.5, reason: "Needs ownership of the domain to run." }));
+  const weight = excluded.reduce((n, x) => n + x.weight_points, 0);
+  return {
+    ...base,
+    audit: {
+      score: { value: a.score ? a.score.aux_score : null, partial: excluded.length > 0, label: excluded.length > 0 ? "Partial score — public surface only" : "AUX score", excluded_weight_points: weight, unmeasured_categories: [], capped: a.score?.capped ?? false },
+      excluded_rules: excluded,
+      scope_note: a.verified ? null : "This domain is not verified, so only the URL you gave and the site files were audited.",
+      findings: a.findings.map(toToolFinding),
+      findings_total: a.findings.length,
+      findings_omitted: 0,
+      patches_included: a.findings.filter((f) => f.patch).length,
+      pages: { requested: pages, raw_fetched: pages, rendered_fetched: pages, judged: pages, unreachable: [] },
+      charge: { credits: price.audit(pages), band_label: pages <= 25 ? "up to 25 pages" : `${pages} pages (25 included, +1 credit per extra page)`, site_files_included: true, patches_credits: 0 },
+    },
+  };
 }
 
 // ── schema check on a stored fetch ──────────────────────────────────────────────────────────────
@@ -357,9 +472,10 @@ export function compare(a: ToolRunDetail, b: ToolRunDetail): CompareResult {
     };
   }
   if (older.result.tool_key === "aux_audit" && newer.result.tool_key === "aux_audit") {
-    const ox = new Set(older.result.findings.map((f) => f.rule_code));
-    const nx = new Set(newer.result.findings.map((f) => f.rule_code));
-    return { tool_key: "aux_audit", older: meta(older), newer: meta(newer), scan: null, audit: { score: [older.result.score?.aux_score ?? null, newer.result.score?.aux_score ?? null], resolved: [...ox].filter((r) => !nx.has(r)), regressed: [], new: [...nx].filter((r) => !ox.has(r)) } };
+    const rules = (x: typeof older.result) => new Set((x.audit?.findings ?? []).map((f) => f.rule_code));
+    const ox = rules(older.result);
+    const nx = rules(newer.result);
+    return { tool_key: "aux_audit", older: meta(older), newer: meta(newer), scan: null, audit: { score: [older.result.audit?.score.value ?? null, newer.result.audit?.score.value ?? null], resolved: [...ox].filter((r) => !nx.has(r)), regressed: [], new: [...nx].filter((r) => !ox.has(r)) } };
   }
   return { tool_key: older.tool_key, older: meta(older), newer: meta(newer), scan: null, audit: null };
 }
@@ -369,15 +485,17 @@ export function compare(a: ToolRunDetail, b: ToolRunDetail): CompareResult {
 // documented shape. The stored rows keep the richer view shape the other (still pending) tool routes return directly.
 
 export function contractRun(ws: DemoWorkspace, id: string) {
+  settleDue(id);
   const d = detailOf(ws, id);
   if (!d) return null;
   const r = d.result;
   const scan = r.tool_key === "visibility_scan" ? r : null;
   const audit = r.tool_key === "aux_audit" ? r : null;
   const research = r.tool_key === "prompt_research" ? r : null;
+  const researchRun = research?.mode === "run" ? research : null;
   const finder = r.tool_key === "competitor_finder" ? r : null;
   const schema = r.tool_key === "schema_builder" ? r : null;
-  const url = scan?.url ?? finder?.url ?? audit?.url ?? schema?.url ?? null;
+  const url = scan?.url ?? finder?.prefill.root_url ?? audit?.url ?? schema?.url ?? null;
   const failed = d.status === "failed";
   return {
     id: d.tool_run_id,
@@ -393,8 +511,8 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       brand_name: scan?.brand ?? (research ? (d.brand ?? null) : (d.title.split(" — ").slice(1).join(" — ") || null)),
       brand_url: scan?.url ?? null,
       target_url: scan ? null : url,
-      query_text: scan?.query ?? finder?.query ?? (research?.mode === "discover" ? research.topic : null),
-      prompt_texts: research?.mode === "run" ? research.prompts : null,
+      query_text: scan?.query ?? finder?.scope.query ?? null,
+      prompt_texts: research ? research.prompts : null,
       engine_keys: d.engines,
       locale: "en-US",
     },
@@ -403,17 +521,17 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       citation_count: scan?.aggregate.citation_count ?? null,
       sentiment_label: scan ? (scan.aggregate.sentiment_label ?? "absent") : null,
       brand_present: scan?.aggregate.brand_present ?? null,
-      aux_score: audit?.score?.aux_score ?? null,
-      entities_found: finder?.entities.length ?? null,
-      pages_scanned: audit?.pages ?? null,
-      items_kept: null,
+      aux_score: audit?.audit?.score.value ?? null,
+      entities_found: finder?.entities.length ?? researchRun?.entities.length ?? null,
+      pages_scanned: audit?.audit?.pages.judged ?? null,
+      items_kept: research?.mode === "keep" ? research.kept_count : null,
     },
-    engines_succeeded: scan ? scan.aggregate.engines_succeeded : d.engines,
-    engines_failed: scan ? scan.aggregate.engines_failed : [],
+    engines_succeeded: scan ? scan.aggregate.engines_succeeded : finder ? (failed ? [] : d.engines) : researchRun ? researchRun.engines.filter((e) => e.answered > 0).map((e) => e.engine) : d.engines,
+    engines_failed: scan ? scan.aggregate.engines_failed : finder ? (failed ? d.engines : []) : (researchRun?.engines.filter((e) => e.answered === 0).map((e) => e.engine) ?? []),
     credits_charged: d.credits_charged,
     duration_ms: scan?.duration_ms ?? null,
     cache_layer: "live" as const,
-    error_code: failed ? "engine_unavailable" : null,
+    error_code: failed ? (finder ? "no_entities_named" : "engine_unavailable") : null,
     diff_base_run_id: null,
     diff_compare_run_id: null,
     converted_project_id: d.converted_project_id,
@@ -422,7 +540,7 @@ export function contractRun(ws: DemoWorkspace, id: string) {
       not_tracked: true as const,
       not_tracked_note: d.notes[0] ?? METRIC_COPY.tools_not_tracked,
       did_not_check: d.notes.slice(1).join(" "),
-      estimated_fields: scan ? (["sov_estimate"] as const) : [],
+      estimated_fields: scan ? (["sov_estimate"] as const) : researchRun ? (["sov_estimate", "entities_found"] as const) : [],
     },
     expired: null,
     _detail: d,
@@ -452,7 +570,7 @@ export function contractDetail(ws: DemoWorkspace, id: string) {
       : rest;
   return {
     ...item,
-    result,
+    result: isSettling(id) ? null : result,
     conversion: {
       state: d.converted_project_id ? ("converted" as const) : d.status === "failed" ? ("unavailable" as const) : ("available" as const),
       reason: d.status === "failed" && !d.converted_project_id ? ("run_failed" as const) : null,

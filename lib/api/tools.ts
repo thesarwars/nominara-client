@@ -1,11 +1,15 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, VisibilityScanEstimate } from "./contract";
+import type { ApiResult, ApiToolRun, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
 import type { CompareResult, ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
 type ToolKey = ApiToolRun["tool_key"];
+
+const newKey = (prefix: string) => idempotencyKey(prefix);
+/** The two guard headers of a charged call. The generated header types list only Idempotency-Key, so the confirmed figure is added past them. */
+const confirmed = (key: string, credits: number) => ({ "Idempotency-Key": key, "X-Nominara-Confirmed-Credits": String(credits) }) as { "Idempotency-Key": string };
 
 function mapData<A, B>(r: ApiResult<A>, f: (a: A) => B): ApiResult<B> {
   return r.ok ? { ...r, data: f(r.data) } : r;
@@ -31,20 +35,45 @@ export async function estimateVisibilityScan(): Promise<ApiResult<VisibilityScan
   return settle((await client()).GET("/v1/tools/visibility-scan/estimate"));
 }
 
-export async function discoverPrompts(topic: string, brand: string | null): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/prompt-research/discover", { topic, brand }, { "Idempotency-Key": idempotencyKey("pr-discover") });
+/** The free paired estimate for what is selected (NFR-API-11): recomputed per selection, the figure the control restates and the execute call echoes. */
+export async function estimatePromptResearch(mode: "keep" | "run", promptCount: number): Promise<ApiResult<PromptResearchEstimate>> {
+  return settle((await client()).GET("/v1/tools/prompt-research/estimate", { params: { query: { mode, prompt_count: promptCount } } }));
 }
 
-export async function keepPrompts(runId: string, promptIds: string[], confirmedCredits: number): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/prompt-research/keep", { tool_run_id: runId, prompt_ids: promptIds }, { "Idempotency-Key": idempotencyKey("pr-keep"), "X-Nominara-Confirmed-Credits": String(confirmedCredits) });
+/** Discover is free and stores nothing: the candidates live on the screen until they are kept or discarded. */
+export async function discoverPrompts(topic: string, brand: string | null, idempotencyKey: string = newKey("pr-discover")): Promise<ApiResult<PromptResearchDiscover>> {
+  const body = { topic, ...(brand ? { brand_name: brand } : {}) };
+  return settle((await client()).POST("/v1/tools/prompt-research/discover", { ...params({}), body, headers: { "Idempotency-Key": idempotencyKey } }));
 }
 
-export async function findCompetitors(url: string, confirmedCredits: number): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/competitor-finder", { url }, { "Idempotency-Key": idempotencyKey("finder"), "X-Nominara-Confirmed-Credits": String(confirmedCredits) });
+/** Keep charges per prompt kept. `confirmedCredits` is the total the control showed; a mismatch is a 409 price_changed. */
+export async function keepPrompts(prompts: string[], subject: { topic?: string; brand?: string | null }, confirmedCredits: number, idempotencyKey: string = newKey("pr-keep")): Promise<ApiResult<PromptResearchKeep>> {
+  const body = { prompts, ...(subject.topic ? { topic: subject.topic } : {}), ...(subject.brand ? { brand_name: subject.brand } : {}) };
+  return settle((await client()).POST("/v1/tools/prompt-research/keep", { ...params({}), body, headers: confirmed(idempotencyKey, confirmedCredits) }));
 }
 
-export async function auditSite(mode: "site_files" | "full", url: string, confirmedCredits: number): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/aux-audit", { mode, url }, { "Idempotency-Key": idempotencyKey("aux-tool"), "X-Nominara-Confirmed-Credits": String(confirmedCredits) });
+/** The run is accepted (202) and answered by the worker; the result is read from the stored run (getToolRun), free, any time. */
+export async function startPromptResearch(promptTexts: string[], confirmedCredits: number, idempotencyKey: string = newKey("pr-run")): Promise<ApiResult<PromptResearchAccepted>> {
+  return settle((await client()).POST("/v1/tools/prompt-research/run", { ...params({}), body: { prompt_texts: promptTexts }, headers: confirmed(idempotencyKey, confirmedCredits) }));
+}
+
+/** The run is accepted (202) and answered by the worker; the result is read from the stored run (getToolRun), free, any time. */
+export async function findCompetitors(url: string, confirmedCredits: number, idempotencyKey: string = newKey("finder")): Promise<ApiResult<CompetitorFinderAccepted>> {
+  return settle((await client()).POST("/v1/tools/competitor-finder", { ...params({}), body: { url }, headers: confirmed(idempotencyKey, confirmedCredits) }));
+}
+
+/** The free paired estimate for the full audit (FR-TL-03): recomputed from the page count, never from the domain's verification. Free-plan workspaces get 403 feature_not_in_plan. */
+export async function estimateAuxAudit(pages: number | null): Promise<ApiResult<AuxAuditToolEstimate>> {
+  return settle((await client()).GET("/v1/tools/aux-audit/estimate", { params: { query: pages === null ? {} : { pages } } }));
+}
+
+/**
+ * Site files (free, cached per host, every tier) or the full audit (priced per page band; `confirmedCredits` is the estimate's figure). Accepted 202 and
+ * answered by the worker; the result is read from the stored run (getToolRun). Both modes carry the confirmed figure: 0 for site files.
+ */
+export async function auditSite(mode: "site_files" | "full", url: string, confirmedCredits: number, pages: number | null = null, idempotencyKey: string = newKey("aux-tool")): Promise<ApiResult<AuxAuditToolAccepted>> {
+  const body = mode === "site_files" ? ({ mode, url } as const) : ({ mode, url, ...(pages === null ? {} : { pages }) } as const);
+  return settle((await client()).POST("/v1/tools/aux-audit", { ...params({}), body, headers: confirmed(idempotencyKey, confirmedCredits) }));
 }
 
 /** Check a URL already fetched by an audit in this workspace — reads the stored fetch, never re-crawls. */
