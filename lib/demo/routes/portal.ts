@@ -128,7 +128,7 @@ export const portalRoutes: Route[] = [
       if (p === "gone") return gone();
       const { ws, t } = p;
       const tf = t.timeframe_lock ?? ctx.url.searchParams.get("timeframe") ?? "90d";
-      const base = themesOf(ws).find((x) => x.theme_id === t.theme_id) ?? themesOf(ws)[0]!;
+      const base = themesOf(ws).find((x) => x.theme_id === t.theme_id) ?? themesOf(ws).find((x) => x.is_default) ?? themesOf(ws)[0]!;
       // Decision 71(a): the portal is served the logo enveloped as a data: URL; the admin theme only carries the authenticated path.
       // A portal viewer is never handed the agency's mail configuration or the editor-only asset paths (the API's portal theme schema).
       const { email_from_name: _f, email_reply_to: _r, email_footer_html: _h, logo_dark_url: _d, favicon_url: _i, ...portalTheme } = base;

@@ -132,7 +132,7 @@ export function publicToken(t: ShareToken & { secret_hash?: string; password?: s
   return rest;
 }
 
-export function mintToken(ws: WsExt, b: { label: string; scope_project_ids: string[]; scope_tabs: PortalTab[]; hide_competitors: boolean; hide_costs: boolean; timeframe_lock: "30d" | "90d" | null; password: string | null; allowed_email_domains: string[]; max_views: number | null; expires_at: string | null }) {
+export function mintToken(ws: WsExt, b: { label: string; scope_project_ids: string[]; scope_tabs: PortalTab[]; hide_competitors: boolean; hide_costs: boolean; timeframe_lock: "30d" | "90d" | null; password: string | null; allowed_email_domains: string[]; max_views: number | null; expires_at: string | null; theme_id: string | null }) {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const secret = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const t = {
@@ -144,7 +144,8 @@ export function mintToken(ws: WsExt, b: { label: string; scope_project_ids: stri
     hide_competitors: b.hide_competitors,
     hide_costs: b.hide_costs,
     timeframe_lock: b.timeframe_lock,
-    theme_id: themesOf(ws).find((x) => x.is_default)?.theme_id ?? null,
+    // As the API: null means "no pin", and the portal then renders in whichever theme is the default.
+    theme_id: b.theme_id,
     password_required: b.password !== null,
     allowed_email_domains: b.allowed_email_domains,
     max_views: b.max_views,

@@ -96,3 +96,41 @@ test("STORY-097 s3/s12/s13: pending custom CSS restyles the real portal tree in 
   await page.getByRole("button", { name: "Save theme" }).click();
   await expect(page.getByRole("region", { name: /removed from your email footer/i })).toContainText("<script>");
 });
+
+test("STORY-097 s2: a second theme can be created and made default, and a share link pinned to it opens in that theme", async ({ page, browser }) => {
+  await signInDemo(page);
+  const name = `Warm client ${Date.now()}`; // the demo server keeps state across runs of this spec
+  await page.goto("/settings/whitelabel");
+  await page.getByRole("button", { name: "New theme" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("New theme");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Primary hex").fill("#b45309");
+  await page.getByRole("button", { name: "Save theme" }).click();
+  await expect(page.getByText("Theme saved")).toBeVisible();
+  // One default at a time: the new theme is not it, and the default's own button says why it is disabled.
+  await expect(page.getByRole("button", { name: "Make default" })).toBeEnabled();
+  await page.getByRole("button", { name: /^Apex default/ }).click();
+  await expect(page.getByRole("button", { name: "Make default" })).toBeDisabled();
+  await expect(page.getByText("This is the default theme.")).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await page.getByRole("button", { name: "Make default" }).click();
+  await expect(page.getByText("Default theme changed")).toBeVisible();
+  await page.getByRole("button", { name: /^Apex default/ }).click();
+  await page.getByRole("button", { name: "Make default" }).click(); // put the seeded default back: the demo server keeps state across specs
+  await expect(page.getByRole("button", { name: /^Apex default/ })).toContainText("default");
+
+  await page.goto("/p/hubspot-crm/reports");
+  await page.getByRole("button", { name: "Share link" }).click();
+  await page.getByLabel("Theme", { exact: true }).selectOption({ label: name });
+  await page.getByPlaceholder("8+ characters").fill("correct-horse");
+  await page.getByRole("button", { name: "Create link" }).click();
+  const url = await page.getByRole("textbox", { name: "Share link", exact: true }).inputValue();
+  const client = await (await browser.newContext()).newPage();
+  await client.goto(new URL(url).pathname);
+  await client.getByLabel("Password").fill("correct-horse");
+  await client.getByRole("button", { name: "View report" }).click();
+  await expect(client.getByText("read-only view")).toBeVisible();
+  await expect(client.locator("[data-nm-scope]").first()).toHaveAttribute("style", /--pt-primary:\s*#b45309/i);
+  await page.goto("/settings/whitelabel");
+  await expect(page.getByRole("row", { name: /client view/ }).first()).toContainText(name);
+});

@@ -44,7 +44,9 @@ export function WhitelabelSettings() {
   const themes = useQuery({ queryKey: qk.themes(ws ?? ""), queryFn: async () => unwrap(await listThemes()), enabled: !!ws });
   const tokens = useQuery({ queryKey: qk.shareTokens(ws ?? ""), queryFn: async () => unwrap(await listShareTokens()), enabled: !!ws });
   const schedules = useQuery({ queryKey: qk.schedules(ws ?? ""), queryFn: async () => unwrap(await listSchedules()), enabled: !!ws });
-  const [draft, setDraft] = useState<Partial<AgencyThemeAdmin>>({});
+  // Several themes can be open for editing: the one being looked at, and an unsaved draft kept per theme so switching never loses typed work.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Partial<AgencyThemeAdmin>>>({});
   const [contrastError, setContrastError] = useState<{ message: string; suggestion?: string; field: (typeof COLORS)[number]["key"] | null } | null>(null);
   // What each slot looked like when it was last uploaded from THIS browser (a data: URL, shown at once), and the last refusal per slot. Keyed by theme.
   const [uploadedSrc, setUploadedSrc] = useState<Record<string, string>>({});
@@ -64,7 +66,10 @@ export function WhitelabelSettings() {
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: !!viewsOf,
   });
-  const base = themes.data?.find((t) => t.is_default) ?? themes.data?.[0];
+  const ordered = [...(themes.data ?? [])].sort((a, b) => Number(b.is_default) - Number(a.is_default));
+  const base = ordered.find((t) => t.theme_id === selectedId) ?? ordered[0];
+  const draft = (base && drafts[base.theme_id]) || {};
+  const setDraft = (d: Partial<AgencyThemeAdmin>) => base && setDrafts((m) => ({ ...m, [base.theme_id]: d }));
   const theme = base ? { ...base, ...draft } : null;
   const slotKey = (slot: ThemeSlot) => `${base?.theme_id}:${slot}`;
   const setSlotError = (slot: ThemeSlot, message: string | null) => setAssetError((e) => ({ ...e, [slotKey(slot)]: message }));
@@ -76,7 +81,7 @@ export function WhitelabelSettings() {
   const save = useMutation({
     mutationFn: async () => unwrap(await saveTheme({ theme_id: base!.theme_id, ...draft })),
     onSuccess: (saved) => {
-      setDraft({});
+      setDrafts((m) => ({ ...m, [saved.theme_id]: {} }));
       setContrastError(null);
       setRefused(null);
       setDropped(saved.dropped);
@@ -96,6 +101,22 @@ export function WhitelabelSettings() {
         setContrastError({ message: `${e.message}${measured}`, suggestion: d?.suggestion, field: d?.token ? fieldOfContrastToken(d.token) : null });
       } else push({ title: "Couldn't save the theme", body: e.message, tone: "critical" });
     },
+  });
+  const create = useMutation({
+    mutationFn: async () => unwrap(await saveTheme({ name: "New theme" })),
+    onSuccess: (made) => {
+      setSelectedId(made.theme_id);
+      qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
+    },
+    onError: (e: Error) => push({ title: "Couldn't create the theme", body: e.message, tone: "critical" }),
+  });
+  const makeDefault = useMutation({
+    mutationFn: async (id: string) => unwrap(await saveTheme({ theme_id: id, is_default: true })),
+    onSuccess: (made) => {
+      qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
+      push({ title: "Default theme changed", body: `${made.name} now applies to links, exports and emails that do not pin a theme.` });
+    },
+    onError: (e: Error) => push({ title: "Couldn't change the default", body: e.message, tone: "critical" }),
   });
   const upload = useMutation({
     mutationFn: async ({ slot, file }: { slot: ThemeSlot; file: File }) => {
@@ -133,6 +154,34 @@ export function WhitelabelSettings() {
   return (
     <>
       <Section title="Theme" subtitle="Applies to the client portal, PDF and CSV exports and scheduled emails">
+        {base && (
+          <div role="group" aria-label="Themes" className="mb-4 flex flex-wrap items-center gap-2">
+            {ordered.map((t) => (
+              <button
+                key={t.theme_id}
+                type="button"
+                aria-pressed={t.theme_id === base.theme_id}
+                onClick={() => {
+                  setSelectedId(t.theme_id);
+                  setDropped(null);
+                  setRefused(null);
+                  setContrastError(null);
+                }}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-ui ${t.theme_id === base.theme_id ? "border-primary bg-primary-soft font-semibold text-fg" : "border-line bg-surface text-fg-2 hover:bg-surface-2"}`}
+              >
+                {t.name}
+                {t.is_default && <Badge tone="ok">default</Badge>}
+              </button>
+            ))}
+            <Button size="sm" onClick={() => create.mutate()} disabled={create.isPending}>
+              New theme
+            </Button>
+            <Button size="sm" onClick={() => makeDefault.mutate(base.theme_id)} disabled={base.is_default || makeDefault.isPending}>
+              Make default
+            </Button>
+            {base.is_default && <span className="text-xs/inherit text-muted">This is the default theme.</span>}
+          </div>
+        )}
         {!theme ? null : (
           <div className="grid gap-6 xl:grid-cols-[minmax(280px,360px)_1fr]">
             <form
@@ -277,6 +326,7 @@ export function WhitelabelSettings() {
             <tr>
               <th className="py-1.5 font-medium">Label</th>
               <th className="py-1.5 font-medium">Projects</th>
+              <th className="py-1.5 font-medium">Theme</th>
               <th className="py-1.5 pr-6 text-right font-medium">Views</th>
               <th className="py-1.5 font-medium">Last viewed</th>
               <th className="py-1.5 font-medium">Status</th>
@@ -288,6 +338,7 @@ export function WhitelabelSettings() {
               <tr key={t.id}>
                 <td className="py-2 font-medium text-fg">{t.label}</td>
                 <td className="py-2 text-fg-2">{t.scope_project_ids.map(projectName).join(", ")}</td>
+                <td className="py-2 text-fg-2">{t.theme_id ? (themes.data?.find((x) => x.theme_id === t.theme_id)?.name ?? "Pinned theme") : "Default theme"}</td>
                 <td className="tnum py-2 pr-6 text-right text-fg-2">{fmtInt(t.view_count)}</td>
                 <td className="py-2 text-fg-2">{t.last_viewed_at ? fmtDateTime(t.last_viewed_at, tz) : "never"}</td>
                 <td className="py-2">{t.revoked_at ? <Badge>revoked</Badge> : <Badge tone="ok">active</Badge>}</td>
@@ -301,7 +352,7 @@ export function WhitelabelSettings() {
             ))}
             {(tokens.data ?? []).length === 0 && (
               <tr>
-                <td colSpan={6} className="py-2 text-muted">
+                <td colSpan={7} className="py-2 text-muted">
                   No share links yet — create one from a project&apos;s Reports page.
                 </td>
               </tr>

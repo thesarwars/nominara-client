@@ -60,3 +60,29 @@ describe("demo theme style override and footer", () => {
     expect(after.custom_css).toBe(".nm-card { padding: 8px; }");
   });
 });
+
+describe("demo themes: several, one default, a pin on a share link", () => {
+  it("a save with no theme_id creates a theme; is_default moves the default; the default cannot be unset directly", async () => {
+    const cookie = await signIn();
+    const put = (body: unknown) => call("PUT", "/v1/agency/theme", cookie, body);
+    const made = (await (await put({ name: "Second" })).json()).data;
+    expect(made).toMatchObject({ name: "Second", is_default: false, logo_dark_url: null, favicon_url: null });
+    expect(made.dropped).toEqual({ custom_css: [], email_footer_html: [] });
+    const before = (await (await call("GET", "/v1/agency/theme", cookie)).json()).data as { theme_id: string; is_default: boolean }[];
+    const first = before.find((t) => t.is_default)!;
+    expect((await put({ theme_id: first.theme_id, is_default: false })).status).toBe(400);
+    expect((await put({ theme_id: made.theme_id, is_default: true })).status).toBe(200);
+    const after = (await (await call("GET", "/v1/agency/theme", cookie)).json()).data as { theme_id: string; is_default: boolean }[];
+    expect(after.filter((t) => t.is_default).map((t) => t.theme_id)).toEqual([made.theme_id]);
+    expect((await put({ theme_id: first.theme_id, is_default: true })).status).toBe(200); // restore: the demo state is shared
+  });
+  it("a share token mints with theme_id null (follow the default) or a pin; an unknown pin is a 400", async () => {
+    const cookie = await signIn();
+    const projects = (await (await call("GET", "/v1/projects", cookie)).json()).data as { id: string }[];
+    const mint = (theme_id: string | null) => call("POST", "/v1/share-tokens", cookie, { label: "t", scope_project_ids: [projects[0]!.id], scope_tabs: ["overview"], hide_competitors: false, hide_costs: true, timeframe_lock: null, password: "correct-horse", acknowledge_no_password: false, allowed_email_domains: [], max_views: null, expires_at: null, theme_id });
+    expect((await (await mint(null)).json()).data.token.theme_id).toBeNull();
+    const id = (await (await call("GET", "/v1/agency/theme", cookie)).json()).data[0].theme_id;
+    expect((await (await mint(id)).json()).data.token.theme_id).toBe(id);
+    expect((await mint("nope")).status).toBe(400);
+  });
+});
