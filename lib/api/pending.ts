@@ -2,9 +2,10 @@
  * Endpoints that api-specification.md documents but nominara-api does not serve yet, so they are
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
+ *   POST  /geo/alignment                       Alignment analysis (and GET|PATCH /geo/alignment/{id}, POST …/patch)
+ *   GET   /projects/{id}/attribution           Attribution report (and its /config)
  *
- *   POST  /tools/schema-builder                Schema Builder check
- *   POST  /tools/compare-runs                  Compare Runs
+ * Schema Builder Save (POST /tools/schema-builder) and Compare Runs landed with STORY-083 and STORY-084 and are served by the typed client.
  *
  * The tool-run timeline (GET /tools/runs, GET|PATCH /tools/runs/{id}, POST /tools/runs/{id}/convert) landed with
  * STORY-078 and is served by the typed client; lib/api/tool-runs.ts maps it to the view types below.
@@ -406,7 +407,8 @@ export type ToolResult =
   | { tool_key: "competitor_finder"; schema_version: 1; scope: { engine: string; query: string; captured_at: string; statement: string }; entities: FinderEntity[]; competitors: string[]; answers?: { asked: number; answered: number; failed: number }; prefill: ConvertPrefill }
   // STORY-082: the stored `result_json` of an AUX Audit tool run (contracts/tools/aux-audit.schema.ts; the typed client publishes `result` as an open record).
   | ({ tool_key: "aux_audit"; prefill: ConvertPrefill } & AuxToolResult)
-  | { tool_key: "schema_builder"; url: string; findings: SchemaFinding[] };
+  // STORY-083: the stored `result_json` of a Schema Builder Save (contracts/tools/schema-builder.schema.ts): findings only, never markup. The consequence is the API's, from its rule catalog.
+  | { tool_key: "schema_builder"; schema_version: 1; mode: "build" | "check"; entity_type: string | null; vocab_version: string; findings: StoredSchemaFinding[] };
 
 /** One AI agent, in terms of what robots.txt lets it do. `unknown` when robots.txt could not be read: never "allowed" by default. */
 export interface AuxAgentAccess {
@@ -485,12 +487,14 @@ export interface AuxToolResult {
   } | null;
 }
 
-export interface SchemaFinding {
-  rule_code: string;
-  severity: Severity;
-  /** The rendering consequence leads (FR-TL-04c); the rule is secondary text. */
+/** One finding of a saved Schema Builder run (contracts/tools/schema-builder.schema.ts). The consequence leads; the rule code is a reference. */
+export interface StoredSchemaFinding {
   consequence: string;
-  detail: string;
+  title: string;
+  rule_code: string;
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  position: { line: number; column: number } | null;
+  field: string | null;
 }
 
 export interface ToolRunDetail extends ToolRun {
@@ -510,14 +514,6 @@ export interface ToolRunDetail extends ToolRun {
   settling?: boolean;
   /** True for a finished (failed/partial/completed) run that has no stored result: render it from the run's own fields, never `result`. */
   noResult?: boolean;
-}
-
-export interface CompareResult {
-  tool_key: string;
-  older: { tool_run_id: string; created_at: string; expires_at: string };
-  newer: { tool_run_id: string; created_at: string; expires_at: string };
-  scan: { engine: string; presence: [boolean | null, boolean | null]; rank: [number | null, number | null]; sov: [number | null, number | null]; sentiment: [string | null, string | null]; citations_gained: string[]; citations_lost: string[]; excerpt_diff: { op: "same" | "add" | "del"; text: string }[] }[] | null;
-  audit: { score: [number | null, number | null]; resolved: string[]; regressed: string[]; new: string[] } | null;
 }
 
 /** Pending on GET /billing/wallet: the shared daily counter for capture-backed tools (FR-SCAN-01j). */

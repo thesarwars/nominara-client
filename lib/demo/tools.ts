@@ -3,7 +3,7 @@
  * same scan run twice differs only where the demo deliberately varies it (for Compare Runs).
  * Tool results never touch a project's scored data (FR-TL-11).
  */
-import type { AuxAgentAccess, AuxSiteFilesAccess, AuxToolFinding, AuxToolResult, CompareResult, FinderEntity, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { AuxAgentAccess, AuxSiteFilesAccess, AuxToolFinding, AuxToolResult, FinderEntity, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
@@ -187,7 +187,7 @@ export function detailOf(ws: DemoWorkspace, id: string): ToolRunDetail | null {
     const rows = engines.map((e) => scanEngine("Intercom", "https://intercom.com", "best help desk for startups", e, 0));
     result = { tool_key: "visibility_scan", brand: "Intercom", url: "https://intercom.com", query: "best help desk for startups", engines: rows, aggregate: aggregate(rows), duration_ms: 9012, prefill: prefillFor("Intercom", "https://intercom.com", ["best help desk for startups"], "help desk") };
   } else {
-    result = { tool_key: "schema_builder", url: "https://hubspot.com/products/crm", findings: [] };
+    result = { tool_key: "schema_builder", schema_version: 1, mode: "build", entity_type: "Product", vocab_version: "schema-vocab@2026.08", findings: [] };
   }
   const d: ToolRunDetail = { ...row, engines, notes: notesFor(result), result, expires_at: new Date(Date.parse(row.created_at) + retentionDays(ws.plan) * DAY).toISOString(), converted_project_id: null };
   state().toolDetails.set(id, d);
@@ -206,7 +206,7 @@ export function notesFor(r: ToolResult): string[] {
     case "aux_audit":
       return [nt, AUX_DID_NOT_CHECK];
     case "schema_builder":
-      return [nt, "Checked against the structured-data rules. Nothing was fetched."];
+      return [nt, "Checked in your browser against the structured-data rules. Nothing was fetched and no page was compared."];
   }
 }
 
@@ -402,84 +402,6 @@ export function auxToolResult(ws: DemoWorkspace, mode: "site_files" | "full", ur
   };
 }
 
-// ── schema check on a stored fetch ──────────────────────────────────────────────────────────────
-export function schemaCheck(wsId: string, url: string): SchemaFinding[] | null {
-  const domain = domainOf(url, "site");
-  const project = projectFor(wsId, domain);
-  if (!project) return null;
-  const path = new URL(url).pathname;
-  const out: SchemaFinding[] = findingsOf(project)
-    .filter((f) => f.category === "structured_data" && f.status !== "resolved" && new URL(f.url).pathname === path)
-    .map((f) => ({ rule_code: f.rule_code, severity: f.severity, consequence: f.consequence, detail: f.measured }));
-  if (path === "/pricing") out.push({ rule_code: "AUX-R-013", severity: "critical", consequence: "Engines may quote a price your page does not show", detail: "Product.name in schema reads “Starter”; the visible plan name is “Starter Suite”." });
-  return out;
-}
-
-// ── compare runs ────────────────────────────────────────────────────────────────────────────────
-type DiffOp = { op: "same" | "add" | "del"; text: string };
-
-function wordDiff(a: string, b: string): DiffOp[] {
-  const x = a.split(/\s+/);
-  const y = b.split(/\s+/);
-  const m = x.length;
-  const n = y.length;
-  const dp = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
-  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) dp[i]![j] = x[i] === y[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
-  const out: DiffOp[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < m && j < n) {
-    if (x[i] === y[j]) {
-      out.push({ op: "same", text: x[i]! });
-      i++;
-      j++;
-    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) out.push({ op: "del", text: x[i++]! });
-    else out.push({ op: "add", text: y[j++]! });
-  }
-  while (i < m) out.push({ op: "del", text: x[i++]! });
-  while (j < n) out.push({ op: "add", text: y[j++]! });
-  return out;
-}
-
-export function compare(a: ToolRunDetail, b: ToolRunDetail): CompareResult {
-  const [older, newer] = Date.parse(a.created_at) <= Date.parse(b.created_at) ? [a, b] : [b, a];
-  const meta = (d: ToolRunDetail) => ({ tool_run_id: d.tool_run_id, created_at: d.created_at, expires_at: d.expires_at });
-  if (older.result.tool_key === "visibility_scan" && newer.result.tool_key === "visibility_scan") {
-    const o = older.result;
-    const nw = newer.result;
-    const engines = [...new Set([...o.engines.map((e) => e.engine), ...nw.engines.map((e) => e.engine)])];
-    return {
-      tool_key: "visibility_scan",
-      older: meta(older),
-      newer: meta(newer),
-      scan: engines.map((engine) => {
-        const x = o.engines.find((e) => e.engine === engine);
-        const y = nw.engines.find((e) => e.engine === engine);
-        const cx = new Set(x?.citations.flatMap((c) => (c.domain ? [c.domain] : [])) ?? []);
-        const cy = new Set(y?.citations.flatMap((c) => (c.domain ? [c.domain] : [])) ?? []);
-        return {
-          engine,
-          presence: [x?.brand_present ?? null, y?.brand_present ?? null],
-          rank: [x?.rank_position ?? null, y?.rank_position ?? null],
-          sov: [x?.sov ?? null, y?.sov ?? null],
-          sentiment: [x?.sentiment?.label ?? null, y?.sentiment?.label ?? null],
-          citations_gained: [...cy].filter((d) => !cx.has(d)),
-          citations_lost: [...cx].filter((d) => !cy.has(d)),
-          excerpt_diff: wordDiff(x?.excerpt ?? "", y?.excerpt ?? ""),
-        };
-      }),
-      audit: null,
-    };
-  }
-  if (older.result.tool_key === "aux_audit" && newer.result.tool_key === "aux_audit") {
-    const rules = (x: typeof older.result) => new Set((x.audit?.findings ?? []).map((f) => f.rule_code));
-    const ox = rules(older.result);
-    const nx = rules(newer.result);
-    return { tool_key: "aux_audit", older: meta(older), newer: meta(newer), scan: null, audit: { score: [older.result.audit?.score.value ?? null, newer.result.audit?.score.value ?? null], resolved: [...ox].filter((r) => !nx.has(r)), regressed: [], new: [...nx].filter((r) => !ox.has(r)) } };
-  }
-  return { tool_key: older.tool_key, older: meta(older), newer: meta(newer), scan: null, audit: null };
-}
-
 // ── the published contract (STORY-078) ──────────────────────────────────────────────────────────
 // GET|PATCH /v1/tools/runs[/{id}] and POST …/convert are served by the typed client, so the demo answers them in the
 // documented shape. The stored rows keep the richer view shape the other (still pending) tool routes return directly.
@@ -494,8 +416,7 @@ export function contractRun(ws: DemoWorkspace, id: string) {
   const research = r.tool_key === "prompt_research" ? r : null;
   const researchRun = research?.mode === "run" ? research : null;
   const finder = r.tool_key === "competitor_finder" ? r : null;
-  const schema = r.tool_key === "schema_builder" ? r : null;
-  const url = scan?.url ?? finder?.prefill.root_url ?? audit?.url ?? schema?.url ?? null;
+  const url = scan?.url ?? finder?.prefill.root_url ?? audit?.url ?? null;
   const failed = d.status === "failed";
   return {
     id: d.tool_run_id,

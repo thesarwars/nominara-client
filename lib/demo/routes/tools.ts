@@ -4,8 +4,9 @@ import { available, debit, json, jsonPage, ledger, problem, walletHeaders, works
 import { engineLabel } from "@/lib/engines";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { CREDIT_PACKS, planValue } from "../plans";
+import { CONSEQUENCE } from "@/lib/tools/schema";
 import { state, type DemoWorkspace } from "../state";
-import { FINDER_SCOPE_STATEMENT, PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auxToolResult, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, store, toolEngines } from "../tools";
+import { FINDER_SCOPE_STATEMENT, PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auxToolResult, contractDetail, contractItem, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, store, toolEngines } from "../tools";
 
 /** The plan's page cap the API enforces (src/lib/aux/page-selection.ts: provisional, the same on every plan). */
 const AUX_PAGE_CAP = 25;
@@ -332,30 +333,14 @@ export const toolRoutes: Route[] = [
     "POST",
     /^\/v1\/tools\/schema-builder$/,
     (ctx) => {
+      // The served route (decision 78a): findings only. The demo keeps the client's wording as the "catalog" consequence.
       const ws = workspaceOf(ctx)!;
-      const url = (ctx.body as { url?: string }).url ?? "";
-      let findings;
-      try {
-        findings = schemaCheck(ws.id, new URL(url).toString());
-      } catch {
-        return problem(400, "validation_failed", "Enter a full URL.");
-      }
-      if (!findings) return problem(404, "not_found", "That page hasn't been fetched by an audit in this workspace. Run an AUX audit on it first, or paste the JSON-LD.");
-      const result: ToolResult = { tool_key: "schema_builder", url, findings };
-      return json(store(ws, { tool_key: "schema_builder", title: `Schema Builder — check ${new URL(url).pathname}`, status: "completed", credits_charged: 0, brand: new URL(url).hostname, input_key: `schema|${url}` }, { engines: [], notes: notesFor(result), result }), 201);
-    },
-  ],
-  [
-    "POST",
-    /^\/v1\/tools\/compare-runs$/,
-    (ctx) => {
-      const ws = workspaceOf(ctx)!;
-      const b = ctx.body as { a?: string; b?: string };
-      const x = b.a ? detailOf(ws, b.a) : null;
-      const y = b.b ? detailOf(ws, b.b) : null;
-      if (!x || !y) return problem(404, "not_found", "Run not found.");
-      if (x.tool_key !== y.tool_key || x.input_key !== y.input_key) return problem(422, "validation_failed", "Compare two runs of the same tool with the same input.");
-      return json(compare(x, y));
+      const b = ctx.body as { mode?: "build" | "check"; entity_type?: string | null; vocab_version?: string; findings?: { rule_code: keyof typeof CONSEQUENCE; severity: string; position: { line: number; column: number } | null; field: string | null }[] };
+      if (!b.mode || !Array.isArray(b.findings) || b.findings.some((f) => !(f.rule_code in CONSEQUENCE))) return problem(400, "validation_failed", "A save carries findings of the structured-data rules only.");
+      const findings = b.findings.map((f) => ({ consequence: CONSEQUENCE[f.rule_code], title: f.rule_code, rule_code: f.rule_code, severity: f.severity, position: f.position, field: f.field }));
+      const result: ToolResult = { tool_key: "schema_builder", schema_version: 1, mode: b.mode, entity_type: b.entity_type ?? null, vocab_version: b.vocab_version ?? "", findings } as ToolResult;
+      const d = store(ws, { tool_key: "schema_builder", title: `Schema Builder — ${b.mode === "build" ? (b.entity_type ?? "build") : "check"}`, status: "completed", credits_charged: 0, brand: null, input_key: `schema|${b.mode}|${b.entity_type ?? ""}` }, { engines: [], notes: notesFor(result), result });
+      return json({ id: d.tool_run_id, tool_key: "schema_builder", mode: b.mode, entity_type: b.entity_type ?? null, vocab_version: b.vocab_version ?? "", findings, credits_charged: 0, not_tracked: true, not_tracked_note: METRIC_COPY.tools_not_tracked, did_not_check: "Nothing was fetched and no page was compared.", statement: "Checked in your browser: the markup you pasted was not sent to Nominara, and only these findings were saved." }, 200);
     },
   ],
   [

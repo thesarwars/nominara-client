@@ -1,6 +1,11 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
+import { unwrap } from "@/lib/api/errors";
+import { compareRuns } from "@/lib/api/tools";
+import { qk } from "@/lib/query/keys";
+import { useShell } from "@/components/shell/useShell";
 import type { ScanAggregate, ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
 import { engineLabel } from "@/lib/engines";
 import { fmtDateTime, fmtPct } from "@/lib/format";
@@ -12,6 +17,8 @@ import { PatchBlock } from "@/components/patch/PatchBlock";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { ErrorState, Skeleton } from "@/components/ui/States";
+import { CompareResultView } from "./CompareRuns";
 import { ConvertModal } from "./ConvertModal";
 import { Excerpt, NotTracked, Notes } from "./shared";
 
@@ -441,6 +448,20 @@ function AuxRun({ run, r, tz }: { run: ToolRunDetail; r: AuxResult; tz: string }
   );
 }
 
+/** What a stored Compare Runs row holds: only the pair. The comparison itself is read back, free, from the two stored snapshots. */
+interface StoredPair {
+  base_run_id: string;
+  compare_run_id: string;
+}
+
+function StoredComparison({ pair, tz }: { pair: StoredPair; tz: string }) {
+  const { ws } = useShell();
+  const again = useQuery({ queryKey: qk.compareRun(ws ?? "", pair.base_run_id, pair.compare_run_id), queryFn: async () => unwrap(await compareRuns(pair.base_run_id, pair.compare_run_id)), enabled: !!ws, staleTime: Infinity, retry: false });
+  if (again.isLoading) return <Skeleton className="h-40 w-full" />;
+  if (again.isError) return <ErrorState message={again.error.message} onRetry={() => again.refetch()} />;
+  return again.data ? <CompareResultView result={again.data} tz={tz} /> : null;
+}
+
 /** A stored run, rendered entirely from its snapshot (FR-SCAN-01e) — the same view as the live result. */
 export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
   const r = run.result;
@@ -524,18 +545,24 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
 
       {r.tool_key === "aux_audit" && <AuxRun run={run} r={r} tz={tz} />}
 
+      {(r.tool_key as string) === "compare_runs" && <StoredComparison pair={r as unknown as StoredPair} tz={tz} />}
+
       {r.tool_key === "schema_builder" && (
         <>
-          <p className="text-ui text-fg-2">Checked {r.url}</p>
+          <p className="text-ui text-fg-2">
+            {r.mode === "build" ? `Built ${r.entity_type ?? "markup"} — findings on the composed output` : "Checked in the browser — findings on the markup that was pasted"}. The markup itself was not saved.
+          </p>
           {r.findings.length === 0 ? (
-            <p className="text-ui text-ok">No structured-data problems on this page.</p>
+            <p className="text-ui text-ok">No structured-data problems were found.</p>
           ) : (
             <ul className="space-y-2">
-              {r.findings.map((f) => (
-                <li key={f.rule_code} className="rounded-md border border-line px-3 py-2 text-ui">
+              {r.findings.map((f, i) => (
+                <li key={`${f.rule_code}-${i}`} className="rounded-md border border-line px-3 py-2 text-ui">
                   <p className="font-medium text-fg">{f.consequence}</p>
                   <p className="text-xs/inherit text-muted">
-                    {f.rule_code} · {f.detail}
+                    {f.severity} · {f.rule_code}
+                    {f.field ? ` · ${f.field}` : ""}
+                    {f.position ? ` · line ${f.position.line}, column ${f.position.column}` : ""}
                   </p>
                 </li>
               ))}

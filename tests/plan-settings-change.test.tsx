@@ -13,6 +13,7 @@ const role = vi.hoisted(() => ({ value: "owner" as string | undefined }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner", null, () => role.value));
 vi.mock("@/lib/api/settings", () => ({ listAddons: vi.fn(), addAddon: vi.fn(), removeAddon: vi.fn(), openBillingPortal: vi.fn(), getSubscription: vi.fn(), previewPlanChange: vi.fn(), changePlan: vi.fn(), cancelPlanChange: vi.fn() }));
 vi.mock("@/lib/api/workspaces", () => ({ startCheckout: vi.fn() }));
+vi.mock("@/lib/api/plans", async () => ({ getPublicPlans: async () => ({ ok: true, data: (await import("./helpers/public-plans")).PUBLIC_PLANS, wallet: null }) }));
 import * as settings from "@/lib/api/settings";
 import * as workspaces from "@/lib/api/workspaces";
 import { PlanSettings } from "@/components/settings/PlanSettings";

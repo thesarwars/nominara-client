@@ -4,6 +4,8 @@
  */
 export const qk = {
   me: () => ["me"] as const,
+  /** STORY-103 AC8: global, not workspace data (the same body for everyone); a switch resets it with the rest, harmlessly. */
+  publicPlans: () => ["public-plans"] as const,
   workspaces: () => ["workspaces"] as const,
   ws: (ws: string) => ["ws", ws] as const,
   workspace: (ws: string) => ["ws", ws, "workspace"] as const,
@@ -18,8 +20,12 @@ export const qk = {
   notifications: (ws: string) => ["ws", ws, "notifications"] as const,
   notificationPreferences: (ws: string) => ["ws", ws, "notification-preferences"] as const,
   projects: (ws: string) => ["ws", ws, "projects"] as const,
+  /** STORY-085 AC3: the command bar's bounded entity index. Fetched once per session; see lib/command/entity-index.ts for what invalidates it. */
+  commandEntities: (ws: string) => ["ws", ws, "command-entities"] as const,
   toolRuns: (ws: string, f?: object) => (f ? (["ws", ws, "tool-runs", f] as const) : (["ws", ws, "tool-runs"] as const)),
   toolRun: (ws: string, id: string) => ["ws", ws, "tool-run", id] as const,
+  /** A stored comparison read back from its two runs (free). */
+  compareRun: (ws: string, base: string, compare: string) => ["ws", ws, "tool-run", "compare", base, compare] as const,
   /** STORY-079: the free paired estimate for a Visibility Scan (price, engines, wallet). */
   promptResearchEstimate: (ws: string, mode: "keep" | "run", count: number) => ["ws", ws, "tool-prompt-research-estimate", mode, count] as const,
   /** STORY-082: the free paired estimate for a full AUX audit, by requested page count (null = the plan's maximum). */
@@ -70,6 +76,7 @@ export const STALE = {
   growthMap: 120_000,
   summary: 60_000,
   session: 300_000,
+  publicPlans: 300_000, // STORY-103: GET /v1/public/plans is `Cache-Control: public, max-age=300`
   tasks: 0, // the task list is kept current by realtime event invalidation, never by age
   wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
   engineStatus: 30_000, // STORY-031: the API's own `Cache-Control: private, max-age=30`; engine.degraded re-reads it sooner

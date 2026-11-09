@@ -75,7 +75,7 @@ describe("command bar grammar (FR-CMD-02/04/05)", () => {
     deepScanPrice: 500,
   };
   it("resolves navigation and actions locally, with the mutating action marked", () => {
-    const r = resolveLocal("scan hubspot", ctx);
+    const r = resolveLocal("run deep scan on hubspot", ctx);
     expect(r.resolved).toBe(true);
     expect(r.actions[0]?.mutating?.credits).toBe(500);
   });

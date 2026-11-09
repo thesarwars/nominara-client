@@ -8,6 +8,7 @@ import { unwrap } from "@/lib/api/errors";
 import type { DailyLookups, ScanAggregate, ScanEngineResult, ToolRunDetail } from "@/lib/api/pending";
 import { estimateVisibilityScan, getToolRun } from "@/lib/api/tools";
 import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
+import { useProjectPrefill, useSeeded } from "@/lib/command/prefill";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
@@ -30,9 +31,10 @@ const hints = (raw: string) => raw.split(/[,\n]/).map((x) => x.trim()).filter(Bo
 /** Visibility Scan — /tools/visibility-scan (FR-SCAN-01a…j): one question, asked once, streamed per engine. */
 export function VisibilityScan() {
   const qc = useQueryClient();
-  const { ws, wallet, ents } = useShell();
+  const { ws, wallet, ents, projects } = useShell();
+  const prefill = useProjectPrefill(projects?.data);
   const tz = useWorkspaceTimezone();
-  const [brand, setBrand] = useState("");
+  const [brand, setBrand] = useSeeded(prefill.name);
   const [url, setUrl] = useState("");
   const [query, setQuery] = useState("");
   const [competitors, setCompetitors] = useState("");

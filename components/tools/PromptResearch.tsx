@@ -10,6 +10,7 @@ import { discoverPrompts, estimatePromptResearch, getToolRun, keepPrompts, start
 import { priceLabel } from "@/lib/credits/schedule";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
+import { useProjectPrefill, useSeeded } from "@/lib/command/prefill";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { qk } from "@/lib/query/keys";
 import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
@@ -35,9 +36,10 @@ const asProblem = (e: Error): Problem => (e instanceof ApiError ? e.problem : { 
 export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
   const qc = useQueryClient();
   const { ws, wallet, projects } = useShell();
+  const prefill = useProjectPrefill(projects?.data);
   const sink = useWalletSink(ws);
   const tz = useWorkspaceTimezone();
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useSeeded(prefill.name);
   const [brand, setBrand] = useState("");
   const [disc, setDisc] = useState<Discovered | null>(null);
   const [picked, setPicked] = useState<number[]>([]);

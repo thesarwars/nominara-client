@@ -10,6 +10,7 @@ import { METRIC_COPY } from "@/lib/copy/metrics";
 import { priceLabel } from "@/lib/credits/schedule";
 import { qk } from "@/lib/query/keys";
 import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
+import { useProjectPrefill, useSeeded } from "@/lib/command/prefill";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -59,10 +60,11 @@ function RateLimited({ problem, mode }: { problem: Problem; mode: Mode }) {
  */
 export function AuxAuditTool({ pollMs = 2000 }: { pollMs?: number }) {
   const qc = useQueryClient();
-  const { ws } = useShell();
+  const { ws, projects } = useShell();
+  const prefill = useProjectPrefill(projects?.data);
   const sink = useWalletSink(ws);
   const tz = useWorkspaceTimezone();
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useSeeded(prefill.site);
   const [pagesText, setPagesText] = useState("");
   const [accepted, setAccepted] = useState<AuxAuditToolAccepted | null>(null);
   const keys = useRef(new Map<string, string>());

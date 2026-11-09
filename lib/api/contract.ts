@@ -18,6 +18,8 @@ type DataOf<Op> = Success<Op> extends { data: infer D } ? D : never;
 type BodyOf<Op> = Op extends { requestBody?: { content: { "application/json": infer B } } } ? B : never;
 
 export type Entitlements = DataOf<paths["/v1/billing/entitlements"]["get"]>;
+/** GET /v1/public/plans: live, published entitlement values per plan (STORY-103). Public; no session needed. */
+export type PublicPlans = DataOf<paths["/v1/public/plans"]["get"]>;
 export type Wallet = DataOf<paths["/v1/billing/wallet"]["get"]>;
 export type WorkspaceList = DataOf<paths["/v1/workspaces"]["get"]>;
 export type Workspace = DataOf<paths["/v1/workspaces"]["post"]>;
@@ -69,6 +71,12 @@ export type CompetitorFinderAccepted = DataOf<paths["/v1/tools/competitor-finder
 /** STORY-082 — AUX Audit tool: accepted (202, already `completed` for a cached site-files answer) and the free paired estimate. */
 export type AuxAuditToolAccepted = DataOf<paths["/v1/tools/aux-audit"]["post"]>;
 export type AuxAuditToolEstimate = DataOf<paths["/v1/tools/aux-audit/estimate"]["get"]>;
+/** STORY-084 — Compare Runs: a free read of two stored runs (POST, decision 79) and the runs one run can be compared with (the pair index). */
+export type CompareRunsResult = DataOf<paths["/v1/tools/compare-runs"]["post"]>;
+export type ComparableRuns = DataOf<paths["/v1/tools/runs/{id}/comparable"]["get"]>;
+/** STORY-083 — Schema Builder Save (decision 78a): findings only, never the pasted markup. */
+export type SchemaBuilderBody = BodyOf<paths["/v1/tools/schema-builder"]["post"]>;
+export type SchemaBuilderSaved = DataOf<paths["/v1/tools/schema-builder"]["post"]>;
 export type ConvertToolRunBody = BodyOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type ConvertToolRunResult = DataOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;
@@ -267,6 +275,14 @@ export type UpdateTaskBody = BodyOf<paths["/v1/tasks/{id}"]["patch"]>;
 export type TaskCompletion = DataOf<paths["/v1/tasks/{id}/complete"]["post"]>;
 export type ServedTaskEvent = DataOf<paths["/v1/tasks/{id}/events"]["get"]>[number];
 export type CommandParse = DataOf<paths["/v1/command/parse"]["post"]>;
+/** A served intent: everything a parse can resolve to except the absence of one. */
+export type CommandIntent = Exclude<CommandParse["intent"], "unresolved">;
+/** One action of a parse, personalised for the caller: `disabled_reason` and `credit_estimate` are the caller's own. */
+export type CommandParseAction = CommandParse["actions"][number];
+/** STORY-085 AC3: GET /v1/command/entities, the bounded, prefetched entity index. */
+export type CommandEntityIndex = DataOf<paths["/v1/command/entities"]["get"]>;
+export type CommandExecuteBody = BodyOf<paths["/v1/command/execute"]["post"]>;
+export type CommandExecuted = DataOf<paths["/v1/command/execute"]["post"]>;
 
 /** Checkpoint 3 (fe-4a): billing settings, goals and rendering quality, now served. */
 export type AutoTopup = DataOf<paths["/v1/billing/wallet/auto-topup"]["put"]>;

@@ -14,8 +14,8 @@ const TOOLS = {
   "prompt-research": { title: "Prompt Research", C: PromptResearch, route: null },
   "competitor-finder": { title: "Competitor Finder", C: CompetitorFinder, route: null },
   "aux-audit": { title: "AUX Audit", C: AuxAuditTool, route: null },
-  "schema-builder": { title: "Schema Builder", C: SchemaBuilder, route: ["POST", "/v1/tools/schema-builder"] },
-  "compare-runs": { title: "Compare Runs", C: CompareRuns, route: ["POST", "/v1/tools/compare-runs"] },
+  "schema-builder": { title: "Schema Builder", C: SchemaBuilder, route: null },
+  "compare-runs": { title: "Compare Runs", C: CompareRuns, route: null },
 } as const;
 
 export async function generateMetadata({ params }: { params: Promise<{ tool: string }> }) {

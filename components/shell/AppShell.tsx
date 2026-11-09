@@ -13,10 +13,13 @@ import { CommandBar } from "./CommandBar";
 import { RealtimeBridge } from "./RealtimeBridge";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
+import { usePlanHint } from "@/lib/plans/use-plan-hint";
 import { useShell } from "./useShell";
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { me, ws } = useShell();
+  const { me, ws, ents } = useShell();
+  // Decision 78(b): the plan key alone, for /pricing to mark the current plan. No API request is made from there.
+  usePlanHint(ents.data?.plan_key);
   const collapsed = useWorkspaceStore((s) => s.sidebarCollapsed);
   const cmd = useCommandBar((s) => s.open);
   const setCmd = useCommandBar((s) => s.setOpen);
