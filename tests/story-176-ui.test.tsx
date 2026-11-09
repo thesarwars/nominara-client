@@ -6,6 +6,7 @@ import { mount, ok } from "./helpers/story-095";
 
 // STORY-176 client (decisions 91, 93): whole-number percentiles, the workspace band "20+", top source domains in order with no weight, and engines: null as a plain empty state.
 const api = vi.hoisted(() => ({ bench: vi.fn(), list: vi.fn(), confirm: vi.fn() }));
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 vi.mock("@/lib/api/projects", () => ({ getProjectBenchmark: (...a: unknown[]) => api.bench(...a), confirmDiscovery: (...a: unknown[]) => api.confirm(...a), getDiscovery: async () => ({ ok: true, data: { fields: {}, low_confidence_fields: [] }, wallet: null }) }));
 vi.mock("@/lib/api/categories", () => ({ listBusinessCategories: (...a: unknown[]) => api.list(...a) }));
 
