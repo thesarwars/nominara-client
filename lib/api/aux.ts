@@ -1,9 +1,9 @@
 "use server";
 
-import type { ApiResult, AuxAuditPreview, AuxAuditTriggered, DomainVerification, UpdateAuxFindingBody, VerificationMethod, VerificationState } from "./contract";
+import type { ApiResult, AuxAuditPreview, ServedTask, AuxAuditTriggered, DomainVerification, UpdateAuxFindingBody, VerificationMethod, VerificationState } from "./contract";
 import type { AuxAuditView, AuxFindingView, Task } from "./pending";
-import { routeServed } from "./availability";
-import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
+import { taskFromServed } from "./task-model";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 /** The most recent audit: the API's `?limit=1` list. */
 export async function getLatestAudit(projectId: string): Promise<ApiResult<AuxAuditView[]>> {
@@ -20,8 +20,10 @@ export async function updateFinding(findingId: string, body: { status: "acknowle
   return settle((await client()).PATCH("/v1/aux-findings/{id}", { ...params({ id: findingId }), body: wire }));
 }
 
+/** POST /v1/aux-findings/{id}/create-task (task:create). Idempotent on the key; a finding that already has a task is a 409 `conflict`. */
 export async function createFindingTask(findingId: string): Promise<ApiResult<Task>> {
-  return routeServed.findingTask ? pending<Task>("POST", `/aux-findings/${findingId}/create-task`, {}, { "Idempotency-Key": idempotencyKey("finding-task") }) : notAvailableYet("Creating a task from a finding");
+  const r = await settle<ServedTask>((await client()).POST("/v1/aux-findings/{id}/create-task", { ...params({ id: findingId }), body: {}, headers: { "Idempotency-Key": idempotencyKey("finding-task") } }));
+  return r.ok ? { ...r, data: taskFromServed(r.data) } : r;
 }
 
 const MANUAL_AUDIT_BODY = { scope: "key_pages" as const, target_urls: [] as string[] };

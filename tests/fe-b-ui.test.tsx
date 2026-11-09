@@ -63,12 +63,12 @@ describe("FE-B aux on the served shape", () => {
     expect(within(row).queryByText(/copy patch/i)).toBeNull();
   });
 
-  it("FE-B-UI-3: creating a task from a finding is disabled and says why while the route is unserved", async () => {
+  it("FE-B-UI-3: creating a task from a finding is enabled and has no not-available-yet label now the route is served", async () => {
     wrap(<AuxSection />);
     const row = (await screen.findByText("Main-content ratio low")).closest("li")!;
     const create = within(row).getByRole("button", { name: /create task/i }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
-    expect(create.textContent).toMatch(/not available yet/i);
+    expect(create.disabled).toBe(false);
+    expect(create.textContent).not.toMatch(/not available yet/i);
   });
 });
 

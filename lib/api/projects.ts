@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
+import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
 import type { Fingerprint } from "./pending";
 
 import { routeServed } from "./availability";
@@ -49,4 +49,12 @@ export async function getRenderingQuality(projectId: string): Promise<ApiResult<
 /** Undocumented endpoint (see pending.ts). A failure is non-blocking by design (FR-ONB-04). */
 export async function fingerprintUrl(url: string): Promise<ApiResult<Fingerprint>> {
   return routeServed.urlFingerprint ? pending<Fingerprint>("POST", "/projects/fingerprint", { root_url: url }) : notAvailableYet("URL suggestions");
+}
+
+/**
+ * PUT /v1/projects/{id}/engines (project:update): per-engine overrides only. An engine that is not listed is left as it was, so the caller
+ * sends just what the operator changed. There is no GET for the current overrides; the answer is the effective set after the write.
+ */
+export async function updateProjectEngines(projectId: string, engines: ProjectEngineOverride[]): Promise<ApiResult<ProjectEngines>> {
+  return settle((await client()).PUT("/v1/projects/{id}/engines", { ...params({ id: projectId }), body: { engines } }));
 }

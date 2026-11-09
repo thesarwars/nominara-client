@@ -371,3 +371,16 @@ export const GSC_COPY = {
   },
   noConnectionId: "The API does not return the connection id for a project yet, so this cannot be sent.",
 } as const;
+
+/** Per-project engine settings (PUT /v1/projects/{id}/engines). The API serves no read of the current overrides, so none is shown before a save. */
+export const ENGINE_COPY = {
+  notShown: "The current setting is shown after you save. Engines you leave as is are not changed; a disabled engine stops being captured, and a weight changes how much that engine counts in the blended score.",
+  weightRange: "weight must be above 0 and at most 5.",
+  samplesRange: "samples must be a whole number from 1 to 5.",
+} as const;
+
+/** Deleting a workspace (decision 83a): billing ends at the close of the paid period, with no refund. */
+export const WORKSPACE_DELETE_COPY = {
+  billing: "Billing ends at the close of the current paid period, with no refund for the time left in it.",
+  grace: "Everything is removed after a 30-day grace period unless support is contacted before then.",
+} as const;

@@ -63,10 +63,12 @@ describe("FE-B aux: GET aux-audits, GET aux-findings, PATCH aux-findings/{id}", 
     expect(r).toMatchObject({ ok: false, status: 403, error: { code: "forbidden" } });
   });
 
-  it("FE-B-AUX-5: the aux route the API still does not serve (finding create-task) makes no request and says not-available-yet", async () => {
+  it("FE-B-AUX-5: finding create-task (served since batch 6) is the typed POST with an Idempotency-Key", async () => {
     const { createFindingTask } = await import("@/lib/api/aux");
-    expect(await createFindingTask("f1")).toMatchObject({ ok: false, status: 404, error: { details: { reason: "not_available_yet" } } });
-    expect(seen).toEqual([]);
+    reply = { status: 201, body: { data: { id: "t1", short_ref: "A-1", project_id: "p1", goal_id: null, title: "T", description: "", kind: "technical", origin: "auto", status: "todo", severity: null, source: "aux", rule_code: "AX", priority: 0, impact_score: 1, effort: null, assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, created_at: "x", updated_at: "x" }, meta } };
+    expect(await createFindingTask("f1")).toMatchObject({ ok: true, data: { task_id: "t1" } });
+    expect(last()).toMatchObject({ method: "POST", path: "/v1/aux-findings/f1/create-task" });
+    expect(last().headers.get("idempotency-key")).toMatch(/^finding-task-/);
   });
 
   it("FE-B-AUX-6: the manual re-audit is the typed POST, echoes the previewed figure, and previews without charging (decision 39)", async () => {

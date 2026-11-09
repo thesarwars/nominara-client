@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeAdmin, AgencyThemeBody, ThemeAssetUploaded, ThemeAssetUploadBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeAdmin, AgencyThemeBody, ThemeAssetUploaded, ThemeAssetUploadBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDeleted, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -17,9 +17,12 @@ export async function updateWorkspace(id: string, body: { name?: string; timezon
   return settle((await client()).PATCH("/v1/workspaces/{id}", { ...params({ id }), body, ...(etag ? { headers: { "If-Match": etag } } : {}) }));
 }
 
-/** One-way: typed confirmation, then a 30-day grace period (FR-SET-01). */
-export async function deleteWorkspace(id: string, confirmSlug: string): Promise<ApiResult<WorkspaceDetail>> {
-  return pending<WorkspaceDetail>("DELETE", `/workspaces/${id}`, { confirm_slug: confirmSlug });
+/**
+ * One-way: typed confirmation, then a 30-day grace period (FR-SET-01). Owner only, fresh step-up (401 step_up_required, details.methods).
+ * 202: the Stripe subscription is set to cancel at period end by a job after commit; no refund (decision 83a).
+ */
+export async function deleteWorkspace(id: string, confirmSlug: string): Promise<ApiResult<WorkspaceDeleted>> {
+  return settle((await client()).DELETE("/v1/workspaces/{id}", { ...params({ id }), body: { confirm_slug: confirmSlug } }));
 }
 
 /**

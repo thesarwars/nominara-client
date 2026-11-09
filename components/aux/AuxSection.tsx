@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { AuxAuditView as AuxAudit, AuxCategory, AuxFindingView as AuxFinding } from "@/lib/api/pending";
-import { routeServed } from "@/lib/api/availability";
 import { createFindingTask, getLatestAudit, listFindings, previewAudit, startAudit, updateFinding } from "@/lib/api/aux";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { getRenderingQuality } from "@/lib/api/projects";
@@ -282,7 +281,7 @@ export function AuxSection() {
             Findings <span className="font-normal text-muted">· ordered by {byImpact ? "impact" : "severity"}</span>
           </h2>
           {untasked.length > 0 && (
-            <Button size="sm" variant="primary" onClick={() => bulk.mutate(untasked)} disabled={bulk.isPending || !routeServed.findingTask} title={routeServed.findingTask ? undefined : "Creating tasks from findings isn’t available yet."}>
+            <Button size="sm" variant="primary" onClick={() => bulk.mutate(untasked)} disabled={bulk.isPending}>
               Create tasks from all {untasked.length} open finding{untasked.length === 1 ? "" : "s"}
             </Button>
           )}
@@ -364,8 +363,8 @@ export function AuxSection() {
                           Task <Icon name="arrowRight" size={12} />
                         </Link>
                       ) : (
-                        <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => task.mutate(f)} disabled={task.isPending || !routeServed.findingTask} title={routeServed.findingTask ? undefined : "Creating tasks from findings isn’t available yet."}>
-                          <Icon name="plus" size={12} /> {routeServed.findingTask ? "Create task" : "Create task — not available yet"}
+                        <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => task.mutate(f)} disabled={task.isPending}>
+                          <Icon name="plus" size={12} /> Create task
                         </Button>
                       )}
                       {(suppresses.get(f.rule_code) ?? []).length > 0 && (

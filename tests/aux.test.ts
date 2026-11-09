@@ -63,7 +63,8 @@ describe("AUX Health (page-inventory §10)", () => {
 
     const t = await call("POST", `/v1/aux-findings/${findings.find((x: { status: string; task_id: string | null; finding_id: string }) => x.status === "open" && !x.task_id && x.finding_id !== f.finding_id).finding_id}/create-task`, cookie, {});
     expect(t.res.status).toBe(201);
-    expect(t.json.data.source.type).toBe("aux_finding");
+    // The served task shape (contract ServedTask): `source` is the kind string, not the demo's rich object.
+    expect(t.json.data).toMatchObject({ source: "aux", origin: "auto", status: "todo" });
 
     await call("POST", `/v1/projects/${zen.id}/domain-verification`, cookie, { method: "dns_txt" });
     const first = (await call("POST", `/v1/projects/${zen.id}/domain-verification/check`, cookie, { method: "dns_txt" })).json.data;

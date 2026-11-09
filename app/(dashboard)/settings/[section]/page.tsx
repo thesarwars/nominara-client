@@ -11,10 +11,10 @@ import { SettingsShell } from "@/components/settings/SettingsShell";
 import { TeamSettings } from "@/components/settings/TeamSettings";
 import { TrustSettings } from "@/components/settings/TrustSettings";
 import { WhitelabelSettings } from "@/components/settings/WhitelabelSettings";
-import { WorkspaceSettings } from "@/components/settings/WorkspaceSettings";
+import { WorkspacePanel } from "@/components/settings/WorkspacePanel";
 
 const PANELS = {
-  workspace: WorkspaceSettings,
+  workspace: WorkspacePanel,
   team: TeamSettings,
   security: SecuritySettings,
   preferences: PersonaSettings,
