@@ -27,10 +27,12 @@ test("STORY-189 (91, 93): changing a project's category says when it takes effec
   await panel.getByRole("button", { name: "Change category" }).click({ timeout: 60_000 });
   await expect(panel.getByText(/next nightly update/)).toBeVisible();
   await expect(panel.getByText(/at most once in 7 days/)).toBeVisible();
-  await panel.getByRole("searchbox", { name: "Search categories" }).fill("analytics");
-  await panel.getByRole("radio", { name: /Analytics software/ }).check();
+  // The demo server keeps its state between runs: choose whichever of two categories the project does not hold yet.
+  await panel.getByRole("searchbox", { name: "Search categories" }).fill("software");
+  const target = (await panel.getByRole("radio", { name: /Analytics software/ }).isChecked()) ? /Accounting software/ : /Analytics software/;
+  await panel.getByRole("radio", { name: target }).check();
   await panel.getByRole("button", { name: /Save category/ }).click();
-  await expect(panel.getByText("Analytics software")).toBeVisible();
+  await expect(panel.getByText(target)).toBeVisible();
 });
 
 test("STORY-195 (87) and STORY-189: onboarding suggests a category as a suggestion, accepts nothing silently, and an unreachable site never blocks", async ({ page }) => {

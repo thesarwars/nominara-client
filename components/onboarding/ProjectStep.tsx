@@ -230,12 +230,12 @@ function Suggestions({ fp, category, onCategory, verticals, onVerticals, categor
   return (
     <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3 text-ui">
       <p className="text-ui font-semibold text-fg">{FINGERPRINT_COPY.heading}</p>
-      <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.note}</p>
+      <p className="text-xs/inherit text-fg-2">{FINGERPRINT_COPY.note}</p>
       {nothing && <p className="text-fg-2">{FINGERPRINT_COPY.nothing}</p>}
       {fp.category ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-fg-2">
-            Suggested category: <span className="font-medium text-fg">{categoryName(fp.category.value)}</span> <span className="tnum text-xs/inherit text-muted">{Math.round(fp.category.confidence * 100)}%</span>
+            Suggested category: <span className="font-medium text-fg">{categoryName(fp.category.value)}</span> <span className="tnum text-xs/inherit text-fg-2">{Math.round(fp.category.confidence * 100)}%</span>
           </span>
           <Button size="sm" aria-pressed={category === fp.category.value} onClick={() => onCategory(category === fp.category!.value ? null : fp.category!.value)}>
             {category === fp.category.value ? <Icon name="check" size={13} /> : null} Use this category
@@ -257,8 +257,8 @@ function Suggestions({ fp, category, onCategory, verticals, onVerticals, categor
       )}
       {fp.platform && (
         <p className="text-fg-2">
-          Detected platform: <span className="font-medium text-fg">{PLATFORM_LABEL[fp.platform.value]}</span> <span className="tnum text-xs/inherit text-muted">{Math.round(fp.platform.confidence * 100)}%</span> ·{" "}
-          <span className="text-muted">{FINGERPRINT_COPY.platformLater}</span>
+          Detected platform: <span className="font-medium text-fg">{PLATFORM_LABEL[fp.platform.value]}</span> <span className="tnum text-xs/inherit text-fg-2">{Math.round(fp.platform.confidence * 100)}%</span> ·{" "}
+          <span className="text-fg-2">{FINGERPRINT_COPY.platformLater}</span>
         </p>
       )}
     </div>
