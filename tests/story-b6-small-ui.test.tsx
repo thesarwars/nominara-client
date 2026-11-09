@@ -14,7 +14,7 @@ vi.mock("@/components/shell/useShell", () => ({
 }));
 vi.mock("@/lib/session", async (orig) => ({ ...(await orig<object>()), useWorkspaces: () => ({ data: [{ workspace_id: "w1", role: "owner" }] }) }));
 vi.mock("@/lib/api/settings", () => ({ getWorkspace: vi.fn(), updateWorkspace: vi.fn(), deleteWorkspace: vi.fn() }));
-vi.mock("@/lib/api/projects", () => ({ updateProjectEngines: vi.fn(), listProjects: vi.fn() }));
+vi.mock("@/lib/api/projects", () => ({ updateProjectEngines: vi.fn(), getProjectEngines: vi.fn(), listProjects: vi.fn() }));
 vi.mock("@/lib/api/engines", () => ({ getEngineStatus: vi.fn() }));
 vi.mock("@/components/settings/StepUpDialog", () => ({ StepUpDialog: (p: { open: boolean; onVerified: () => void }) => (p.open ? <button onClick={p.onVerified}>verify step-up</button> : null) }));
 import * as engines from "@/lib/api/engines";
@@ -58,12 +58,64 @@ describe("STORY-083a delete workspace", () => {
 
 describe("project engine settings", () => {
   const catalog = { ok: true, status: 200, wallet: null, data: { engines: [{ engine_key: "gemini", status: "active" }, { engine_key: "claude", status: "active" }], generated_at: "x" } } as never;
+  const served = (over: Record<string, unknown> = {}) =>
+    ({
+      ok: true,
+      status: 200,
+      wallet: null,
+      data: {
+        project_id: "p1",
+        overrides: [{ engine_key: "claude", enabled: false, weight: 2, sample_count: 3 }],
+        engines: [
+          { engine_key: "gemini", display_name: "Gemini", enabled: true, weight: 1, sample_count: 1 },
+          { engine_key: "claude", display_name: "Claude", enabled: false, weight: 2, sample_count: 3 },
+        ],
+        ...over,
+      },
+    }) as never;
+  const expand = async () => userEvent.click(await screen.findByRole("button", { name: /show engines for acme/i }));
 
-  it("STORY-B6-ENGINES: only the changed engine is sent, the answer's effective state is shown, and the current setting is not invented before a save", async () => {
+  it("STORY-B6-ENGINES: each project's engine list is collapsed by default and the toggle expands it", async () => {
     vi.mocked(engines.getEngineStatus).mockResolvedValue(catalog);
+    vi.mocked(projects.getProjectEngines).mockResolvedValue(served());
+    wrap(<EngineSettings />);
+    const toggle = await screen.findByRole("button", { name: /show engines for acme/i });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByLabelText(/gemini.*status/i)).toBeNull();
+    await userEvent.click(toggle);
+    expect(screen.getByRole("button", { name: /hide engines for acme/i }).getAttribute("aria-expanded")).toBe("true");
+    expect(await screen.findByLabelText(/gemini.*status/i)).toBeTruthy();
+  });
+
+  it("STORY-B6-ENGINES: the saved overrides and the effective set are shown before any save, and the old 'shown after you save' sentence is gone", async () => {
+    vi.mocked(engines.getEngineStatus).mockResolvedValue(catalog);
+    vi.mocked(projects.getProjectEngines).mockResolvedValue(served());
+    wrap(<EngineSettings />);
+    await expand();
+    const list = await screen.findByRole("list", { name: /effective engines for acme/i });
+    expect(within(list).getByText(/claude: off, weight 2, 3 samples/i)).toBeTruthy();
+    expect(within(list).getByText(/gemini: on, weight 1, 1 sample\b/i)).toBeTruthy();
+    expect(within(list).getByText(/claude.*saved override/i)).toBeTruthy();
+    expect(within(list).getByText(/gemini.*default/i)).toBeTruthy();
+    expect(screen.queryByText(/shown after you save/i)).toBeNull();
+    expect(projects.getProjectEngines).toHaveBeenCalledWith("p1");
+  });
+
+  it("STORY-B6-ENGINES: a failed read is an error with retry, not a blank list", async () => {
+    vi.mocked(engines.getEngineStatus).mockResolvedValue(catalog);
+    vi.mocked(projects.getProjectEngines).mockResolvedValueOnce(fail(503, "degraded") as never).mockResolvedValueOnce(served());
+    wrap(<EngineSettings />);
+    await expand();
+    await userEvent.click(await screen.findByRole("button", { name: /retry/i }));
+    expect(await screen.findByRole("list", { name: /effective engines for acme/i })).toBeTruthy();
+  });
+
+  it("STORY-B6-ENGINES: only the changed engine is sent and the answer's effective state is shown", async () => {
+    vi.mocked(engines.getEngineStatus).mockResolvedValue(catalog);
+    vi.mocked(projects.getProjectEngines).mockResolvedValue(served());
     vi.mocked(projects.updateProjectEngines).mockResolvedValue({ ok: true, status: 200, wallet: null, data: { project_id: "p1", engines: [{ engine_key: "gemini", display_name: "Gemini", enabled: false, weight: 1, sample_count: 1 }, { engine_key: "claude", display_name: "Claude", enabled: true, weight: 1, sample_count: 1 }] } } as never);
     wrap(<EngineSettings />);
-    expect(await screen.findByText(/current setting is shown after you save/i)).toBeTruthy();
+    await expand();
     await userEvent.selectOptions(await screen.findByLabelText(/gemini.*status/i), "off");
     await userEvent.click(screen.getByRole("button", { name: /save engines for acme/i }));
     await waitFor(() => expect(projects.updateProjectEngines).toHaveBeenCalledWith("p1", [{ engine_key: "gemini", enabled: false }]));
@@ -72,8 +124,10 @@ describe("project engine settings", () => {
 
   it("STORY-B6-ENGINES: saving with nothing changed is disabled, and a refusal is shown with its reason", async () => {
     vi.mocked(engines.getEngineStatus).mockResolvedValue(catalog);
+    vi.mocked(projects.getProjectEngines).mockResolvedValue(served());
     vi.mocked(projects.updateProjectEngines).mockResolvedValue(fail(400, "unsupported_engine") as never);
     wrap(<EngineSettings />);
+    await expand();
     const save = await screen.findByRole("button", { name: /save engines for acme/i });
     expect((save as HTMLButtonElement).disabled).toBe(true);
     await userEvent.selectOptions(screen.getByLabelText(/claude.*status/i), "on");

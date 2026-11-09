@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
+import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEnginesRead, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
 import type { Fingerprint } from "./pending";
 
 import { routeServed } from "./availability";
@@ -51,9 +51,14 @@ export async function fingerprintUrl(url: string): Promise<ApiResult<Fingerprint
   return routeServed.urlFingerprint ? pending<Fingerprint>("POST", "/projects/fingerprint", { root_url: url }) : notAvailableYet("URL suggestions");
 }
 
+/** GET /v1/projects/{id}/engines (project:read): the saved overrides and the effective set (overrides applied over the defaults). */
+export async function getProjectEngines(projectId: string): Promise<ApiResult<ProjectEnginesRead>> {
+  return settle((await client()).GET("/v1/projects/{id}/engines", params({ id: projectId })));
+}
+
 /**
  * PUT /v1/projects/{id}/engines (project:update): per-engine overrides only. An engine that is not listed is left as it was, so the caller
- * sends just what the operator changed. There is no GET for the current overrides; the answer is the effective set after the write.
+ * sends just what the operator changed. The answer is the effective set after the write; GET reads it back.
  */
 export async function updateProjectEngines(projectId: string, engines: ProjectEngineOverride[]): Promise<ApiResult<ProjectEngines>> {
   return settle((await client()).PUT("/v1/projects/{id}/engines", { ...params({ id: projectId }), body: { engines } }));

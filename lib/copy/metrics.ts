@@ -383,9 +383,11 @@ export const GSC_COPY = {
   },
 } as const;
 
-/** Per-project engine settings (PUT /v1/projects/{id}/engines). The API serves no read of the current overrides, so none is shown before a save. */
+/** Per-project engine settings (PUT /v1/projects/{id}/engines). The saved overrides and the effective set are read back before any save. */
 export const ENGINE_COPY = {
-  notShown: "The current setting is shown after you save. Engines you leave as is are not changed; a disabled engine stops being captured, and a weight changes how much that engine counts in the blended score.",
+  notShown: "Engines you leave as is are not changed; a disabled engine stops being captured, and a weight changes how much that engine counts in the blended score.",
+  savedOverride: "saved override",
+  isDefault: "default",
   weightRange: "weight must be above 0 and at most 5.",
   samplesRange: "samples must be a whole number from 1 to 5.",
 } as const;

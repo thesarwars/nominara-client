@@ -29,6 +29,7 @@ export type ActionItem = DataOf<paths["/v1/workspaces/{id}/action-items"]["get"]
 export type ActionItemPrimaryAction = ActionItem["primary_action"];
 export type ProjectList = DataOf<paths["/v1/projects"]["get"]>;
 export type ProjectListItem = ProjectList[number];
+export type ProjectEnginesRead = DataOf<paths["/v1/projects/{id}/engines"]["get"]>;
 export type ProjectEngines = DataOf<paths["/v1/projects/{id}/engines"]["put"]>;
 export type ProjectEngineOverride = BodyOf<paths["/v1/projects/{id}/engines"]["put"]>["engines"][number];
 export type CreateProjectBody = BodyOf<paths["/v1/projects"]["post"]>;

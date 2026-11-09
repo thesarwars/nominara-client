@@ -24,6 +24,9 @@ test("STORY-B6-ENGINES: a project's engine change is saved and the effective set
   await page.goto("/settings/workspace");
   const region = page.getByRole("listitem", { name: /^Engines for / }).first();
   await expect(region).toBeVisible({ timeout: 60_000 });
+  await expect(region.getByRole("button", { name: /^show engines for /i })).toHaveAttribute("aria-expanded", "false");
+  await region.getByRole("button", { name: /^show engines for /i }).click();
+  await expect(region.getByRole("list", { name: /^Effective engines for / }).getByText(/: on, weight 1, 1 sample · default/).first()).toBeVisible({ timeout: 20_000 });
   await region.getByLabel(/status$/i).first().selectOption("off");
   await region.getByRole("button", { name: /save engines for/i }).click();
   await expect(page.getByRole("list", { name: /^Effective engines for / }).getByText(/: off, weight 1, 1 sample/).first()).toBeVisible({ timeout: 20_000 });

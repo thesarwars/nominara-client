@@ -32,6 +32,7 @@ export const qk = {
   auxAuditEstimate: (ws: string, pages: number | null) => ["ws", ws, "tool-aux-audit-estimate", pages] as const,
   scanEstimate: (ws: string) => ["ws", ws, "tool-scan-estimate"] as const,
   project: (ws: string, id: string) => ["ws", ws, "project", id] as const,
+  projectEngines: (ws: string, id: string) => ["ws", ws, "project", id, "engines"] as const,
   scorecards: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "scorecards", f] as const) : (["ws", ws, "project", id, "scorecards"] as const)),
   growthMap: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "growth-map", f] as const) : (["ws", ws, "project", id, "growth-map"] as const)),
   geo: (ws: string, id: string) => ["ws", ws, "project", id, "geo"] as const,
