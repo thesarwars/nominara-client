@@ -1,8 +1,8 @@
 /**
  * STORY-097: how an agency's `custom_css` reaches a rendered portal tree. The API stores a sanitised, re-serialised text (design-system
  * `nm-*` selectors, `var(--nm-color-*)` colours); this nests it under one frame's own scope attribute so it can restyle that frame and
- * nothing else on the page. The preview also receives TEXT THE API HAS NOT SANITISED YET (what is typed in the editor), so anything that
- * could end the scope early or reach out is refused here rather than trusted: unbalanced braces, an escape, `<`, `url(`, `@import`.
+ * nothing else on the page. Callers pass ONLY that API-sanitised text (the editor preview shows the saved value, never a typed draft: a
+ * client-side filter cannot make unsanitised CSS safe). The checks below are a cheap backstop on stored text, not a sanitiser.
  */
 export function scopeCustomCss(css: string | null | undefined, scope: string): string | null {
   const text = (css ?? "").trim();

@@ -80,7 +80,25 @@ describe("STORY-097 s3 · the preview is the portal's own tree", () => {
     expect(within(preview).getAllByText(/ChatGPT|Gemini|Perplexity/).length).toBeGreaterThan(0);
   });
 
-  it("pending custom CSS is applied scoped to the preview only", async () => {
+  it("a typed CSS draft is never applied to the preview; only the API-sanitised saved value is, and the editor says to save", async () => {
+    const sheets: string[] = [];
+    class FakeSheet { replaceSync(t: string) { sheets.push(t); } }
+    vi.stubGlobal("CSSStyleSheet", FakeSheet);
+    Object.defineProperty(document, "adoptedStyleSheets", { value: [], writable: true, configurable: true });
+    r.listThemes.mockResolvedValue(ok([theme({ custom_css: ".nm-card { padding: 12px; }" })]));
+    mount();
+    await screen.findByLabelText("Portal preview");
+    await waitFor(() => expect(sheets.some((s) => s.includes(".nm-card"))).toBe(true));
+    expect(screen.queryByText(/save to preview your css/i)).toBeNull();
+    const box = screen.getByLabelText("Custom CSS");
+    await userEvent.clear(box);
+    await userEvent.click(box);
+    await userEvent.paste("/*{*/}body{display:none}/*}*/ body:has(&) *{display:none} .a{background:image-set(\"https://evil.test/x.png\" 1x)}");
+    expect(await screen.findByText(/save to preview your css/i)).toBeInTheDocument();
+    expect(sheets.every((s) => !/display:\s*none|evil\.test|image-set/.test(s))).toBe(true);
+  });
+
+  it("saved custom CSS is applied scoped to the preview only", async () => {
     const sheets: string[] = [];
     class FakeSheet { replaceSync(t: string) { sheets.push(t); } }
     vi.stubGlobal("CSSStyleSheet", FakeSheet);

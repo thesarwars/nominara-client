@@ -8,7 +8,8 @@ import { NextResponse, type NextRequest } from "next/server";
  *
  * Scripts need a per-request nonce (Next applies it to its own scripts during dynamic rendering). Inline style ATTRIBUTES are
  * allowed because the theme is applied as CSS custom properties on the frame; style ELEMENTS still need the nonce, so an
- * agency-supplied stylesheet has no way in.
+ * agency stylesheet cannot arrive as markup. The API-sanitised `custom_css` is applied through a constructable stylesheet (CSSOM, which
+ * `style-src` does not govern), scoped to one frame (components/portal/ThemeStyle.tsx); the editor preview applies only that saved value.
  */
 export default function proxy(req: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");

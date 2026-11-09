@@ -71,6 +71,7 @@ export function WhitelabelSettings() {
   const draft = (base && drafts[base.theme_id]) || {};
   const setDraft = (d: Partial<AgencyThemeAdmin>) => base && setDrafts((m) => ({ ...m, [base.theme_id]: d }));
   const theme = base ? { ...base, ...draft } : null;
+  const cssPending = "custom_css" in draft && (draft.custom_css ?? null) !== (base?.custom_css ?? null);
   const slotKey = (slot: ThemeSlot) => `${base?.theme_id}:${slot}`;
   const setSlotError = (slot: ThemeSlot, message: string | null) => setAssetError((e) => ({ ...e, [slotKey(slot)]: message }));
   // A stored image is shown from the path the API names for it (`GET /v1/themes/{id}/assets/{slot}`, served on this origin with the session cookie);
@@ -227,6 +228,7 @@ export function WhitelabelSettings() {
                 />
                 </label>
                 <span className="mt-1 block text-xs/inherit text-muted">
+                  {cssPending && <strong className="block text-fg-2">Save to preview your CSS. The preview shows only what the API has checked and stored.</strong>}
                   Selectors may name only {DESIGN_SYSTEM_CLASSES.map((c) => `.${c}`).join(", ")}. Colours are {CSS_COLOUR_TOKENS.map((t) => `var(${t})`).join(", ")} only. No url(), @import, content or position: fixed. Anything else is left out and listed after you save.
                 </span>
               </div>
@@ -315,7 +317,7 @@ export function WhitelabelSettings() {
                 </Button>
               </div>
             </form>
-            <ThemePreview theme={{ ...theme, logo_url: previewLogo ?? theme.logo_url }} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} />
+            <ThemePreview theme={{ ...theme, logo_url: previewLogo ?? theme.logo_url, custom_css: base?.custom_css ?? null }} cssPending={cssPending} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} />
           </div>
         )}
       </Section>
