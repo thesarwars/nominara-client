@@ -12,6 +12,8 @@ const LOGO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQV
 async function entitledLink(owner: Page, extraSections: string[] = []): Promise<string> {
   await signInDemo(owner);
   await owner.goto("/settings/whitelabel");
+  // Work on the seeded theme by name, not "whichever is the default now": the brand-theme spec briefly makes another theme the default while this one runs.
+  await owner.getByRole("button", { name: /^Apex default/ }).click();
   await owner.getByLabel("Logo file", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: LOGO });
   // Wait for the success toast itself (exact: the empty slot reads "No logo uploaded"): leaving the page first aborts the upload in flight.
   await expect(owner.getByText("Logo uploaded", { exact: true })).toBeVisible();
@@ -26,6 +28,7 @@ async function entitledLink(owner: Page, extraSections: string[] = []): Promise<
   await owner.goto("/p/hubspot-crm/reports");
   await owner.getByRole("button", { name: "Share link" }).click();
   for (const name of extraSections) await owner.getByRole("checkbox", { name, exact: true }).check();
+  await owner.getByLabel("Theme", { exact: true }).selectOption({ label: "Apex default" }); // pinned: a link on the workspace default follows that default as it changes
   await owner.getByPlaceholder("8+ characters").fill("correct-horse");
   await owner.getByRole("button", { name: "Create link" }).click();
   await expect(owner.getByText("Share link created")).toBeVisible();
