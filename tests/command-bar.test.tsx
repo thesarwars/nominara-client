@@ -41,8 +41,11 @@ const parsed = (intent: string, over: Record<string, unknown> = {}, action: Reco
   }) as never;
 const executedRun = ok({ outcome: "executed", intent: "run_deep_scan", resource: { type: "run", id: "run-9" }, target: null, credits_charged: 500 }) as never;
 
+/** The shell the bar reads: the signed-in user and the active workspace key what it remembers. */
+const shellFor = (ws: string, user: string, projects = [{ id: P1, slug: "hubspot-crm", name: "HubSpot CRM" }]) => ({ me: { data: { user: { user_id: user } } }, ws, projects: { data: projects }, zeroProjectTier: false, projectsMax: 3, ents: { data: ents } });
+
 beforeEach(() => {
-  shell.mockReturnValue({ ws: "ws1", projects: { data: [{ id: P1, slug: "hubspot-crm", name: "HubSpot CRM" }] }, zeroProjectTier: false, projectsMax: 3, ents: { data: ents } });
+  shell.mockReturnValue(shellFor("ws1", "u1"));
   vi.mocked(command.getCommandEntities).mockResolvedValue(ok({ entities: [], limit_per_kind: 200, truncated: none }) as never);
   vi.mocked(tools.parseCommand).mockImplementation(async (text: string) => ok(parsed(text.includes("task") ? "create_task" : "run_deep_scan", text.includes("task") ? { entities: [] } : {}, text.includes("task") ? { required_permission: "task:create", credit_estimate: null } : {})));
   vi.mocked(command.executeCommand).mockResolvedValue(executedRun);
@@ -81,7 +84,7 @@ describe("STORY-089 Bar AC2 · results grouped into actions, navigation and rece
   });
 
   it("with no query, the recent commands are listed under Recent", () => {
-    localStorage.setItem("nominara.cmd.recent", JSON.stringify([{ id: "nav-home", group: "Navigate", label: "Command Center", href: "/" }]));
+    localStorage.setItem("nominara.cmd.recent:u1:ws1", JSON.stringify([{ id: "nav-home", group: "Navigate", label: "Command Center", href: "/" }]));
     bar();
     expect(screen.getByText("Recent")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Command Center" })).toBeInTheDocument();
@@ -350,5 +353,76 @@ describe("STORY-085 scenario 8/12 · no open-ended agent: nothing matched is unr
     expect(screen.getByText("Create a project")).toBeInTheDocument();
     expect(screen.getByText("Create a task")).toBeInTheDocument();
     expect(command.executeCommand).not.toHaveBeenCalled();
+  });
+});
+
+describe("STORY-085 · what the bar remembers belongs to one user in one workspace", () => {
+  const remembered = async () => {
+    const user = userEvent.setup();
+    const { input } = bar();
+    await user.type(input, "settings");
+    await user.keyboard("{Enter}");
+    cleanup();
+    return input;
+  };
+
+  it("a recent action chosen in one workspace is listed there and not in another", async () => {
+    await remembered();
+    bar();
+    expect(screen.getByText("Recent")).toBeInTheDocument();
+    cleanup();
+    shell.mockReturnValue(shellFor("ws2", "u1"));
+    bar();
+    expect(screen.queryByText("Recent")).toBeNull();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+  });
+
+  it("another user on the same browser sees none of it", async () => {
+    await remembered();
+    shell.mockReturnValue(shellFor("ws1", "u2"));
+    bar();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+  });
+
+  it("a remembered action on a project the workspace no longer lists is not shown", () => {
+    localStorage.setItem(
+      "nominara.cmd.recent:u1:ws1",
+      JSON.stringify([
+        { id: "deep-gone", group: "Actions", intent: "run_deep_scan", label: "Run deep scan now — Gone Co", mutating: { kind: "run_deep_scan", projectId: "99999999-9999-4999-8999-999999999999", projectName: "Gone Co", projectSlug: "gone", credits: 500, query: "run deep scan on Gone Co" } },
+        { id: "nav-home", group: "Navigate", label: "Command Center", href: "/" },
+      ]),
+    );
+    bar();
+    expect(screen.queryByText(/Gone Co/)).toBeNull();
+    expect(screen.getByRole("option", { name: "Command Center" })).toBeInTheDocument();
+  });
+
+  it("the old single, unkeyed list is never read", () => {
+    localStorage.setItem("nominara.cmd.recent", JSON.stringify([{ id: "nav-home", group: "Navigate", label: "Command Center", href: "/" }]));
+    bar();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+  });
+});
+
+describe("STORY-085 · create task offers the first four projects and says so", () => {
+  it("with more than four projects, the rest are named as not listed and point at the Action Plan, never silently dropped", async () => {
+    const six = Array.from({ length: 6 }, (_, i) => ({ id: `1000000${i}-1111-4111-8111-111111111111`, slug: `p${i}`, name: `Project ${i}` }));
+    shell.mockReturnValue(shellFor("ws1", "u1", six));
+    const user = userEvent.setup();
+    const { input } = bar();
+    await user.type(input, "create a task to fix schema");
+    expect(screen.getAllByRole("option", { name: /^Create task — Project/ })).toHaveLength(4);
+    const more = screen.getByRole("option", { name: /2 more projects/ });
+    expect(more).toHaveAttribute("aria-disabled", "true");
+    expect(more.textContent).toMatch(/Action Plan/);
+  });
+});
+
+describe("STORY-085 · a screen is sent only the prefill it reads", () => {
+  it("the competitor finder takes a site, so only the project id travels, not the name", async () => {
+    vi.mocked(tools.parseCommand).mockResolvedValue(ok(parsed("run_competitor_finder", {}, { handling: "open_screen", required_permission: "lookup:execute", credit_estimate: null })) as never);
+    vi.mocked(command.executeCommand).mockResolvedValue(ok({ outcome: "open_screen", intent: "run_competitor_finder", resource: null, target: { screen: "tools.competitor_finder", prefill: { project_name: "HubSpot CRM", project_id: P1 } }, credits_charged: 0 }) as never);
+    await choose("find competitors for hubspot");
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/tools/competitor-finder?project_id=${P1}`));
   });
 });

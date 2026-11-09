@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { changeRole, listInvitations, removeMember, revokeInvitation, transferOwnership } from "@/lib/api/settings";
 import { inviteMember, listMembers } from "@/lib/api/workspaces";
+import { usePrefill, useSeeded } from "@/lib/command/prefill";
 import { fmtDate } from "@/lib/format";
 import { TEAM_COPY } from "@/lib/copy/metrics";
 import { minPlanFor } from "@/lib/plans/snapshot";
@@ -54,8 +55,12 @@ export function TeamSettings() {
   const canRemove = useCan("member:remove");
   const canInvite = useCan("member:invite");
   const canTransfer = useCan("workspace:transfer_ownership");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("analyst");
+  const askedRole = usePrefill("role");
+  const [email, setEmail] = useSeeded(usePrefill("email"));
+  // Only a role this screen offers is taken from the prefill; anything else leaves the default.
+  const [roleText, setRoleText] = useSeeded(askedRole && Object.hasOwn(ROLE_HELP, askedRole) ? askedRole : null);
+  const role: Role = Object.hasOwn(ROLE_HELP, roleText) ? (roleText as Role) : "analyst";
+  const setRole = (r: Role) => setRoleText(r);
   const [scope, setScope] = useState<string[]>([]);
   const [transferTo, setTransferTo] = useState("");
   const [transferOpen, setTransferOpen] = useState(false);

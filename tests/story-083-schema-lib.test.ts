@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { build, buildFindings, check, ENTITY_TYPES, faqIssues, type EntityType } from "@/lib/tools/schema";
+import { build, buildFindings, check, ENTITY_TYPES, faqIssues, scriptTag, type EntityType } from "@/lib/tools/schema";
 
 // STORY-083 (decisions 78a, 82): Build and Check are pure and run in the browser; the rules are keyed to the served contract's rule codes.
 const types = Object.keys(ENTITY_TYPES) as EntityType[];
@@ -68,6 +68,29 @@ describe("STORY-083 Schema Builder lib", () => {
     expect(f[0]!.detail).toMatch(/line 3/);
     expect(check('{"a": ')[0]!.position).not.toBeNull();
     expect(() => check("")).not.toThrow();
+  });
+
+  it("STORY-083 scenario 4 (AC4): what Build's Copy writes, pasted into Check, gets the same findings as the bare JSON and no parse finding", () => {
+    for (const t of types) {
+      for (const values of [{}, filled(t), { name: "Acme" }]) {
+        const json = JSON.stringify(build(t, values), null, 2);
+        const pasted = check(scriptTag(json));
+        expect(pasted.map((f) => f.rule_code)).not.toContain("AUX-R-008");
+        expect(pasted).toEqual(check(json));
+      }
+    }
+  });
+
+  it("STORY-083 scenario 7 (AC7): a script tag from a live page is read for its contents, several blocks are judged together, and a broken block is placed in the paste", () => {
+    const org = { "@context": "https://schema.org", "@type": "Organization", name: "Acme", url: "https://a.test", logo: "l", sameAs: ["s"], description: "d" };
+    const page = `<html><head>\n<script async src="x.js"></script>\n<script type='application/ld+json' id="a">${JSON.stringify(org)}</script>\n<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Other"}</script>\n</head></html>`;
+    const f = check(page);
+    expect(f.map((x) => x.rule_code)).toContain("AUX-R-018");
+    expect(f.map((x) => x.rule_code)).not.toContain("AUX-R-008");
+    const broken = check('<p>hi</p>\n<script type="application/ld+json">\n{\n  "name": }\n</script>');
+    expect(broken).toHaveLength(1);
+    expect(broken[0]!.rule_code).toBe("AUX-R-008");
+    expect(broken[0]!.position!.line).toBe(4);
   });
 
   it("STORY-083 scenario 8 (AC8): every finding leads with a rendering consequence, never the rule code or a property name", () => {

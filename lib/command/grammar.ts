@@ -193,6 +193,9 @@ const SCREEN_LABEL: Partial<Record<CommandIntent, string>> = {
   build_report: "Build a report",
 };
 
+/** How many projects the bar offers a task on. */
+const TASK_PROJECTS = 4;
+
 /** A sentence is a question for the server; a name, a section or a short phrase is something the bar can find. Bounds the fuzzy matching. */
 const MAX_FUZZY_WORDS = 6;
 const wordCount = (s: string) => s.split(" ").filter(Boolean).length;
@@ -232,13 +235,22 @@ function fromIntent(m: Match, typed: string, ctx: CommandContext): CommandAction
   if (intent === "create_task") {
     const title = m.slots["title"];
     if (title === undefined) return out;
-    for (const p of ctx.projects.slice(0, 4))
+    for (const p of ctx.projects.slice(0, TASK_PROJECTS))
       out.push({
         id: `task-${p.id}`,
         group: "Actions",
         intent,
         label: `Create task — ${p.name}: ${title}`,
         mutating: { kind: intent, projectId: p.id, projectName: p.name, projectSlug: p.slug, credits: 0, query: `create a task to ${title}` },
+      });
+    // The grammar has no project slot, so only the first few are offered. Say so, rather than leave the rest silently unreachable.
+    if (ctx.projects.length > TASK_PROJECTS)
+      out.push({
+        id: "task-more",
+        group: "Actions",
+        intent,
+        label: `Create task — ${ctx.projects.length - TASK_PROJECTS} more projects are not listed`,
+        disabledReason: "Open that project's Action Plan and add the task there.",
       });
     return out;
   }

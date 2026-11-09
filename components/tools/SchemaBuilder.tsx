@@ -1,17 +1,19 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import type { SchemaBuilderBody, SchemaBuilderSaved } from "@/lib/api/contract";
 import { saveSchemaFindings } from "@/lib/api/tools";
-import { build, buildFindings, check, ENTITY_TYPES, faqIssues, missingRequired, VOCAB_VERSION, type EntityType, type SchemaFinding } from "@/lib/tools/schema";
+import { build, buildFindings, check, ENTITY_TYPES, faqIssues, missingRequired, scriptTag, VOCAB_VERSION, type EntityType, type SchemaFinding } from "@/lib/tools/schema";
 import { useToasts } from "@/components/feedback/toast";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { cx } from "@/components/ui/cx";
+import { qk } from "@/lib/query/keys";
+import { useShell } from "@/components/shell/useShell";
 import { ToolHeader } from "./shared";
 
 const input = "w-full rounded-md border border-line bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
@@ -43,6 +45,8 @@ function FindingList({ findings }: { findings: SchemaFinding[] }) {
 
 /** The explicit Save (decision 78a): sends findings only, free, and says what was and was not kept. */
 function SaveFindings({ body }: { body: SchemaBuilderBody }) {
+  const qc = useQueryClient();
+  const { ws } = useShell();
   const key = useRef<{ body: string; id: string } | null>(null);
   const [saved, setSaved] = useState<{ forBody: string; run: SchemaBuilderSaved } | null>(null);
   const wire = JSON.stringify(body);
@@ -51,7 +55,11 @@ function SaveFindings({ body }: { body: SchemaBuilderBody }) {
       if (key.current?.body !== wire) key.current = { body: wire, id: `schema-${crypto.randomUUID()}` };
       return unwrap(await saveSchemaFindings(body, key.current.id));
     },
-    onSuccess: (run) => setSaved({ forBody: wire, run }),
+    onSuccess: (run) => {
+      setSaved({ forBody: wire, run });
+      // A saved run is on the timeline now; the command bar's index follows the list.
+      void qc.invalidateQueries({ queryKey: qk.toolRuns(ws ?? "") });
+    },
   });
   const tooMany = body.findings.length > MAX_SAVED_FINDINGS;
   const run = saved?.forBody === wire ? saved.run : null;
@@ -95,7 +103,7 @@ export function SchemaBuilder() {
   const faq = type === "FAQPage" ? faqIssues(values.mainEntity ?? "") : null;
 
   const copy = () =>
-    navigator.clipboard?.writeText(`<script type="application/ld+json">\n${json}\n</script>`).then(
+    navigator.clipboard?.writeText(scriptTag(json)).then(
       () => push({ title: "JSON-LD copied" }),
       () => push({ title: "Copy failed", body: "Select the text and copy it by hand.", tone: "critical" }),
     );

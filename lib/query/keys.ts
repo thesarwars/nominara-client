@@ -24,6 +24,8 @@ export const qk = {
   commandEntities: (ws: string) => ["ws", ws, "command-entities"] as const,
   toolRuns: (ws: string, f?: object) => (f ? (["ws", ws, "tool-runs", f] as const) : (["ws", ws, "tool-runs"] as const)),
   toolRun: (ws: string, id: string) => ["ws", ws, "tool-run", id] as const,
+  /** A stored comparison read back from its two runs (free). */
+  compareRun: (ws: string, base: string, compare: string) => ["ws", ws, "tool-run", "compare", base, compare] as const,
   /** STORY-079: the free paired estimate for a Visibility Scan (price, engines, wallet). */
   promptResearchEstimate: (ws: string, mode: "keep" | "run", count: number) => ["ws", ws, "tool-prompt-research-estimate", mode, count] as const,
   /** STORY-082: the free paired estimate for a full AUX audit, by requested page count (null = the plan's maximum). */

@@ -46,6 +46,18 @@ test("STORY-085: a tool run opens its screen from the bar, with the project in t
   await page.keyboard.type("run a visibility scan on hubspot crm");
   await page.getByRole("option", { name: /Run a visibility scan — HubSpot CRM/ }).click();
   await expect(page).toHaveURL(/\/tools\/visibility-scan\?project_name=HubSpot\+CRM&project_id=/);
+  // Prefilled means the field holds it, not only that the address says so.
+  await expect(page.getByLabel("Brand or product")).toHaveValue("HubSpot CRM");
+});
+
+test("STORY-085 decision 78(c): invite opens Team with the email and role already in the form", async ({ page }) => {
+  await signInDemo(page);
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("invite jo@example.com as viewer");
+  await page.getByRole("option", { name: /Invite jo@example.com/ }).click();
+  await expect(page).toHaveURL(/\/settings\/team\?email=jo%40example\.com&role=viewer/);
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue("jo@example.com");
+  await expect(page.getByRole("combobox", { name: "Role", exact: true })).toHaveValue("viewer");
 });
 
 test("STORY-085 scenario 2: typing a known command makes no command request until an action is chosen", async ({ page }) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -18,6 +18,7 @@ import { ErrorState, Skeleton } from "@/components/ui/States";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { NotTracked, ToolHeader } from "./shared";
+import { useRunCreatedAt } from "./useRunCreatedAt";
 import { useWorkspaceTimezone } from "@/lib/session";
 
 type Engine = NonNullable<CompareRunsResult["scan"]>["engines"][number];
@@ -89,9 +90,49 @@ function EngineCard({ e }: { e: Engine }) {
   );
 }
 
+/** The comparison a pair produced: shared by the Compare Runs screen and by a stored Compare Runs row reopened from the timeline. */
+export function CompareResultView({ result, tz }: { result: CompareRunsResult; tz: string }) {
+  return (
+    <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-ui">
+      <div className="flex flex-wrap items-center gap-2">
+        <NotTracked />
+        <p className="text-fg-2">{result.statement}</p>
+      </div>
+      {result.reopened && <p className="text-fg-2">Re-opened the stored comparison — free, and nothing was run again.</p>}
+      <p className="text-fg-2">
+        {fmtDateTime(result.base.created_at, tz)} → {fmtDateTime(result.compare.created_at, tz)}. The older run is kept until {fmtDate(result.base.expires_at, tz)} on your plan.
+      </p>
+      {result.scan?.engines.map((e) => <EngineCard key={e.engine} e={e} />)}
+      {result.audit && (
+        <div className="space-y-1">
+          <p>
+            AUX {pair([result.audit.score.base, result.audit.score.compare], (v) => show(v, (n) => String(Math.round(n))), delta(result.audit.score.delta, (d) => fmtSigned(d, 0)))}
+          </p>
+          <p className="text-ok">Resolved: {findings(result.audit.resolved)}</p>
+          <p className="text-critical">New: {findings(result.audit.new)}</p>
+          <p className="text-warn">
+            Regressed: {result.audit.regressed.map((f) => `${f.title || f.rule_code} (${f.base_severity} → ${f.severity})`).join(", ") || "none"}
+          </p>
+          {(result.audit.undetermined.possibly_resolved.length > 0 || result.audit.undetermined.possibly_new.length > 0) && (
+            <div className="rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
+              <p>Possibly resolved: {findings(result.audit.undetermined.possibly_resolved)}</p>
+              <p>Possibly new: {findings(result.audit.undetermined.possibly_new)}</p>
+              <p className="text-muted">
+                Some findings were omitted from a stored result (earlier run {result.audit.findings_omitted.base}, later run {result.audit.findings_omitted.compare}), so a finding missing from one side may have been cut rather than fixed.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+      <p className="text-2xs text-muted">{result.did_not_check} {result.not_tracked_note} Read from the two stored snapshots only — nothing was captured and nothing was charged.</p>
+    </section>
+  );
+}
+
 /** Compare Runs — /tools/compare-runs (FR-TL-05a…d). Two stored snapshots, free, and no path to a capture. */
 export function CompareRuns() {
   const search = useSearchParams();
+  const qc = useQueryClient();
   const { ws } = useShell();
   const tz = useWorkspaceTimezone();
   const asked = search.get("tool");
@@ -100,12 +141,21 @@ export function CompareRuns() {
   const [a, setA] = useState(search.get("a") ?? "");
   const [b, setB] = useState(search.get("b") ?? "");
   const comparable = useQuery({ queryKey: qk.toolRuns(ws ?? "", { comparable: a }), queryFn: async () => unwrap(await comparableRuns(a)), enabled: !!ws && !!a });
-  const diff = useMutation({ mutationFn: async () => {
-    const [base, other] = [a, b].sort((x, y) => Date.parse(created.get(x) ?? "") - Date.parse(created.get(y) ?? ""));
-    return unwrap(await compareRuns(base!, other!));
-  } });
   const finished = useMemo(() => (runs.data ?? []).filter((r) => (r.status === "completed" || r.status === "partial") && !r.expired), [runs.data]);
-  const created = new Map([...finished.map((r) => [r.tool_run_id, r.created_at] as const), ...(comparable.data?.comparable ?? []).map((r) => [r.id, r.created_at] as const)]);
+  const listed = new Map([...finished.map((r) => [r.tool_run_id, r.created_at] as const), ...(comparable.data?.comparable ?? []).map((r) => [r.id, r.created_at] as const)]);
+  // The first run can sit outside the one page the list read; its own date is then read by id, so the earlier run is always the base.
+  const created = new Map(listed);
+  const firstAt = useRunCreatedAt(a, listed.get(a));
+  if (a && firstAt) created.set(a, firstAt);
+  const ordered = !!a && !!b && created.has(a) && created.has(b);
+  const diff = useMutation({
+    mutationFn: async () => {
+      const [base, other] = [a, b].sort((x, y) => Date.parse(created.get(x)!) - Date.parse(created.get(y)!));
+      return unwrap(await compareRuns(base!, other!));
+    },
+    // The comparison is a run on the timeline; the command bar's index follows the list.
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.toolRuns(ws ?? "") }),
+  });
   const price = TOOL_SCHEDULE.find((t) => t.key === tool)!;
   const none = !runs.isLoading && !runs.isError && (finished.length < 2 || (!!a && comparable.isSuccess && comparable.data.comparable.length === 0));
   const result = diff.data;
@@ -159,7 +209,7 @@ export function CompareRuns() {
                 </Select>
               </label>
               {!none && (
-                <Button variant="primary" onClick={() => diff.mutate()} disabled={!a || !b || diff.isPending}>
+                <Button variant="primary" onClick={() => diff.mutate()} disabled={!ordered || diff.isPending}>
                   Compare — free
                 </Button>
               )}
@@ -185,41 +235,7 @@ export function CompareRuns() {
         )}
       </section>
 
-      {result && (
-        <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-ui">
-          <div className="flex flex-wrap items-center gap-2">
-            <NotTracked />
-            <p className="text-fg-2">{result.statement}</p>
-          </div>
-          {result.reopened && <p className="text-fg-2">Re-opened the stored comparison — free, and nothing was run again.</p>}
-          <p className="text-fg-2">
-            {fmtDateTime(result.base.created_at, tz)} → {fmtDateTime(result.compare.created_at, tz)}. The older run is kept until {fmtDate(result.base.expires_at, tz)} on your plan.
-          </p>
-          {result.scan?.engines.map((e) => <EngineCard key={e.engine} e={e} />)}
-          {result.audit && (
-            <div className="space-y-1">
-              <p>
-                AUX {pair([result.audit.score.base, result.audit.score.compare], (v) => show(v, (n) => String(Math.round(n))), delta(result.audit.score.delta, (d) => fmtSigned(d, 0)))}
-              </p>
-              <p className="text-ok">Resolved: {findings(result.audit.resolved)}</p>
-              <p className="text-critical">New: {findings(result.audit.new)}</p>
-              <p className="text-warn">
-                Regressed: {result.audit.regressed.map((f) => `${f.title || f.rule_code} (${f.base_severity} → ${f.severity})`).join(", ") || "none"}
-              </p>
-              {(result.audit.undetermined.possibly_resolved.length > 0 || result.audit.undetermined.possibly_new.length > 0) && (
-                <div className="rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
-                  <p>Possibly resolved: {findings(result.audit.undetermined.possibly_resolved)}</p>
-                  <p>Possibly new: {findings(result.audit.undetermined.possibly_new)}</p>
-                  <p className="text-muted">
-                    Some findings were omitted from a stored result (earlier run {result.audit.findings_omitted.base}, later run {result.audit.findings_omitted.compare}), so a finding missing from one side may have been cut rather than fixed.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-          <p className="text-2xs text-muted">{result.did_not_check} {result.not_tracked_note} Read from the two stored snapshots only — nothing was captured and nothing was charged.</p>
-        </section>
-      )}
+      {result && <CompareResultView result={result} tz={tz} />}
     </div>
   );
 }

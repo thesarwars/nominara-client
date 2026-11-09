@@ -16,7 +16,7 @@ vi.mock("@/components/shell/useShell", () => ({ useShell: () => useShell() }));
 vi.mock("@/lib/session", async (orig) => ({ ...(await orig<typeof import("@/lib/session")>()), useWorkspaceTimezone: () => "UTC", useWalletSink: () => undefined }));
 vi.mock("@/lib/api/tools", () => ({ estimateVisibilityScan: () => estimate(), getToolRun: (...a: unknown[]) => getToolRun(...a), convertRun: vi.fn() }));
 vi.mock("@/lib/tools/sse", () => ({ streamTool: (...a: unknown[]) => streamTool(...a) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
 const EST = { credits: 10, rate: "flat", engines: [{ engine_key: "gemini", display_name: "Gemini" }], engines_selectable: false, sample_statement: SAMPLE, wallet: { available: 34, available_after: 24, shortfall: 0 }, consumes: { project_slots: 0, prompt_slots: 0, scheduled_envelope: false } };
 

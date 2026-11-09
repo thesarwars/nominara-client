@@ -247,16 +247,35 @@ const finding = (rule_code: Exclude<RuleCode, "AUX-R-017">, severity: SchemaSeve
   rule_code, severity, consequence: CONSEQUENCE[rule_code], detail, position, field,
 });
 
-/** The structured_data rules that run on markup alone (the contradiction check needs page text). Codes and severities are the served rule catalog's. */
-export function check(text: string): SchemaFinding[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (e) {
-    const at = positionOf(text, jsonErrorOffset(text) ?? text.length);
-    return [finding("AUX-R-008", "critical", `Not valid JSON at line ${at.line}, column ${at.column}: ${(e as Error).message}`, null, at)];
+/** What Build's Copy button writes: the JSON-LD inside the script tag a page carries. Check reads this exact text back. */
+export const scriptTag = (json: string) => `<script type="application/ld+json">\n${json}\n</script>`;
+
+const LD_SCRIPT = /<script\b[^>]*\btype\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json)[^>]*>([\s\S]*?)<\/script\s*>/gi;
+
+/** The JSON texts a paste holds, each with where it starts in the paste: the contents of every ld+json script block, or the whole paste when it has none. */
+function jsonTexts(paste: string): { text: string; at: number }[] {
+  const found = [...paste.matchAll(LD_SCRIPT)].map((m) => ({ text: m[1]!, at: m.index! + m[0].indexOf(m[1]!, m[0].indexOf(">") + 1) }));
+  return found.length > 0 ? found : [{ text: paste, at: 0 }];
+}
+
+/** The structured_data rules that run on markup alone (the contradiction check needs page text). Codes and severities are the served rule catalog's. A pasted <script type="application/ld+json"> is read for its contents; positions are in the paste. */
+export function check(paste: string): SchemaFinding[] {
+  const parsed: unknown[] = [];
+  const broken: SchemaFinding[] = [];
+  for (const { text, at } of jsonTexts(paste)) {
+    try {
+      parsed.push(JSON.parse(text));
+    } catch (e) {
+      const where = positionOf(paste, at + (jsonErrorOffset(text) ?? text.length));
+      broken.push(finding("AUX-R-008", "critical", `Not valid JSON at line ${where.line}, column ${where.column}: ${(e as Error).message}`, null, where));
+    }
   }
-  const blocks = (Array.isArray(parsed) ? parsed : [parsed]).filter((b): b is Record<string, unknown> => !!b && typeof b === "object");
+  if (parsed.length === 0) return broken;
+  return [...broken, ...rules(parsed.flatMap((p) => (Array.isArray(p) ? p : [p])))];
+}
+
+function rules(all: unknown[]): SchemaFinding[] {
+  const blocks = all.filter((b): b is Record<string, unknown> => !!b && typeof b === "object");
   const out: SchemaFinding[] = [];
   const types = blocks.map((b) => String(b["@type"] ?? ""));
   for (const b of blocks) {

@@ -20,11 +20,13 @@ import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { useShell } from "./useShell";
 
-const RECENT_KEY = "nominara.cmd.recent";
+import { recentKey } from "@/lib/command/recent";
 
-function readRecent(): CommandAction[] {
+function readRecent(key: string | null): CommandAction[] {
+  if (!key) return [];
   try {
-    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as CommandAction[];
+    const list = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(list) ? (list as CommandAction[]) : [];
   } catch {
     return [];
   }
@@ -90,13 +92,24 @@ const SCREEN_PATH = {
   "members.invite": "/settings/team",
 } as const;
 
-/** Where an `open_screen` outcome goes: the screen, with the prefill the server returned as its query string. */
+/** The prefill keys each screen actually reads (lib/command/prefill.ts). A key no field takes is never put in the URL: nothing in the address bar for no benefit. */
+const READS = {
+  "tools.visibility_scan": ["project_name", "project_id"],
+  "tools.prompt_research": ["project_name", "project_id"],
+  "tools.competitor_finder": ["project_id"],
+  "tools.aux_audit": ["project_id"],
+  "projects.new": ["name"],
+  "members.invite": ["email", "role"],
+} as const;
+
+/** Where an `open_screen` outcome goes: the screen, with the part of the server's prefill that screen reads as its query string. */
 function screenHref(target: NonNullable<CommandExecuted["target"]>, projects: { id: string; slug: string }[]): string {
   if (target.screen === "reports.new") {
     const p = projects.find((x) => x.id === target.prefill["project_id"]);
     return p ? `/p/${p.slug}/reports` : "/";
   }
-  const qs = new URLSearchParams(target.prefill).toString();
+  const read: readonly string[] = READS[target.screen];
+  const qs = new URLSearchParams(Object.entries(target.prefill).filter(([k]) => read.includes(k))).toString();
   return `${SCREEN_PATH[target.screen]}${qs ? `?${qs}` : ""}`;
 }
 
@@ -104,7 +117,9 @@ function screenHref(target: NonNullable<CommandExecuted["target"]>, projects: { 
 function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o: boolean) => void; index: EntityIndex | undefined; carry: Confirm | null; reopen: (c: Confirm) => void }) {
   const router = useRouter();
   const push = useToasts((s) => s.push);
-  const { projects, zeroProjectTier, projectsMax, ents } = useShell();
+  const { me, ws, projects, zeroProjectTier, projectsMax, ents } = useShell();
+  // What the bar remembers belongs to one user in one workspace: it names that workspace's projects, tasks and invitees.
+  const storeKey = recentKey(me?.data?.user?.user_id, ws);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const [confirm, setConfirm] = useState<Confirm | null>(carry);
@@ -113,7 +128,7 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
   const [notice, setNotice] = useState<string | null>(null);
   const [explained, setExplained] = useState<{ label: string; definition: string } | null>(null);
   const [asked, setAsked] = useState<CommandParse | null>(null);
-  const [recent] = useState<CommandAction[]>(readRecent);
+  const [stored] = useState<CommandAction[]>(() => readRecent(storeKey));
   const confirmBtn = useRef<HTMLButtonElement>(null);
   const confirmPanel = useRef<HTMLDivElement>(null);
 
@@ -133,12 +148,15 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
     [atLimit, createPlan, deepScanPrice, index, projects.data, projectsMax, zeroProjectTier],
   );
   const { resolved, actions } = useMemo(() => resolveLocal(q, ctx), [q, ctx]);
+  // An entry that acts on a project the workspace no longer lists is dropped rather than shown.
+  const recent = useMemo(() => stored.filter((a) => [a.mutating?.projectId, a.screen?.projectId].every((id) => !id || ctx.projects.some((p) => p.id === id))), [stored, ctx.projects]);
   const list = q ? actions : recent.slice(0, 5);
 
   const remember = (a: CommandAction) => {
-    const next = [a, ...readRecent().filter((x) => x.id !== a.id)].slice(0, 5);
+    if (!storeKey) return;
+    const next = [a, ...readRecent(storeKey).filter((x) => x.id !== a.id)].slice(0, 5);
     try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      localStorage.setItem(storeKey, JSON.stringify(next));
     } catch {
       /* per-viewer convenience only */
     }

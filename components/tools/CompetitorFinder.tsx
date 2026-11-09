@@ -10,6 +10,7 @@ import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { engineLabel, TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { qk } from "@/lib/query/keys";
 import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
+import { useProjectPrefill, useSeeded } from "@/lib/command/prefill";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/States";
@@ -26,10 +27,11 @@ const POLL_GIVE_UP_MS = 180_000;
  */
 export function CompetitorFinder({ pollMs = 2000 }: { pollMs?: number }) {
   const qc = useQueryClient();
-  const { ws } = useShell();
+  const { ws, projects } = useShell();
+  const prefill = useProjectPrefill(projects?.data);
   const sink = useWalletSink(ws);
   const tz = useWorkspaceTimezone();
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useSeeded(prefill.site);
   const [accepted, setAccepted] = useState<CompetitorFinderAccepted | null>(null);
   const keys = useRef(new Map<string, string>());
   const price = TOOL_SCHEDULE.find((t) => t.key === "competitor_finder")!.parts[0]!.credits;

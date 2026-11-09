@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { unwrap } from "@/lib/api/errors";
+import { clearRecent } from "@/lib/command/recent";
 import { listProjects } from "@/lib/api/projects";
 import { qk } from "@/lib/query/keys";
 import { entNumber, useEntitlements, useMe, useWallet, useWalletSink } from "@/lib/session";
@@ -66,6 +67,7 @@ export function useSignOut() {
     const res = await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     if (!res?.ok) return false;
     qc.clear();
+    clearRecent();
     router.push("/onboarding/auth?mode=sign_in");
     return true;
   }, [qc, router]);

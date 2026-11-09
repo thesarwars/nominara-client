@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Fingerprint } from "@/lib/api/pending";
 import { createProject, fingerprintUrl, generatePrompts, listProjects } from "@/lib/api/projects";
+import { usePrefill, useSeeded } from "@/lib/command/prefill";
 import { PROMPTS_PER_GENERATION_PASS } from "@/lib/credits/schedule";
 import { fmtInt } from "@/lib/format";
 import { PLAN_NAME, minPlanFor } from "@/lib/plans/snapshot";
@@ -30,7 +31,7 @@ export function ProjectStep() {
   const ents = useEntitlements(ws);
   const { projects } = useShell();
   const [url, setUrl] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useSeeded(usePrefill("name"));
   const [competitors, setCompetitors] = useState<string[]>([]);
   const [compDraft, setCompDraft] = useState("");
   const [fp, setFp] = useState<{ state: "idle" | "running" | "done" | "unavailable"; data?: Fingerprint }>({ state: "idle" });
