@@ -37,6 +37,7 @@ export const qk = {
   growthMap: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "growth-map", f] as const) : (["ws", ws, "project", id, "growth-map"] as const)),
   geo: (ws: string, id: string) => ["ws", ws, "project", id, "geo"] as const,
   geoAnalysis: (ws: string, id: string, slug: string) => ["ws", ws, "project", id, "geo", slug] as const,
+  alignmentTargets: (ws: string, id: string) => ["ws", ws, "project", id, "geo", "alignment-targets"] as const,
   alignment: (ws: string, alignmentId: string) => ["ws", ws, "alignment", alignmentId] as const,
   auxAudit: (ws: string, id: string) => ["ws", ws, "project", id, "aux", "audit"] as const,
   auxPreview: (ws: string, id: string) => ["ws", ws, "project", id, "aux", "preview"] as const,

@@ -1,7 +1,8 @@
 /** DEMO ONLY. GEO Insights and the alignment session (api-specification §3 Analytics, §8). */
 import type { GeoSlug } from "@/lib/api/contract";
-import { geoAnalysis, geoDigest, alignmentFor, editAlignment, openAlignment, patchAlignment, readAlignment } from "../geo";
+import { alignmentTargets, geoAnalysis, geoDigest, alignmentFor, editAlignment, openAlignment, patchAlignment, readAlignment } from "../geo";
 import { json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
+import { planValue } from "../plans";
 import { state } from "../state";
 
 const SLUGS: GeoSlug[] = ["alignment", "entity", "structure", "divergence", "topics", "sentiment", "freshness"];
@@ -28,6 +29,17 @@ export const geoRoutes: Route[] = [
       if (!p) return problem(404, "not_found", "Project not found.");
       if (!SLUGS.includes(m[2] as GeoSlug)) return problem(404, "not_found", "Unknown analysis.");
       return json(geoAnalysis(p, workspaceOf(ctx)!.plan, m[2] as GeoSlug));
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/geo\/alignment\/targets$/,
+    (ctx) => {
+      const id = ctx.url.searchParams.get("project_id");
+      const p = id ? projectOf(ctx, id) : null;
+      if (!p) return problem(404, "not_found", "Project not found.");
+      if (planValue(workspaceOf(ctx)!.plan, "optimizer.enabled") !== true) return problem(403, "feature_not_in_plan", "The optimizer is not in your plan.", { key: "optimizer.enabled" });
+      return json(alignmentTargets(p));
     },
   ],
   [

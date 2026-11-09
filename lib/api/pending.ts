@@ -46,7 +46,7 @@ export interface EntityNode {
 }
 
 export type GeoDetail =
-  // `pages` and `centroid` are absent on the real API: no served route lists a project's pages or topic-cluster ids (STORY-192 gap, reported).
+  // `pages` and `centroid` are demo-only and no longer read: the workbench takes its pages and topics from GET /v1/geo/alignment/targets.
   | { slug: "alignment"; pages?: AlignmentPageRow[]; centroid?: { passages: number; domains: string[] } }
   | {
       slug: "entity";

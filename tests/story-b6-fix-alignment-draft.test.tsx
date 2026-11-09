@@ -7,6 +7,7 @@ import { AlignmentWorkbench } from "@/components/geo/AlignmentWorkbench";
 /** Review fix (STORY-192): a patch is only ever built from the draft that is on screen. */
 const st = vi.hoisted(() => ({ read: null as unknown, draftReply: null as unknown, calls: [] as string[][], patchGate: null as null | Promise<void> }));
 vi.mock("@/lib/api/geo", () => ({
+  listAlignmentTargets: async () => ({ ok: true, data: { project_id: "p1", clusters: [{ cluster_id: "c1", label: "Cluster", prompt_count: 3 }], pages: [{ target_url: "https://acme.com/p", sources: ["project_root"] }], sessions: [], corpus: { passages: 20, domains: ["g2.com"] }, credits_charged: 0 }, wallet: null }),
   openAlignment: async () => ({ ok: true, status: 202, data: { session_id: "al1", status: "pending", poll_url: "/x", credits_charged: 0 }, wallet: null }),
   getAlignment: async () => ({ ok: true, data: st.read, wallet: null }),
   recomputeAlignment: async (_id: string, text: string) => {
@@ -35,17 +36,16 @@ const payload = (o: Record<string, unknown> = {}) => ({
   content: { chunks: [] }, low_confidence: false, estimate: { method: "m", confidence: "modeled", caveat: CAVEAT }, recommendations: [],
   projection: null, anti_filler_policy: { generation: "disabled", explanation: "No filler." }, status: "ready", status_reason: null, draft_status: "ready", ...o,
 });
-const pages = [{ target_url: "https://acme.com/p", cluster_id: "c1", cluster_label: "Cluster", alignment: 0.5, target_band: [0.6, 0.8], percentile: 40, coverage_ratio: 0.4 }];
 
 async function open() {
   Element.prototype.scrollIntoView = () => {};
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <AlignmentWorkbench projectId="p1" ws="w1" centroid={{ passages: 20, domains: ["g2.com"] }} pages={pages as never} />
+      <AlignmentWorkbench projectId="p1" ws="w1" />
     </QueryClientProvider>,
   );
-  await userEvent.click(screen.getByRole("button", { name: /open/i }));
+  await userEvent.click(await screen.findByRole("button", { name: /open/i }));
   return { box: await screen.findByRole("textbox", { name: /test a change/i }), build: await screen.findByRole("button", { name: /build copy-ready patch/i }) };
 }
 

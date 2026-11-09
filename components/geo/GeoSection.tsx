@@ -10,7 +10,9 @@ import { unwrap } from "@/lib/api/errors";
 import { getGeoAnalysis } from "@/lib/api/geo";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
+import { ent } from "@/lib/session";
 import { useProject } from "@/components/project/useProject";
+import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
@@ -185,6 +187,8 @@ export function GeoSection() {
 }
 
 function Detail({ a, pid, ws, base }: { a: GeoAnalysis; pid: string; ws: string; base: string }) {
+  const { ents } = useShell();
+  const optimizer = ent(ents.data, "optimizer.enabled");
   const s = a.summary;
   const d = a.detail;
   const withheld = s.status === "insufficient" || s.status === "post_launch";
@@ -204,14 +208,7 @@ function Detail({ a, pid, ws, base }: { a: GeoAnalysis; pid: string; ws: string;
         {withheld || !d ? (
           <Withheld s={s} />
         ) : d.slug === "alignment" ? (
-          d.pages && d.centroid ? (
-            <AlignmentWorkbench projectId={pid} ws={ws} pages={d.pages} centroid={d.centroid} />
-          ) : (
-            <p className="flex gap-2 rounded-md bg-surface-2 px-3 py-3 text-ui text-fg-2">
-              <Icon name="info" size={14} className="mt-0.5" />
-              <span>Choosing a page to test against its topic cluster isn&apos;t available yet. The score above is still current.</span>
-            </p>
-          )
+          <AlignmentWorkbench projectId={pid} ws={ws} optimizerEnabled={optimizer !== false} />
         ) : d.slug === "entity" ? (
           <EntityPanel d={d} base={base} />
         ) : d.slug === "structure" ? (

@@ -139,6 +139,8 @@ export type GscOauthStart = DataOf<paths["/v1/integrations/gsc/oauth/start"]["po
 export type GscSync = DataOf<paths["/v1/integrations/gsc/{id}/sync"]["post"]>;
 export type GscCorrelation = DataOf<paths["/v1/projects/{id}/gsc/correlation"]["get"]>;
 /** STORY-192: the alignment session. Open answers 202 `pending`; the read and the draft edit return one payload; the patch is the AUX patch wire shape. */
+/** STORY-192: the pages, topics and earlier sessions a project can open an alignment on. */
+export type GeoAlignmentTargets = DataOf<paths["/v1/geo/alignment/targets"]["get"]>;
 export type GeoAlignmentOpened = DataOf<paths["/v1/geo/alignment"]["post"]>;
 export type GeoAlignment = DataOf<paths["/v1/geo/alignment/{id}"]["get"]>;
 export type GeoAlignmentRecommendation = GeoAlignment["recommendations"][number];
