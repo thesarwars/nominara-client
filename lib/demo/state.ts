@@ -50,6 +50,8 @@ export interface DemoProject {
   discoveryDoneAt: number;
   /** Discovered fields the operator accepted (STORY-088); they leave low_confidence_fields. */
   confirmedFields?: string[];
+  /** The business category the project holds (STORY-189), or null when it has none. A discovered low-confidence category is not held until confirmed. */
+  categorySlug?: string | null;
   promptsActive: number;
   promptsCap: number;
   promptsGenerated: number;

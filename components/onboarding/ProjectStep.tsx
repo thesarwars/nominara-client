@@ -4,14 +4,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Fingerprint } from "@/lib/api/contract";
+import { refusalMessage } from "@/lib/api/validation";
 import { createProject, fingerprintUrl, generatePrompts, listProjects } from "@/lib/api/projects";
 import { usePrefill, useSeeded } from "@/lib/command/prefill";
-import { FINGERPRINT_COPY, humanSlug, PLATFORM_LABEL, unavailableCopy } from "@/lib/onboarding/fingerprint";
+import { FINGERPRINT_COPY, PLATFORM_LABEL, unavailableCopy } from "@/lib/onboarding/fingerprint";
 import { PROMPTS_PER_GENERATION_PASS } from "@/lib/credits/schedule";
 import { fmtInt } from "@/lib/format";
 import { PLAN_NAME, minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { entNumber, useEntitlements, useWorkspaceId } from "@/lib/session";
+import { categoryLabel, CategoryPicker, useBusinessCategories } from "@/components/project/CategoryPicker";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -40,6 +42,8 @@ export function ProjectStep() {
   const [verticals, setVerticals] = useState<string[]>([]);
   /** The category the operator accepted from the suggestion. Never set by the fingerprint itself. */
   const [category, setCategory] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const cats = useBusinessCategories();
   const [passes, setPasses] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +82,8 @@ export function ProjectStep() {
     });
     if (!created.ok) {
       setBusy(false);
-      return setError(created.error.message);
+      // A 422 names the field it refused (STORY-189 AC2): say which, not a generic failure.
+      return setError(refusalMessage(created.error));
     }
     if (chosen > 0) await generatePrompts(created.data.project_id, chosen * PROMPTS_PER_GENERATION_PASS);
     const list = await listProjects();
@@ -120,7 +125,27 @@ export function ProjectStep() {
           </Field>
           {fp.state === "running" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.running}</p>}
           {fp.state === "unavailable" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.failed}</p>}
-          {fp.state === "done" && fp.data && <Suggestions fp={fp.data} category={category} onCategory={setCategory} verticals={verticals} onVerticals={setVerticals} />}
+          {fp.state === "done" && fp.data && <Suggestions fp={fp.data} category={category} onCategory={setCategory} verticals={verticals} onVerticals={setVerticals} categoryName={(slug) => categoryLabel(cats.data, slug) ?? slug} />}
+          {fp.state !== "idle" && fp.state !== "running" && (
+            <div className="space-y-2 text-ui">
+              <p className="text-fg-2">
+                Category (optional): <span className="font-medium text-fg">{categoryLabel(cats.data, category) ?? "none chosen — discovery proposes one"}</span>
+              </p>
+              {picking ? (
+                <CategoryPicker
+                  value={category}
+                  onChange={(c) => {
+                    setCategory(c);
+                    setPicking(false);
+                  }}
+                />
+              ) : (
+                <Button size="sm" onClick={() => setPicking(true)}>
+                  {category ? "Change category" : fp.data?.category ? "Choose a different category" : "Choose a category"}
+                </Button>
+              )}
+            </div>
+          )}
           <Field label="Name (optional)" htmlFor="p-name" hint="Leave blank and we use the brand name we find.">
             <input id="p-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="HubSpot CRM" />
           </Field>
@@ -199,7 +224,7 @@ export function ProjectStep() {
 }
 
 /** What the fingerprint read, each item a suggestion with its confidence. Unavailable and empty are answers, said in words. */
-function Suggestions({ fp, category, onCategory, verticals, onVerticals }: { fp: Fingerprint; category: string | null; onCategory: (c: string | null) => void; verticals: string[]; onVerticals: (v: string[]) => void }) {
+function Suggestions({ fp, category, onCategory, verticals, onVerticals, categoryName }: { fp: Fingerprint; categoryName: (slug: string) => string; category: string | null; onCategory: (c: string | null) => void; verticals: string[]; onVerticals: (v: string[]) => void }) {
   if (fp.status === "unavailable") return <p className="rounded-md border border-line bg-surface-2 p-3 text-ui text-fg-2">{unavailableCopy(fp.reason)}</p>;
   const nothing = !fp.category && !fp.platform && fp.verticals.length === 0;
   return (
@@ -210,7 +235,7 @@ function Suggestions({ fp, category, onCategory, verticals, onVerticals }: { fp:
       {fp.category ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-fg-2">
-            Suggested category: <span className="font-medium text-fg">{humanSlug(fp.category.value)}</span> <span className="tnum text-xs/inherit text-muted">{Math.round(fp.category.confidence * 100)}%</span>
+            Suggested category: <span className="font-medium text-fg">{categoryName(fp.category.value)}</span> <span className="tnum text-xs/inherit text-muted">{Math.round(fp.category.confidence * 100)}%</span>
           </span>
           <Button size="sm" aria-pressed={category === fp.category.value} onClick={() => onCategory(category === fp.category!.value ? null : fp.category!.value)}>
             {category === fp.category.value ? <Icon name="check" size={13} /> : null} Use this category

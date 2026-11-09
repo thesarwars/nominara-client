@@ -35,6 +35,9 @@ export type CreateProjectBody = BodyOf<paths["/v1/projects"]["post"]>;
 export type CreateProjectResult = DataOf<paths["/v1/projects"]["post"]>;
 /** POST /v1/projects/fingerprint (STORY-195): a pre-creation reading of the site. `status: "unavailable"` is an answer, not an error. */
 export type Fingerprint = DataOf<paths["/v1/projects/fingerprint"]["post"]>;
+/** GET /v1/business-categories (STORY-189): the fixed taxonomy the category picker lists. No tenant data. */
+export type BusinessCategories = DataOf<paths["/v1/business-categories"]["get"]>;
+export type BusinessCategory = BusinessCategories["categories"][number];
 export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
 export type GeneratePromptsBody = BodyOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
 export type GeneratePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;

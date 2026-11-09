@@ -16,8 +16,8 @@ export async function getDiscovery(projectId: string): Promise<ApiResult<Discove
   return settle((await client()).GET("/v1/projects/{id}/discovery", params({ id: projectId })));
 }
 
-/** Accepts low-confidence discovered fields the operator has confirmed; nothing is applied until this is called. */
-export async function confirmDiscovery(projectId: string, fields: Record<string, { decision: "accept" }>): Promise<ApiResult<Discovery>> {
+/** Accepts low-confidence discovered fields the operator has confirmed, or overrides one with a value they chose (a category change); nothing is applied until this is called. */
+export async function confirmDiscovery(projectId: string, fields: Record<string, { decision: "accept" } | { decision: "override"; value: string | string[] }>): Promise<ApiResult<Discovery>> {
   const c = await client();
   return settle(c.POST("/v1/projects/{id}/discovery/confirm", { ...params({ id: projectId }), body: { fields } }));
 }

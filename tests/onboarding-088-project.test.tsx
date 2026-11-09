@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, back: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/api/projects", () => ({ createProject: vi.fn(), fingerprintUrl: vi.fn(), generatePrompts: vi.fn(), listProjects: vi.fn() }));
+vi.mock("@/lib/api/categories", () => ({ listBusinessCategories: vi.fn() }));
 const state = { perProject: 50, total: 100 as number | null, used: 0, free: 10 };
 vi.mock("@/lib/session", async (orig) => {
   const real = await orig<typeof import("@/lib/session")>();
@@ -14,6 +15,7 @@ vi.mock("@/lib/session", async (orig) => {
 vi.mock("@/components/shell/useShell", () => ({
   useShell: () => ({ projects: { isLoading: false, data: state.used ? [{ id: "p0", slug: "p0", prompts_active: state.used }] : [] } }),
 }));
+import * as categories from "@/lib/api/categories";
 import * as projects from "@/lib/api/projects";
 import { ProjectStep } from "@/components/onboarding/ProjectStep";
 
@@ -25,6 +27,10 @@ beforeEach(() => {
   push.mockReset();
   Object.assign(state, { perProject: 50, total: 100, used: 0, free: 10 });
   vi.mocked(projects.fingerprintUrl).mockResolvedValue({ ok: false, status: 501, error: { code: "not_available_yet", message: "x" } } as never);
+  vi.mocked(categories.listBusinessCategories).mockResolvedValue(ok([
+    { slug: "crm", name: "CRM software", parent_slug: "software", parent_name: "Software", description: "Customer relationship tools." },
+    { slug: "payments", name: "Payment processing", parent_slug: "finance", parent_name: "Finance", description: "Gateways." },
+  ]));
   vi.mocked(projects.createProject).mockResolvedValue(ok({ project_id: "p1" }));
   vi.mocked(projects.generatePrompts).mockResolvedValue(ok({}));
   vi.mocked(projects.listProjects).mockResolvedValue(ok([{ id: "p1", slug: "acme" }]));
@@ -162,5 +168,41 @@ describe("STORY-088 project step", () => {
     await u.tab();
     expect(await screen.findByText(/nothing sure enough to suggest/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create project/i })).toBeEnabled();
+  });
+
+  it("STORY-189 (91): the suggested category is shown by its name, and a different one can be chosen from the picker", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok(fp()));
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    expect(await screen.findByText("CRM software")).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: /choose a different category/i }));
+    await u.click(await screen.findByRole("radio", { name: /payment processing/i }));
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.createProject).toHaveBeenCalledWith(expect.objectContaining({ category_slug: "payments" })));
+  });
+
+  it("STORY-189 (91): with no suggestion the operator can still choose a category, and nothing is required", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok(fp({ status: "unavailable", reason: "unreachable", category: null })));
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    await screen.findByText(/couldn.t read the site/i);
+    await u.click(screen.getByRole("button", { name: /choose a category/i }));
+    await u.click(await screen.findByRole("radio", { name: /crm software/i }));
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.createProject).toHaveBeenCalledWith(expect.objectContaining({ category_slug: "crm" })));
+  });
+
+  it("STORY-189 AC2: a 422 on creation names the field it refused", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.createProject).mockResolvedValue({ ok: false, status: 422, error: { code: "validation_failed", message: "category is not one of the business categories", details: { issues: [{ path: ["category_slug"], message: "unknown business category" }] }, request_id: "r" }, wallet: null } as never);
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    expect(await screen.findByText(/category was not accepted: unknown business category/i)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
   });
 });

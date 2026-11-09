@@ -35,5 +35,3 @@ export const FINGERPRINT_COPY = {
 /** "We couldn't read the site just now (…)" — unavailable is an answer, and creation is not blocked by it. */
 export const unavailableCopy = (reason: Fingerprint["reason"]): string =>
   `We couldn’t read the site just now${reason ? `: ${UNAVAILABLE_REASON[reason]}` : ""}. You can create the project anyway; discovery fills in the rest afterwards.`;
-
-export const humanSlug = (slug: string): string => slug.replace(/_/g, " ");
