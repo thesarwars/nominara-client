@@ -275,12 +275,22 @@ export function check(paste: string): SchemaFinding[] {
 }
 
 function rules(all: unknown[]): SchemaFinding[] {
-  const blocks = all.filter((b): b is Record<string, unknown> => !!b && typeof b === "object");
+  const tops = all.filter((b): b is Record<string, unknown> => !!b && typeof b === "object" && !Array.isArray(b));
   const out: SchemaFinding[] = [];
+  const graphOf = (b: Record<string, unknown>) => (Array.isArray(b["@graph"]) ? b["@graph"].filter((n): n is Record<string, unknown> => !!n && typeof n === "object" && !Array.isArray(n)) : null);
+  // The audit's reading: a block with an @graph is a wrapper (its @context covers the nodes, and the nodes are the entities); a typed object with no @graph is an entity itself.
+  for (const b of tops) {
+    const nodes = graphOf(b) ?? [b];
+    if (!b["@context"]) out.push(finding("AUX-R-009", "high", "Missing @context or @type.", "@context"));
+    else if (nodes.some((n) => !n["@type"])) out.push(finding("AUX-R-009", "high", "Missing @context or @type.", "@type"));
+  }
+  const blocks = tops.flatMap((b) => {
+    const g = graphOf(b);
+    return b["@type"] || !g ? [b, ...(g ?? [])] : g;
+  });
   const types = blocks.map((b) => String(b["@type"] ?? ""));
   for (const b of blocks) {
     const t = String(b["@type"] ?? "");
-    if (!b["@context"] || !b["@type"]) out.push(finding("AUX-R-009", "high", "Missing @context or @type.", !b["@type"] ? "@type" : "@context"));
     if (t && !Object.keys(ENTITY_TYPES).includes(t) && !["Offer", "AggregateRating", "WebPage", "BreadcrumbList", "Question", "Answer"].includes(t)) out.push(finding("AUX-R-016", "medium", `@type “${t}” is not in ${VOCAB_VERSION}.`, "@type"));
     if (t === "Organization") {
       const missing = ["name", "url", "logo", "sameAs", "description"].filter((k) => !b[k]);

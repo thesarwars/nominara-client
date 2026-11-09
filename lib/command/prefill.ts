@@ -9,7 +9,17 @@ import { useState } from "react";
  * operator types afterwards is theirs. A screen with no matching field reads nothing: the key is never an input it does not have.
  */
 export function usePrefill(key: string): string | null {
-  return useSearchParams()?.get(key) ?? null;
+  return validPrefill(key, useSearchParams()?.get(key) ?? null);
+}
+
+const MAX = 200;
+/** A prefill is a suggestion from the address bar: bounded, free of control characters, and an email must look like one. Anything else is dropped, never repaired. */
+export function validPrefill(key: string, v: string | null): string | null {
+  if (v === null) return null;
+  // eslint-disable-next-line no-control-regex
+  if (v.trim() === "" || v.length > MAX || /[\u0000-\u001f\u007f]/.test(v)) return null;
+  if (key === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return null;
+  return v;
 }
 
 /** State seeded from a prefill: re-seeded when the prefill changes, never on the operator's own edits. */

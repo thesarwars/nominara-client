@@ -37,3 +37,24 @@ describe("STORY-085 recent actions and sign-out", () => {
     expect(localStorage.getItem("nominara.cmd.recent:u1:ws1")).toBe("[]");
   });
 });
+
+describe("STORY-085 decision 85(a): the plan hint cookie", () => {
+  it("a confirmed sign-out expires nominara_plan; an unconfirmed one leaves it", async () => {
+    const writes: string[] = [];
+    const spy = vi.spyOn(document, "cookie", "set").mockImplementation((v: string) => void writes.push(v));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: true }));
+    const { result } = renderHook(() => useSignOut(), { wrapper });
+    await act(async () => {
+      await result.current();
+    });
+    expect(writes).toEqual([]);
+    await act(async () => {
+      await result.current();
+    });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatch(/^nominara_plan=; /);
+    expect(writes[0]).toMatch(/Max-Age=0/);
+    expect(writes[0]).toMatch(/Path=\//);
+    spy.mockRestore();
+  });
+});

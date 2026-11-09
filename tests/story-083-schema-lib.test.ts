@@ -123,3 +123,31 @@ describe("STORY-083 decision 82: no URL path in the client", () => {
     expect(src).toMatch(/saveSchemaFindings/);
   });
 });
+
+describe("STORY-083 decision 85(c): @graph is read the way the audit reads it", () => {
+  const codes = (s: string) => check(s).map((f) => f.rule_code);
+  const wrap = (graph: unknown[]) => JSON.stringify({ "@context": "https://schema.org", "@graph": graph });
+
+  it("a typed Organization inside @graph is the primary entity and is judged for its own fields", () => {
+    const found = check(wrap([{ "@type": "Organization", name: "Acme" }]));
+    expect(found.map((f) => f.rule_code)).not.toContain("AUX-R-010");
+    expect(found.map((f) => f.rule_code)).toContain("AUX-R-011");
+  });
+
+  it("a Product inside @graph is judged for price and features, like a top-level one", () => {
+    expect(codes(wrap([{ "@type": "Product", name: "P" }]))).toEqual(expect.arrayContaining(["AUX-R-012", "AUX-R-014"]));
+  });
+
+  it("the bare {@context, @graph} wrapper is not itself an entity: no missing-type finding while every node has a type", () => {
+    expect(codes(wrap([{ "@type": "Organization", name: "Acme", url: "https://a.com", logo: "l", sameAs: ["x"], description: "d" }]))).toEqual([]);
+  });
+
+  it("a @graph node with no @type is a missing-type finding (AUX-R-009)", () => {
+    expect(codes(wrap([{ "@type": "Organization", name: "A" }, { name: "typeless" }]))).toContain("AUX-R-009");
+  });
+
+  it("an unknown type inside @graph is flagged (AUX-R-016), and two differently named Organizations across the graph are flagged (AUX-R-018)", () => {
+    expect(codes(wrap([{ "@type": "Organization", name: "A" }, { "@type": "Gizmo" }]))).toContain("AUX-R-016");
+    expect(codes(wrap([{ "@type": "Organization", name: "A" }, { "@type": "Organization", name: "B" }]))).toContain("AUX-R-018");
+  });
+});

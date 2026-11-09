@@ -97,3 +97,21 @@ describe("STORY-085 / decision 78(c): the screen a command opens shows the prefi
     expect(value(/^url$/i)).toBe("");
   });
 });
+
+describe("STORY-085 / decision 78(c): prefill is validated, never submitted", () => {
+  it("invite: an address that is not an address is not put in the field", () => {
+    at("email=not-an-email");
+    mount(<TeamSettings />);
+    expect(value(/^email$/i)).toBe("");
+  });
+
+  it("create project: a name past the field's limit, or with control characters, is dropped", () => {
+    at(`name=${"x".repeat(300)}`);
+    mount(<ProjectStep />);
+    expect(value(/^name/i)).toBe("");
+    cleanup();
+    at("name=Ac%00me%0A");
+    mount(<ProjectStep />);
+    expect(value(/^name/i)).toBe("");
+  });
+});

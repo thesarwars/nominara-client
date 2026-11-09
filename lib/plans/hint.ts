@@ -17,3 +17,8 @@ export function planHintCookie(planKey: string, domain?: string, maxAge = THIRTY
   const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
   return `${PLAN_HINT_COOKIE}=${planKey}; Path=/; Max-Age=${maxAge}; SameSite=Lax${domain ? `; Domain=${domain}` : ""}${secure}`;
 }
+
+/** The `document.cookie` string that expires the hint: same name, Path and Domain it was set with, or the browser keeps the original (decision 85(a)). */
+export function clearPlanHintCookie(domain?: string): string {
+  return `${PLAN_HINT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${domain ? `; Domain=${domain}` : ""}`;
+}
