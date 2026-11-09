@@ -15,7 +15,7 @@ const t = {
   startPromptResearch: vi.fn(),
   estimatePromptResearch: vi.fn(),
   getToolRun: vi.fn(),
-  checkSchemaUrl: vi.fn(),
+  saveSchemaFindings: vi.fn(),
 };
 vi.mock("@/components/shell/useShell", () => ({ useShell: () => useShell() }));
 vi.mock("@/lib/session", async (orig) => ({ ...(await orig<typeof import("@/lib/session")>()), useWorkspaceTimezone: () => "UTC", useWalletSink: () => undefined }));
@@ -25,7 +25,7 @@ vi.mock("@/lib/api/tools", () => ({
   startPromptResearch: (...a: unknown[]) => t.startPromptResearch(...a),
   estimatePromptResearch: (...a: unknown[]) => t.estimatePromptResearch(...a),
   getToolRun: (...a: unknown[]) => t.getToolRun(...a),
-  checkSchemaUrl: (...a: unknown[]) => t.checkSchemaUrl(...a),
+  saveSchemaFindings: (...a: unknown[]) => t.saveSchemaFindings(...a),
   convertRun: vi.fn(),
 }));
 vi.mock("@/lib/tools/sse", () => ({ streamTool: vi.fn() }));
@@ -102,7 +102,7 @@ describe("STORY-095 the other four surfaces", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Check — free/ })[0]!);
     expect(screen.getByText(/Organization|problem|No structured-data/i)).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(t.checkSchemaUrl).not.toHaveBeenCalled();
+    expect(t.saveSchemaFindings).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 

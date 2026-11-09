@@ -72,6 +72,9 @@ export type AuxAuditToolEstimate = DataOf<paths["/v1/tools/aux-audit/estimate"][
 /** STORY-084 — Compare Runs: a free read of two stored runs (POST, decision 79) and the runs one run can be compared with (the pair index). */
 export type CompareRunsResult = DataOf<paths["/v1/tools/compare-runs"]["post"]>;
 export type ComparableRuns = DataOf<paths["/v1/tools/runs/{id}/comparable"]["get"]>;
+/** STORY-083 — Schema Builder Save (decision 78a): findings only, never the pasted markup. */
+export type SchemaBuilderBody = BodyOf<paths["/v1/tools/schema-builder"]["post"]>;
+export type SchemaBuilderSaved = DataOf<paths["/v1/tools/schema-builder"]["post"]>;
 export type ConvertToolRunBody = BodyOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type ConvertToolRunResult = DataOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;

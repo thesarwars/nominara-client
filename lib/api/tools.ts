@@ -1,9 +1,9 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, ComparableRuns, CompareRunsResult, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
+import type { ApiResult, ApiToolRun, ComparableRuns, CompareRunsResult, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, SchemaBuilderBody, SchemaBuilderSaved, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
 import type { ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
-import { client, idempotencyKey, params, pending, settle } from "./transport";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 type ToolKey = ApiToolRun["tool_key"];
 
@@ -76,9 +76,12 @@ export async function auditSite(mode: "site_files" | "full", url: string, confir
   return settle((await client()).POST("/v1/tools/aux-audit", { ...params({}), body, headers: confirmed(idempotencyKey, confirmedCredits) }));
 }
 
-/** Check a URL already fetched by an audit in this workspace — reads the stored fetch, never re-crawls. */
-export async function checkSchemaUrl(url: string): Promise<ApiResult<ToolRunDetail>> {
-  return pending<ToolRunDetail>("POST", "/tools/schema-builder", { url });
+/**
+ * The explicit Save (decision 78a): the check ran in the browser, and this carries the FINDINGS only (the request type has no field for markup).
+ * Free, stored on the shared timeline. `idempotencyKey` is minted by the caller per distinct save, so a retry of the same one is not stored twice.
+ */
+export async function saveSchemaFindings(body: SchemaBuilderBody, idempotencyKey: string = newKey("schema")): Promise<ApiResult<SchemaBuilderSaved>> {
+  return settle((await client()).POST("/v1/tools/schema-builder", { ...params({}), body, headers: { "Idempotency-Key": idempotencyKey } }));
 }
 
 /** The runs this one can be compared with (FR-TL-05c): same workspace, tool and normalised input, completed or partial, unexpired. A free read. */

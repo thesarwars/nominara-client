@@ -10,7 +10,7 @@ import type { Entitlements } from "@/lib/api/contract";
 // Asserted where the decision is made (the schedule row and toolGate), on the rendered tile, and on the tool itself, with
 // the harshest entitlement set there is: every boolean entitlement stated false.
 vi.mock("@/lib/session", async (orig) => ({ ...(await orig<typeof import("@/lib/session")>()), useWorkspaceTimezone: () => "UTC" }));
-vi.mock("@/lib/api/tools", () => ({ checkSchemaUrl: vi.fn() }));
+vi.mock("@/lib/api/tools", () => ({ saveSchemaFindings: vi.fn() }));
 
 const everythingOff = {
   plan_key: "free",

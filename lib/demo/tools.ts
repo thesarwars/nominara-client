@@ -3,7 +3,7 @@
  * same scan run twice differs only where the demo deliberately varies it (for Compare Runs).
  * Tool results never touch a project's scored data (FR-TL-11).
  */
-import type { AuxAgentAccess, AuxSiteFilesAccess, AuxToolFinding, AuxToolResult, FinderEntity, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, SchemaFinding, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
+import type { AuxAgentAccess, AuxSiteFilesAccess, AuxToolFinding, AuxToolResult, FinderEntity, ToolAuxFinding, ConvertPrefill, ScanAggregate, ScanEngineResult, ToolResult, ToolRun, ToolRunDetail } from "@/lib/api/pending";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { TOOLS_ENGINE_ORDER } from "@/lib/engines";
 import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
@@ -187,7 +187,7 @@ export function detailOf(ws: DemoWorkspace, id: string): ToolRunDetail | null {
     const rows = engines.map((e) => scanEngine("Intercom", "https://intercom.com", "best help desk for startups", e, 0));
     result = { tool_key: "visibility_scan", brand: "Intercom", url: "https://intercom.com", query: "best help desk for startups", engines: rows, aggregate: aggregate(rows), duration_ms: 9012, prefill: prefillFor("Intercom", "https://intercom.com", ["best help desk for startups"], "help desk") };
   } else {
-    result = { tool_key: "schema_builder", url: "https://hubspot.com/products/crm", findings: [] };
+    result = { tool_key: "schema_builder", schema_version: 1, mode: "build", entity_type: "Product", vocab_version: "schema-vocab@2026.08", findings: [] };
   }
   const d: ToolRunDetail = { ...row, engines, notes: notesFor(result), result, expires_at: new Date(Date.parse(row.created_at) + retentionDays(ws.plan) * DAY).toISOString(), converted_project_id: null };
   state().toolDetails.set(id, d);
@@ -206,7 +206,7 @@ export function notesFor(r: ToolResult): string[] {
     case "aux_audit":
       return [nt, AUX_DID_NOT_CHECK];
     case "schema_builder":
-      return [nt, "Checked against the structured-data rules. Nothing was fetched."];
+      return [nt, "Checked in your browser against the structured-data rules. Nothing was fetched and no page was compared."];
   }
 }
 
@@ -402,19 +402,6 @@ export function auxToolResult(ws: DemoWorkspace, mode: "site_files" | "full", ur
   };
 }
 
-// ── schema check on a stored fetch ──────────────────────────────────────────────────────────────
-export function schemaCheck(wsId: string, url: string): SchemaFinding[] | null {
-  const domain = domainOf(url, "site");
-  const project = projectFor(wsId, domain);
-  if (!project) return null;
-  const path = new URL(url).pathname;
-  const out: SchemaFinding[] = findingsOf(project)
-    .filter((f) => f.category === "structured_data" && f.status !== "resolved" && new URL(f.url).pathname === path)
-    .map((f) => ({ rule_code: f.rule_code, severity: f.severity, consequence: f.consequence, detail: f.measured }));
-  if (path === "/pricing") out.push({ rule_code: "AUX-R-013", severity: "critical", consequence: "Engines may quote a price your page does not show", detail: "Product.name in schema reads “Starter”; the visible plan name is “Starter Suite”." });
-  return out;
-}
-
 // ── the published contract (STORY-078) ──────────────────────────────────────────────────────────
 // GET|PATCH /v1/tools/runs[/{id}] and POST …/convert are served by the typed client, so the demo answers them in the
 // documented shape. The stored rows keep the richer view shape the other (still pending) tool routes return directly.
@@ -429,8 +416,7 @@ export function contractRun(ws: DemoWorkspace, id: string) {
   const research = r.tool_key === "prompt_research" ? r : null;
   const researchRun = research?.mode === "run" ? research : null;
   const finder = r.tool_key === "competitor_finder" ? r : null;
-  const schema = r.tool_key === "schema_builder" ? r : null;
-  const url = scan?.url ?? finder?.prefill.root_url ?? audit?.url ?? schema?.url ?? null;
+  const url = scan?.url ?? finder?.prefill.root_url ?? audit?.url ?? null;
   const failed = d.status === "failed";
   return {
     id: d.tool_run_id,

@@ -14,7 +14,7 @@ const TOOLS = {
   "prompt-research": { title: "Prompt Research", C: PromptResearch, route: null },
   "competitor-finder": { title: "Competitor Finder", C: CompetitorFinder, route: null },
   "aux-audit": { title: "AUX Audit", C: AuxAuditTool, route: null },
-  "schema-builder": { title: "Schema Builder", C: SchemaBuilder, route: ["POST", "/v1/tools/schema-builder"] },
+  "schema-builder": { title: "Schema Builder", C: SchemaBuilder, route: null },
   "compare-runs": { title: "Compare Runs", C: CompareRuns, route: null },
 } as const;
 

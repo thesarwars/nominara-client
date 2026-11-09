@@ -526,16 +526,20 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
 
       {r.tool_key === "schema_builder" && (
         <>
-          <p className="text-ui text-fg-2">Checked {r.url}</p>
+          <p className="text-ui text-fg-2">
+            {r.mode === "build" ? `Built ${r.entity_type ?? "markup"} — findings on the composed output` : "Checked in the browser — findings on the markup that was pasted"}. The markup itself was not saved.
+          </p>
           {r.findings.length === 0 ? (
-            <p className="text-ui text-ok">No structured-data problems on this page.</p>
+            <p className="text-ui text-ok">No structured-data problems were found.</p>
           ) : (
             <ul className="space-y-2">
-              {r.findings.map((f) => (
-                <li key={f.rule_code} className="rounded-md border border-line px-3 py-2 text-ui">
+              {r.findings.map((f, i) => (
+                <li key={`${f.rule_code}-${i}`} className="rounded-md border border-line px-3 py-2 text-ui">
                   <p className="font-medium text-fg">{f.consequence}</p>
                   <p className="text-xs/inherit text-muted">
-                    {f.rule_code} · {f.detail}
+                    {f.severity} · {f.rule_code}
+                    {f.field ? ` · ${f.field}` : ""}
+                    {f.position ? ` · line ${f.position.line}, column ${f.position.column}` : ""}
                   </p>
                 </li>
               ))}

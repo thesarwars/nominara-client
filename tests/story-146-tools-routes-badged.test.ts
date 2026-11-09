@@ -60,15 +60,19 @@ describe("STORY-146: every /v1/tools/* call is served or badged demo", () => {
     }
   });
 
-  it("STORY-146 AC1: a still-unserved tool route (Schema Builder) is answered by the demo backend with no API request; the scan (STORY-079) goes to the API", async () => {
+  it("STORY-146 AC1: a still-unserved route (Alignment, STORY-176) is answered by the demo backend with no API request; the scan (STORY-079) and Schema Builder Save (STORY-083) go to the API", async () => {
     const fetchSpy = vi.fn(async () => new Response("{}", { status: 404 }));
     vi.stubGlobal("fetch", fetchSpy);
     vi.resetModules();
     const { upstream } = await import("@/lib/api/transport");
     const { DEMO_SOURCE_HEADER } = await import("@/lib/api/demo-served");
-    const run = await upstream(new Request("http://api.test/v1/tools/schema-builder", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
+    const run = await upstream(new Request("http://api.test/v1/geo/alignment", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
     expect(run.headers.get(DEMO_SOURCE_HEADER)).toBe("demo");
     expect(fetchSpy).not.toHaveBeenCalled();
+    const save = await upstream(new Request("http://api.test/v1/tools/schema-builder", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
+    expect(save.headers.get(DEMO_SOURCE_HEADER)).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    fetchSpy.mockClear();
     const scan = await upstream(new Request("http://api.test/v1/tools/visibility-scan", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
     expect(scan.headers.get(DEMO_SOURCE_HEADER)).toBeNull();
     expect(fetchSpy).toHaveBeenCalledTimes(1);

@@ -1,35 +1,98 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useMemo, useRef, useState } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { checkSchemaUrl } from "@/lib/api/tools";
-import { build, check, ENTITY_TYPES, missingRequired, VOCAB_VERSION } from "@/lib/tools/schema";
+import type { SchemaBuilderBody, SchemaBuilderSaved } from "@/lib/api/contract";
+import { saveSchemaFindings } from "@/lib/api/tools";
+import { build, buildFindings, check, ENTITY_TYPES, faqIssues, missingRequired, VOCAB_VERSION, type EntityType, type SchemaFinding } from "@/lib/tools/schema";
 import { useToasts } from "@/components/feedback/toast";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { cx } from "@/components/ui/cx";
-import { RunResult } from "./RunResult";
 import { ToolHeader } from "./shared";
-import { useWorkspaceTimezone } from "@/lib/session";
 
 const input = "w-full rounded-md border border-line bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
 
-/** Schema Builder — /tools/schema-builder (FR-TL-04a…e). Always free; the paste path never touches the network. */
+const MAX_SAVED_FINDINGS = 50;
+
+/** Findings as the server accepts them: rule, severity, position and field — never the markup, a value from it or a parser message. */
+const toSave = (mode: "build" | "check", entity: EntityType | null, findings: SchemaFinding[]): SchemaBuilderBody => ({
+  mode,
+  entity_type: entity,
+  vocab_version: VOCAB_VERSION as SchemaBuilderBody["vocab_version"],
+  findings: findings.map((f) => ({ rule_code: f.rule_code, severity: f.severity, position: f.position, field: f.field })),
+});
+
+function FindingList({ findings }: { findings: SchemaFinding[] }) {
+  return (
+    <ul className="space-y-2">
+      {findings.map((f, i) => (
+        <li key={`${f.rule_code}-${i}`} className="rounded-md border border-line px-3 py-2 text-ui">
+          <p className="font-medium text-fg">{f.consequence}</p>
+          <p className="text-xs/inherit text-muted">
+            {f.rule_code} · {f.detail}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The explicit Save (decision 78a): sends findings only, free, and says what was and was not kept. */
+function SaveFindings({ body }: { body: SchemaBuilderBody }) {
+  const key = useRef<{ body: string; id: string } | null>(null);
+  const [saved, setSaved] = useState<{ forBody: string; run: SchemaBuilderSaved } | null>(null);
+  const wire = JSON.stringify(body);
+  const save = useMutation({
+    mutationFn: async () => {
+      if (key.current?.body !== wire) key.current = { body: wire, id: `schema-${crypto.randomUUID()}` };
+      return unwrap(await saveSchemaFindings(body, key.current.id));
+    },
+    onSuccess: (run) => setSaved({ forBody: wire, run }),
+  });
+  const tooMany = body.findings.length > MAX_SAVED_FINDINGS;
+  const run = saved?.forBody === wire ? saved.run : null;
+  return (
+    <div className="space-y-2 border-t border-line pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending || tooMany || run !== null} aria-describedby="save-why">
+          Save findings — free
+        </Button>
+        <p id="save-why" className="text-2xs text-muted">
+          {tooMany ? `A saved run holds up to ${MAX_SAVED_FINDINGS} findings; this has ${body.findings.length}. Fix some and check again.` : "Sends the findings only to your tool history. The markup stays in this browser."}
+        </p>
+      </div>
+      {save.error instanceof ApiError && <p className="text-ui text-fg-2">{save.error.message}</p>}
+      {run && (
+        <div className="space-y-1 text-xs/inherit text-fg-2" role="status">
+          <p>{run.statement}</p>
+          <p>{run.not_tracked_note}</p>
+          <p>{run.did_not_check}</p>
+          <p>
+            Saved to your <Link href={`/tools/runs/${run.id}`} className="underline">tool history</Link>; re-opening it is free.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Schema Builder — /tools/schema-builder (FR-TL-04a…e). Always free; Build and Check run in the browser, and only an explicit Save sends anything (findings only). */
 export function SchemaBuilder() {
   const push = useToasts((s) => s.push);
-  const tz = useWorkspaceTimezone();
   const [tab, setTab] = useState<"build" | "check">("build");
-  const [type, setType] = useState("SoftwareApplication");
+  const [type, setType] = useState<EntityType>("SoftwareApplication");
   const [values, setValues] = useState<Record<string, string>>({});
   const [paste, setPaste] = useState("");
-  const [checked, setChecked] = useState<ReturnType<typeof check> | null>(null);
-  const [url, setUrl] = useState("");
+  const [checked, setChecked] = useState<SchemaFinding[] | null>(null);
   const json = useMemo(() => JSON.stringify(build(type, values), null, 2), [type, values]);
   const missing = missingRequired(type, values);
-  const recommended = (ENTITY_TYPES[type] ?? []).filter((f) => !f.required && !(values[f.key] ?? "").trim());
-  const byUrl = useMutation({ mutationFn: async () => unwrap(await checkSchemaUrl(url.trim())) });
+  const recommended = (ENTITY_TYPES[type as EntityType] ?? []).filter((f) => !f.required && !(values[f.key] ?? "").trim());
+  const composed = useMemo(() => buildFindings(type, values), [type, values]);
+  const faq = type === "FAQPage" ? faqIssues(values.mainEntity ?? "") : null;
 
   const copy = () =>
     navigator.clipboard?.writeText(`<script type="application/ld+json">\n${json}\n</script>`).then(
@@ -53,15 +116,15 @@ export function SchemaBuilder() {
           <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
             <label className="block text-ui">
               <span className="mb-1 block text-fg-2">Entity type</span>
-              <Select value={type} onChange={(e) => setType(e.target.value)} className="w-full">
-                {Object.keys(ENTITY_TYPES).map((t) => (
+              <Select value={type} onChange={(e) => setType(e.target.value as EntityType)} className="w-full">
+                {(Object.keys(ENTITY_TYPES) as EntityType[]).map((t) => (
                   <option key={t} value={t}>
                     {t}
                   </option>
                 ))}
               </Select>
             </label>
-            {(ENTITY_TYPES[type] ?? []).map((f) => (
+            {ENTITY_TYPES[type].map((f) => (
               <label key={f.key} className="block text-ui">
                 <span className="mb-1 block text-fg-2">
                   {f.label} {f.required ? <span className="text-critical">*</span> : <span className="text-2xs text-muted">recommended</span>}
@@ -84,16 +147,30 @@ export function SchemaBuilder() {
             </div>
             {missing.length > 0 && <p className="text-xs/inherit text-critical">Required before copying: {missing.join(", ")}.</p>}
             <pre className="max-h-120 overflow-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-xs/inherit text-fg">{json}</pre>
+            {faq && faq.unanswered + faq.unasked > 0 && (
+              <p className="text-xs/inherit text-fg-2">
+                {faq.unanswered > 0 && `${faq.unanswered} ${faq.unanswered === 1 ? "line" : "lines"} without an answer ${faq.unanswered === 1 ? "is" : "are"} left out. `}
+                {faq.unasked > 0 && `${faq.unasked} ${faq.unasked === 1 ? "line" : "lines"} without a question ${faq.unasked === 1 ? "is" : "are"} left out. `}
+                Nothing is filled in for you.
+              </p>
+            )}
             {recommended.length > 0 && (
               <p className="text-xs/inherit text-fg-2">
                 Suggested: {recommended.map((f) => f.label).join(", ")}.{" "}
                 {recommended.some((f) => f.key.startsWith("offers")) && "Without a price, engines can name you but cannot show what you cost."}
               </p>
             )}
+            {composed.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-ui font-semibold text-fg">What engines will and will not read from this</h3>
+                <FindingList findings={composed} />
+              </div>
+            )}
+            <SaveFindings body={toSave("build", type, composed)} />
           </section>
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4">
           <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
             <label htmlFor="paste" className="block text-ui text-fg-2">
               Paste JSON-LD — checked in your browser, nothing is sent
@@ -116,31 +193,9 @@ export function SchemaBuilder() {
                   <Icon name="check" size={13} /> No structured-data problems in this markup.
                 </p>
               ) : (
-                <ul className="space-y-2">
-                  {checked.map((f, i) => (
-                    <li key={`${f.rule_code}-${i}`} className="rounded-md border border-line px-3 py-2 text-ui">
-                      <p className="font-medium text-fg">{f.consequence}</p>
-                      <p className="text-xs/inherit text-muted">
-                        {f.rule_code} · {f.detail}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
+                <FindingList findings={checked} />
               ))}
-          </section>
-          <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
-            <label htmlFor="schema-url" className="block text-ui text-fg-2">
-              Or check a page an audit in this workspace already fetched — adds the schema-versus-page contradiction check
-            </label>
-            <div className="flex gap-2">
-              <input id="schema-url" value={url} onChange={(e) => setUrl(e.target.value)} type="url" placeholder="https://hubspot.com/pricing" className={`${input} h-8`} />
-              <Button size="sm" onClick={() => byUrl.mutate()} disabled={!url.trim() || byUrl.isPending}>
-                Check — free
-              </Button>
-            </div>
-            <p className="text-2xs text-muted">Reads the stored fetch; it never re-crawls.</p>
-            {byUrl.error instanceof ApiError && <p className="text-ui text-fg-2">{byUrl.error.message}</p>}
-            {byUrl.data && <RunResult run={byUrl.data} tz={tz} />}
+            {checked && <SaveFindings body={toSave("check", null, checked)} />}
           </section>
         </div>
       )}

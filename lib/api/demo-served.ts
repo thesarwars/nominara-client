@@ -29,7 +29,6 @@ export interface DemoServedRoute {
 const NOT_SERVED = "nominara-api does not serve this route yet";
 const GEO = "components/geo/AlignmentWorkbench.tsx";
 const ATTRIBUTION = "components/attribution/AttributionSection.tsx";
-const TOOLS_PAGE = "app/(dashboard)/tools/[tool]/page.tsx";
 const INTEGRATIONS = "components/settings/IntegrationsSettings.tsx";
 
 export const DEMO_SERVED_ROUTES: readonly DemoServedRoute[] = [
@@ -41,7 +40,6 @@ export const DEMO_SERVED_ROUTES: readonly DemoServedRoute[] = [
   { method: "POST", path: "/v1/projects/{id}/attribution/config", screen: ATTRIBUTION, why: `Attribution setup: ${NOT_SERVED}.` },
   { method: "DELETE", path: "/v1/projects/{id}/attribution/config", screen: ATTRIBUTION, why: `Attribution setup: ${NOT_SERVED}.` },
   { method: "GET", path: "/v1/projects/{id}/attribution", screen: ATTRIBUTION, why: `Attribution report: ${NOT_SERVED}.` },
-  { method: "POST", path: "/v1/tools/schema-builder", screen: TOOLS_PAGE, why: `Schema Builder: ${NOT_SERVED}.` },
   { method: "GET", path: "/v1/integrations/gsc", screen: INTEGRATIONS, why: `Search Console connection: ${NOT_SERVED}.` },
   { method: "POST", path: "/v1/integrations/gsc/oauth/start", screen: INTEGRATIONS, why: `Search Console connection: ${NOT_SERVED}.` },
   { method: "DELETE", path: "/v1/integrations/gsc", screen: INTEGRATIONS, why: `Search Console connection: ${NOT_SERVED}.` },
