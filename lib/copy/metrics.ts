@@ -347,3 +347,27 @@ export const ATTRIBUTION_COPY = {
   stale: (last: string) => `Stale: no event for over 24 hours, last event ${last}. Check the snippet is still on your pages.`,
   optional: "Optional. Nothing else in Nominara depends on it.",
 } as const;
+
+/** STORY-115 (decision 84): Search Console wording. Classic report only; AI-surface impressions are unknown, never zero. */
+export const GSC_COPY = {
+  readOnly: "Read-only access through Google sign-in. Nominara never asks for permission to change anything in Search Console.",
+  free: "Free",
+  aiSurfaceUnknown:
+    "AI-surface impressions are unknown for now, not zero. Nominara reads Google's classic Search Console report only; the AI-surface report is not available yet, so a dash means no figure, not no impressions.",
+  notConnected: "Search Console is not connected for this project, so there are no impressions or search queries to show beside the citations.",
+  similar: "similar match, not exact",
+  lowConfidence: "low-confidence match",
+  noMatch: "no similar tracked prompt",
+  noPages: "No pages with citations or sessions in this window.",
+  noQueries: "No search queries synced in this window.",
+  queriesNote: "These are searches people typed into Google. They are not questions asked of an answer engine.",
+  confidence: (pct: number) => `${pct}% similarity`,
+  health: {
+    unknown: "waiting for the first sync",
+    healthy: "healthy",
+    degraded: "degraded: Google limited the last pull, so figures may lag",
+    unauthorized: "access was refused by Google: reconnect to resume syncing",
+    revoked: "revoked: syncing has stopped and synced history is kept",
+  },
+  noConnectionId: "The API does not return the connection id for a project yet, so this cannot be sent.",
+} as const;

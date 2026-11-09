@@ -21,6 +21,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { useCan } from "@/lib/permissions/useCan";
 import { useWorkspaceTimezone } from "@/lib/session";
+import { GscCorrelation } from "./GscCorrelation";
 
 const PATTERN: Record<Exclude<AttributionPattern, "insufficient_data">, { label: string; flag: boolean }> = {
   dual_visibility: { label: "dual visibility", flag: false },
@@ -260,6 +261,7 @@ export function AttributionSection() {
           ) : null}
         </div>
       </section>
+      <GscCorrelation projectId={pid} ws={ws} timeframe={tf} tz={tz} />
       {stepUp && <StepUpDialog open methods={stepUp} ws={ws} email={me.data?.user?.email} onVerified={() => enable.mutate(originValue.trim().toLowerCase())} onCancel={() => setStepUp(null)} />}
     </div>
   );

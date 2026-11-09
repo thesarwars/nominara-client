@@ -498,13 +498,6 @@ export interface DailyLookups {
   resets_at: string;
 }
 
-export interface GscConnection {
-  connected: boolean;
-  property: string | null;
-  health: "healthy" | "unauthorized" | "syncing" | null;
-  last_sync_date: string | null;
-}
-
 export interface CustomDomain {
   id: string;
   hostname: string;

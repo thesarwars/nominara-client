@@ -128,6 +128,12 @@ export type AttributionConfig = NonNullable<AttributionConfigState["config"]>;
 export type AttributionReport = DataOf<paths["/v1/projects/{id}/attribution"]["get"]>;
 export type AttributionRow = AttributionReport["rows"][number];
 export type AttributionPattern = AttributionRow["pattern"];
+/** STORY-115: the Search Console connection (by connection id), the consent start, a queued sync and the per-project correlation. */
+export type GscConnection = DataOf<paths["/v1/integrations/gsc/{id}"]["get"]>;
+export type GscHealth = GscConnection["health_status"];
+export type GscOauthStart = DataOf<paths["/v1/integrations/gsc/oauth/start"]["post"]>;
+export type GscSync = DataOf<paths["/v1/integrations/gsc/{id}/sync"]["post"]>;
+export type GscCorrelation = DataOf<paths["/v1/projects/{id}/gsc/correlation"]["get"]>;
 export type DomainVerification = DataOf<paths["/v1/projects/{id}/domain-verification"]["get"]>;
 export type VerificationState = DataOf<paths["/v1/projects/{id}/domain-verification"]["post"]>;
 export type VerificationMethod = VerificationState["method"];

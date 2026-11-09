@@ -27,6 +27,7 @@ vi.mock("@/lib/api/attribution", () => ({
   },
 }));
 
+vi.mock("@/lib/api/gsc", () => ({ getGscCorrelation: async () => ({ ok: true, data: { connected: false, health_status: null, window_days: 30, window_start: null, window_end: null, frontier: null, frontier_note: "", signals: [], independence_note: "", correlation_note: "", pages: [], search_queries: [] }, wallet: null }) }));
 const cfg = (over: Record<string, unknown> = {}) => ({ id: "c1", project_id: "p1", method: "script", site_token: "st_1", allowed_origins: ["https://acme.com"], conversion_events: [], ga4_property_id: null, credentials_stored: false, status: "pending", receiving: false, first_event_at: null, last_event_at: null, snippet: '<script async src="https://t.example/a.js" data-site="st_1"></script>', created_at: "2026-10-01T00:00:00.000Z", ...over });
 const row = (over: Record<string, unknown> = {}) => ({ url: "https://acme.com/pricing", citations: 10, citations_prior: 8, ai_sessions: 120, ai_sessions_prior: 100, conversions: 6, conversion_rate: 0.05, gsc_ai_impressions: null, organic_clicks: null, pattern: "dual_visibility", flagged: false, note: null, ...over });
 const report = (rows: unknown[], over: Record<string, unknown> = {}) => ({ window_days: 30, window_start: "2026-10-01", computed_at: "2026-10-30T03:00:00.000Z", gsc_connected: false, substitution_candidates: 0, measured_floor_note: "x", rows, ...over });

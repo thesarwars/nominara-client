@@ -1,7 +1,7 @@
 "use server";
 
 import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeAdmin, AgencyThemeBody, ThemeAssetUploaded, ThemeAssetUploadBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
-import type { CustomDomain, GscConnection } from "./pending";
+import type { CustomDomain } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
@@ -119,19 +119,6 @@ export async function listInvoices(): Promise<ApiResult<Invoice[]>> {
 
 export async function listAddons(): Promise<ApiResult<Addon[]>> {
   return settle((await client()).GET("/v1/billing/addons"));
-}
-
-export async function getGsc(): Promise<ApiResult<GscConnection>> {
-  return pending<GscConnection>("GET", "/integrations/gsc");
-}
-
-/** Read-only scope only; Nominara never requests write access (FR-GSC-01a). */
-export async function connectGsc(): Promise<ApiResult<GscConnection>> {
-  return pending<GscConnection>("POST", "/integrations/gsc/oauth/start", {});
-}
-
-export async function disconnectGsc(): Promise<ApiResult<null>> {
-  return pending<null>("DELETE", "/integrations/gsc");
 }
 
 export async function saveTheme(body: AgencyThemeBody): Promise<ApiResult<AgencyThemeAdmin>> {

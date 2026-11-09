@@ -1,7 +1,8 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
 import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
-import type { CustomDomain, GscConnection } from "@/lib/api/pending";
-import { json, jsonPage, problem, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import type { CustomDomain } from "@/lib/api/pending";
+import { connect, connectionView, correlationOf, disconnect, findConnection, propertyMatches, queueSync } from "../gsc";
+import { json, jsonPage, problem, projectOf, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
 import { demoLogoData, themesOf, type WsExt } from "../reports";
@@ -14,7 +15,6 @@ type Ext = WsExt & {
   audit?: AuditEvent[];
   autoTopup?: AutoTopup;
   addons?: DemoAddon[];
-  gsc?: GscConnection;
   domains?: CustomDomain[];
   deletionAt?: string | null;
   transfer?: OwnershipTransfer | null;
@@ -807,31 +807,59 @@ export const settingsRoutes: Route[] = [
     },
   ],
   ["POST", /^\/v1\/billing\/portal-session$/, () => json({ portal_url: "https://billing.stripe.com/p/session/demo" })],
-  // integrations
-  [
-    "GET",
-    /^\/v1\/integrations\/gsc$/,
-    (ctx) => json(((workspaceOf(ctx) as Ext).gsc ??= { connected: true, property: "sc-domain:hubspot.com", health: "healthy", last_sync_date: new Date(Date.now() - 3 * DAY).toISOString().slice(0, 10) })),
-  ],
+  // integrations: Search Console is per project and addressed by connection id (STORY-115)
   [
     "POST",
     /^\/v1\/integrations\/gsc\/oauth\/start$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
       if (planValue(ws.plan, "integrations.gsc") !== true) return problem(403, "feature_not_in_plan", "Search Console is not in your plan.", { key: "integrations.gsc", min_plan: "growth" });
-      ws.gsc = { connected: true, property: "sc-domain:hubspot.com", health: "syncing", last_sync_date: null };
-      audit(ws, ctx, "integration.gsc_connected", "read-only scope", "security", "notice");
-      return json(ws.gsc, 201);
+      const b = (ctx.body ?? {}) as { project_id?: unknown; property_url?: unknown };
+      const p = typeof b.project_id === "string" ? projectOf(ctx, b.project_id) : null;
+      if (!p || typeof b.property_url !== "string") return problem(422, "validation_failed", "project_id and property_url are required.");
+      const type = propertyMatches(b.property_url, p.rootDomain);
+      if (!type) return problem(422, "validation_failed", "that Search Console property does not belong to this project's domain");
+      // The demo has no Google: consent is taken as given and the connection starts unsynced.
+      connect(p, b.property_url, type);
+      audit(ws, ctx, "gsc.oauth_started", p.name, "security", "notice");
+      return json({ authorization_url: "https://accounts.google.com/o/oauth2/v2/auth?state=demo", state_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(), property_type: type });
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/integrations\/gsc\/([^/]+)$/,
+    (ctx, m) => {
+      const f = ctx.workspaceId ? findConnection(ctx.workspaceId, m[1]!) : null;
+      return f ? json(connectionView(f.p, f.c)) : problem(404, "not_found", "no such Search Console connection");
     },
   ],
   [
     "DELETE",
-    /^\/v1\/integrations\/gsc$/,
-    (ctx) => {
-      const ws = workspaceOf(ctx) as Ext;
-      ws.gsc = { connected: false, property: null, health: null, last_sync_date: null };
-      audit(ws, ctx, "integration.gsc_disconnected", "historical data kept", "security", "notice");
+    /^\/v1\/integrations\/gsc\/([^/]+)$/,
+    (ctx, m) => {
+      const f = ctx.workspaceId ? findConnection(ctx.workspaceId, m[1]!) : null;
+      if (!f) return problem(404, "not_found", "no such Search Console connection");
+      disconnect(f.p);
+      audit(workspaceOf(ctx)!, ctx, "gsc.disconnected", f.p.name, "security", "notice");
       return new Response(null, { status: 204 });
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/integrations\/gsc\/([^/]+)\/sync$/,
+    (ctx, m) => {
+      const f = ctx.workspaceId ? findConnection(ctx.workspaceId, m[1]!) : null;
+      if (!f) return problem(404, "not_found", "no such Search Console connection");
+      queueSync(f.c);
+      return json({ connection_id: f.c.id, queued: true }, 202);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/gsc\/correlation$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      return p ? json(correlationOf(p, ctx.url.searchParams.get("timeframe") ?? "30d")) : problem(404, "not_found", "Project not found.");
     },
   ],
   // white-label

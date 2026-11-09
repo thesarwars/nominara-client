@@ -1,6 +1,7 @@
 /** DEMO ONLY. Outcome attribution (scoring-models §11): a measured floor, never extrapolated. */
 import type { AttributionConfig, AttributionPattern, AttributionReport, AttributionRow } from "@/lib/api/contract";
 import { DAY, hash, isoDay } from "./random";
+import { gscConnected } from "./gsc";
 import type { DemoProject } from "./state";
 
 type Ext = DemoProject & { attribution?: { enabledAt: number; siteToken: string; origins: string[] } };
@@ -14,7 +15,6 @@ function configOf(p: Ext) {
 const ATTRIBUTION_FLOOR = "Figures are measured counts and a floor: sessions whose referrer was stripped appear as unattributed direct and are not estimated into the AI total.";
 const SUBSTITUTION_NOTE = "Citations rose while AI-referred sessions fell on this page. The two moved together; this is an observation, and other explanations cannot be ruled out.";
 
-const gscConnected = (p: Ext) => p.slug === "hubspot-crm";
 
 /** The served shape: `config: null` is "nothing connected". The demo's beacon turns live 10 seconds after set-up. */
 export function attributionConfig(p: Ext): AttributionConfig | null {

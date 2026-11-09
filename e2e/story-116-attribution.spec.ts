@@ -13,7 +13,7 @@ async function signInDemo(page: Page) {
 test("STORY-116 #1/#3/#10/#12: a connected project shows the floor, the flagged substitution first and insufficient rows stating their need", async ({ page }) => {
   await signInDemo(page);
   await page.goto("/p/hubspot-crm/attribution");
-  const table = page.getByRole("table");
+  const table = page.getByRole("region", { name: "Outcome attribution" }).getByRole("table");
   await expect(table).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("[data-measured-floor]")).toContainText("A measured floor");
   await expect(table.getByRole("row").nth(1)).toContainText("AI substitution candidate");
