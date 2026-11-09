@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, Fingerprint, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
+import type { ApiResult, CreateProjectBody, ProjectBenchmark, Fingerprint, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function listProjects(): Promise<ApiResult<ProjectList>> {
@@ -14,6 +14,11 @@ export async function createProject(body: CreateProjectBody): Promise<ApiResult<
 
 export async function getDiscovery(projectId: string): Promise<ApiResult<Discovery>> {
   return settle((await client()).GET("/v1/projects/{id}/discovery", params({ id: projectId })));
+}
+
+/** GET /v1/projects/{id}/benchmark (STORY-176): the project's category-relative values, free. `engines: null` means no aggregate is published (fewer than 20 workspaces, or no category). */
+export async function getProjectBenchmark(projectId: string): Promise<ApiResult<ProjectBenchmark>> {
+  return settle((await client()).GET("/v1/projects/{id}/benchmark", params({ id: projectId })));
 }
 
 /** Accepts low-confidence discovered fields the operator has confirmed, or overrides one with a value they chose (a category change); nothing is applied until this is called. */

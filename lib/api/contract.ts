@@ -38,6 +38,9 @@ export type Fingerprint = DataOf<paths["/v1/projects/fingerprint"]["post"]>;
 /** GET /v1/business-categories (STORY-189): the fixed taxonomy the category picker lists. No tenant data. */
 export type BusinessCategories = DataOf<paths["/v1/business-categories"]["get"]>;
 export type BusinessCategory = BusinessCategories["categories"][number];
+/** GET /v1/projects/{id}/benchmark (STORY-176): category-relative values. `engines` is null, never [] and never zeros, when no aggregate is published. */
+export type ProjectBenchmark = DataOf<paths["/v1/projects/{id}/benchmark"]["get"]>;
+export type CategoryBenchmarkEngine = NonNullable<ProjectBenchmark["engines"]>[number];
 export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
 export type GeneratePromptsBody = BodyOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
 export type GeneratePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;

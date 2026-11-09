@@ -13,6 +13,7 @@ import { qk, STALE } from "@/lib/query/keys";
 import { ent, entNumber, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { ErrorState, Skeleton } from "@/components/ui/States";
+import { BenchmarkPanel } from "./BenchmarkPanel";
 import { FirstResults, GuidedTour } from "./FirstResults";
 import { GrowthMapPanel } from "./GrowthMapPanel";
 import { MetricCards } from "./MetricCards";
@@ -131,6 +132,8 @@ export function Overview() {
             : null
         }
       />
+
+      <BenchmarkPanel ws={ws} projectId={project.id} />
 
       {sc.data && (
         <SchedulePanel

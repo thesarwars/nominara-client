@@ -83,6 +83,7 @@ export const STALE = {
   session: 300_000,
   publicPlans: 300_000, // STORY-103: GET /v1/public/plans is `Cache-Control: public, max-age=300`
   businessCategories: 3_600_000, // STORY-189: a fixed taxonomy, the same for everyone; it changes only with a release
+  benchmark: 300_000, // STORY-176: category aggregates move at the nightly update; a category change invalidates the key. A builder's choice, not a figure in ui-ux §2.
   tasks: 0, // the task list is kept current by realtime event invalidation, never by age
   wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
   engineStatus: 30_000, // STORY-031: the API's own `Cache-Control: private, max-age=30`; engine.degraded re-reads it sooner
