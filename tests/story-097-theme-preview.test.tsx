@@ -50,6 +50,7 @@ describe("STORY-097 s3 · the preview is the portal's own tree", () => {
     const preview = await screen.findByLabelText("Portal preview");
     const nav = within(preview).getByRole("navigation");
     for (const tab of ["Overview", "Growth", "By engine", "Sources", "Work done"]) expect(within(nav).getByRole("button", { name: tab })).toBeInTheDocument();
+    expect(preview.querySelector("main")).toBeNull(); // the settings page already has the page landmark
     expect(preview.querySelector(".nm-kpi")).not.toBeNull();
     expect(preview.querySelector(".nm-nav")).not.toBeNull();
     expect(preview.querySelector(".nm-heading")).not.toBeNull();

@@ -10,7 +10,13 @@ import { PortalReport } from "./PortalReport";
 import { PortalReadsContext, type PortalReads } from "./portal-reads";
 
 /** The share token's own reads (GET only; the token's row bounds every one server-side). */
-const SHARE_READS: PortalReads = { scope: "portal", growthMap: getPortalGrowthMap, matrix: getPortalMatrix, sources: getPortalSources, tasks: getPortalTasks };
+const SHARE_READS: PortalReads = {
+  scope: "portal",
+  growthMap: (...a) => getPortalGrowthMap(...a),
+  matrix: (...a) => getPortalMatrix(...a),
+  sources: (...a) => getPortalSources(...a),
+  tasks: (...a) => getPortalTasks(...a),
+};
 
 /**
  * The client portal (page-inventory §16). Nothing renders before the password gate: the page HTML
