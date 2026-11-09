@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   mode: "ok" as "ok" | "error" | "hang",
   indexCalls: [] as string[],
   alignment: null as unknown,
+  opened: null as unknown,
   patch: null as unknown,
 }));
 
@@ -51,7 +52,7 @@ vi.mock("@/lib/api/analytics", () => ({
 }));
 vi.mock("@/lib/api/geo", () => ({
   getGeoAnalysis: async () => ({ ok: false, error: { message: "n/a", code: "x", status: 404 } }),
-  openAlignment: async () => ({ ok: true, data: state.alignment }),
+  openAlignment: async () => ({ ok: true, data: state.opened }),
   getAlignment: async () => ({ ok: true, data: state.alignment }),
   recomputeAlignment: async () => ({ ok: true, data: state.alignment }),
   createAlignmentPatch: async () => ({ ok: true, data: state.patch }),
@@ -259,19 +260,20 @@ describe("GEO Insights", () => {
 });
 
 describe("recommendations", () => {
-  const rec = (o: Record<string, unknown>) => ({ id: "r", kind: "semantic_node", phrase: "SOC 2", severity: "high", corpus_doc_ratio: 0.6, projected_gain: 0.02, priority_rank: 1, guardrail: "phrase_only", evidence: [{ domain: "a.com", url: "https://a.com/x", snippet: "We are SOC 2." }], ...o });
+  const rec = (o: Record<string, unknown>) => ({ id: "r", kind: "semantic_node", node_type: "capability", phrase: "SOC 2", severity: null, corpus_doc_ratio: 0.6, present_in_content: false, projected_gain: 0.02, priority_rank: 1, guardrail: "phrase_only", requires_human_review: false, warning: null, evidence: [{ domain: "a.com", url: "https://a.com/x", snippet: "We are SOC 2." }], ...o });
   const alignment = (recs: unknown[]) => ({
     alignment_id: "al1", target_url: "https://acme.com/p", prompt_cluster: { cluster_id: "c", label: "Cluster", prompt_count: 3, engines: [] },
     centroid: { source_passage_count: 20, source_domains: ["a.com"], built_at: "2026-10-01T00:00:00Z" },
     alignment: { baseline: 0.5, current: 0.55, target_band: [0.6, 0.8], percentile_vs_cited_docs: 40 }, coverage: { required_nodes: 5, present_nodes: 2, coverage_ratio: 0.4 },
-    content: { chunks: [], source_md: "x" }, recommendations: recs,
-    projection: { if_all_applied: { alignment: 0.7, coverage_ratio: 0.8 }, method: "additive_blend_estimate", confidence: "modeled", caveat: "c" },
-    anti_filler_policy: { generation: "disabled", explanation: "No filler." }, status: "open",
+    content: { chunks: [] }, low_confidence: false, recommendations: recs,
+    projection: { naive_sum: 0.05, diminished_sum: 0.04, diminishing_returns_factor: 0.85, method: "additive_blend_estimate", confidence: "modeled", caveat: "c" },
+    anti_filler_policy: { generation: "disabled", explanation: "No filler." }, status: "ready", status_reason: null, draft_status: "ready",
   });
-  const patch = { patch_id: "pt", target_url: "https://acme.com/p", kind: "markdown", content_md: "## SOC 2", precondition: { kind: "content_hash", value: "abc" }, requires_human_review: true, review_reason: "Contains compliance claims." };
+  const patch = { patch_id: "pt", kind: "markdown", target_url: "https://acme.com/p", content_after: "## SOC 2", content_before_hash: "sha256:a", preconditions: [{ kind: "page_hash", value: "abc" }], requires_human_review: true, review_reason: "Contains compliance claims." };
   const openSession = async () => {
     Element.prototype.scrollIntoView = () => {};
-    wrap(<AlignmentWorkbench projectId="p1" ws="w1" centroid={{ passages: 20, domains: ["a.com"] }} pages={[{ target_url: "https://acme.com/p", cluster_label: "Cluster", alignment: 0.5, target_band: [0.6, 0.8], percentile: 40, coverage_ratio: 0.4 }] as never} />);
+    state.opened = { session_id: "al1", status: "pending", poll_url: "/v1/geo/alignment/al1", credits_charged: 0 };
+    wrap(<AlignmentWorkbench projectId="p1" ws="w1" centroid={{ passages: 20, domains: ["a.com"] }} pages={[{ target_url: "https://acme.com/p", cluster_id: "c", cluster_label: "Cluster", alignment: 0.5, target_band: [0.6, 0.8], percentile: 40, coverage_ratio: 0.4 }] as never} />);
     await userEvent.click(screen.getByRole("button", { name: /open/i }));
     await screen.findByRole("region", { name: /alignment for/i });
   };
@@ -283,12 +285,11 @@ describe("recommendations", () => {
 
   for (const kind of ["semantic_node", "structure", "jsonld", "faq_schema"]) {
     it(`STORY-093-S10 FR-GEO-UI-03 / decision 36: a ${kind} recommendation without evidence is not rendered`, async () => {
-      const bare = kind === "structure" ? { structure_rule: "add_faq_block", phrase: undefined } : kind === "semantic_node" ? { phrase: "Bare phrase" } : { phrase: "Bare phrase", template: "{}" };
+      const bare = { phrase: "Bare phrase" };
       state.alignment = alignment([rec({ id: "ok", phrase: "Kept phrase" }), rec({ id: "bare", kind, ...bare, evidence: [] }), rec({ id: "bare2", kind, ...bare, evidence: undefined })]);
       await openSession();
       expect(screen.getByText("Kept phrase")).toBeTruthy();
       expect(screen.queryByText("Bare phrase")).toBeNull();
-      expect(screen.queryByText(/add faq block/i)).toBeNull();
       expect(screen.getAllByRole("listitem").filter((li) => li.textContent?.includes("≈ +"))).toHaveLength(1);
     });
     it(`STORY-093-S10 FR-GEO-UI-03 / decision 36: a ${kind} recommendation with evidence is rendered`, () => {

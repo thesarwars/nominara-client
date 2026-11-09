@@ -1,6 +1,6 @@
 /** DEMO ONLY. GEO Insights and the alignment session (api-specification §3 Analytics, §8). */
 import type { GeoSlug } from "@/lib/api/contract";
-import { geoAnalysis, geoDigest, alignmentFor, editAlignment, openAlignment, patchAlignment } from "../geo";
+import { geoAnalysis, geoDigest, alignmentFor, editAlignment, openAlignment, patchAlignment, readAlignment } from "../geo";
 import { json, problem, projectOf, workspaceOf, type Ctx, type Route } from "../http";
 import { state } from "../state";
 
@@ -34,11 +34,11 @@ export const geoRoutes: Route[] = [
     "POST",
     /^\/v1\/geo\/alignment$/,
     (ctx) => {
-      const b = ctx.body as { project_id?: string; target_url?: string };
+      const b = ctx.body as { project_id?: string; target_url?: string; prompt_cluster_id?: string };
       const p = b.project_id ? projectOf(ctx, b.project_id) : null;
       if (!p) return problem(404, "not_found", "Project not found.");
-      const a = openAlignment(p, b.target_url ?? "");
-      return a ? json(a, 201) : problem(422, "validation_failed", "That URL is not one of this project's analysed pages.");
+      const a = openAlignment(p, b.target_url ?? "", b.prompt_cluster_id ?? "");
+      return a ? json(a, 202) : problem(422, "validation_failed", "That URL and prompt cluster are not one of this project's analysed pages.");
     },
   ],
   [
@@ -46,7 +46,7 @@ export const geoRoutes: Route[] = [
     /^\/v1\/geo\/alignment\/([^/]+)$/,
     (ctx, m) => {
       const p = projectOfAlignment(ctx, m[1]!);
-      return p ? json(alignmentFor(p, m[1]!)) : problem(404, "not_found", "Alignment not found.");
+      return p ? json(readAlignment(p, m[1]!)) : problem(404, "not_found", "Alignment not found.");
     },
   ],
   [
@@ -57,7 +57,8 @@ export const geoRoutes: Route[] = [
       if (!p) return problem(404, "not_found", "Alignment not found.");
       const draft = (ctx.body as { draft_content_md?: string }).draft_content_md;
       if (typeof draft !== "string" || draft.length > 200_000) return problem(400, "validation_failed", "draft_content_md must be a string under 200 KB.");
-      return json(editAlignment(p, m[1]!, draft));
+      const a = editAlignment(p, m[1]!, draft);
+      return a ? json(a) : problem(409, "conflict", "The session is not ready: a draft can be saved once its analysis is final.");
     },
   ],
   [
@@ -65,7 +66,9 @@ export const geoRoutes: Route[] = [
     /^\/v1\/geo\/alignment\/([^/]+)\/patch$/,
     (ctx, m) => {
       const p = projectOfAlignment(ctx, m[1]!);
-      return p ? json(patchAlignment(p, m[1]!), 201) : problem(404, "not_found", "Alignment not found.");
+      if (!p) return problem(404, "not_found", "Alignment not found.");
+      const patch = patchAlignment(p, m[1]!);
+      return patch ? json(patch, 201) : problem(409, "conflict", "There is no measured draft to cut a patch from.");
     },
   ],
 ];

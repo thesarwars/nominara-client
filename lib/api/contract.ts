@@ -134,6 +134,11 @@ export type GscHealth = GscConnection["health_status"];
 export type GscOauthStart = DataOf<paths["/v1/integrations/gsc/oauth/start"]["post"]>;
 export type GscSync = DataOf<paths["/v1/integrations/gsc/{id}/sync"]["post"]>;
 export type GscCorrelation = DataOf<paths["/v1/projects/{id}/gsc/correlation"]["get"]>;
+/** STORY-192: the alignment session. Open answers 202 `pending`; the read and the draft edit return one payload; the patch is the AUX patch wire shape. */
+export type GeoAlignmentOpened = DataOf<paths["/v1/geo/alignment"]["post"]>;
+export type GeoAlignment = DataOf<paths["/v1/geo/alignment/{id}"]["get"]>;
+export type GeoAlignmentRecommendation = GeoAlignment["recommendations"][number];
+export type GeoAlignmentPatch = DataOf<paths["/v1/geo/alignment/{id}/patch"]["post"]>;
 export type DomainVerification = DataOf<paths["/v1/projects/{id}/domain-verification"]["get"]>;
 export type VerificationState = DataOf<paths["/v1/projects/{id}/domain-verification"]["post"]>;
 export type VerificationMethod = VerificationState["method"];

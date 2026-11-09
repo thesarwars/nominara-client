@@ -26,15 +26,7 @@ export interface DemoServedRoute {
   why: string;
 }
 
-const NOT_SERVED = "nominara-api does not serve this route yet";
-const GEO = "components/geo/AlignmentWorkbench.tsx";
-
-export const DEMO_SERVED_ROUTES: readonly DemoServedRoute[] = [
-  { method: "POST", path: "/v1/geo/alignment", screen: GEO, why: `Alignment analysis: ${NOT_SERVED}.` },
-  { method: "GET", path: "/v1/geo/alignment/{id}", screen: GEO, why: `Alignment analysis: ${NOT_SERVED}.` },
-  { method: "PATCH", path: "/v1/geo/alignment/{id}", screen: GEO, why: `Alignment draft recompute: ${NOT_SERVED}.` },
-  { method: "POST", path: "/v1/geo/alignment/{id}/patch", screen: GEO, why: `Alignment patch: ${NOT_SERVED}.` },
-];
+export const DEMO_SERVED_ROUTES: readonly DemoServedRoute[] = [];
 
 const compiled = DEMO_SERVED_ROUTES.map((r) => ({ method: r.method, re: new RegExp(`^${r.path.replace(/\{[^}]+\}/g, "[^/]+")}$`) }));
 
