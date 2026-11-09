@@ -93,4 +93,16 @@ describe("STORY-192 review fixes: the patch matches the draft on screen", () => 
     await new Promise((r) => setTimeout(r, 100));
     expect(screen.queryByRole("button", { name: /copy patch/i })).toBeNull();
   });
+
+  it("STORY-192 AC5: a reopened session that holds a stored draft does not present the live page text as that draft, and Build waits for an edit", async () => {
+    st.read = payload({ live_content_md: "LIVE PAGE TEXT", draft_status: "ready" });
+    const { box, build } = await open();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(box).toHaveValue("");
+    expect(build).toBeDisabled();
+    expect(screen.getByText(/stored draft.*not shown|edit the draft/i)).toBeInTheDocument();
+    await userEvent.type(box, "mine");
+    await waitFor(() => expect(build).toBeEnabled(), { timeout: 3000 });
+    expect(st.calls.filter((c) => c[0] === "draft")).toEqual([["draft", "mine"]]);
+  });
 });

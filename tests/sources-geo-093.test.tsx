@@ -311,6 +311,9 @@ describe("recommendations", () => {
     state.patch = patch;
     await openSession();
     expect(screen.getByText("Only add this if true.")).toBeTruthy();
+    // A stored draft is not on screen until the operator edits: type, wait for the recompute, then build.
+    await userEvent.type(screen.getByRole("textbox", { name: /test a change/i }), "x");
+    await waitFor(() => expect(screen.getByRole("button", { name: /build copy-ready patch/i })).toBeEnabled(), { timeout: 3000 });
     await userEvent.click(screen.getByRole("button", { name: /build copy-ready patch/i }));
     const copyBtn = (await screen.findByRole("button", { name: /copy patch/i })) as HTMLButtonElement;
     expect(screen.getByText("Contains compliance claims.")).toBeTruthy();

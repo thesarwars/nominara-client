@@ -211,7 +211,9 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
   const ref = useRef<HTMLElement>(null);
 
   // The live page text is the starting draft once the analysis is final. It is only measured, never sent until the operator edits it.
-  const live = a.data?.status === "ready" ? a.data.live_content_md : null;
+  // When the session already holds a stored draft, the live text is NOT that draft: it is not offered as one, or Build (which uses the stored draft) could answer for text that is not on screen.
+  const storedDraft = a.data?.draft_status != null;
+  const live = a.data?.status === "ready" && !storedDraft ? a.data.live_content_md : null;
   useEffect(() => {
     if (live && edits.current === 0) setDraft((cur) => (cur === "" ? live : cur));
   }, [live]);
@@ -266,7 +268,9 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
   const empty = edit > 0 && draft.trim() === "";
   // The stored draft is only the one on screen once the last edit has been sent and answered.
   const inSync = !empty && settledEdit === edit && !recompute.isPending;
-  const canBuild = draftReady && inSync && !makePatch.isPending;
+  // A stored draft the operator has not touched this visit is not on screen: Build waits for an edit.
+  const storedUnseen = d.draft_status != null && edit === 0;
+  const canBuild = draftReady && inSync && !storedUnseen && !makePatch.isPending;
 
   return (
     <section ref={ref} aria-label={`Alignment for ${path(d.target_url)}`} className="scroll-mt-4 rounded-lg border border-line">
@@ -411,7 +415,7 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
                 </Button>
                 {!canBuild && !makePatch.isPending && (
                   <span className="text-xs/inherit text-muted" {...(empty ? { "data-draft-empty": "" } : {})}>
-                    {empty ? "Paste the page text to measure; an empty draft is not sent." : !inSync || recomputing ? "Waiting for the recompute." : "Change the draft first."}
+                    {storedUnseen ? "A draft from an earlier visit is stored but not shown here. Edit the draft to build a patch from what you see." : empty ? "Paste the page text to measure; an empty draft is not sent." : !inSync || recomputing ? "Waiting for the recompute." : "Change the draft first."}
                   </span>
                 )}
               </div>

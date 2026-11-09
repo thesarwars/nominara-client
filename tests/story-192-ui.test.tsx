@@ -72,6 +72,14 @@ const openIt = async () => {
   await userEvent.click(await screen.findByRole("button", { name: /open/i }));
 };
 
+const buildAfterEdit = async () => {
+  // A stored draft is not on screen until the operator edits: type, wait for the recompute, then build.
+  st.draftReply = payload({ draft_status: "ready", alignment: { baseline: 0.5, current: 0.55, target_band: [0.6, 0.8], percentile_vs_cited_docs: 44 } });
+  await userEvent.type(await screen.findByRole("textbox", { name: /test a change/i }), "x");
+  await waitFor(() => expect(screen.getByRole("button", { name: /build copy-ready patch/i })).toBeEnabled(), { timeout: 3000 });
+  await userEvent.click(screen.getByRole("button", { name: /build copy-ready patch/i }));
+};
+
 beforeEach(() => {
   st.calls = [];
   st.targets = targetsOf();
@@ -170,7 +178,7 @@ describe("STORY-192 alignment session", () => {
   it("STORY-192 AC5: the patch reads content_after, shows every precondition, and gates Copy on the acknowledgement when review is required", async () => {
     st.reads = [payload({ draft_status: "ready", alignment: { baseline: 0.5, current: 0.55, target_band: [0.6, 0.8], percentile_vs_cited_docs: 44 } })];
     await openIt();
-    await userEvent.click(await screen.findByRole("button", { name: /build copy-ready patch/i }));
+    await buildAfterEdit();
     const copy = (await screen.findByRole("button", { name: /copy patch/i })) as HTMLButtonElement;
     expect(screen.getByText("Contains compliance claims.")).toBeInTheDocument();
     expect(screen.getByText(/page_hash/)).toBeInTheDocument();
@@ -186,7 +194,7 @@ describe("STORY-192 alignment session", () => {
     st.patch = patchOf({ preconditions: [{ kind: "file_absent", value: null }], requires_human_review: false, review_reason: null });
     st.reads = [payload({ draft_status: "ready", alignment: { baseline: 0.5, current: 0.55, target_band: [0.6, 0.8], percentile_vs_cited_docs: 44 } })];
     await openIt();
-    await userEvent.click(await screen.findByRole("button", { name: /build copy-ready patch/i }));
+    await buildAfterEdit();
     const box = await screen.findByText(/file_absent/);
     expect(box.closest("div")!.textContent).not.toMatch(/null/);
   });
@@ -195,7 +203,7 @@ describe("STORY-192 alignment session", () => {
     st.patchResult = "error";
     st.reads = [payload({ draft_status: "ready", alignment: { baseline: 0.5, current: 0.55, target_band: [0.6, 0.8], percentile_vs_cited_docs: 44 } })];
     await openIt();
-    await userEvent.click(await screen.findByRole("button", { name: /build copy-ready patch/i }));
+    await buildAfterEdit();
     await waitFor(() => expect(useToasts.getState().toasts.some((t) => t.body === "nothing to patch")).toBe(true));
     expect(screen.queryByRole("button", { name: /copy patch/i })).toBeNull();
   });
