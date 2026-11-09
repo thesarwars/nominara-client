@@ -101,6 +101,25 @@ const walletSet: Handler<"credits.debited" | "credits.topped_up"> = (qc, ws, d) 
 };
 const walletStale: Handler<"credits.threshold" | "credits.depleted"> = (qc, ws) => inv(qc, qk.wallet(ws));
 
+/**
+ * STORY-175 AC5 / owner decision 79: a run started elsewhere (a schedule, another member) has no "started" event, and none is added.
+ * The first `run.progress` for a run this client has not seen stands in for it and re-reads the summary, so a Command Center card
+ * moves to "Scanning" without a reload. Later frames of the same run only write the run cache. The set is per QueryClient and
+ * workspace (a run id is never trusted across tenants) and bounded; an evicted id costs one extra summary read, never a wrong view.
+ */
+const SEEN_RUNS_MAX = 256;
+const seenRuns = new WeakMap<QueryClient, Map<string, Set<string>>>();
+function firstSightOf(qc: QueryClient, ws: string, runId: string): boolean {
+  let byWs = seenRuns.get(qc);
+  if (!byWs) seenRuns.set(qc, (byWs = new Map()));
+  let seen = byWs.get(ws);
+  if (!seen) byWs.set(ws, (seen = new Set()));
+  if (seen.has(runId)) return false;
+  if (seen.size >= SEEN_RUNS_MAX) seen.delete(seen.values().next().value as string);
+  seen.add(runId);
+  return true;
+}
+
 /** Deliberately no cache key; the reason is written at each use so an empty entry never reads as an omission. */
 const none = () => {};
 
@@ -110,6 +129,7 @@ export const REALTIME_EVENT_HANDLERS = {
     qc.setQueryData(qk.run(ws, d.run_id), (old: Record<string, unknown> | undefined) =>
       old ? { ...old, status: "running", captured: d.captured, pct: d.pct, eta_ms: d.eta_ms } : old,
     );
+    if (firstSightOf(qc, ws, d.run_id)) inv(qc, qk.summary(ws));
   },
   "run.completed": runFinished,
   "run.failed": runFinished,

@@ -154,6 +154,43 @@ describe("STORY-175 AC5 #8: live updates", () => {
     }
   });
 
+  it("AC5 #8 (decision 79): the first run.progress for an unseen run invalidates the summary, later frames of it do not", () => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    const frame = (run_id: string) => ({ event: "run.progress", data: { run_id, project_id: "p1", planned: 17, captured: 1, skipped: 0, failed: 0, pct: 6, eta_ms: null } });
+    const keys = () => spy.mock.calls.map((c) => c[0]?.queryKey);
+    applyEvent(qc, "ws-1", frame("r1"));
+    expect(keys()).toEqual([qk.summary("ws-1")]);
+    applyEvent(qc, "ws-1", frame("r1"));
+    applyEvent(qc, "ws-1", frame("r1"));
+    expect(keys()).toHaveLength(1);
+    applyEvent(qc, "ws-1", frame("r2"));
+    expect(keys()).toEqual([qk.summary("ws-1"), qk.summary("ws-1")]);
+  });
+
+  it("AC5 #8: a run id seen in one workspace is still unseen in another, and the invalidation is scoped to the frame's workspace", () => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    const data = { run_id: "r1", project_id: "p1", planned: 4, captured: 1, skipped: 0, failed: 0, pct: 25, eta_ms: null };
+    applyEvent(qc, "ws-1", { event: "run.progress", data });
+    applyEvent(qc, "ws-2", { event: "run.progress", data });
+    expect(spy.mock.calls.map((c) => c[0]?.queryKey)).toEqual([qk.summary("ws-1"), qk.summary("ws-2")]);
+  });
+
+  it("AC5 #8: a run started elsewhere moves a mounted card to Scanning on its first progress frame, without a reload", async () => {
+    const idle = summaryOf([project({ last_scan: scan() })]);
+    const running = summaryOf([project({ last_scan: scan({ status: "running", captured_cells: 1, completed_at: null, rolled_up: false }) })]);
+    summaryFn.mockResolvedValueOnce({ ok: true, data: idle, wallet: null }).mockResolvedValue({ ok: true, data: running, wallet: null });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={qc}>{<CommandCenter />}</QueryClientProvider>);
+    expect(await screen.findByText(/^Last scan Oct 12/)).toBeInTheDocument();
+    await act(async () => {
+      applyEvent(qc, "ws-1", { event: "run.progress", data: { run_id: "r9", project_id: "p1", planned: 17, captured: 1, skipped: 0, failed: 0, pct: 6, eta_ms: null } });
+    });
+    expect(await screen.findByText(/Scanning · 1 of 17 answers/)).toBeInTheDocument();
+    expect(summaryFn).toHaveBeenCalledTimes(2);
+  });
+
   const wrap = (ui: ReactNode) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>;
   beforeEach(() => {
     shell.mockReturnValue({ me: { data: { persona: null, timezone: "UTC" } }, ws: "ws-1", ents: { data: undefined }, wallet: { data: undefined }, zeroProjectTier: false, projectsMax: 3 });
@@ -177,5 +214,22 @@ describe("STORY-175 AC5 #8: live updates", () => {
       await vi.advanceTimersByTimeAsync(SCAN_POLL_MS * 4);
     });
     expect(summaryFn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("STORY-175 AC4 #4: the date is in the WORKSPACE timezone, wired through the Command Center", () => {
+  beforeEach(() => {
+    shell.mockReturnValue({ me: { data: { persona: null, timezone: "UTC" } }, ws: "ws-1", ents: { data: undefined }, wallet: { data: undefined }, zeroProjectTier: false, projectsMax: 3 });
+    workspaces.mockReturnValue({ data: [{ workspace_id: "ws-1", role: "owner" }] });
+  });
+  it("formats Last scan in workspace detail's timezone, not the user's /me timezone (which is UTC here)", async () => {
+    summaryFn.mockResolvedValue({ ok: true, data: summaryOf([project({ last_scan: scan({ completed_at: "2026-10-12T23:30:00Z" }) })]), wallet: null });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(qk.me(), { active_workspace_id: "ws-1", timezone: "UTC" });
+    qc.setQueryData(qk.workspace("ws-1"), { detail: { timezone: "Asia/Kolkata" }, etag: undefined });
+    render(<QueryClientProvider client={qc}>{<CommandCenter />}</QueryClientProvider>);
+    // 23:30Z is 05:00 on Oct 13 in Kolkata (UTC+5:30): a UTC rendering would say Oct 12, 23:30.
+    expect(await screen.findByText(/^Last scan Oct 13, 05:00/)).toBeInTheDocument();
+    expect(screen.getByText(/^Last scan/)).toHaveAttribute("title", expect.stringMatching(/UTC/));
   });
 });
