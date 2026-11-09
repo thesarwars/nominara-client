@@ -116,6 +116,16 @@ describe("STORY-083 AC5 Schema Builder URL mode", () => {
     expect(t.start.mock.calls[2]![1]).not.toBe(t.start.mock.calls[0]![1]);
   });
 
+  it("STORY-083 AC5: re-checking the same url after a settled result is a new request with a new Idempotency-Key", async () => {
+    openUrl();
+    check("https://acme.test/a");
+    await waitFor(() => expect(t.start).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: /check page — free/i })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /check page — free/i }));
+    await waitFor(() => expect(t.start).toHaveBeenCalledTimes(2));
+    expect(t.start.mock.calls[1]![1]).not.toBe(t.start.mock.calls[0]![1]);
+  });
+
   it("STORY-083 AC5: a run still pending after 90 seconds says so and points to the history, instead of spinning for ever", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

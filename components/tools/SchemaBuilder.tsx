@@ -144,11 +144,12 @@ function UrlCheck() {
   const key = useRef<{ url: string; id: string } | null>(null);
   const start = useMutation({
     mutationFn: async (target: string) => {
-      // One key per distinct URL: a retry of the same one is the same request, not a second run.
+      // One key per distinct URL until a start settles: a retry after a failure is the same request, not a second run.
       if (key.current?.url !== target) key.current = { url: target, id: `schema-url-${crypto.randomUUID()}` };
       return unwrap(await startSchemaBuilderUrlCheck(target, key.current.id));
     },
     onSuccess: (r) => {
+      key.current = null; // a settled start is spent: checking the same page again is a new request, not a replay
       setRunId(r.tool_run_id);
       void qc.invalidateQueries({ queryKey: qk.toolRuns(ws ?? "") });
     },
