@@ -174,7 +174,7 @@ describe("STORY-086 Query AC2 (scenario 11): every realtime event maps to a prec
 const W = "w1";
 const P = P1;
 const EXPECTED: Record<RealtimeEventName, readonly (readonly unknown[])[]> = {
-  "run.progress": [qk.summary(W)], // STORY-175 AC5 / decision 79: the FIRST progress frame of a run not seen before; later frames write the cache only
+  "run.progress": [], // cache write only; the Command Center learns of runs started elsewhere by polling (STORY-175 AC5, decision 81a)
   "run.completed": [qk.run(W, "r1"), qk.scorecards(W, P), qk.growthMap(W, P), qk.geo(W, P), qk.rendering(W, P), qk.matrix(W, P), qk.prompts(W, P), qk.displacements(W, P), qk.summary(W), qk.projects(W)],
   "run.failed": [qk.run(W, "r1"), qk.scorecards(W, P), qk.growthMap(W, P), qk.geo(W, P), qk.rendering(W, P), qk.matrix(W, P), qk.prompts(W, P), qk.displacements(W, P), qk.summary(W), qk.projects(W)],
   "scan.engine_result": [],

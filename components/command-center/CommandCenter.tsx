@@ -70,8 +70,8 @@ export function CommandCenter() {
     enabled: !!ws && !zeroProjectTier,
     staleTime: STALE.summary,
     placeholderData: (prev) => prev,
-    // Bounded polling for the scan status line (STORY-175 AC5): only while a card is scanning or processing.
-    // Covers runs the stuck-run reaper finishes, which emit no realtime event.
+    // Bounded polling for the scan status line (STORY-175 AC5, decision 81a): fast while a card is scanning or processing, 60 s otherwise.
+    // Covers runs started elsewhere and runs the stuck-run reaper finishes; neither reaches this screen as a realtime event. Never in a background tab.
     refetchInterval: (q) => scanRefetchInterval(q.state.data),
   });
   // tracking:trigger from the matrix; a manager is scoped, and the project list only returns projects in their scope.

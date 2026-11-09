@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandCenter } from "@/components/command-center/CommandCenter";
 import { ProjectGrid, ProjectTable, sortRows } from "@/components/command-center/ProjectMatrix";
-import { SCAN_POLL_MS, scanRefetchInterval } from "@/components/command-center/ScanStatus";
+import { IDLE_POLL_MS, SCAN_POLL_MS, scanRefetchInterval } from "@/components/command-center/ScanStatus";
 import type { ProjectSummaryRow } from "@/lib/api/contract";
 import { summaryOf } from "./helpers/summary";
 import { applyEvent } from "@/lib/query/realtime-map";
@@ -134,15 +135,16 @@ describe("STORY-175 AC6 #9: recency sort", () => {
 });
 
 describe("STORY-175 AC5 #8: live updates", () => {
-  it("scanRefetchInterval polls only while some card is scanning or processing", () => {
+  it("scanRefetchInterval: SCAN_POLL_MS while some card is scanning or processing, else the bounded IDLE_POLL_MS (decision 81a)", () => {
     const s = (...ls: (LastScan | null | undefined)[]) => summaryOf(ls.map((l, i) => project({ id: String(i), last_scan: l })));
-    expect(scanRefetchInterval(s(null, scan()))).toBe(false);
-    expect(scanRefetchInterval(s(scan({ status: "failed", rolled_up: false })))).toBe(false);
-    expect(scanRefetchInterval(s(undefined))).toBe(false);
-    expect(scanRefetchInterval(undefined)).toBe(false);
+    expect(scanRefetchInterval(s(null, scan()))).toBe(IDLE_POLL_MS);
+    expect(scanRefetchInterval(s(scan({ status: "failed", rolled_up: false })))).toBe(IDLE_POLL_MS);
+    expect(scanRefetchInterval(s(undefined))).toBe(IDLE_POLL_MS);
+    expect(scanRefetchInterval(undefined)).toBe(IDLE_POLL_MS);
     expect(scanRefetchInterval(s(scan(), scan({ status: "running", rolled_up: false })))).toBe(SCAN_POLL_MS);
     expect(scanRefetchInterval(s(scan({ rolled_up: false })))).toBe(SCAN_POLL_MS);
     expect(SCAN_POLL_MS).toBeGreaterThanOrEqual(10_000);
+    expect(IDLE_POLL_MS).toBe(60_000);
   });
 
   it("realtime run.completed / run.failed invalidate the summary key", () => {
@@ -154,41 +156,11 @@ describe("STORY-175 AC5 #8: live updates", () => {
     }
   });
 
-  it("AC5 #8 (decision 79): the first run.progress for an unseen run invalidates the summary, later frames of it do not", () => {
+  it("AC5 #8 (decision 81a): run.progress carries no summary invalidation; the Command Center holds no project room, so it cannot rely on it", () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");
-    const frame = (run_id: string) => ({ event: "run.progress", data: { run_id, project_id: "p1", planned: 17, captured: 1, skipped: 0, failed: 0, pct: 6, eta_ms: null } });
-    const keys = () => spy.mock.calls.map((c) => c[0]?.queryKey);
-    applyEvent(qc, "ws-1", frame("r1"));
-    expect(keys()).toEqual([qk.summary("ws-1")]);
-    applyEvent(qc, "ws-1", frame("r1"));
-    applyEvent(qc, "ws-1", frame("r1"));
-    expect(keys()).toHaveLength(1);
-    applyEvent(qc, "ws-1", frame("r2"));
-    expect(keys()).toEqual([qk.summary("ws-1"), qk.summary("ws-1")]);
-  });
-
-  it("AC5 #8: a run id seen in one workspace is still unseen in another, and the invalidation is scoped to the frame's workspace", () => {
-    const qc = new QueryClient();
-    const spy = vi.spyOn(qc, "invalidateQueries");
-    const data = { run_id: "r1", project_id: "p1", planned: 4, captured: 1, skipped: 0, failed: 0, pct: 25, eta_ms: null };
-    applyEvent(qc, "ws-1", { event: "run.progress", data });
-    applyEvent(qc, "ws-2", { event: "run.progress", data });
-    expect(spy.mock.calls.map((c) => c[0]?.queryKey)).toEqual([qk.summary("ws-1"), qk.summary("ws-2")]);
-  });
-
-  it("AC5 #8: a run started elsewhere moves a mounted card to Scanning on its first progress frame, without a reload", async () => {
-    const idle = summaryOf([project({ last_scan: scan() })]);
-    const running = summaryOf([project({ last_scan: scan({ status: "running", captured_cells: 1, completed_at: null, rolled_up: false }) })]);
-    summaryFn.mockResolvedValueOnce({ ok: true, data: idle, wallet: null }).mockResolvedValue({ ok: true, data: running, wallet: null });
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={qc}>{<CommandCenter />}</QueryClientProvider>);
-    expect(await screen.findByText(/^Last scan Oct 12/)).toBeInTheDocument();
-    await act(async () => {
-      applyEvent(qc, "ws-1", { event: "run.progress", data: { run_id: "r9", project_id: "p1", planned: 17, captured: 1, skipped: 0, failed: 0, pct: 6, eta_ms: null } });
-    });
-    expect(await screen.findByText(/Scanning · 1 of 17 answers/)).toBeInTheDocument();
-    expect(summaryFn).toHaveBeenCalledTimes(2);
+    applyEvent(qc, "ws-1", { event: "run.progress", data: { run_id: "r1", project_id: "p1", planned: 17, captured: 1, skipped: 0, failed: 0, pct: 6, eta_ms: null } });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   const wrap = (ui: ReactNode) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>;
@@ -197,7 +169,7 @@ describe("STORY-175 AC5 #8: live updates", () => {
     workspaces.mockReturnValue({ data: [{ workspace_id: "ws-1", role: "owner" }] });
   });
 
-  it("polls every SCAN_POLL_MS while scanning, moves to the next state, then stops", async () => {
+  it("polls every SCAN_POLL_MS while scanning, then drops to one refetch per IDLE_POLL_MS", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const running = summaryOf([project({ last_scan: scan({ status: "running", captured_cells: 11, completed_at: null, rolled_up: false }) })]);
     const done = summaryOf([project({ last_scan: scan() })]);
@@ -211,9 +183,31 @@ describe("STORY-175 AC5 #8: live updates", () => {
     expect(await screen.findByText(/^Last scan Oct 12/)).toBeInTheDocument();
     expect(summaryFn).toHaveBeenCalledTimes(2);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(SCAN_POLL_MS * 4);
+      await vi.advanceTimersByTimeAsync(IDLE_POLL_MS - 1_000);
     });
     expect(summaryFn).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(summaryFn).toHaveBeenCalledTimes(3);
+  });
+
+  it("AC5 #8 (decision 81a): a run started elsewhere moves a mounted card to Scanning on the next idle poll, with no realtime frame", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const idle = summaryOf([project({ last_scan: scan() })]);
+    const running = summaryOf([project({ last_scan: scan({ status: "running", captured_cells: 1, completed_at: null, rolled_up: false }) })]);
+    summaryFn.mockResolvedValueOnce({ ok: true, data: idle, wallet: null }).mockResolvedValue({ ok: true, data: running, wallet: null });
+    render(wrap(<CommandCenter />));
+    expect(await screen.findByText(/^Last scan Oct 12/)).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(IDLE_POLL_MS + 100);
+    });
+    expect(await screen.findByText(/Scanning · 1 of 17 answers/)).toBeInTheDocument();
+  });
+
+  it("AC5 #8 (decision 81a): the Command Center does not poll in a background tab", () => {
+    // TanStack's default is refetchIntervalInBackground: false; assert the component never opts in.
+    expect(readFileSync("components/command-center/CommandCenter.tsx", "utf8")).not.toMatch(/refetchIntervalInBackground\s*:\s*true/);
   });
 });
 

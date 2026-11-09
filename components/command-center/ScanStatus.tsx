@@ -4,8 +4,14 @@ import Link from "next/link";
 import type { ProjectSummaryRow, WorkspaceSummary } from "@/lib/api/contract";
 import { fmtDateTime, fmtUtc } from "@/lib/format";
 
-/** While any card is scanning or processing the summary is refetched at this interval; with none, polling stops (STORY-175 AC5). */
+/** While any card is scanning or processing the summary is refetched at this interval (STORY-175 AC5). */
 export const SCAN_POLL_MS = 15_000;
+/**
+ * With nothing in flight the summary is still refetched at this bounded interval (decision 81a): the Command Center joins no project
+ * room, so the gateway never delivers it a run's frames and a run started elsewhere is only seen by reading. TanStack does not run
+ * intervals in a background tab, so a hidden Command Center costs nothing.
+ */
+export const IDLE_POLL_MS = 60_000;
 
 export type ScanKind = "none" | "scanning" | "processing" | "done" | "failed";
 
@@ -24,7 +30,7 @@ export const scanRefetchInterval = (data: WorkspaceSummary | undefined): number 
     return k === "scanning" || k === "processing";
   })
     ? SCAN_POLL_MS
-    : false;
+    : IDLE_POLL_MS;
 
 /** The sort key for `recency`: when the latest scan finished, else when it started; null means never scanned. */
 export const scanRecency = (r: Pick<ProjectSummaryRow, "last_scan">): number | null => {
