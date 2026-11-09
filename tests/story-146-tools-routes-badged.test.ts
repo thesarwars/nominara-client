@@ -54,18 +54,19 @@ describe("STORY-146: every /v1/tools/* call is served or badged demo", () => {
     const slugs = [...page.matchAll(/"([a-z-]+)": \{ title: "[^"]+", C: \w+, route: (null|\[)/g)];
     expect(slugs.length).toBe(6);
     for (const [i, r] of routes.entries()) {
-      if (r[1] === "null") expect(served.has(`POST /v1/tools/${slugs[i]![1]}`), `${slugs[i]![1]} claims the API serves it`).toBe(true);
+      // Prompt Research (STORY-080) is served as /prompt-research/discover|keep|run; every other served tool is one POST on its slug.
+      if (r[1] === "null") expect(served.has(`POST /v1/tools/${slugs[i]![1]}`) || served.has(`POST /v1/tools/${slugs[i]![1]}/run`), `${slugs[i]![1]} claims the API serves it`).toBe(true);
       else expect(isDemoListed(r[2]!, r[3]!)).toBe(true);
     }
   });
 
-  it("STORY-146 AC1: the prompt-research run is answered by the demo backend with no API request; the scan (STORY-079) goes to the API", async () => {
+  it("STORY-146 AC1: a still-unserved tool route (Schema Builder) is answered by the demo backend with no API request; the scan (STORY-079) goes to the API", async () => {
     const fetchSpy = vi.fn(async () => new Response("{}", { status: 404 }));
     vi.stubGlobal("fetch", fetchSpy);
     vi.resetModules();
     const { upstream } = await import("@/lib/api/transport");
     const { DEMO_SOURCE_HEADER } = await import("@/lib/api/demo-served");
-    const run = await upstream(new Request("http://api.test/v1/tools/prompt-research/run", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
+    const run = await upstream(new Request("http://api.test/v1/tools/schema-builder", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
     expect(run.headers.get(DEMO_SOURCE_HEADER)).toBe("demo");
     expect(fetchSpy).not.toHaveBeenCalled();
     const scan = await upstream(new Request("http://api.test/v1/tools/visibility-scan", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));

@@ -6,7 +6,7 @@ export type SseEvent = { event: string; data: unknown };
  * POSTs to the tool SSE relay and yields events as they land. A non-stream response (402, 409, 429)
  * is returned as a problem instead, so the caller can render the in-place remedy.
  */
-export async function streamTool(tool: "visibility-scan" | "prompt-research-run", body: unknown, confirmedCredits: number, onEvent: (e: SseEvent) => void, signal?: AbortSignal): Promise<{ ok: true } | { ok: false; status: number; problem: Problem }> {
+export async function streamTool(tool: "visibility-scan", body: unknown, confirmedCredits: number, onEvent: (e: SseEvent) => void, signal?: AbortSignal): Promise<{ ok: true } | { ok: false; status: number; problem: Problem }> {
   const res = await fetch(`/api/stream/tools/${tool}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-nominara-confirmed-credits": String(confirmedCredits), "idempotency-key": `${tool}-${crypto.randomUUID()}` },

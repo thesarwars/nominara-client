@@ -3,15 +3,15 @@
 import { Fragment, useState } from "react";
 import type { ScanAggregate, ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
 import { engineLabel } from "@/lib/engines";
-import { fmtDateTime, fmtInt, fmtPct } from "@/lib/format";
+import { fmtDateTime, fmtPct } from "@/lib/format";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { priceLabel } from "@/lib/credits/schedule";
 import { SentimentLabel } from "@/components/metrics";
+import { toolPatchView } from "@/lib/api/patch-view";
 import { PatchBlock } from "@/components/patch/PatchBlock";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { cx } from "@/components/ui/cx";
 import { ConvertModal } from "./ConvertModal";
 import { Excerpt, NotTracked, Notes } from "./shared";
 
@@ -21,7 +21,7 @@ const ENGINE_BACKED = new Set(["visibility_scan", "prompt_research", "competitor
  * Was this run actually debited? The run carries no refunded or price field, so: the scan always is, and an AUX audit only when it is the
  * full audit (a site-files run charges nothing). Never decided from TOOL_SCHEDULE, which prices the tool's paid part, not this run.
  */
-const isPaid = (run: ToolRunDetail) => run.tool_key === "visibility_scan" || (run.tool_key === "aux_audit" && (run.result as { mode?: string } | null)?.mode === "full");
+const isPaid = (run: ToolRunDetail) => run.tool_key === "visibility_scan" || run.tool_key === "prompt_research" || run.tool_key === "competitor_finder" || (run.tool_key === "aux_audit" && (run.result as { mode?: string } | null)?.mode === "full");
 
 const approx = (v: number | null) => (v === null ? "—" : `≈ ${fmtPct(v, 1)}`);
 
@@ -137,6 +137,310 @@ function ConvertBox({ run, text }: { run: ToolRunDetail; text: string }) {
   );
 }
 
+type ResearchRunResult = Extract<ToolResult, { tool_key: "prompt_research"; mode: "run" }>;
+
+/**
+ * A Prompt Research run (FR-TL-01e/f/i). Brand-agnostic by construction: the stored result names no brand, so every entity is rendered
+ * on the same footing and no row can be highlighted. Absence is stated, partial results are explained, and a partial run says it was charged in full.
+ */
+function ResearchRun({ run, r }: { run: ToolRunDetail; r: ResearchRunResult }) {
+  const failedAnswers = r.answers.failed;
+  return (
+    <>
+      <p className="text-ui text-fg-2">
+        {r.prompts.length} prompt{r.prompts.length === 1 ? "" : "s"} on {r.engines.map((e) => engineLabel(e.engine)).join(", ")} · {r.answers.answered} of {r.answers.asked} answers came back
+      </p>
+      {(failedAnswers > 0 || r.engine_failures.length > 0) && (
+        <div role="alert" className="space-y-1.5 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
+          <p className="flex items-center gap-1.5 font-medium">
+            <Icon name="alert" size={13} />
+            {failedAnswers} of {r.answers.asked} answers did not come back.
+            {run.status === "partial" && ` Charged ${priceLabel(run.credits_charged)} in full — a partial run is not refunded.`}
+          </p>
+          <ul className="space-y-0.5 text-xs/inherit">
+            {r.engine_failures.map((f) => (
+              <li key={`${f.engine}-${f.prompt_index ?? "all"}`}>
+                {engineLabel(f.engine)} — {f.prompt_index === null ? "every prompt" : `prompt ${f.prompt_index + 1} “${r.prompts[f.prompt_index] ?? ""}”`}: {f.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ul aria-label="Engines" className="divide-y divide-line rounded-md border border-line">
+        {r.engines.map((e) => (
+          <li key={e.engine} className="flex flex-wrap items-center gap-3 px-3 py-2 text-ui">
+            <Icon name={e.failed > 0 ? "alert" : "check"} size={12} className={e.failed > 0 ? "text-warn" : "text-ok"} />
+            <span className="w-28 font-medium text-fg">{engineLabel(e.engine)}</span>
+            <span className="tnum text-fg-2">
+              {e.answered} answered, {e.failed} failed
+            </span>
+          </li>
+        ))}
+      </ul>
+      {r.entities.length > 0 ? (
+        <table className="w-full text-ui">
+          <thead className="border-b border-line text-left text-2xs text-muted">
+            <tr>
+              <th className="py-1.5 font-medium">#</th>
+              <th className="py-1.5 font-medium">Entity</th>
+              <th className="py-1.5 text-right font-medium">Share of answer</th>
+              <th className="py-1.5 text-right font-medium">Answers named</th>
+            </tr>
+          </thead>
+          <tbody className="tnum divide-y divide-line">
+            {r.entities.map((e, i) => (
+              <tr key={e.name}>
+                <td className="py-1.5 text-muted">{i + 1}</td>
+                <td className="py-1.5 text-fg">{e.name}</td>
+                <td className="py-1.5 text-right">{approx(e.share_of_answer)}</td>
+                <td className="py-1.5 text-right">{e.answers_named}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-ui text-fg-2">No entity was named in at least {r.also_mentioned_threshold} answers.</p>
+      )}
+      {r.also_mentioned.length > 0 && (
+        <details className="text-xs/inherit text-fg-2">
+          <summary className="cursor-pointer">
+            Named in fewer than {r.also_mentioned_threshold} answers ({r.also_mentioned.length})
+          </summary>
+          <p className="mt-1">{r.also_mentioned.map((e) => `${e.name} (${e.answers_named})`).join(" · ")}</p>
+        </details>
+      )}
+      <p className="text-xs/inherit text-fg-2">A name that is not listed here was not named in any of these answers.</p>
+      <section aria-label="Feeding domains" className="space-y-1">
+        <h3 className="text-ui font-semibold text-fg">Domains feeding these answers</h3>
+        {r.domains.length > 0 ? (
+          <ul className="divide-y divide-line rounded-md border border-line">
+            {r.domains.map((d) => (
+              <li key={d.domain} className="flex flex-wrap items-center gap-3 px-3 py-1.5 text-ui">
+                <span className="font-medium text-fg">{d.domain}</span>
+                <span className="tnum text-xs/inherit text-fg-2">
+                  {d.citations} citation{d.citations === 1 ? "" : "s"} · cited in {d.answers_cited} answer{d.answers_cited === 1 ? "" : "s"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-ui text-fg-2">No domain was cited in these answers.</p>
+        )}
+      </section>
+      <Notes notes={run.notes} />
+    </>
+  );
+}
+
+type FinderResult = Extract<ToolResult, { tool_key: "competitor_finder" }>;
+
+/**
+ * A Competitor Finder run (FR-TL-02a…g). Every row is a detection from one answer: the excerpt that named it is always shown, and a row with
+ * no cited website is labelled rather than dropped (decision 67b). The scope statement is the API's own; nothing here offers to add a name to
+ * the competitor list - adding is a separate action, and converting carries the server's prefill.
+ */
+function FinderRun({ run, r, tz }: { run: ToolRunDetail; r: FinderResult; tz: string }) {
+  const failedAnswers = r.answers?.failed ?? 0;
+  const failedEngines = run.engines_failed ?? [];
+  const partial = run.status === "partial" || failedAnswers > 0;
+  return (
+    <>
+      <p className="text-ui text-fg-2">
+        {engineLabel(r.scope.engine)} answered “{r.scope.query}” at {fmtDateTime(r.scope.captured_at, tz)}
+      </p>
+      <p className="text-ui font-medium text-fg">{r.scope.statement}</p>
+      {partial && (
+        <div role="alert" className="space-y-1 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
+          <p className="flex items-center gap-1.5 font-medium">
+            <Icon name="alert" size={13} />
+            Partial run.
+            {run.status === "partial" && ` Charged ${priceLabel(run.credits_charged)} in full — a partial run is not refunded.`}
+          </p>
+          <p className="text-xs/inherit">
+            {failedAnswers > 0
+              ? `${failedAnswers} of ${r.answers!.asked} answers did not come back.`
+              : failedEngines.length > 0
+                ? `No answer from ${failedEngines.map((e) => engineLabel(e)).join(", ")}.`
+                : "The API did not say which part failed."}
+          </p>
+        </div>
+      )}
+      {r.entities.length > 0 ? (
+        <ol aria-label="Detected entities" className="space-y-2">
+          {r.entities.map((e) => (
+            <li key={`${e.span.char_start}-${e.name}`} className="rounded-md border border-line px-3 py-2 text-ui">
+              <p className="flex flex-wrap items-center gap-x-2 font-medium text-fg">
+                <span data-entity>{e.name}</span>
+                {e.source_status === "cited" && e.cited_domain !== null ? (
+                  <span className="font-normal text-muted">· evidenced by {e.cited_domain}</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 font-normal text-fg-2">
+                    <Icon name="info" size={12} /> {METRIC_COPY.no_source_cited}
+                  </span>
+                )}
+              </p>
+              <p className="mt-0.5 text-xs/inherit text-fg-2">“{e.excerpt}”</p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-ui text-fg-2">This capture named no entity. A name that is not listed here was not named in the answer.</p>
+      )}
+      <p className="text-xs/inherit text-fg-2">{METRIC_COPY.finder_detections_only}</p>
+      <Notes notes={run.notes} />
+      <ConvertBox run={run} text="Track this site against these competitors — 0 credits once set up." />
+    </>
+  );
+}
+
+type AuxResult = Extract<ToolResult, { tool_key: "aux_audit" }>;
+
+const ACCESS = { allowed: { icon: "check", tone: "text-ok" }, blocked: { icon: "x", tone: "text-critical" }, unknown: { icon: "info", tone: "text-muted" } } as const;
+const FILE_STATE = { present: "present", absent: "absent", unreachable: "could not be reached" } as const;
+const SEV = { critical: { tone: "critical", icon: "x" }, high: { tone: "warn", icon: "alert" }, medium: { tone: "neutral", icon: "alert" }, low: { tone: "neutral", icon: "info" }, info: { tone: "neutral", icon: "info" } } as const;
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** What the well-known site files let each AI agent do: framed as access, never as a file dump. */
+function SiteFilesAccess({ r, tz }: { r: AuxResult; tz: string }) {
+  const sf = r.site_files;
+  return (
+    <section aria-label="AI agent access" className="space-y-2">
+      <p className="text-ui font-medium text-fg">{sf.summary}</p>
+      <ul aria-label="AI agents" className="divide-y divide-line rounded-md border border-line">
+        {sf.agents.map((a) => (
+          <li key={a.agent} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5 text-ui">
+            <span className={`inline-flex w-36 items-center gap-1.5 font-medium text-fg`}>
+              <Icon name={ACCESS[a.access].icon} size={12} className={ACCESS[a.access].tone} />
+              <span>{a.agent}</span>
+            </span>
+            <span className="w-16 text-xs/inherit text-fg-2">{a.access}</span>
+            <span className="min-w-0 flex-1 text-xs/inherit text-fg-2">{a.meaning}</span>
+          </li>
+        ))}
+      </ul>
+      <ul aria-label="Site files" className="space-y-0.5 text-xs/inherit text-fg-2">
+        {sf.files.map((f) => (
+          <li key={f.file}>
+            <span className="font-mono text-fg">{f.file}</span> {FILE_STATE[f.state]} — {f.meaning}
+          </li>
+        ))}
+      </ul>
+      <p className="text-2xs text-muted">Checked {fmtDateTime(sf.checked_at, tz)}</p>
+    </section>
+  );
+}
+
+/**
+ * An AUX Audit tool run (FR-TL-03). Site-files mode is access in terms of AI agents; the full audit adds the score (labelled partial whenever any rule did
+ * not run, with the excluded rules and their weight named), the findings (consequence first, patches included at 0 credits) and what could not be reached.
+ */
+function AuxRun({ run, r, tz }: { run: ToolRunDetail; r: AuxResult; tz: string }) {
+  const a = r.audit;
+  const charged = run.credits_charged;
+  return (
+    <>
+      <p className="text-ui text-fg-2">
+        {r.host} · {r.mode === "site_files" ? "site files" : "full audit"} · {r.domain_verified ? "domain verified" : "domain not verified"}
+      </p>
+      <SiteFilesAccess r={r} tz={tz} />
+      {a && (
+        <>
+          {a.scope_note && <p className="rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">{a.scope_note}</p>}
+          <p aria-label="AUX score" className="text-ui">
+            <span className="tnum text-lg font-semibold text-fg">{a.score.value === null ? "—" : Math.round(a.score.value)}</span> <span className="text-muted">/ 100</span>
+            {a.score.partial && (
+              <Badge tone="warn" className="ml-2">
+                <Icon name="alert" size={11} /> partial score
+              </Badge>
+            )}
+            <span className="ml-2 text-fg-2">{a.score.label}</span>
+            {a.score.capped && <span className="ml-2 text-critical">capped while a crawler-access failure is open</span>}
+          </p>
+          {a.score.value === null && <p className="text-xs/inherit text-fg-2">No page was judged, so there is no score — this is not a zero.</p>}
+          {a.excluded_rules.length > 0 && (
+            <section aria-label="Rules not run" className="space-y-1 rounded-md bg-warn-bg px-3 py-2 text-xs/inherit text-warn">
+              <p className="font-medium">
+                {plural(a.excluded_rules.length, "rule")} did not run. They carry {a.score.excluded_weight_points} of the 100 points, so this score is partial.
+              </p>
+              <ul className="space-y-0.5">
+                {a.excluded_rules.map((x) => (
+                  <li key={x.rule_code}>
+                    <span className="font-mono">{x.rule_code}</span> {x.title} — {x.weight_points} points · {x.reason}
+                  </li>
+                ))}
+              </ul>
+              <p>{METRIC_COPY.aux_tool_verify_unlocks}</p>
+            </section>
+          )}
+          <p className="tnum text-xs/inherit text-fg-2">
+            Fetched {a.pages.raw_fetched} of {plural(a.pages.requested, "page")} raw and {a.pages.rendered_fetched} rendered · {a.pages.judged} judged
+          </p>
+          {a.pages.unreachable.length > 0 && (
+            <div role="alert" className="space-y-1 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
+              <p className="flex items-center gap-1.5 font-medium">
+                <Icon name="alert" size={13} />
+                {plural(a.pages.unreachable.length, "page")} could not be reached. Charged {priceLabel(charged)} in full — a partial audit is not refunded.
+              </p>
+              <ul className="space-y-0.5 text-xs/inherit">
+                {a.pages.unreachable.map((u) => (
+                  <li key={u.url}>
+                    {u.url} — {u.failures.map((f) => `${f.stage}: ${f.reason}${f.http_status ? ` (${f.http_status})` : ""}`).join("; ")}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="text-xs/inherit text-fg-2">
+            Charged {priceLabel(a.charge.credits)} — {a.charge.band_label}; site files included, not billed separately. {plural(a.patches_included, "copy-ready patch")} included at no additional charge.
+          </p>
+          <section aria-label="Findings" className="space-y-2">
+            <p className="text-xs/inherit text-fg-2">
+              {a.findings.length} of {plural(a.findings_total, "finding")}
+            </p>
+            {a.findings_omitted > 0 && <p className="text-xs/inherit text-warn">{plural(a.findings_omitted, "more finding")} {a.findings_omitted === 1 ? "is" : "are"} not shown here: the stored result is size-limited.</p>}
+            <ul className="space-y-2">
+              {a.findings.map((f, i) => (
+                <li key={`${f.rule_code}-${f.url}-${i}`} data-finding="" className="space-y-1.5 rounded-md border border-line px-3 py-2 text-ui">
+                  <div className="flex flex-wrap items-start gap-2">
+                    <Badge tone={SEV[f.severity].tone}>
+                      <Icon name={SEV[f.severity].icon} size={11} />
+                      {f.severity.toUpperCase()}
+                    </Badge>
+                    <p data-consequence="" className="min-w-0 flex-1 font-medium text-fg">
+                      {f.consequence ?? f.title}
+                    </p>
+                  </div>
+                  <p className="text-xs/inherit text-fg-2">
+                    {f.title} · <span className="font-mono text-2xs">{f.rule_code}</span>
+                    {f.url && ` · ${f.url}`}
+                    {f.affected_pages > 1 && ` · ${plural(f.affected_pages, "page")}`}
+                  </p>
+                  <p className="tnum text-xs/inherit text-fg-2">
+                    Measured {f.measured_value ?? "—"} · threshold {f.threshold_value ?? "—"}
+                    {typeof f.evidence.snippet === "string" && f.evidence.snippet && <code className="ml-2 font-mono text-2xs">{f.evidence.snippet}</code>}
+                  </p>
+                  {f.patch && (
+                    <div className="space-y-1">
+                      <p className="flex items-center gap-1.5 text-xs/inherit font-medium text-ok">
+                        <Icon name="check" size={12} /> Patch included — 0 credits
+                      </p>
+                      <PatchBlock patch={toolPatchView(f.patch, `${f.rule_code}-${i}`)} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+      {!a && <p className="text-xs/inherit text-fg-2">Free — 0 credits charged. Site-files checks are cached per host.</p>}
+      {run.status === "partial" && a?.pages.unreachable.length === 0 && <p role="alert" className="text-xs/inherit text-warn">Partial run. Charged {priceLabel(charged)} in full — a partial audit is not refunded.</p>}
+      <Notes notes={run.notes} />
+      <ConvertBox run={run} text={`Track ${r.host} with scheduled AUX audits — free, plus post-fix audits.`} />
+    </>
+  );
+}
+
 /** A stored run, rendered entirely from its snapshot (FR-SCAN-01e) — the same view as the live result. */
 export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
   const r = run.result;
@@ -167,7 +471,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
       <header className="flex flex-wrap items-center gap-2 text-xs/inherit text-muted">
         <span className="text-ui font-semibold text-fg">Result</span>
         <span>· {fmtDateTime(run.created_at, tz)}</span>
-        {r.tool_key === "visibility_scan" && run.credits_charged === 0 && run.status === "failed" ? (
+        {(r.tool_key === "visibility_scan" || r.tool_key === "prompt_research" || r.tool_key === "competitor_finder") && run.credits_charged === 0 && run.status === "failed" ? (
           <span className="font-medium text-ok">· Refunded in full. Nothing was captured, so nothing was charged.</span>
         ) : (
           <span>· charged {priceLabel(run.credits_charged)}</span>
@@ -196,145 +500,29 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
         </>
       )}
 
-      {r.tool_key === "prompt_research" && r.mode === "run" && (
-        <>
-          <p className="text-ui text-fg-2">
-            {r.prompts.length} prompt{r.prompts.length === 1 ? "" : "s"} on {r.engines.map((e) => engineLabel(e)).join(", ")}
-          </p>
-          <table className="w-full text-ui">
-            <thead className="border-b border-line text-left text-2xs text-muted">
-              <tr>
-                <th className="py-1.5 font-medium">#</th>
-                <th className="py-1.5 font-medium">Entity</th>
-                <th className="py-1.5 text-right font-medium">Share of answer</th>
-                <th className="py-1.5 text-right font-medium">Mentions</th>
-              </tr>
-            </thead>
-            <tbody className="tnum divide-y divide-line">
-              {r.entities.map((e, i) => (
-                <tr key={e.label}>
-                  <td className="py-1.5 text-muted">{i + 1}</td>
-                  <td className="py-1.5 text-fg">{e.label}</td>
-                  <td className="py-1.5 text-right">{approx(e.share)}</td>
-                  <td className="py-1.5 text-right">{e.mentions}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {r.also_once.length > 0 && (
-            <details className="text-xs/inherit text-fg-2">
-              <summary className="cursor-pointer">Also mentioned fewer than 3 times ({r.also_once.length})</summary>
-              <p className="mt-1">{r.also_once.join(" · ")}</p>
-            </details>
-          )}
-          <p className="text-xs/inherit text-fg-2">Domains feeding these answers: {r.domains.map((d) => `${d.domain} (${d.citations})`).join(" · ")}</p>
-          <Notes notes={run.notes} />
-        </>
-      )}
+      {r.tool_key === "prompt_research" && r.mode === "run" && <ResearchRun run={run} r={r} />}
 
-      {r.tool_key === "prompt_research" && r.mode === "discover" && (
+      {r.tool_key === "prompt_research" && r.mode === "keep" && (
         <>
-          <p className="text-ui text-fg-2">
-            {r.candidates.filter((c) => c.kept).length} of {r.candidates.length} kept for “{r.topic}”
+          <p className="text-ui font-medium text-fg">
+            Kept {r.kept_count} prompt{r.kept_count === 1 ? "" : "s"} — charged {priceLabel(run.credits_charged)}
           </p>
           <ul className="space-y-1 text-ui">
-            {r.candidates.map((c) => (
-              <li key={c.id} className={cx("flex items-center gap-2", c.kept ? "text-fg" : "text-muted")}>
-                <Icon name={c.kept ? "check" : "x"} size={12} className={c.kept ? "text-ok" : "text-subtle"} />
-                {c.text} <span className="text-2xs text-subtle">{c.archetype.replace(/_/g, " ")}</span>
+            {r.prompts.map((p) => (
+              <li key={p} className="flex items-center gap-2 text-fg">
+                <Icon name="check" size={12} className="text-ok" />
+                {p}
               </li>
             ))}
           </ul>
           <Notes notes={run.notes} />
-          {r.candidates.some((c) => c.kept) && <ConvertBox run={run} text="Start a tracking project with the prompts you kept — they are not charged again." />}
+          <ConvertBox run={run} text="Start a tracking project with the prompts you kept — they are not charged again." />
         </>
       )}
 
-      {r.tool_key === "competitor_finder" && (
-        <>
-          <p className="text-ui text-fg-2">
-            {engineLabel(r.engine)} answered “{r.query}” ({r.category}) at {fmtDateTime(r.captured_at, tz)}
-          </p>
-          <ol className="space-y-2">
-            {r.entities.map((e) => (
-              <li key={e.label} className="rounded-md border border-line px-3 py-2 text-ui">
-                <p className="font-medium text-fg">
-                  #{e.rank} {e.label} <span className="font-normal text-muted">· evidenced by {e.domain}</span>
-                </p>
-                <p className="mt-0.5 text-xs/inherit text-fg-2">
-                  “<Excerpt text={e.excerpt} />”
-                </p>
-              </li>
-            ))}
-          </ol>
-          <Notes notes={run.notes} />
-          <ConvertBox run={run} text="Track this site against these competitors — 0 credits once set up." />
-        </>
-      )}
+      {r.tool_key === "competitor_finder" && <FinderRun run={run} r={r} tz={tz} />}
 
-      {r.tool_key === "aux_audit" && (
-        <>
-          <p className="text-ui text-fg-2">
-            {r.domain} · {r.mode === "site_files" ? "site files" : `full audit · ${r.pages} page${r.pages === 1 ? "" : "s"}`} · {r.verified ? "domain verified" : "domain not verified"}
-            {r.cached && " · served from the 24-hour cache"}
-          </p>
-          <div className="grid gap-3 md:grid-cols-3">
-            {r.site_files.map((f) => (
-              <div key={f.file} className="rounded-md border border-line p-3 text-xs/inherit">
-                <p className="mb-1 font-mono text-xs/inherit text-fg">
-                  {f.file} <span className="text-muted">· {f.status ?? "—"}</span>
-                </p>
-                {f.verdicts.length > 0 ? (
-                  <ul className="space-y-0.5">
-                    {f.verdicts.map((v) => (
-                      <li key={v.agent} className="flex items-center gap-1.5">
-                        <Icon name={v.verdict === "allowed" ? "check" : v.verdict === "blocked" ? "x" : "info"} size={11} className={v.verdict === "allowed" ? "text-ok" : v.verdict === "blocked" ? "text-critical" : "text-muted"} />
-                        <span className="text-fg">{v.agent}</span>
-                        <span className="text-muted">{v.verdict.replace("_", " ")}</span>
-                        {v.line && <code className="ml-auto truncate font-mono text-2xs text-fg-2">{v.line}</code>}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-fg-2">{f.note}</p>
-                )}
-              </div>
-            ))}
-          </div>
-          {r.score && (
-            <p className="text-ui">
-              <span className="tnum text-lg font-semibold text-fg">{Math.round(r.score.aux_score)}</span> <span className="text-muted">/ 100</span>
-              {!r.verified && <span className="ml-2 text-warn">partial score — public surface only</span>}
-              {r.score.capped && <span className="ml-2 text-critical">capped at 72 while a crawler-access failure is open</span>}
-            </p>
-          )}
-          {r.raw_vs_rendered && (
-            <p className="tnum text-xs/inherit text-fg-2">
-              Raw HTML {fmtInt(r.raw_vs_rendered.raw_tokens)} tokens · rendered {fmtInt(r.raw_vs_rendered.rendered_tokens)} tokens — {fmtPct(1 - r.raw_vs_rendered.raw_tokens / r.raw_vs_rendered.rendered_tokens)} visible only after JavaScript
-            </p>
-          )}
-          {r.excluded_rules.length > 0 && <p className="rounded-md bg-warn-bg px-3 py-2 text-xs/inherit text-warn">Not run without verification: {r.excluded_rules.map((x) => `${x.rule_code} ${x.title}`).join(" · ")}</p>}
-          {r.findings.length > 0 && (
-            <ul className="space-y-2">
-              {r.findings.map((f) => (
-                <li key={f.finding_id} className="rounded-md border border-line px-3 py-2 text-ui">
-                  <p className="font-medium text-fg">{f.consequence}</p>
-                  <p className="text-xs/inherit text-fg-2">
-                    {f.title} · {f.rule_code} · {f.measured}
-                  </p>
-                  {f.patch && (
-                    <div className="mt-2">
-                      <PatchBlock patch={f.patch} />
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <Notes notes={run.notes} />
-          <ConvertBox run={run} text={`Track ${r.domain} with scheduled AUX audits — free, plus post-fix audits.`} />
-        </>
-      )}
+      {r.tool_key === "aux_audit" && <AuxRun run={run} r={r} tz={tz} />}
 
       {r.tool_key === "schema_builder" && (
         <>
