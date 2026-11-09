@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * NEW-A-15 acceptance 3: no Track A screen calls a route the API does not serve. In api mode the
- * one unserved route (URL fingerprint; result raw and result reparse left this list when the API began serving them: tests/story-034-181-result-actions.test.ts; displacements and rendering-quality left this list when the API began serving them: tests/fe-b-wire.test.ts) makes NO request and answers "not available yet"; in demo mode (which implements them)
- * they still work. The API is probed through a fetch spy, so a call cannot hide behind a mock.
+ * NEW-A-15 acceptance 3: no Track A screen calls a route the API does not serve. In api mode a wrapper behind an availability flag makes NO
+ * request and answers "not available yet"; no flag remains (URL fingerprint left the list with STORY-195; result raw and result reparse left it when the
+ * API began serving them: tests/story-034-181-result-actions.test.ts; displacements and rendering-quality: tests/fe-b-wire.test.ts). The API is probed
+ * through a fetch spy, so a call cannot hide behind a mock.
  */
 const mode = vi.hoisted(() => ({ api: true }));
 vi.mock("@/lib/env", () => ({
@@ -26,28 +27,11 @@ beforeEach(() => {
   vi.resetModules();
 });
 
-const UNSERVED = [
-  ["fingerprintUrl", "@/lib/api/projects", ["https://acme.test"]],
-] as const;
-
 describe("NEW-A-15: unserved routes in api mode", () => {
-  for (const [fn, mod, args] of UNSERVED) {
-    it(`NEW-A-15: ${fn} issues no request and reports not-available-yet (api mode)`, async () => {
-      mode.api = true;
-      const m = (await import(/* @vite-ignore */ mod)) as Record<string, (...a: unknown[]) => Promise<{ ok: boolean; status: number; error: { details?: { reason?: string } } }>>;
-      const r = await m[fn]!(...args);
-      expect(fetchSpy).not.toHaveBeenCalled();
-      expect(r.ok).toBe(false);
-      expect(r.status).toBe(404);
-      expect(r.error.details?.reason).toBe("not_available_yet");
-    });
-    it(`NEW-A-15: ${fn} still reaches the demo backend in demo mode`, async () => {
-      mode.api = false;
-      const m = (await import(/* @vite-ignore */ mod)) as Record<string, (...a: unknown[]) => Promise<{ error?: { details?: { reason?: string } } }>>;
-      const r = await m[fn]!(...args);
-      expect(r.error?.details?.reason).not.toBe("not_available_yet");
-    });
-  }
+  it("STORY-195: no Track A route is unserved any more: the flag list is empty, so no wrapper can answer 'not available yet'", async () => {
+    const { routeServed } = await import("@/lib/api/availability");
+    expect(Object.keys(routeServed)).toEqual([]);
+  });
 });
 
 describe("NEW-A-15: Track A wrappers never call a route the API does not serve", () => {

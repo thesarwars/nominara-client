@@ -9,9 +9,13 @@
  * The tool-run timeline (GET /tools/runs, GET|PATCH /tools/runs/{id}, POST /tools/runs/{id}/convert) landed with
  * STORY-078 and is served by the typed client; lib/api/tool-runs.ts maps it to the view types below.
  *
- * Not documented anywhere yet (a request to the docs repo): a pre-creation URL fingerprint for
- * onboarding step 4 (FR-ONB-04 asks for suggestions on URL blur, before a project id exists).
- *   POST  /projects/fingerprint                Still absent from @nominara/client
+ * The pre-creation URL fingerprint (POST /projects/fingerprint) landed with STORY-195 and is served by the typed client (Fingerprint in contract.ts).
+ *
+ * Still absent from @nominara/client (settings.ts calls them through pending()):
+ *   GET     /agency/domains
+ *   POST    /agency/domains
+ *   POST    /agency/domains/{id}/verify
+ *   DELETE  /agency/domains/{id}
  */
 
 import type { AuxAudit, AuxFinding, GeoAction, GeoAnalysisSummary, ServedTask } from "./contract";
@@ -116,12 +120,6 @@ export interface ToolRun {
   /** Set when retention removed the stored result; the row keeps its headline figures (STORY-078). */
   expired?: { removed_at: string; summary: string } | null;
   headline?: { sov_estimate: number | null; citation_count: number | null; aux_score: number | null; entities_found: number | null; pages_scanned: number | null } | null;
-}
-
-export interface Fingerprint {
-  category: string | null;
-  verticals: string[];
-  cms: string | null;
 }
 
 /** A copy-ready patch (integrations-and-sharing §1, aux-and-geo-analysis §5). */

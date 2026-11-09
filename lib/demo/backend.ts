@@ -8,7 +8,7 @@ import type { CreateProjectBody, CreateProjectResult, CreateWorkspaceBody, Disco
 import type { Topics } from "@/lib/api/contract";
 import type { AccessGrant } from "@/lib/api/contract";
 import type { RenderingQuality } from "@/lib/api/contract";
-import type { Fingerprint } from "@/lib/api/pending";
+import type { Fingerprint } from "@/lib/api/contract";
 import type { Me, Persona, WorkspaceSummaryWire } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
 import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
@@ -592,10 +592,14 @@ const coreRoutes: Route[] = [
     /^\/v1\/projects\/fingerprint$/,
     (ctx) => {
       const url = String((ctx.body as { root_url?: string }).root_url ?? "");
+      const base: Fingerprint = { root_url: url, status: "complete", reason: null, category: null, verticals: [], platform: null, not_derived: ["verticals"], duration_ms: 900, credits_charged: 0 };
+      // A host that names its own outcome keeps the demo able to show every state; anything else gets a stable pseudo-random reading.
+      if (/unreachable/i.test(url)) return json({ ...base, status: "unavailable", reason: "unreachable", not_derived: ["category", "verticals"] } satisfies Fingerprint);
+      if (/nothing/i.test(url)) return json(base);
       const r = rng(hash(url));
       const cats = ["crm", "payments", "help_desk", "analytics", "ecommerce_platform"];
-      const fp: Fingerprint = { category: cats[Math.floor(r() * cats.length)]!, verticals: ["b2b_saas", "smb"], cms: r() > 0.5 ? "WordPress" : null };
-      return json(fp);
+      const platforms = ["wordpress", "shopify", "webflow"] as const;
+      return json({ ...base, category: { value: cats[Math.floor(r() * cats.length)]!, confidence: 0.82 }, platform: r() > 0.5 ? { value: platforms[Math.floor(r() * platforms.length)]!, confidence: 0.9 } : null } satisfies Fingerprint);
     },
   ],
   [

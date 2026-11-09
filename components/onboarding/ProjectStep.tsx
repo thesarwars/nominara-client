@@ -3,9 +3,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { Fingerprint } from "@/lib/api/pending";
+import type { Fingerprint } from "@/lib/api/contract";
 import { createProject, fingerprintUrl, generatePrompts, listProjects } from "@/lib/api/projects";
 import { usePrefill, useSeeded } from "@/lib/command/prefill";
+import { FINGERPRINT_COPY, humanSlug, PLATFORM_LABEL, unavailableCopy } from "@/lib/onboarding/fingerprint";
 import { PROMPTS_PER_GENERATION_PASS } from "@/lib/credits/schedule";
 import { fmtInt } from "@/lib/format";
 import { PLAN_NAME, minPlanFor } from "@/lib/plans/snapshot";
@@ -21,7 +22,8 @@ import { Field, FormError, inputCls, OnboardingFrame } from "./Frame";
 /**
  * Step 4 — Project (page-inventory §2, FR-ONB-04): just a URL, plus optional name and competitors,
  * and generation passes sized to the remaining prompt slots WITH THE ARITHMETIC SHOWN. URL blur
- * fingerprints inline; it never blocks submit. The pass count offered never exceeds the slots
+ * fingerprints inline (STORY-195): what comes back is a suggestion the operator accepts, and neither
+ * `status: "unavailable"` nor an empty reading ever blocks submit. The pass count offered never exceeds the slots
  * left, so onboarding cannot end in an entitlement error.
  */
 export function ProjectStep() {
@@ -36,6 +38,8 @@ export function ProjectStep() {
   const [compDraft, setCompDraft] = useState("");
   const [fp, setFp] = useState<{ state: "idle" | "running" | "done" | "unavailable"; data?: Fingerprint }>({ state: "idle" });
   const [verticals, setVerticals] = useState<string[]>([]);
+  /** The category the operator accepted from the suggestion. Never set by the fingerprint itself. */
+  const [category, setCategory] = useState<string | null>(null);
   const [passes, setPasses] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,10 +58,11 @@ export function ProjectStep() {
   const onBlur = async () => {
     if (!/^https?:\/\/\S+\.\S+/.test(url)) return;
     setFp({ state: "running" });
+    setCategory(null);
     const r = await fingerprintUrl(url);
     if (r.ok) {
       setFp({ state: "done", data: r.data });
-      setVerticals(r.data.verticals);
+      setVerticals(r.data.verticals.map((v) => v.value));
     } else setFp({ state: "unavailable" });
   };
 
@@ -67,7 +72,7 @@ export function ProjectStep() {
     const created = await createProject({
       root_url: url.trim(),
       ...(name.trim() ? { name: name.trim() } : {}),
-      ...(fp.data?.category ? { category_slug: fp.data.category } : {}),
+      ...(category ? { category_slug: category } : {}),
       ...(verticals.length ? { verticals } : {}),
       ...(competitors.length ? { competitors: competitors.map((c) => ({ name: c })) } : {}),
     });
@@ -113,30 +118,9 @@ export function ProjectStep() {
           <Field label="Website URL" htmlFor="p-url" hint="The site root we crawl, audit and treat as yours.">
             <input id="p-url" type="url" inputMode="url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={onBlur} placeholder="https://hubspot.com" />
           </Field>
-          {fp.state === "running" && <p className="text-xs/inherit text-muted">Looking at the site… you can continue without waiting.</p>}
-          {fp.state === "done" && fp.data && (
-            <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3 text-ui">
-              <p className="text-fg-2">
-                Suggested category: <span className="font-medium text-fg">{fp.data.category ?? "—"}</span>
-              </p>
-              {fp.data.verticals.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-fg-2">Verticals:</span>
-                  {fp.data.verticals.map((v) => (
-                    <label key={v} className="inline-flex items-center gap-1.5 rounded border border-line bg-surface px-2 py-0.5 text-xs/inherit">
-                      <input type="checkbox" checked={verticals.includes(v)} onChange={(e) => setVerticals((x) => (e.target.checked ? [...x, v] : x.filter((y) => y !== v)))} />
-                      {v}
-                    </label>
-                  ))}
-                </div>
-              )}
-              {fp.data.cms && (
-                <p className="text-fg-2">
-                  Detected CMS: <span className="font-medium text-fg">{fp.data.cms}</span> · <span className="text-muted">connect later from Settings › Integrations</span>
-                </p>
-              )}
-            </div>
-          )}
+          {fp.state === "running" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.running}</p>}
+          {fp.state === "unavailable" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.failed}</p>}
+          {fp.state === "done" && fp.data && <Suggestions fp={fp.data} category={category} onCategory={setCategory} verticals={verticals} onVerticals={setVerticals} />}
           <Field label="Name (optional)" htmlFor="p-name" hint="Leave blank and we use the brand name we find.">
             <input id="p-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="HubSpot CRM" />
           </Field>
@@ -211,5 +195,47 @@ export function ProjectStep() {
         </div>
       </div>
     </OnboardingFrame>
+  );
+}
+
+/** What the fingerprint read, each item a suggestion with its confidence. Unavailable and empty are answers, said in words. */
+function Suggestions({ fp, category, onCategory, verticals, onVerticals }: { fp: Fingerprint; category: string | null; onCategory: (c: string | null) => void; verticals: string[]; onVerticals: (v: string[]) => void }) {
+  if (fp.status === "unavailable") return <p className="rounded-md border border-line bg-surface-2 p-3 text-ui text-fg-2">{unavailableCopy(fp.reason)}</p>;
+  const nothing = !fp.category && !fp.platform && fp.verticals.length === 0;
+  return (
+    <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3 text-ui">
+      <p className="text-ui font-semibold text-fg">{FINGERPRINT_COPY.heading}</p>
+      <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.note}</p>
+      {nothing && <p className="text-fg-2">{FINGERPRINT_COPY.nothing}</p>}
+      {fp.category ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-fg-2">
+            Suggested category: <span className="font-medium text-fg">{humanSlug(fp.category.value)}</span> <span className="tnum text-xs/inherit text-muted">{Math.round(fp.category.confidence * 100)}%</span>
+          </span>
+          <Button size="sm" aria-pressed={category === fp.category.value} onClick={() => onCategory(category === fp.category!.value ? null : fp.category!.value)}>
+            {category === fp.category.value ? <Icon name="check" size={13} /> : null} Use this category
+          </Button>
+        </div>
+      ) : (
+        fp.not_derived.includes("category") && <p className="text-fg-2">{FINGERPRINT_COPY.categoryNotDerived}</p>
+      )}
+      {fp.verticals.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-fg-2">Verticals:</span>
+          {fp.verticals.map((v) => (
+            <label key={v.value} className="inline-flex items-center gap-1.5 rounded border border-line bg-surface px-2 py-0.5 text-xs/inherit">
+              <input type="checkbox" checked={verticals.includes(v.value)} onChange={(e) => onVerticals(e.target.checked ? [...verticals, v.value] : verticals.filter((y) => y !== v.value))} />
+              {v.value}
+            </label>
+          ))}
+        </div>
+      )}
+      {fp.platform && (
+        <p className="text-fg-2">
+          Detected platform: <span className="font-medium text-fg">{PLATFORM_LABEL[fp.platform.value]}</span> <span className="tnum text-xs/inherit text-muted">{Math.round(fp.platform.confidence * 100)}%</span> ·{" "}
+          <span className="text-muted">{FINGERPRINT_COPY.platformLater}</span>
+        </p>
+      )}
+    </div>
   );
 }

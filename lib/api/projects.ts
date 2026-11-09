@@ -1,10 +1,7 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
-import type { Fingerprint } from "./pending";
-
-import { routeServed } from "./availability";
-import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
+import type { ApiResult, CreateProjectBody, Fingerprint, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function listProjects(): Promise<ApiResult<ProjectList>> {
   return settle((await client()).GET("/v1/projects"));
@@ -46,9 +43,9 @@ export async function getRenderingQuality(projectId: string): Promise<ApiResult<
   return settle((await client()).GET("/v1/projects/{id}/rendering-quality", params({ id: projectId })));
 }
 
-/** Undocumented endpoint (see pending.ts). A failure is non-blocking by design (FR-ONB-04). */
+/** POST /v1/projects/fingerprint (STORY-195): suggestions read from the page, free, before any project exists. A failure, or `status: "unavailable"`, never blocks creation (FR-ONB-04). */
 export async function fingerprintUrl(url: string): Promise<ApiResult<Fingerprint>> {
-  return routeServed.urlFingerprint ? pending<Fingerprint>("POST", "/projects/fingerprint", { root_url: url }) : notAvailableYet("URL suggestions");
+  return settle((await client()).POST("/v1/projects/fingerprint", { body: { root_url: url } }));
 }
 
 /**

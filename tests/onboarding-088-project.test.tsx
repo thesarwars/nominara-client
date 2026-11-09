@@ -18,6 +18,8 @@ import * as projects from "@/lib/api/projects";
 import { ProjectStep } from "@/components/onboarding/ProjectStep";
 
 const ok = (data: unknown) => ({ ok: true, status: 200, data, wallet: null }) as never;
+/** The served shape (contracts/projects/fingerprint.schema.ts). */
+const fp = (over: Record<string, unknown> = {}) => ({ root_url: "https://acme.com", status: "complete", reason: null, category: { value: "crm", confidence: 0.82 }, verticals: [], platform: null, not_derived: ["verticals"], duration_ms: 900, credits_charged: 0, ...over });
 beforeEach(() => {
   vi.resetAllMocks();
   push.mockReset();
@@ -79,7 +81,7 @@ describe("STORY-088 project step", () => {
 
   it("FR-ONB-04 / scenario 13: suggested verticals arrive pre-checked and an unchecked one is not submitted", async () => {
     const u = userEvent.setup();
-    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok({ category: "crm", verticals: ["saas", "fintech"], cms: null }));
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok(fp({ verticals: [{ value: "saas", confidence: 0.7 }, { value: "fintech", confidence: 0.6 }] })));
     mount();
     await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
     await u.tab();
@@ -94,12 +96,13 @@ describe("STORY-088 project step", () => {
 
   it("FR-ONB-04 / scenario 14: a detected platform offers connect-later and never gates submission", async () => {
     const u = userEvent.setup();
-    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok({ category: "crm", verticals: [], cms: "WordPress" }));
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok(fp({ platform: { value: "wordpress", confidence: 0.9 } })));
     mount();
     await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
     await u.tab();
     expect(await screen.findByText(/connect later/i)).toBeInTheDocument();
     expect(screen.getByText("WordPress")).toBeInTheDocument();
+    expect(screen.getByText(/detected platform/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create project/i })).toBeEnabled();
   });
 
@@ -111,5 +114,53 @@ describe("STORY-088 project step", () => {
     await u.tab();
     await u.click(screen.getByRole("button", { name: /create project/i }));
     await waitFor(() => expect(projects.createProject).toHaveBeenCalled());
+  });
+
+  it("STORY-195 (87): the suggested category is a suggestion: nothing is submitted until the user accepts it", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok(fp()));
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    await screen.findByText(/82%/);
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.createProject).toHaveBeenCalled());
+    expect(vi.mocked(projects.createProject).mock.calls[0]![0]).not.toHaveProperty("category_slug");
+  });
+
+  it("STORY-195 (87): accepting the suggested category submits it as category_slug, and it can be taken back", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok(fp()));
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    const accept = await screen.findByRole("button", { name: /use this category/i });
+    await u.click(accept);
+    expect(screen.getByRole("button", { name: /use this category/i })).toHaveAttribute("aria-pressed", "true");
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.createProject).toHaveBeenCalledWith(expect.objectContaining({ category_slug: "crm" })));
+  });
+
+  it("STORY-195 (87b): status unavailable says so in plain words and never blocks creation", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok(fp({ status: "unavailable", reason: "unreachable", category: null, not_derived: ["category", "verticals"] })));
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    expect(await screen.findByText(/couldn.t read the site/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /use this category/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /create project/i })).toBeEnabled();
+    await u.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(projects.createProject).toHaveBeenCalled());
+  });
+
+  it("STORY-195 (87b): a complete read that derived nothing says so, and creation is not blocked", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.fingerprintUrl).mockResolvedValue(ok(fp({ category: null, not_derived: [] })));
+    mount();
+    await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
+    await u.tab();
+    expect(await screen.findByText(/nothing sure enough to suggest/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /create project/i })).toBeEnabled();
   });
 });

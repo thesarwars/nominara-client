@@ -33,6 +33,8 @@ export type ProjectEngines = DataOf<paths["/v1/projects/{id}/engines"]["put"]>;
 export type ProjectEngineOverride = BodyOf<paths["/v1/projects/{id}/engines"]["put"]>["engines"][number];
 export type CreateProjectBody = BodyOf<paths["/v1/projects"]["post"]>;
 export type CreateProjectResult = DataOf<paths["/v1/projects"]["post"]>;
+/** POST /v1/projects/fingerprint (STORY-195): a pre-creation reading of the site. `status: "unavailable"` is an answer, not an error. */
+export type Fingerprint = DataOf<paths["/v1/projects/fingerprint"]["post"]>;
 export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
 export type GeneratePromptsBody = BodyOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
 export type GeneratePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
