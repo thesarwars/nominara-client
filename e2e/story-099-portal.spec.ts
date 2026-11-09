@@ -13,6 +13,8 @@ async function entitledLink(owner: Page, extraSections: string[] = []): Promise<
   await signInDemo(owner);
   await owner.goto("/settings/whitelabel");
   await owner.getByLabel("Logo file", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: LOGO });
+  // Wait for the success toast itself (exact: the empty slot reads "No logo uploaded"): leaving the page first aborts the upload in flight.
+  await expect(owner.getByText("Logo uploaded", { exact: true })).toBeVisible();
   await expect(owner.locator("p[role=alert]")).toHaveCount(0);
   const hide = owner.getByLabel(/Hide Nominara branding/);
   if (!(await hide.isChecked())) await hide.check();
@@ -73,7 +75,7 @@ test.describe("STORY-099: the client portal", () => {
     page.on("request", (r) => requests.push(r));
     const origin = new URL(page.url() === "about:blank" ? "http://localhost" : page.url()).origin;
     await openReport(page, path);
-    await expect(page.getByRole("img", { name: /.+/ }).first()).toHaveAttribute("src", /^data:image\/png;base64,/);
+    await expect(page.getByRole("img", { name: "Apex Marketing Group" })).toHaveAttribute("src", /^data:image\/png;base64,/);
     await expect(page.getByText(/Measured by Nominara/i)).toHaveCount(0);
     await expect(page).toHaveTitle(/^((?!nominara).)*$/i);
     const base = new URL(page.url()).origin || origin;

@@ -60,9 +60,10 @@ test("STORY-097 s9/s11: a wrong-size logo or a non-square favicon is refused bef
   await page.getByLabel("Favicon file").setInputFiles({ name: "f.png", mimeType: "image/png", buffer: png(64, 32) });
   await expect(page.getByRole("alert").filter({ hasText: "square" })).toBeVisible();
   await page.getByLabel("Favicon file").setInputFiles({ name: "f.png", mimeType: "image/png", buffer: png(64, 64) });
-  await expect(page.getByText("Favicon uploaded")).toBeVisible();
+  // exact: the empty slot reads "No favicon uploaded", which a substring match would take for the success toast and let the reload abort the upload
+  await expect(page.getByText("Favicon uploaded", { exact: true })).toBeVisible();
   await page.getByLabel("Dark logo file").setInputFiles({ name: "d.png", mimeType: "image/png", buffer: png(300, 100) });
-  await expect(page.getByText("Dark logo uploaded")).toBeVisible();
+  await expect(page.getByText("Dark logo uploaded", { exact: true })).toBeVisible();
   await page.reload();
   // After a reload the stored images come back from their own slot paths on this origin, with the session cookie.
   for (const slot of ["favicon", "logo_dark"]) {
@@ -74,14 +75,26 @@ test("STORY-097 s9/s11: a wrong-size logo or a non-square favicon is refused bef
   await expect(page.getByLabel("Logo file", { exact: true })).toHaveClass(/sr-only/);
 });
 
-test("STORY-097 s3/s12/s13: pending custom CSS restyles the real portal tree in the preview; a save reports what was dropped; a refused save names each construct", async ({ page }) => {
+test("STORY-097 s3/s12/s13: an unsaved custom CSS draft does not restyle the preview, the saved and sanitised value restyles the real portal tree; a save reports what was dropped; a refused save names each construct", async ({ page }) => {
   await signInDemo(page);
   await page.goto("/settings/whitelabel");
   const css = page.getByRole("textbox", { name: "Custom CSS", exact: true });
+  const preview = page.locator('[aria-label="Portal preview"]');
+  const kpiPadding = () => preview.locator(".nm-kpi").first().evaluate((el) => getComputedStyle(el).paddingLeft);
+  const cardDisplay = () => preview.locator(".nm-card").first().evaluate((el) => getComputedStyle(el).display);
+  const before = { padding: await kpiPadding(), display: await cardDisplay() };
+  expect(before.padding).not.toBe("40px");
+  expect(before.display).not.toBe("none");
   await css.fill(".nm-kpi { padding: 40px; } .sidebar { margin: 0; } .nm-card { display: none; }");
-  // Before any save: the preview already draws the pending override, scoped to the preview frame.
-  await expect.poll(() => page.locator('[aria-label="Portal preview"] .nm-kpi').first().evaluate((el) => getComputedStyle(el).paddingLeft)).toBe("40px");
+  // Before any save: the preview says the draft is not shown, and draws nothing of it. Only the saved, API-sanitised value is ever applied.
+  await expect(preview.getByText("Your unsaved CSS is not shown.")).toBeVisible();
+  expect(await kpiPadding()).toBe(before.padding);
+  expect(await cardDisplay()).toBe(before.display);
   await page.getByRole("button", { name: "Save theme" }).click();
+  // After the save the preview draws the saved value: the kept rule applies to the portal's own .nm-kpi, the dropped `display` does not.
+  await expect(preview.getByText("Your unsaved CSS is not shown.")).toHaveCount(0);
+  await expect.poll(kpiPadding).toBe("40px");
+  expect(await cardDisplay()).toBe(before.display);
   const report = page.getByRole("region", { name: /left out of your custom css/i });
   await expect(report).toContainText(".sidebar");
   await expect(report).toContainText("display");
