@@ -3,6 +3,8 @@ import type { AttributionReport } from "@/lib/api/contract";
 import { ATTRIBUTION_COPY } from "@/lib/copy/metrics";
 import { DASH, fmtDate, fmtInt, fmtPct, fmtSigned } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
+import { MetricLabel } from "@/components/metrics";
+import type { MetricKey } from "@/lib/copy/metrics";
 
 type Totals = NonNullable<AttributionReport["totals"]>;
 type Figure = Totals["ai_sessions"];
@@ -20,18 +22,19 @@ function Delta({ f }: { f: Figure }) {
   );
 }
 
-function Stat({ label, children }: { label: string; children: ReactNode }) {
+/** `metric` makes the label open its definition from METRIC_COPY; the unattributed class has no metric definition and keeps a plain label. */
+function Stat({ label, metric, children }: { label: string; metric?: MetricKey; children: ReactNode }) {
   return (
     <div className="space-y-0.5">
-      <p className="text-2xs text-muted">{label}</p>
+      <p className="text-2xs text-muted">{metric ? <MetricLabel k={metric} /> : label}</p>
       <p className="tnum flex flex-wrap items-baseline gap-x-2 text-ui text-fg">{children}</p>
     </div>
   );
 }
 
-function FigureStat({ label, f }: { label: string; f: Figure }) {
+function FigureStat({ label, metric, f }: { label: string; metric?: MetricKey; f: Figure }) {
   return (
-    <Stat label={label}>
+    <Stat label={label} metric={metric}>
       <span className="text-base font-semibold">{fmtInt(f.current)}</span>
       <Delta f={f} />
     </Stat>
@@ -70,9 +73,9 @@ export function AttributionTotals({ totals: t, windowStart, windowDays }: { tota
         <section aria-label={ATTRIBUTION_COPY.totalsAiHeading} className="space-y-3 rounded-md border border-line p-3">
           <h2 className="text-ui font-semibold text-fg">{ATTRIBUTION_COPY.totalsAiHeading}</h2>
           <div className="grid gap-3 sm:grid-cols-3">
-            <FigureStat label="Sessions" f={t.ai_sessions} />
-            <FigureStat label="Conversions" f={t.conversions} />
-            <Stat label="Conversion rate">
+            <FigureStat label="Sessions" metric="attribution_ai_sessions" f={t.ai_sessions} />
+            <FigureStat label="Conversions" metric="attribution_conversions" f={t.conversions} />
+            <Stat label="Conversion rate" metric="attribution_cvr">
               <span className="text-base font-semibold">{fmtPct(t.conversion_rate, 1)}</span>
               {t.conversion_rate_prior !== null && (
                 <span className="text-2xs text-muted">

@@ -1,4 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { METRIC_COPY } from "@/lib/copy/metrics";
 import { afterEach, describe, expect, it } from "vitest";
 import { AttributionTotals } from "@/components/attribution/AttributionTotals";
 import type { AttributionReport } from "@/lib/api/contract";
@@ -22,6 +24,18 @@ const totals = (over: Partial<Totals> = {}): Totals => ({
 });
 const mount = (t: Totals, windowStart = "2026-10-01", days: 7 | 30 | 90 = 30) => render(<AttributionTotals totals={t} windowStart={windowStart} windowDays={days} tz="UTC" />);
 afterEach(cleanup);
+
+describe("STORY-116 F1: the AI figures' labels open their definitions from the copy constants", () => {
+  it("STORY-116 AC F1: AI sessions, conversions and conversion rate are MetricLabels whose definition is METRIC_COPY's", async () => {
+    mount(totals());
+    const ai = screen.getByRole("region", { name: /AI-referred/i });
+    for (const k of ["attribution_ai_sessions", "attribution_conversions", "attribution_cvr"] as const) {
+      await userEvent.click(within(ai).getByRole("button", { name: METRIC_COPY[k].label }));
+      expect(await screen.findByText(METRIC_COPY[k].definition)).toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+    }
+  });
+});
 
 describe("STORY-116 F1: sessions, conversions, conversion rate with deltas, per referrer class", () => {
   it("STORY-116 AC F1: renders AI sessions, conversions and conversion rate with their prior and signed delta", () => {
