@@ -3,7 +3,6 @@
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *   POST  /geo/alignment                       Alignment analysis (and GET|PATCH /geo/alignment/{id}, POST …/patch)
- *   GET   /projects/{id}/attribution           Attribution report (and its /config)
  *
  * Schema Builder Save (POST /tools/schema-builder) and Compare Runs landed with STORY-083 and STORY-084 and are served by the typed client.
  *
@@ -306,30 +305,6 @@ export interface MemberRow {
   last_active_at: string | null;
   name: string;
   email: string;
-}
-
-/** Outcome attribution (page-inventory §12, scoring-models §11). Post-launch, P1. */
-export interface AttributionConfig {
-  enabled: boolean;
-  snippet: string | null;
-  /** Live "receiving data" indicator (FR-OA-UI-01). */
-  receiving: boolean;
-  last_event_at: string | null;
-  gsc: { connected: boolean; property: string | null; last_sync_at: string | null };
-}
-
-export type AttributionPattern = "dual_visibility" | "ai_only" | "organic_only" | "ai_substitution_candidate" | "invisible_both";
-
-export interface Attribution {
-  window: { from: string; to: string };
-  /** Sessions behind the figures; deltas are null below 30. */
-  n_sessions: number;
-  totals: { ai_sessions: number; ai_sessions_delta_pct: number | null; conversions: number; conversions_delta_pct: number | null; cvr: number | null; cvr_delta_pt: number | null };
-  by_engine: { engine: string; sessions: number }[];
-  unattributed_direct: number;
-  urls: { url: string; citations: number; citation_velocity: number; ai_sessions: number; session_velocity_pct: number | null; conversions: number; cvr: number | null; pattern: AttributionPattern }[];
-  /** Search Console AI-surface impressions — beside, never blended with, Nominara's own data. */
-  gsc: { impressions: number; impressions_delta_pct: number | null; surfaces: string[] } | null;
 }
 
 /** Reports, sharing and themes (page-inventory §13, integrations-and-sharing §2–§5). */

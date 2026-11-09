@@ -122,6 +122,12 @@ export type Invitations = DataOf<paths["/v1/workspaces/{id}/invitations"]["get"]
 export type Passkeys = DataOf<paths["/v1/me/passkeys"]["get"]>;
 export type OauthLinks = DataOf<paths["/v1/me/oauth"]["get"]>;
 export type LedgerQuery = NonNullable<paths["/v1/billing/wallet/ledger"]["get"]["parameters"]["query"]>;
+/** STORY-116: the attribution config (`config: null` is "nothing connected") and the per-URL report. */
+export type AttributionConfigState = DataOf<paths["/v1/projects/{id}/attribution/config"]["get"]>;
+export type AttributionConfig = NonNullable<AttributionConfigState["config"]>;
+export type AttributionReport = DataOf<paths["/v1/projects/{id}/attribution"]["get"]>;
+export type AttributionRow = AttributionReport["rows"][number];
+export type AttributionPattern = AttributionRow["pattern"];
 export type DomainVerification = DataOf<paths["/v1/projects/{id}/domain-verification"]["get"]>;
 export type VerificationState = DataOf<paths["/v1/projects/{id}/domain-verification"]["post"]>;
 export type VerificationMethod = VerificationState["method"];

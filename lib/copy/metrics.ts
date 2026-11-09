@@ -59,6 +59,12 @@ export const METRIC_COPY = {
   anti_filler: "Nominara returns phrases, structures and schema — never generated prose. You write the text.",
   attribution_floor:
     "A measured floor. Referrer stripping means some AI traffic is unattributable, and this figure is never extrapolated.",
+  attribution_ai_sessions: { label: "AI sessions", definition: "Visits to your site that arrived from an AI engine, counted by the beacon on your pages. A measured count: visits whose referrer was stripped are not in it." },
+  attribution_conversions: { label: "Conversions", definition: "The conversion events your page reported inside those AI sessions, in the same window." },
+  attribution_cvr: { label: "Conversion rate", definition: "Conversions divided by AI sessions for the page. A page with no AI sessions has no rate, shown as a dash, never as 0%." },
+  attribution_citations: { label: "Citations", definition: "How many measured answers cited this page in the window. Counted by Nominara, separate from any visit." },
+  attribution_pattern: { label: "Pattern", definition: "How a page's citations and AI sessions relate in this window. A description of the two measurements side by side, not an explanation." },
+  attribution_gsc_impressions: { label: "Search Console impressions", definition: "Google's own count of times a link to this page was shown in a Google AI surface. Reported by Google, not measured by Nominara; shown beside our figures and never added to them." },
   tools_not_tracked: "Not tracked — this result is not scored into any project.",
   scheduled_tracking_continues: "Your scheduled tracking is unaffected.",
   no_source_cited: "No source cited",
@@ -321,4 +327,23 @@ export const UNSTABLE_PROMPT_COPY = {
   drawerLead: "Unstable prompt.",
   drawerBody: (stability: string) =>
     ` This engine gives different answers to the same question (stability ${stability}, where 1.00 is the same answer every time). That is the engine varying, not a Nominara error.`,
+} as const;
+
+/**
+ * STORY-116: every sentence the Attribution section shows that is not a metric definition. `floor` is rendered by the shared
+ * MeasuredFloor frame around every figure, so it cannot be left off. Wording is correlation only (NFR-ANL-05) and never
+ * scales a count (NFR-ANL-09); tests/story-116-ui.test.tsx and the lint rule on components/attribution enforce both.
+ */
+export const ATTRIBUTION_COPY = {
+  floor: METRIC_COPY.attribution_floor,
+  threeSignals: "Three independent measurements, side by side: how often answers cite a page, the visits our beacon counted from AI engines, and what Google reports for its own surfaces. None of them answers alone whether visibility produced traffic.",
+  substitution: "Citations rose while AI-referred sessions fell on this page. The two moved together; this is an observation, and other explanations cannot be ruled out.",
+  impressions: "Search Console impressions are Google's figure for its own AI surfaces: impressions only, not visits, and not part of our citation or session counts.",
+  insufficient: "Needs at least 30 AI sessions and one citation in this window before a pattern can be stated.",
+  frontier: (from: string, computedAt: string) => `Data from ${from}, computed ${computedAt}. Today is not included: the source lags, so a comparison with the latest days understates them.`,
+  neverComputed: "The report has not been computed yet. It appears after the first daily roll-up that has data.",
+  empty: "No pages with AI-referred sessions or citations in this window. Once the beacon receives visits or tracked answers cite a page, it is listed here.",
+  noEvents: "No event has arrived yet. This panel turns live on the first visit from an AI engine.",
+  stale: (last: string) => `Stale: no event for over 24 hours, last event ${last}. Check the snippet is still on your pages.`,
+  optional: "Optional. Nothing else in Nominara depends on it.",
 } as const;

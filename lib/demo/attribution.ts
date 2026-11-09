@@ -1,32 +1,53 @@
 /** DEMO ONLY. Outcome attribution (scoring-models §11): a measured floor, never extrapolated. */
-import type { Attribution, AttributionConfig, AttributionPattern } from "@/lib/api/pending";
+import type { AttributionConfig, AttributionPattern, AttributionReport, AttributionRow } from "@/lib/api/contract";
 import { DAY, hash, isoDay } from "./random";
 import type { DemoProject } from "./state";
 
-type Ext = DemoProject & { attribution?: { enabledAt: number; siteToken: string } };
+type Ext = DemoProject & { attribution?: { enabledAt: number; siteToken: string; origins: string[] } };
 
 /** HubSpot ships with tracking installed; other projects start without it. */
 function configOf(p: Ext) {
-  if (!p.attribution && p.slug === "hubspot-crm") p.attribution = { enabledAt: (p.lastRunAt ?? Date.now()) - 60 * DAY, siteToken: `st_${(hash(p.id) >>> 0).toString(36)}` };
+  if (!p.attribution && p.slug === "hubspot-crm") p.attribution = { enabledAt: (p.lastRunAt ?? Date.now()) - 60 * DAY, siteToken: `st_${(hash(p.id) >>> 0).toString(36)}`, origins: [`https://${p.rootDomain}`] };
   return p.attribution ?? null;
 }
 
-export function attributionConfig(p: Ext): AttributionConfig {
+const ATTRIBUTION_FLOOR = "Figures are measured counts and a floor: sessions whose referrer was stripped appear as unattributed direct and are not estimated into the AI total.";
+const SUBSTITUTION_NOTE = "Citations rose while AI-referred sessions fell on this page. The two moved together; this is an observation, and other explanations cannot be ruled out.";
+
+const gscConnected = (p: Ext) => p.slug === "hubspot-crm";
+
+/** The served shape: `config: null` is "nothing connected". The demo's beacon turns live 10 seconds after set-up. */
+export function attributionConfig(p: Ext): AttributionConfig | null {
   const c = configOf(p);
-  const receiving = !!c && Date.now() - c.enabledAt > 10_000;
+  if (!c) return null;
+  const receiving = Date.now() - c.enabledAt > 10_000;
+  const at = new Date(c.enabledAt).toISOString();
   return {
-    enabled: !!c,
-    snippet: c ? `<script async src="https://t.nominara.com/a.js" data-site="${c.siteToken}"></script>` : null,
+    id: `ac_${c.siteToken}`,
+    project_id: p.id,
+    method: "script",
+    site_token: c.siteToken,
+    allowed_origins: c.origins,
+    conversion_events: [],
+    ga4_property_id: null,
+    credentials_stored: false,
+    status: receiving ? "receiving" : "pending",
     receiving,
+    first_event_at: receiving ? at : null,
     last_event_at: receiving ? new Date(Date.now() - 4 * 60_000).toISOString() : null,
-    gsc: p.slug === "hubspot-crm" ? { connected: true, property: `sc-domain:${p.rootDomain}`, last_sync_at: new Date(Date.now() - 6 * 3_600_000).toISOString() } : { connected: false, property: null, last_sync_at: null },
+    snippet: `<script async src="https://t.nominara.com/a.js" data-site="${c.siteToken}"></script>`,
+    created_at: at,
   };
 }
 
-export function enableAttribution(p: Ext): AttributionConfig {
+export function enableAttribution(p: Ext, origins: string[]): AttributionConfig {
   configOf(p);
-  p.attribution ??= { enabledAt: Date.now(), siteToken: `st_${(hash(p.id + Date.now()) >>> 0).toString(36)}` };
-  return attributionConfig(p);
+  p.attribution ??= { enabledAt: Date.now(), siteToken: `st_${(hash(p.id + Date.now()) >>> 0).toString(36)}`, origins };
+  return attributionConfig(p)!;
+}
+
+export function hasAttribution(p: Ext): boolean {
+  return configOf(p) !== null;
 }
 
 export function disableAttribution(p: Ext) {
@@ -34,51 +55,57 @@ export function disableAttribution(p: Ext) {
   p.attribution = undefined;
 }
 
-/** scoring-models §11 pattern lookup. */
-function pattern(citations: number, citationVelocity: number, sessions: number, sessionVelocityPct: number | null, n: number): AttributionPattern {
-  if (citationVelocity > 0 && sessionVelocityPct !== null && sessionVelocityPct < -10 && n >= 30) return "ai_substitution_candidate";
-  if (citations === 0 && sessions < 5) return "invisible_both";
-  if (citations > 0 && sessions > 0) return "dual_visibility";
-  if (citations === 0) return "organic_only";
-  return "ai_only";
+const MIN_SESSIONS = 30;
+
+/** scoring-models §11 pattern lookup (the API's classifier: a side below its evidence minimum is insufficient_data). */
+function pattern(citations: number, citationsPrior: number, sessions: number, sessionsPrior: number): AttributionPattern {
+  if (citations < 1 || sessions < MIN_SESSIONS) return citations === 0 && sessions === 0 ? "invisible_both" : "insufficient_data";
+  if (citations > citationsPrior && sessions < sessionsPrior) return "ai_substitution_candidate";
+  return "dual_visibility";
 }
 
-export function attributionOf(p: Ext, timeframe: string): Attribution | null {
+export function attributionOf(p: Ext, timeframe: string): AttributionReport {
   const c = configOf(p);
-  if (!c || !p.profile) return null;
   const days = timeframe === "7d" ? 7 : timeframe === "90d" ? 90 : 30;
+  const gsc = gscConnected(p);
+  if (!c && !gsc) return { window_days: days as 7 | 30 | 90, window_start: null, computed_at: null, gsc_connected: false, substitution_candidates: 0, measured_floor_note: ATTRIBUTION_FLOOR, rows: [] };
   const k = days / 30;
   const now = p.lastRunAt ?? Date.now();
-  const rows = [
-    { path: "/products/crm", citations: 41, cv: 6, sessions: 612, sv: 14, conv: 28 },
-    { path: "/pricing", citations: 18, cv: 4, sessions: 204, sv: -22, conv: 6 },
-    { path: "/integrations", citations: 9, cv: 0, sessions: 118, sv: 9, conv: 4 },
-    { path: "/blog/crm-buyers-guide", citations: 12, cv: 3, sessions: 86, sv: 5, conv: 2 },
-    { path: "/security", citations: 0, cv: 0, sessions: 2, sv: null, conv: 0 },
+  const rows: AttributionRow[] = [
+    { path: "/products/crm", citations: 41, cp: 35, sessions: 612, sp: 540, conv: 28, imp: 5200 },
+    { path: "/pricing", citations: 18, cp: 14, sessions: 204, sp: 262, conv: 6, imp: 3100 },
+    { path: "/integrations", citations: 9, cp: 9, sessions: 118, sp: 108, conv: 4, imp: 2400 },
+    { path: "/blog/crm-buyers-guide", citations: 12, cp: 9, sessions: 86, sp: 82, conv: 2, imp: 1700 },
+    { path: "/security", citations: 3, cp: 3, sessions: 4, sp: 2, conv: 0, imp: 0 },
+    { path: "/legacy", citations: 0, cp: 0, sessions: 0, sp: 0, conv: 0, imp: 0 },
   ].map((r) => {
-    const sessions = Math.round(r.sessions * k);
-    const conv = Math.round(r.conv * k);
+    const sessions = c ? Math.round(r.sessions * k) : 0;
+    const sessionsPrior = c ? Math.round(r.sp * k) : 0;
+    const citations = Math.round(r.citations * k);
+    const conv = c ? Math.round(r.conv * k) : 0;
+    const pt = pattern(citations, Math.round(r.cp * k), sessions, sessionsPrior);
     return {
       url: `https://${p.rootDomain}${r.path}`,
-      citations: Math.round(r.citations * k),
-      citation_velocity: Math.round(r.cv * k),
+      citations,
+      citations_prior: Math.round(r.cp * k),
       ai_sessions: sessions,
-      session_velocity_pct: sessions >= 30 ? r.sv : null,
+      ai_sessions_prior: sessionsPrior,
       conversions: conv,
-      cvr: sessions > 0 ? Math.round((conv / sessions) * 1000) / 1000 : null,
-      pattern: pattern(r.citations, r.cv, sessions, sessions >= 30 ? r.sv : null, sessions),
+      conversion_rate: sessions > 0 ? Math.round((conv / sessions) * 1000) / 1000 : null,
+      gsc_ai_impressions: gsc ? Math.round(r.imp * k) : null,
+      organic_clicks: gsc ? Math.round(r.imp * k * 0.04) : null,
+      pattern: pt,
+      flagged: pt === "ai_substitution_candidate",
+      note: pt === "ai_substitution_candidate" ? SUBSTITUTION_NOTE : null,
     };
   });
-  const sessions = rows.reduce((a, r) => a + r.ai_sessions, 0);
-  const conversions = rows.reduce((a, r) => a + r.conversions, 0);
-  const share = { chatgpt: 0.4, perplexity: 0.3, gemini: 0.16, claude: 0.09, google_aio: 0.05 };
   return {
-    window: { from: isoDay(now - (days - 1) * DAY), to: isoDay(now) },
-    n_sessions: sessions,
-    totals: { ai_sessions: sessions, ai_sessions_delta_pct: sessions >= 30 ? 18 : null, conversions, conversions_delta_pct: sessions >= 30 ? 12 : null, cvr: sessions ? Math.round((conversions / sessions) * 1000) / 1000 : null, cvr_delta_pt: sessions >= 30 ? 0 : null },
-    by_engine: Object.entries(share).map(([engine, s]) => ({ engine, sessions: Math.round(sessions * s) })),
-    unattributed_direct: Math.round(310 * k),
-    urls: rows,
-    gsc: attributionConfig(p).gsc.connected ? { impressions: Math.round(12_400 * k), impressions_delta_pct: 9, surfaces: ["google_aio", "google_ai_mode"] } : null,
+    window_days: days as 7 | 30 | 90,
+    window_start: isoDay(now - days * DAY),
+    computed_at: new Date(now).toISOString(),
+    gsc_connected: gsc,
+    substitution_candidates: rows.filter((r) => r.flagged).length,
+    measured_floor_note: ATTRIBUTION_FLOOR,
+    rows,
   };
 }
