@@ -23,23 +23,52 @@ beforeEach(() => {
   apiReply = { status: 200, body: { data: [] } };
   fetchSpy.mockClear();
   vi.stubGlobal("fetch", fetchSpy);
+  vi.doUnmock("@/lib/api/demo-served");
   vi.resetModules();
 });
+
+/**
+ * The real list may be empty (every route is now served by the typed client), so routing is exercised against an injected fake list:
+ * the module's routing mechanism (createDemoRouting) is real, only the list is fake.
+ */
+const FAKE_ROUTES = [
+  { method: "GET", path: "/v1/integrations/gsc", screen: "components/command-center/ToolsHome.tsx", why: "Fake entry used only by this test file." },
+  { method: "POST", path: "/v1/geo/alignment/{id}/patch", screen: "app/(dashboard)/tools/[tool]/page.tsx", why: "Fake entry used only by this test file." },
+  { method: "GET", path: "/v1/geo/alignment/{id}", screen: "components/command-center/ToolsHome.tsx", why: "Fake entry used only by this test file." },
+] as const;
+const useFakeList = () => {
+  vi.doMock("@/lib/api/demo-served", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/api/demo-served")>("@/lib/api/demo-served");
+    return { ...actual, DEMO_SERVED_ROUTES: FAKE_ROUTES, ...actual.createDemoRouting(FAKE_ROUTES) };
+  });
+};
 
 const get = (path: string, method = "GET") => new Request(`http://api.test${path}`, { method });
 
 describe("NEW-A-16: the allow-list is one reviewed constant", () => {
   it("NEW-A-16-1: isDemoServed matches method + path template; a path not on the list is never demo", async () => {
+    useFakeList();
     const { DEMO_SERVED_ROUTES, isDemoServed } = await import("@/lib/api/demo-served");
-    expect(DEMO_SERVED_ROUTES.length).toBeGreaterThan(0);
+    expect(DEMO_SERVED_ROUTES).toBe(FAKE_ROUTES);
     for (const r of DEMO_SERVED_ROUTES) {
       expect(isDemoServed(r.method, r.path.replace(/\{[^}]+\}/g, "abc"))).toBe(true);
       expect(r.why.length).toBeGreaterThan(10);
     }
+    expect(isDemoServed("POST", "/v1/geo/alignment/abc/patch")).toBe(true);
     expect(isDemoServed("GET", "/v1/projects/p1/scorecards")).toBe(false);
     expect(isDemoServed("GET", "/v1/projects/p1/aux-findings")).toBe(false);
     expect(isDemoServed("DELETE", "/v1/geo/alignment/x")).toBe(false); // method matters
     expect(isDemoServed("GET", "/v1/geo/alignment/x/../../me")).toBe(false);
+  });
+
+  it("NEW-A-16-1b: the real list may be empty (every route is served by the typed client); the mechanism stays and an empty list diverts nothing", async () => {
+    const { DEMO_SERVED_ROUTES, isDemoServed, isDemoListed, createDemoRouting } = await import("@/lib/api/demo-served");
+    expect(DEMO_SERVED_ROUTES.length).toBeGreaterThanOrEqual(0);
+    const none = createDemoRouting([]);
+    expect(none.isDemoServed("GET", "/v1/integrations/gsc")).toBe(false);
+    expect(none.isDemoListed("GET", "/v1/integrations/gsc")).toBe(false);
+    expect(isDemoServed("GET", "/v1/projects/p1/scorecards")).toBe(false);
+    expect(isDemoListed("GET", "/v1/projects/p1/scorecards")).toBe(false);
   });
 
   it("NEW-A-16-2: no allow-listed route is served by the typed client (removing an entry is the only change when its endpoint lands)", async () => {
@@ -60,6 +89,7 @@ describe("NEW-A-16: the allow-list is one reviewed constant", () => {
 
 describe("NEW-A-16: routing in api mode", () => {
   it("NEW-A-16-4: an allow-listed route is answered by the demo backend, makes no API request, and carries the demo-data header", async () => {
+    useFakeList();
     const { upstream } = await import("@/lib/api/transport");
     const { DEMO_SERVED_ROUTES, DEMO_SOURCE_HEADER } = await import("@/lib/api/demo-served");
     const r = DEMO_SERVED_ROUTES.find((x) => x.method === "GET")!;
@@ -94,6 +124,7 @@ describe("NEW-A-16: routing in api mode", () => {
   });
 
   it("NEW-A-16-8: an allow-listed answer reaches the caller flagged demo; unwrap marks the data so the screen can badge it", async () => {
+    useFakeList();
     const { settle, pending } = await import("@/lib/api/transport");
     const { DEMO_SERVED_ROUTES } = await import("@/lib/api/demo-served");
     const { unwrap, isDemoData } = await import("@/lib/api/errors");
@@ -108,6 +139,7 @@ describe("NEW-A-16: routing in api mode", () => {
   });
 
   it("NEW-A-16-9: demo responses never carry wallet headers, so a demo answer cannot move the real credit chip", async () => {
+    useFakeList();
     const { upstream } = await import("@/lib/api/transport");
     const { DEMO_SERVED_ROUTES } = await import("@/lib/api/demo-served");
     const r = DEMO_SERVED_ROUTES.find((x) => x.method === "GET")!;
@@ -118,6 +150,7 @@ describe("NEW-A-16: routing in api mode", () => {
 
 describe("NEW-A-16: every allow-listed screen shows the Demo badge", () => {
   it("NEW-A-16-10: each screen named on the list renders DemoDataBadge from the data it fetched", async () => {
+    useFakeList();
     const { DEMO_SERVED_ROUTES } = await import("@/lib/api/demo-served");
     const screens = [...new Set(DEMO_SERVED_ROUTES.map((r) => r.screen))];
     expect(screens.length).toBeGreaterThan(0);
