@@ -9,6 +9,8 @@ import { CATEGORY_COPY } from "@/lib/copy/metrics";
 import { qk } from "@/lib/query/keys";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
+import { useCan } from "@/lib/permissions/useCan";
 import { categoryLabel, CategoryPicker, useBusinessCategories } from "./CategoryPicker";
 
 /**
@@ -18,11 +20,13 @@ import { categoryLabel, CategoryPicker, useBusinessCategories } from "./Category
  */
 export function CategoryEditor({ ws, projectId, current, lowConfidence = false, showCurrent = true, onSaved }: { ws: string; projectId: string; current: string | null; lowConfidence?: boolean; /** False where the surrounding screen already names the category and its confidence. */ showCurrent?: boolean; onSaved?: () => void }) {
   const qc = useQueryClient();
+  const can = useCan("project:update", { projectId });
   const categories = useBusinessCategories();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: async (slug: string) => unwrap(await confirmDiscovery(projectId, { category: { decision: "override", value: slug } })),
+    // Confirming the held low-confidence value is the `accept` decision; choosing a different one is an override.
+    mutationFn: async (slug: string) => unwrap(await confirmDiscovery(projectId, { category: slug === current ? { decision: "accept" } : { decision: "override", value: slug } })),
     onSuccess: () => {
       setOpen(false);
       setPicked(null);
@@ -32,6 +36,8 @@ export function CategoryEditor({ ws, projectId, current, lowConfidence = false, 
       onSaved?.();
     },
   });
+  const reasonKey = `category-perm-${projectId}`;
+  const confirming = !!current && picked === current;
   const name = categoryLabel(categories.data, current);
 
   return (
@@ -44,9 +50,12 @@ export function CategoryEditor({ ws, projectId, current, lowConfidence = false, 
           </span>
         )}
         {!open && (
-          <Button size="sm" onClick={() => { setPicked(current); setOpen(true); }}>
-            {name ? "Change category" : "Choose a category"}
-          </Button>
+          <>
+            <Button size="sm" disabled={!can.allowed} aria-describedby={reasonId(can, reasonKey)} onClick={() => { setPicked(current); setOpen(true); }}>
+              {name ? "Change category" : "Choose a category"}
+            </Button>
+            <PermissionReason id={reasonKey} can={can} />
+          </>
         )}
       </div>
       {open && (
@@ -59,8 +68,8 @@ export function CategoryEditor({ ws, projectId, current, lowConfidence = false, 
             </p>
           )}
           <div className="flex gap-2">
-            <Button size="sm" variant="primary" disabled={!picked || picked === current || save.isPending} onClick={() => picked && save.mutate(picked)}>
-              Save category — free
+            <Button size="sm" variant="primary" disabled={!can.allowed || !picked || (picked === current && !lowConfidence) || save.isPending} onClick={() => picked && save.mutate(picked)}>
+              {confirming ? "Confirm category — free" : "Save category — free"}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={save.isPending}>
               Cancel

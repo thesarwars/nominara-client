@@ -6,6 +6,8 @@ import { CategoryPicker } from "@/components/project/CategoryPicker";
 import { mount, ok } from "./helpers/story-095";
 
 // STORY-189 client (decisions 91, 93): the picker lists the taxonomy grouped by parent and searchable; a 422 names the field; the timing of a change is said in words.
+const who = vi.hoisted(() => ({ role: "owner" as string | undefined }));
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs(undefined, null, () => who.role));
 const api = vi.hoisted(() => ({ list: vi.fn(), confirm: vi.fn() }));
 vi.mock("@/lib/api/categories", () => ({ listBusinessCategories: (...a: unknown[]) => api.list(...a) }));
 vi.mock("@/lib/api/projects", () => ({ confirmDiscovery: (...a: unknown[]) => api.confirm(...a) }));
@@ -17,6 +19,7 @@ const rows = [
   { slug: "other", name: "Something else", parent_slug: null, parent_name: null, description: "Fits none." },
 ];
 beforeEach(() => {
+  who.role = "owner";
   api.list.mockResolvedValue(ok(rows));
   api.confirm.mockResolvedValue(ok({}));
 });
@@ -102,6 +105,23 @@ describe("STORY-189 category editor", () => {
     editor({ lowConfidence: true });
     expect(await screen.findByText(/needs confirmation/i)).toBeInTheDocument();
     expect(await screen.findByText("CRM software")).toBeInTheDocument();
+  });
+
+  it("STORY-189 (low confidence): the held low-confidence value can be confirmed as it stands, sending the accept decision", async () => {
+    const u = userEvent.setup();
+    editor({ lowConfidence: true });
+    await u.click(await screen.findByRole("button", { name: /change category/i }));
+    const confirm = screen.getByRole("button", { name: /confirm category/i });
+    expect(confirm).toBeEnabled();
+    await u.click(confirm);
+    await waitFor(() => expect(api.confirm).toHaveBeenCalledWith("p1", { category: { decision: "accept" } }));
+  });
+
+  it("STORY-189 (permissions): a role that cannot update the project gets a disabled control that names why", async () => {
+    who.role = "viewer";
+    editor();
+    expect(await screen.findByRole("button", { name: /change category/i })).toBeDisabled();
+    expect(screen.getByText(/requires .* access/i)).toBeInTheDocument();
   });
 
   it("STORY-189 (states): with no category held the editor says so and offers to choose one", async () => {
