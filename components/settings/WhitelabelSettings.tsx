@@ -14,14 +14,13 @@ import { qk } from "@/lib/query/keys";
 import { checkLogoFile, portalLogoSrc, fieldOfContrastToken, fileToBase64, isThemeAssetType, LOGO_MAX_BYTES } from "@/lib/theme/assets";
 import { ent, useWorkspaces, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
-import { blendOfProject } from "@/components/metrics";
-import { PortalFrame, PortalKpis } from "@/components/portal/PortalFrame";
 import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { field, Section } from "./SettingsShell";
+import { ThemePreview } from "./ThemePreview";
 
 const COLORS: { key: "color_primary" | "color_accent" | "color_bg" | "color_fg"; label: string }[] = [
   { key: "color_primary", label: "Primary" },
@@ -100,7 +99,6 @@ export function WhitelabelSettings() {
   const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokeShareToken(id)), onSuccess: () => qc.invalidateQueries({ queryKey: qk.shareTokens(ws ?? "") }) });
   const canHide = ent(ents.data, "whitelabel.remove_branding") === true;
   const projectName = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? "Project";
-  const first = projects.data?.[0];
 
   return (
     <>
@@ -206,11 +204,7 @@ export function WhitelabelSettings() {
                 </Button>
               </div>
             </form>
-            <div className="overflow-hidden rounded-lg border border-line" aria-label="Portal preview">
-              <PortalFrame landmark={false} theme={{ ...theme, logo_url: previewLogo }} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} title={`${first?.name ?? "Your client"} — AI visibility`} subtitle="Preview of the client portal" footer={null} tz={tz}>
-                <PortalKpis visibility={blendOfProject(first)} withheld="none" delta={null} sentiment={null} citations={null} timeframe="90d" />
-              </PortalFrame>
-            </div>
+            <ThemePreview theme={{ ...theme, logo_url: previewLogo ?? theme.logo_url }} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} />
           </div>
         )}
       </Section>

@@ -4,7 +4,7 @@
  */
 import type { DemoScheduledReport as ScheduledReport } from "./models";
 import type { MethodologyFooter, PortalTab, ReportSection, ShareToken } from "@/lib/api/contract";
-import type { AgencyTheme } from "@/lib/api/contract";
+import type { AgencyThemeAdmin } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
 import { scorecards } from "./data";
 import { PLAN_ENGINES, planValue, type Tier } from "./plans";
@@ -13,7 +13,7 @@ import type { DemoProject, DemoWorkspace } from "./state";
 import { tasksOf } from "./tasks";
 
 type WsExt = DemoWorkspace & {
-  themes?: AgencyTheme[];
+  themes?: AgencyThemeAdmin[];
   shareTokens?: (ShareToken & { secret_hash: string; password: string | null })[];
   schedules?: ScheduledReport[];
   pdfUsed?: number;
@@ -26,11 +26,11 @@ export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibil
 /** Demo only: the bytes of an uploaded logo, by `${workspace}:${theme}`. The admin theme carries the API's path; the portal gets a data URL. */
 export const demoLogoData = new Map<string, string>();
 
-export function themesOf(ws: WsExt): AgencyTheme[] {
+export function themesOf(ws: WsExt): AgencyThemeAdmin[] {
   ws.themes ??= [
-    { theme_id: "thm_apex", name: "Apex default", is_default: true, color_primary: "#0f766e", color_accent: "#b45309", color_bg: "#ffffff", color_fg: "#0f172a", font_family: "Geist", logo_url: null, hide_nominara_brand: false, custom_css: null },
+    { theme_id: "thm_apex", name: "Apex default", is_default: true, color_primary: "#0f766e", color_accent: "#b45309", color_bg: "#ffffff", color_fg: "#0f172a", font_family: "Geist", logo_url: null, hide_nominara_brand: false, custom_css: null, email_from_name: null, email_reply_to: null, email_footer_html: null, logo_dark_url: null, favicon_url: null },
   ];
-  return ws.themes;
+  return ws.themes!;
 }
 
 export function footerFor(p: DemoProject, ws: DemoWorkspace, timeframe: MethodologyFooter["timeframe"]): MethodologyFooter {

@@ -40,3 +40,17 @@ export function portalLogoSrc(url: string | null | undefined): string | null {
   const m = /^data:(image\/[a-z]+);base64,[A-Za-z0-9+/]+={0,2}$/.exec(url);
   return m && isThemeAssetType(m[1]!) ? url : null;
 }
+
+/**
+ * The editor's own <img> source for a stored asset: a `data:` URL it just read from the file, or the platform-origin path the API names
+ * for THIS theme and THIS slot (`GET /v1/themes/{id}/assets/{slot}` answers the image bytes with the session cookie). Nothing else is ever
+ * put in an <img>: not another theme's path, not another origin, not a path with anything after the slot but a cache-busting `?v=`.
+ */
+export function editorLogoSrc(url: string | null | undefined, themeId: string, slot: ThemeSlot): string | null {
+  if (!url) return null;
+  if (portalLogoSrc(url)) return url;
+  return url === themeAssetPath(themeId, slot) || new RegExp(`^${themeAssetPath(themeId, slot).replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\?v=\\d+$`).test(url) ? url : null;
+}
+
+export type ThemeSlot = "logo_light" | "logo_dark" | "favicon";
+export const themeAssetPath = (themeId: string, slot: ThemeSlot) => `/v1/themes/${themeId}/assets/${slot}`;
