@@ -174,7 +174,15 @@ export const portalRoutes: Route[] = [
         const tasks = tasksOf(pr);
         return json({ completed: tasks.filter((x) => x.status === "done").map((x) => ({ title: x.title, completed_at: x.completed_at, measured: x.measured })), open: tasks.filter((x) => x.status === "todo" || x.status === "in_progress" || x.status === "in_review").sort((a, b) => b.impact_score - a.impact_score).map((x) => ({ title: x.title, severity: x.severity, status: x.status })) });
       }
-      if (tab === "sources") return json(sourceIndex(pr, tf === "90d" ? "90d" : "30d"));
+      if (tab === "sources") {
+        const q = ctx.url.searchParams.get("timeframe");
+        const win = t.timeframe_lock ?? q ?? "30d";
+        // Mirrors the API: the index has no 24-hour window, so a 24-hour lock is refused, never widened (decision 83c).
+        if (win === "24h") return problem(422, "validation_failed", "sources are measured over 7, 30 or 90 days", { issues: [{ path: ["timeframe"], message: "this link is locked to 24 hours, which has no source window" }] });
+        const idx = sourceIndex(pr, win);
+        // hide_costs drops the counts, hide_competitors drops a competitor's own domain.
+        return json({ ...idx, domains: idx.domains.filter((x) => !(t.hide_competitors && x.source_class === "vendor_owned")).map(({ citations, prompts, ...rest }) => (t.hide_costs ? rest : { citations, prompts, ...rest })) });
+      }
       const sc = scorecards(pr, ws.plan, { timeframe: tf, engines: [], topics: [] }, ws.timezone);
       return json({ engines: sc.engines.map((e) => ({ engine_key: e.engine_key, visibility_score: e.visibility_score, presence_rate: e.metrics.presence_rate, share_of_voice: e.metrics.share_of_voice, data_source: e.data_source })) });
     },

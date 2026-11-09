@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, PortalGrowthMap, PortalMatrix, PortalOverview, PortalTasks } from "./contract";
+import type { ApiResult, PortalGrowthMap, PortalMatrix, PortalOverview, PortalSources, PortalTasks } from "./contract";
 import { client, settle } from "./transport";
 
 /** The portal reads scope by `?project=` (the token's own row bounds it server-side), not by a path id. */
@@ -22,4 +22,10 @@ export async function getPortalTasks(projectId: string): Promise<ApiResult<Porta
 
 export async function getPortalMatrix(projectId: string, timeframe: string): Promise<ApiResult<PortalMatrix>> {
   return settle((await client()).GET("/v1/portal/matrix", portalQuery(projectId, timeframe)));
+}
+
+/** The index is computed over 7, 30 and 90 days only: any other window (a 24-hour lock) is sent without one, and the API refuses it. */
+export async function getPortalSources(projectId: string, timeframe?: string): Promise<ApiResult<PortalSources>> {
+  const tf = timeframe === "7d" || timeframe === "30d" || timeframe === "90d" ? timeframe : undefined;
+  return settle((await client()).GET("/v1/portal/sources", portalQuery(projectId, tf)));
 }

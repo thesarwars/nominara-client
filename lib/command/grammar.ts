@@ -11,7 +11,7 @@
  * top confidence is ambiguity, which is also left to the server to answer with candidates.
  */
 import { METRIC_COPY } from "@/lib/copy/metrics";
-import { searchIndex, similarity, type EntityIndex } from "./entity-index";
+import { searchIndex, similarity, type EntityIndex } from "./entity-search";
 import { COMMAND_INTENTS, type CommandIntent } from "./intents";
 
 export { similarity };

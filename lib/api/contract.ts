@@ -175,6 +175,7 @@ export type AuditEvent = RowOf<DataOf<paths["/v1/audit-log"]["get"]>>;
 export type AuditLogQuery = NonNullable<paths["/v1/audit-log"]["get"]["parameters"]["query"]>;
 export type PortalGrowthMap = DataOf<paths["/v1/portal/growth-map"]["get"]>;
 export type PortalTasks = DataOf<paths["/v1/portal/tasks"]["get"]>;
+export type PortalSources = DataOf<paths["/v1/portal/sources"]["get"]>;
 export type PortalMatrix = DataOf<paths["/v1/portal/matrix"]["get"]>;
 
 export type { ErrorCode };
