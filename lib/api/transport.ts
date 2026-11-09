@@ -140,6 +140,8 @@ export async function settle<T>(call: Promise<{ data?: { data: T } | unknown; er
     const wallet = parseWalletHeaders(response.headers);
     const demo = response.headers.get(DEMO_SOURCE_HEADER) === "demo" ? ({ demo: true } as const) : {};
     if (error !== undefined || !response.ok) return { ok: false, status: response.status, error: toProblem(error, response.status), wallet, ...demo };
+    // A 204 has no body: openapi-fetch hands back `data: undefined`, which is success with nothing to read.
+    if (response.status === 204) return { ok: true, data: null as T, wallet, ...demo };
     const etag = response.headers.get("etag") ?? undefined;
     return { ok: true, data: (data as { data: T }).data, wallet, meta: (data as { meta?: ResponseMeta }).meta, pagination: (data as { pagination?: Pagination }).pagination, ...demo, ...(etag ? { etag } : {}) };
   } catch {
