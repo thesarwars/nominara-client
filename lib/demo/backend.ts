@@ -6,7 +6,7 @@
  */
 import type { CreateProjectBody, CreateProjectResult, CreateWorkspaceBody, Discovery, Entitlements, ProjectList, Run, RunEstimate, Wallet, Workspace, WorkspaceList } from "@/lib/api/contract";
 import type { Topics } from "@/lib/api/contract";
-import type { AccessGrant, CommandParse } from "@/lib/api/contract";
+import type { AccessGrant } from "@/lib/api/contract";
 import type { RenderingQuality } from "@/lib/api/contract";
 import type { Fingerprint } from "@/lib/api/pending";
 import type { Me, Persona, WorkspaceSummaryWire } from "@/lib/api/contract";
@@ -770,17 +770,6 @@ const coreRoutes: Route[] = [
         .filter((g) => g.revoked_at === null && Date.parse(g.expires_at) > Date.now())
         .map(({ revoked_at: _revoked, ...g }) => g satisfies AccessGrant);
       return json(rows, 200, {}, { cursor_next: null, has_more: false, limit: 50 });
-    },
-  ],
-  [
-    "POST",
-    /^\/v1\/command\/parse$/,
-    (ctx) => {
-      const query = (ctx.body as { query?: unknown } | null)?.query;
-      if (typeof query !== "string" || !query.trim()) return problem(400, "validation_failed", "Type something to parse.", { issues: [{ path: ["query"], message: "Required" }] });
-      // DEMO: no model is behind this; it resolves nothing and says so.
-      const body: CommandParse = { parse_id: crypto.randomUUID(), resolved_by: null, intent: "unresolved", confidence: 0, slots: {}, candidates: [], suggestions: [], actions: [], cost: { credits: 0 }, cached: false };
-      return json(body);
     },
   ],
 ];

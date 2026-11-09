@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "@/components/feedback/Toaster";
 import type { Me, Wallet } from "@/lib/api/contract";
 import { ApiError, setWalletListener } from "@/lib/api/errors";
+import { keepEntityIndexFresh } from "@/lib/command/entity-index";
 import { POLL_MS, qk } from "@/lib/query/keys";
 import { useLiveStore } from "@/lib/stores/useLiveStore";
 
@@ -29,17 +30,18 @@ export function PollingFallback() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [qc] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            refetchOnWindowFocus: false,
-            retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
-          },
+  const [qc] = useState(() => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: {
+          refetchOnWindowFocus: false,
+          retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
         },
-      }),
-  );
+      },
+    });
+    keepEntityIndexFresh(client); // STORY-085 AC3: the command bar's entity index follows the project, competitor, prompt and tool-run lists
+    return client;
+  });
   useEffect(() => {
     // The active workspace is read from the cached /me at the moment the response arrives, so a
     // response after a switch lands in the new workspace's wallet, never the old one.

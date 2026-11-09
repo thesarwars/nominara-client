@@ -273,6 +273,14 @@ export type UpdateTaskBody = BodyOf<paths["/v1/tasks/{id}"]["patch"]>;
 export type TaskCompletion = DataOf<paths["/v1/tasks/{id}/complete"]["post"]>;
 export type ServedTaskEvent = DataOf<paths["/v1/tasks/{id}/events"]["get"]>[number];
 export type CommandParse = DataOf<paths["/v1/command/parse"]["post"]>;
+/** A served intent: everything a parse can resolve to except the absence of one. */
+export type CommandIntent = Exclude<CommandParse["intent"], "unresolved">;
+/** One action of a parse, personalised for the caller: `disabled_reason` and `credit_estimate` are the caller's own. */
+export type CommandParseAction = CommandParse["actions"][number];
+/** STORY-085 AC3: GET /v1/command/entities, the bounded, prefetched entity index. */
+export type CommandEntityIndex = DataOf<paths["/v1/command/entities"]["get"]>;
+export type CommandExecuteBody = BodyOf<paths["/v1/command/execute"]["post"]>;
+export type CommandExecuted = DataOf<paths["/v1/command/execute"]["post"]>;
 
 /** Checkpoint 3 (fe-4a): billing settings, goals and rendering quality, now served. */
 export type AutoTopup = DataOf<paths["/v1/billing/wallet/auto-topup"]["put"]>;

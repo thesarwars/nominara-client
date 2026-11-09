@@ -18,6 +18,8 @@ export const qk = {
   notifications: (ws: string) => ["ws", ws, "notifications"] as const,
   notificationPreferences: (ws: string) => ["ws", ws, "notification-preferences"] as const,
   projects: (ws: string) => ["ws", ws, "projects"] as const,
+  /** STORY-085 AC3: the command bar's bounded entity index. Fetched once per session; see lib/command/entity-index.ts for what invalidates it. */
+  commandEntities: (ws: string) => ["ws", ws, "command-entities"] as const,
   toolRuns: (ws: string, f?: object) => (f ? (["ws", ws, "tool-runs", f] as const) : (["ws", ws, "tool-runs"] as const)),
   toolRun: (ws: string, id: string) => ["ws", ws, "tool-run", id] as const,
   /** STORY-079: the free paired estimate for a Visibility Scan (price, engines, wallet). */
