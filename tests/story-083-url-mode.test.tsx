@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SchemaBuilder } from "@/components/tools/SchemaBuilder";
 import { SchemaUrlResultView } from "@/components/tools/SchemaUrlResult";
@@ -128,17 +128,19 @@ describe("STORY-083 AC5 Schema Builder URL mode", () => {
 
   it("STORY-083 AC5: a run still pending after 90 seconds says so and points to the history, instead of spinning for ever", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Timer callbacks set React state: advance inside act() so the render is flushed before each assertion, not left to the scheduler.
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     try {
       t.get.mockResolvedValue(run({ schema_version: 1, source: "url", state: "pending" }, { status: "running" }));
       openUrl();
       check();
-      await vi.advanceTimersByTimeAsync(1_000);
+      await advance(1_000);
       expect(screen.getByText(/checking the page/i)).toBeInTheDocument();
-      await vi.advanceTimersByTimeAsync(91_000);
+      await advance(91_000);
       expect(screen.getByText(/taking longer than usual/i)).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /tool history/i })).toHaveAttribute("href", `/tools/runs/${ID}`);
       const calls = t.get.mock.calls.length;
-      await vi.advanceTimersByTimeAsync(10_000);
+      await advance(10_000);
       expect(t.get.mock.calls.length).toBe(calls); // polling stopped at the ceiling
     } finally {
       vi.useRealTimers();
