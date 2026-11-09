@@ -9,6 +9,7 @@ import { DAY } from "../random";
 import { state } from "../state";
 import { toWireAudit, toWireFinding } from "../wire";
 import { tasksOf } from "../tasks";
+import { toServed } from "./plan";
 
 const METHODS: VerificationMethod[] = ["dns_txt", "well_known_file", "meta_tag"];
 
@@ -168,7 +169,7 @@ export const auxRoutes: Route[] = [
       };
       list.unshift(t);
       f.task_id = t.task_id;
-      return json(t, 201);
+      return json(toServed(t, workspaceOf(ctx)), 201);
     },
   ],
   [

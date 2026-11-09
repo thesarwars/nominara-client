@@ -29,6 +29,8 @@ export type ActionItem = DataOf<paths["/v1/workspaces/{id}/action-items"]["get"]
 export type ActionItemPrimaryAction = ActionItem["primary_action"];
 export type ProjectList = DataOf<paths["/v1/projects"]["get"]>;
 export type ProjectListItem = ProjectList[number];
+export type ProjectEngines = DataOf<paths["/v1/projects/{id}/engines"]["put"]>;
+export type ProjectEngineOverride = BodyOf<paths["/v1/projects/{id}/engines"]["put"]>["engines"][number];
 export type CreateProjectBody = BodyOf<paths["/v1/projects"]["post"]>;
 export type CreateProjectResult = DataOf<paths["/v1/projects"]["post"]>;
 export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
@@ -122,6 +124,23 @@ export type Invitations = DataOf<paths["/v1/workspaces/{id}/invitations"]["get"]
 export type Passkeys = DataOf<paths["/v1/me/passkeys"]["get"]>;
 export type OauthLinks = DataOf<paths["/v1/me/oauth"]["get"]>;
 export type LedgerQuery = NonNullable<paths["/v1/billing/wallet/ledger"]["get"]["parameters"]["query"]>;
+/** STORY-116: the attribution config (`config: null` is "nothing connected") and the per-URL report. */
+export type AttributionConfigState = DataOf<paths["/v1/projects/{id}/attribution/config"]["get"]>;
+export type AttributionConfig = NonNullable<AttributionConfigState["config"]>;
+export type AttributionReport = DataOf<paths["/v1/projects/{id}/attribution"]["get"]>;
+export type AttributionRow = AttributionReport["rows"][number];
+export type AttributionPattern = AttributionRow["pattern"];
+/** STORY-115: the Search Console connection (by connection id), the consent start, a queued sync and the per-project correlation. */
+export type GscConnection = DataOf<paths["/v1/integrations/gsc/{id}"]["get"]>;
+export type GscHealth = GscConnection["health_status"];
+export type GscOauthStart = DataOf<paths["/v1/integrations/gsc/oauth/start"]["post"]>;
+export type GscSync = DataOf<paths["/v1/integrations/gsc/{id}/sync"]["post"]>;
+export type GscCorrelation = DataOf<paths["/v1/projects/{id}/gsc/correlation"]["get"]>;
+/** STORY-192: the alignment session. Open answers 202 `pending`; the read and the draft edit return one payload; the patch is the AUX patch wire shape. */
+export type GeoAlignmentOpened = DataOf<paths["/v1/geo/alignment"]["post"]>;
+export type GeoAlignment = DataOf<paths["/v1/geo/alignment/{id}"]["get"]>;
+export type GeoAlignmentRecommendation = GeoAlignment["recommendations"][number];
+export type GeoAlignmentPatch = DataOf<paths["/v1/geo/alignment/{id}/patch"]["post"]>;
 export type DomainVerification = DataOf<paths["/v1/projects/{id}/domain-verification"]["get"]>;
 export type VerificationState = DataOf<paths["/v1/projects/{id}/domain-verification"]["post"]>;
 export type VerificationMethod = VerificationState["method"];
@@ -156,6 +175,7 @@ export type AuditEvent = RowOf<DataOf<paths["/v1/audit-log"]["get"]>>;
 export type AuditLogQuery = NonNullable<paths["/v1/audit-log"]["get"]["parameters"]["query"]>;
 export type PortalGrowthMap = DataOf<paths["/v1/portal/growth-map"]["get"]>;
 export type PortalTasks = DataOf<paths["/v1/portal/tasks"]["get"]>;
+export type PortalSources = DataOf<paths["/v1/portal/sources"]["get"]>;
 export type PortalMatrix = DataOf<paths["/v1/portal/matrix"]["get"]>;
 
 export type { ErrorCode };
@@ -243,6 +263,7 @@ export type MintedShareToken = DataOf<paths["/v1/share-tokens"]["post"]>;
 export type MintShareTokenBody = BodyOf<paths["/v1/share-tokens"]["post"]>;
 export type ShareTokenView = DataOf<paths["/v1/share-tokens/{id}/views"]["get"]>[number];
 export type PortalTab = ShareToken["scope_tabs"][number];
+export type WorkspaceDeleted = DataOf<paths["/v1/workspaces/{id}"]["delete"]>;
 export type WorkspaceUpdated = DataOf<paths["/v1/workspaces/{id}"]["patch"]>;
 export type TrackedCompetitor = DataOf<paths["/v1/projects/{id}/competitors"]["post"]>;
 export type BillingPortalSession = DataOf<paths["/v1/billing/portal-session"]["post"]>;

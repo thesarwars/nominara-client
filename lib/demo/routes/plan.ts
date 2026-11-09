@@ -124,7 +124,7 @@ function nameOf(ws: DemoWorkspace | null, id: string | null): string | null {
   return state().users.get(id)?.name ?? id;
 }
 
-function toServed(t: Task, ws: DemoWorkspace | null): ServedTask {
+export function toServed(t: Task, ws: DemoWorkspace | null): ServedTask {
   const manual = t.source.type === "manual" || t.rule_code === "MANUAL";
   return {
     id: t.task_id,

@@ -59,6 +59,12 @@ export const METRIC_COPY = {
   anti_filler: "Nominara returns phrases, structures and schema — never generated prose. You write the text.",
   attribution_floor:
     "A measured floor. Referrer stripping means some AI traffic is unattributable, and this figure is never extrapolated.",
+  attribution_ai_sessions: { label: "AI sessions", definition: "Visits to your site that arrived from an AI engine, counted by the beacon on your pages. A measured count: visits whose referrer was stripped are not in it." },
+  attribution_conversions: { label: "Conversions", definition: "The conversion events your page reported inside those AI sessions, in the same window." },
+  attribution_cvr: { label: "Conversion rate", definition: "Conversions divided by AI sessions for the page. A page with no AI sessions has no rate, shown as a dash, never as 0%." },
+  attribution_citations: { label: "Citations", definition: "How many measured answers cited this page in the window. Counted by Nominara, separate from any visit." },
+  attribution_pattern: { label: "Pattern", definition: "How a page's citations and AI sessions relate in this window. A description of the two measurements side by side, not an explanation." },
+  attribution_gsc_impressions: { label: "Search Console impressions", definition: "Google's own count of times a link to this page was shown in a Google AI surface. Reported by Google, not measured by Nominara; shown beside our figures and never added to them." },
   tools_not_tracked: "Not tracked — this result is not scored into any project.",
   scheduled_tracking_continues: "Your scheduled tracking is unaffected.",
   no_source_cited: "No source cited",
@@ -321,4 +327,65 @@ export const UNSTABLE_PROMPT_COPY = {
   drawerLead: "Unstable prompt.",
   drawerBody: (stability: string) =>
     ` This engine gives different answers to the same question (stability ${stability}, where 1.00 is the same answer every time). That is the engine varying, not a Nominara error.`,
+} as const;
+
+/**
+ * STORY-116: every sentence the Attribution section shows that is not a metric definition. `floor` is rendered by the shared
+ * MeasuredFloor frame around every figure, so it cannot be left off. Wording is correlation only (NFR-ANL-05) and never
+ * scales a count (NFR-ANL-09); tests/story-116-ui.test.tsx and the lint rule on components/attribution enforce both.
+ */
+export const ATTRIBUTION_COPY = {
+  floor: METRIC_COPY.attribution_floor,
+  threeSignals: "Three independent measurements, side by side: how often answers cite a page, the visits our beacon counted from AI engines, and what Google reports for its own surfaces. None of them answers alone whether visibility produced traffic.",
+  substitution: "Citations rose while AI-referred sessions fell on this page. The two moved together; this is an observation, and other explanations cannot be ruled out.",
+  impressions: "Search Console impressions are Google's figure for its own AI surfaces: impressions only, not visits, and not part of our citation or session counts.",
+  insufficient: "Needs at least 30 AI sessions and one citation in this window before a pattern can be stated.",
+  frontier: (from: string, computedAt: string) => `Data from ${from}, computed ${computedAt}. Today is not included: the source lags, so a comparison with the latest days understates them.`,
+  neverComputed: "The report has not been computed yet. It appears after the first daily roll-up that has data.",
+  empty: "No pages with AI-referred sessions or citations in this window. Once the beacon receives visits or tracked answers cite a page, it is listed here.",
+  noEvents: "No event has arrived yet. This panel turns live on the first visit from an AI engine.",
+  stale: (last: string) => `Stale: no event for over 24 hours, last event ${last}. Check the snippet is still on your pages.`,
+  optional: "Optional. Nothing else in Nominara depends on it.",
+} as const;
+
+/** STORY-115 (decision 84): Search Console wording. Classic report only; AI-surface impressions are unknown, never zero. */
+export const GSC_COPY = {
+  readOnly: "Read-only access through Google sign-in. Nominara never asks for permission to change anything in Search Console.",
+  free: "Free",
+  aiSurfaceUnknown:
+    "AI-surface impressions are unknown for now, not zero. Nominara reads Google's classic Search Console report only; the AI-surface report is not available yet, so a dash means no figure, not no impressions.",
+  notConnected: "Search Console is not connected for this project, so there are no impressions or search queries to show beside the citations.",
+  similar: "similar match, not exact",
+  lowConfidence: "low-confidence match",
+  noMatch: "no similar tracked prompt",
+  noPages: "No pages with citations or sessions in this window.",
+  noQueries: "No search queries synced in this window.",
+  queriesNote: "These are searches people typed into Google. They are not questions asked of an answer engine.",
+  confidence: (pct: number) => `${pct}% similarity`,
+  health: {
+    unknown: "waiting for the first sync",
+    healthy: "healthy",
+    degraded: "degraded: Google limited the last pull, so figures may lag",
+    unauthorized: "access was refused by Google: reconnect to resume syncing",
+    revoked: "revoked: syncing has stopped and synced history is kept",
+  },
+  noConnectionId: "Disconnect and Sync now aren't available from this page yet. To stop Nominara reading your Search Console data, remove Nominara from your Google Account under third-party access, or contact support.",
+  outcome: {
+    connected: "Search Console is connected. Figures appear after the first sync.",
+    refused: "Google sign-in wasn't completed, so nothing was connected. Start again from the project below.",
+    unavailable: "Search Console couldn't be reached to finish connecting. Nothing was connected; try again shortly.",
+  },
+} as const;
+
+/** Per-project engine settings (PUT /v1/projects/{id}/engines). The API serves no read of the current overrides, so none is shown before a save. */
+export const ENGINE_COPY = {
+  notShown: "The current setting is shown after you save. Engines you leave as is are not changed; a disabled engine stops being captured, and a weight changes how much that engine counts in the blended score.",
+  weightRange: "weight must be above 0 and at most 5.",
+  samplesRange: "samples must be a whole number from 1 to 5.",
+} as const;
+
+/** Deleting a workspace (decision 83a): billing ends at the close of the paid period, with no refund. */
+export const WORKSPACE_DELETE_COPY = {
+  billing: "Billing ends at the close of the current paid period, with no refund for the time left in it.",
+  grace: "Everything is removed after a 30-day grace period unless support is contacted before then.",
 } as const;

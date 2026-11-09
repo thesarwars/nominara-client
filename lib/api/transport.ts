@@ -100,8 +100,17 @@ export async function upstreamWithRefresh(req: Request): Promise<Response> {
   return upstream(new Request(retry, { headers }));
 }
 
-export async function client(): Promise<NominaraClient> {
-  return createNominaraClient({ baseUrl: BASE_URL, fetch: upstreamWithRefresh, headers: await forwardedHeaders() });
+/** `onResponse` sees each raw response (headers included) before it is settled: the one way a Set-Cookie the API puts on a reply can be relayed. */
+export async function client(opts: { onResponse?: (res: Response) => Promise<void> } = {}): Promise<NominaraClient> {
+  const { onResponse } = opts;
+  const send = onResponse
+    ? async (req: Request) => {
+        const res = await upstreamWithRefresh(req);
+        await onResponse(res);
+        return res;
+      }
+    : upstreamWithRefresh;
+  return createNominaraClient({ baseUrl: BASE_URL, fetch: send, headers: await forwardedHeaders() });
 }
 
 /**

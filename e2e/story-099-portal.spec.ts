@@ -9,7 +9,7 @@ const LOGO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQV
  * Builds an entitled workspace's share link in the demo: brand hidden, logo uploaded, then a password link. Returns the path.
  * The reader is a fresh browser context with no product cookies, as an agency's client would be.
  */
-async function entitledLink(owner: Page): Promise<string> {
+async function entitledLink(owner: Page, extraSections: string[] = []): Promise<string> {
   await signInDemo(owner);
   await owner.goto("/settings/whitelabel");
   await owner.getByLabel("Logo file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: LOGO });
@@ -23,6 +23,7 @@ async function entitledLink(owner: Page): Promise<string> {
   await expect(hide).toBeChecked();
   await owner.goto("/p/hubspot-crm/reports");
   await owner.getByRole("button", { name: "Share link" }).click();
+  for (const name of extraSections) await owner.getByRole("checkbox", { name, exact: true }).check();
   await owner.getByPlaceholder("8+ characters").fill("correct-horse");
   await owner.getByRole("button", { name: "Create link" }).click();
   await expect(owner.getByText("Share link created")).toBeVisible();
@@ -106,6 +107,18 @@ test.describe("STORY-099: the client portal", () => {
       await page.getByRole("button", { name: tab, exact: true }).click();
       await expect(page.getByRole("contentinfo", { name: "Methodology" })).toContainText(/Data through/);
     }
+    await ctx.close();
+  });
+
+  test("STORY-099 decision 83c: the Sources tab lists the cited domains from GET /v1/portal/sources", async ({ browser }) => {
+    const owner = await browser.newContext();
+    const sourcesPath = await entitledLink(await owner.newPage(), ["Sources"]);
+    await owner.close();
+    const { ctx, page } = await reader(browser);
+    await openReport(page, sourcesPath);
+    await page.getByRole("button", { name: "Sources", exact: true }).click();
+    await expect(page.getByRole("table", { name: "Sources cited by AI engines" })).toBeVisible();
+    await expect(page.getByRole("rowheader", { name: "reddit.com" })).toBeVisible();
     await ctx.close();
   });
 

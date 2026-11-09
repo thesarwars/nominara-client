@@ -2,9 +2,9 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { unwrap } from "@/lib/api/errors";
+import { ApiError, unwrap } from "@/lib/api/errors";
 import { deleteWorkspace, updateWorkspace } from "@/lib/api/settings";
-import { RETENTION_COPY } from "@/lib/copy/metrics";
+import { RETENTION_COPY, WORKSPACE_DELETE_COPY } from "@/lib/copy/metrics";
 import { fmtDate } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { ent, useWorkspaceDetail } from "@/lib/session";
@@ -13,6 +13,7 @@ import { useCan } from "@/lib/permissions/useCan";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlay";
+import { StepUpDialog } from "./StepUpDialog";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/States";
@@ -36,7 +37,7 @@ class StaleWorkspace extends Error {
 export function WorkspaceSettings() {
   const qc = useQueryClient();
   const push = useToasts((s) => s.push);
-  const { ws, ents } = useShell();
+  const { ws, ents, me } = useShell();
   // STORY-019 AC1: the matrix decides (workspace:delete), with its reason and its step-up expectation.
   const canDelete = useCan("workspace:delete");
   const key = qk.workspace(ws ?? "");
@@ -46,6 +47,7 @@ export function WorkspaceSettings() {
   const [tz, setTz] = useState<string | null>(null);
   const [del, setDel] = useState(false);
   const [typed, setTyped] = useState("");
+  const [stepUp, setStepUp] = useState<string[] | null>(null);
   const save = useMutation({
     mutationFn: async () => {
       const r = await updateWorkspace(ws!, { name: name ?? undefined, timezone: tz ?? undefined }, w.data?.etag);
@@ -71,13 +73,21 @@ export function WorkspaceSettings() {
   });
   const remove = useMutation({
     mutationFn: async () => unwrap(await deleteWorkspace(ws!, typed)),
-    onSuccess: (d) => {
-      qc.setQueryData(key, { detail: d, etag: undefined });
-      // Scheduling deletion changes the row, so its ETag is stale: refetch for a fresh one.
+    onSuccess: () => {
+      // Scheduling deletion changes the row (status, deletion_scheduled_at) and its ETag: read it again.
       void qc.invalidateQueries({ queryKey: key });
+      setStepUp(null);
       setDel(false);
     },
-    onError: (e: Error) => push({ title: "Couldn't delete", body: e.message, tone: "critical" }),
+    onError: (e: Error) => {
+      if (e instanceof ApiError && e.problem.code === "step_up_required") {
+        const methods = (e.problem.details as { methods?: string[] } | undefined)?.methods;
+        // The step-up dialog is a modal of its own: close this one first (the typed slug is kept) and come back if it is cancelled.
+        setDel(false);
+        return setStepUp(methods?.length ? methods : ["email_otp"]);
+      }
+      push({ title: "Couldn't delete", body: e.message, tone: "critical" });
+    },
   });
   if (!w.data) return <Skeleton className="h-64 w-full" />;
   const d = w.data.detail;
@@ -143,6 +153,7 @@ export function WorkspaceSettings() {
         <p className="mt-2 text-xs/inherit text-muted">Custom weights are an Enterprise setting; when set, they are shown here and stamped into every export.</p>
       </Section>
       <Section title="Delete workspace" subtitle="Removes every project, answer and report after a 30-day grace period">
+        <p className="mb-2 text-ui text-fg-2">{WORKSPACE_DELETE_COPY.billing}</p>
         <Button size="sm" variant="danger" onClick={() => setDel(true)} disabled={!!d.deletion_scheduled_at || !canDelete.allowed} aria-describedby={reasonId(canDelete, "delete-perm-reason")}>
           Delete workspace…
         </Button>
@@ -156,6 +167,9 @@ export function WorkspaceSettings() {
             remove.mutate();
           }}
         >
+          <p className="rounded-md bg-surface-2 px-3 py-2 text-fg-2">
+            {WORKSPACE_DELETE_COPY.billing} {WORKSPACE_DELETE_COPY.grace}
+          </p>
           <label htmlFor="del-slug" className="block text-fg-2">
             Type <span className="font-mono text-fg">{d.slug}</span> to confirm.{canDelete.stepUp && " You may be asked to sign in again."}
           </label>
@@ -168,6 +182,10 @@ export function WorkspaceSettings() {
           </div>
         </form>
       </Modal>
+      {stepUp && <StepUpDialog open methods={stepUp} ws={ws ?? ""} email={me.data?.user?.email} onVerified={() => remove.mutate()} onCancel={() => {
+        setStepUp(null);
+        setDel(true);
+      }} />}
     </>
   );
 }

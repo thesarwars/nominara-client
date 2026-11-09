@@ -2,8 +2,7 @@
  * Endpoints that api-specification.md documents but nominara-api does not serve yet, so they are
  * absent from @nominara/client. Shapes are transcribed from the spec and page-inventory. When an
  * endpoint lands, delete its type here and derive it in contract.ts instead.
- *   POST  /geo/alignment                       Alignment analysis (and GET|PATCH /geo/alignment/{id}, POST …/patch)
- *   GET   /projects/{id}/attribution           Attribution report (and its /config)
+ * The alignment session (POST /geo/alignment, GET|PATCH /geo/alignment/{id}, POST …/patch) landed with STORY-192 and is served by the typed client.
  *
  * Schema Builder Save (POST /tools/schema-builder) and Compare Runs landed with STORY-083 and STORY-084 and are served by the typed client.
  *
@@ -12,6 +11,7 @@
  *
  * Not documented anywhere yet (a request to the docs repo): a pre-creation URL fingerprint for
  * onboarding step 4 (FR-ONB-04 asks for suggestions on URL blur, before a project id exists).
+ *   POST  /projects/fingerprint                Still absent from @nominara/client
  */
 
 import type { AuxAudit, AuxFinding, GeoAction, GeoAnalysisSummary, ServedTask } from "./contract";
@@ -46,7 +46,8 @@ export interface EntityNode {
 }
 
 export type GeoDetail =
-  | { slug: "alignment"; pages: AlignmentPageRow[]; centroid: { passages: number; domains: string[] } }
+  // `pages` and `centroid` are absent on the real API: no served route lists a project's pages or topic-cluster ids (STORY-192 gap, reported).
+  | { slug: "alignment"; pages?: AlignmentPageRow[]; centroid?: { passages: number; domains: string[] } }
   | {
       slug: "entity";
       score: number | null;
@@ -100,52 +101,6 @@ export interface GeoAnalysis {
   detail: GeoDetail | null;
   actions: GeoAction[];
 }
-
-/** api-specification §8 — the alignment session. `content.source_md` is a pending field. */
-export interface GeoAlignment {
-  alignment_id: string;
-  target_url: string;
-  prompt_cluster: { cluster_id: string; label: string; prompt_count: number; engines: string[] };
-  centroid: { source_passage_count: number; source_domains: string[]; built_at: string };
-  alignment: { baseline: number; current: number; target_band: [number, number]; percentile_vs_cited_docs: number };
-  coverage: { required_nodes: number; present_nodes: number; coverage_ratio: number };
-  content: { chunks: { chunk_index: number; heading_path: string[]; token_count: number; alignment: number; weakest: boolean }[]; source_md?: string };
-  recommendations: {
-    id: string;
-    kind: "semantic_node" | "structure" | "jsonld";
-    node_type?: string;
-    phrase?: string;
-    structure_rule?: string;
-    severity: Severity;
-    corpus_doc_ratio?: number;
-    present_in_content?: boolean;
-    projected_gain: number;
-    priority_rank: number;
-    guardrail: "phrase_only" | "structure_only";
-    requires_human_review?: boolean;
-    warning?: string;
-    rationale?: string;
-    template?: string;
-    evidence?: GeoEvidenceSnippet[];
-  }[];
-  projection: { if_all_applied: { alignment: number; coverage_ratio: number }; method: "additive_blend_estimate"; confidence: "modeled"; caveat: string };
-  anti_filler_policy: { generation: "disabled"; explanation: string };
-  status: "open" | "closed";
-  /** Pending: true when the centroid has fewer than 8 passages; ranks below 3 are then withheld. */
-  low_confidence?: boolean;
-}
-
-export interface GeoPatch {
-  patch_id: string;
-  target_url: string;
-  kind: "markdown";
-  content_md: string;
-  precondition: { kind: "content_hash"; value: string };
-  requires_human_review: boolean;
-  review_reason: string | null;
-  created_at: string;
-}
-
 
 export interface ToolRun {
   tool_run_id: string;
@@ -306,30 +261,6 @@ export interface MemberRow {
   last_active_at: string | null;
   name: string;
   email: string;
-}
-
-/** Outcome attribution (page-inventory §12, scoring-models §11). Post-launch, P1. */
-export interface AttributionConfig {
-  enabled: boolean;
-  snippet: string | null;
-  /** Live "receiving data" indicator (FR-OA-UI-01). */
-  receiving: boolean;
-  last_event_at: string | null;
-  gsc: { connected: boolean; property: string | null; last_sync_at: string | null };
-}
-
-export type AttributionPattern = "dual_visibility" | "ai_only" | "organic_only" | "ai_substitution_candidate" | "invisible_both";
-
-export interface Attribution {
-  window: { from: string; to: string };
-  /** Sessions behind the figures; deltas are null below 30. */
-  n_sessions: number;
-  totals: { ai_sessions: number; ai_sessions_delta_pct: number | null; conversions: number; conversions_delta_pct: number | null; cvr: number | null; cvr_delta_pt: number | null };
-  by_engine: { engine: string; sessions: number }[];
-  unattributed_direct: number;
-  urls: { url: string; citations: number; citation_velocity: number; ai_sessions: number; session_velocity_pct: number | null; conversions: number; cvr: number | null; pattern: AttributionPattern }[];
-  /** Search Console AI-surface impressions — beside, never blended with, Nominara's own data. */
-  gsc: { impressions: number; impressions_delta_pct: number | null; surfaces: string[] } | null;
 }
 
 /** Reports, sharing and themes (page-inventory §13, integrations-and-sharing §2–§5). */
@@ -521,13 +452,6 @@ export interface DailyLookups {
   used: number;
   limit: number;
   resets_at: string;
-}
-
-export interface GscConnection {
-  connected: boolean;
-  property: string | null;
-  health: "healthy" | "unauthorized" | "syncing" | null;
-  last_sync_date: string | null;
 }
 
 export interface CustomDomain {

@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { METRIC_COPY } from "@/lib/copy/metrics";
 import { demoFetch } from "@/lib/demo/backend";
 import { DEMO_EMAIL } from "@/lib/demo/seed";
 
@@ -40,30 +39,52 @@ describe("GEO Insights (page-inventory §9, product-spec §16)", () => {
     expect(again.actions.find((a: { label: string }) => a.label === create.label).task_id).toBeTruthy();
   });
 
-  it("alignment: evidence on every node, modeled projection, free recompute, reviewed patches, no generation", async () => {
+  it("alignment: pending first, evidence on every node, modeled estimate, free recompute, reviewed patches, no generation, severity never sent as a value", async () => {
     const { cookie, hub, zen } = await session();
     const a1 = (await call("GET", `/v1/projects/${hub.id}/geo-insights/alignment`, cookie)).json.data;
     const page = a1.detail.pages[0];
     const walletBefore = (await call("GET", "/v1/billing/wallet", cookie)).json.data.available;
-    const open = (await call("POST", "/v1/geo/alignment", cookie, { project_id: hub.id, target_url: page.target_url })).json.data;
+    const opened = await call("POST", "/v1/geo/alignment", cookie, { project_id: hub.id, target_url: page.target_url, prompt_cluster_id: page.cluster_id });
+    expect(opened.res.status).toBe(202);
+    expect(opened.json.data).toMatchObject({ status: "pending", credits_charged: 0 });
+    const id = opened.json.data.session_id;
+    expect(opened.json.data.poll_url).toBe(`/v1/geo/alignment/${id}`);
+    const pend = (await call("GET", `/v1/geo/alignment/${id}`, cookie)).json.data;
+    expect(pend.status).toBe("pending");
+    expect(pend.alignment).toEqual({ baseline: null, current: null, target_band: null, percentile_vs_cited_docs: null });
+    expect(pend.recommendations).toEqual([]);
+    expect((await call("PATCH", `/v1/geo/alignment/${id}`, cookie, { draft_content_md: "x" })).res.status).toBe(409);
+
+    const open = (await call("GET", `/v1/geo/alignment/${id}`, cookie)).json.data;
+    expect(open.status).toBe("ready");
+    expect(open.draft_status).toBeNull();
     expect(open.anti_filler_policy.generation).toBe("disabled");
-    expect(open.projection).toMatchObject({ method: "additive_blend_estimate", confidence: "modeled", caveat: METRIC_COPY.projected_gain_caveat });
+    expect(open.projection).toMatchObject({ method: "additive_blend_estimate", confidence: "modeled", diminishing_returns_factor: 0.85 });
     for (const r of open.recommendations) {
-      expect(["phrase_only", "structure_only"]).toContain(r.guardrail);
-      if (r.kind === "semantic_node") expect(r.evidence.length).toBeGreaterThan(0);
+      expect(r.guardrail).toBe("phrase_only");
+      expect(r.severity).toBeNull();
+      expect(r.evidence.length).toBeGreaterThan(0);
       if (["compliance", "metric", "pricing_term"].includes(r.node_type)) expect(r.requires_human_review).toBe(true);
     }
-    const draft = `${open.content.source_md}\n## Security\nSOC 2 Type II attested.\n`;
-    const edited = (await call("PATCH", `/v1/geo/alignment/${open.alignment_id}`, cookie, { draft_content_md: draft })).json.data;
+    expect((await call("POST", `/v1/geo/alignment/${id}/patch`, cookie, {})).res.status).toBe(409);
+
+    const saved = (await call("PATCH", `/v1/geo/alignment/${id}`, cookie, { draft_content_md: "# Acme\n## Security\nSOC 2 Type II attested.\n" })).json.data;
+    expect(saved.draft_status).toBe("pending");
+    const edited = (await call("GET", `/v1/geo/alignment/${id}`, cookie)).json.data;
+    expect(edited.draft_status).toBe("ready");
     expect(edited.alignment.current).toBeGreaterThan(edited.alignment.baseline);
     expect(edited.coverage.present_nodes).toBeGreaterThan(open.coverage.present_nodes);
-    const patch = (await call("POST", `/v1/geo/alignment/${open.alignment_id}/patch`, cookie, {})).json.data;
+    const patch = (await call("POST", `/v1/geo/alignment/${id}/patch`, cookie, {})).json.data;
     expect(patch.requires_human_review).toBe(true);
-    expect(patch.precondition.value).toMatch(/^sha256:/);
+    expect(patch.preconditions[0].value).toMatch(/^sha256:/);
+    expect(patch).toMatchObject({ free: true, credits_charged: 0 });
     expect((await call("GET", "/v1/billing/wallet", cookie)).json.data.available).toBe(walletBefore);
+    expect((await call("POST", "/v1/geo/alignment", cookie, { project_id: hub.id, target_url: page.target_url, prompt_cluster_id: "00000000-0000-4000-8000-000000000000" })).res.status).toBe(422);
 
     const zpage = (await call("GET", `/v1/projects/${zen.id}/geo-insights/alignment`, cookie)).json.data.detail.pages[0];
-    const low = (await call("POST", "/v1/geo/alignment", cookie, { project_id: zen.id, target_url: zpage.target_url })).json.data;
+    const zid = (await call("POST", "/v1/geo/alignment", cookie, { project_id: zen.id, target_url: zpage.target_url, prompt_cluster_id: zpage.cluster_id })).json.data.session_id;
+    await call("GET", `/v1/geo/alignment/${zid}`, cookie);
+    const low = (await call("GET", `/v1/geo/alignment/${zid}`, cookie)).json.data;
     expect(low.low_confidence).toBe(true);
     expect(low.recommendations.every((r: { priority_rank: number }) => r.priority_rank <= 3)).toBe(true);
   });

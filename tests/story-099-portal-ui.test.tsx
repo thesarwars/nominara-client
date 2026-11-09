@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Portal } from "@/components/portal/Portal";
 import { PortalFrame } from "@/components/portal/PortalFrame";
 
-vi.mock("@/lib/api/portal", () => ({ getPortalOverview: vi.fn(), getPortalGrowthMap: vi.fn(), getPortalMatrix: vi.fn(), getPortalTasks: vi.fn() }));
+vi.mock("@/lib/api/portal", () => ({ getPortalOverview: vi.fn(), getPortalGrowthMap: vi.fn(), getPortalMatrix: vi.fn(), getPortalTasks: vi.fn(), getPortalSources: vi.fn() }));
 import * as portalApi from "@/lib/api/portal";
 
 const p = vi.mocked(portalApi);
@@ -24,6 +24,8 @@ const fail = (status = 403, code = "project_out_of_scope") => ({ ok: false, stat
 const GM = { series: [{ series_id: "b", entity_type: "brand", label: "HubSpot", points: [{ visibility_score: 40 }, { visibility_score: 42 }] }], milestones: [{ milestone_id: "m", occurred_at: "2026-10-01T00:00:00Z", title: "Schema fixed" }] };
 const MATRIX = { engines: [{ engine_key: "chatgpt", visibility_score: 41, presence_rate: 0.4, data_source: "live" }] };
 const TASKS = { completed: [{ title: "Add FAQ schema", completed_at: "2026-10-02T00:00:00Z", measured: null }], open: [{ title: "Fix pricing page", severity: "high", status: "todo" }] };
+const DOMAIN = { domain: "reddit.com", influence: 0.38, citations: 184, prompts: 27, source_class: "community_forum", brand_present: false, verified_at: "2026-10-20T00:00:00Z", gap_severity: "high", top_urls: [], competitors_present: [] };
+const SOURCES = { window: { from: "2026-09-28", to: "2026-10-27" }, source_coverage: 62.5, domains: [DOMAIN, { ...DOMAIN, domain: "g2.com", brand_present: null, verified_at: null, gap_severity: null }] };
 const beats = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter(([u]) => String(u).includes("portal-telemetry"));
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -35,6 +37,7 @@ beforeEach(() => {
   p.getPortalGrowthMap.mockResolvedValue(ok(GM));
   p.getPortalMatrix.mockResolvedValue(ok(MATRIX));
   p.getPortalTasks.mockResolvedValue(ok(TASKS));
+  p.getPortalSources.mockResolvedValue(ok(SOURCES));
 });
 afterEach(() => {
   cleanup();
@@ -109,12 +112,61 @@ describe("STORY-099 scenario 11: all four async states exist on every tab", () =
     });
   }
 
-  // Owner decision 76: no GET /v1/portal/sources exists, so the Sources tab is hidden (it returns with a scoped read, follow-up).
-  it("STORY-099 scenario 11 (decision 76): a token that still lists sources shows the four served tabs and no Sources tab", async () => {
+  // Decisions 76 and 83(c): the Sources tab returns on GET /v1/portal/sources.
+  it("STORY-099 scenario 11 (decision 83c): a token that lists sources shows the Sources tab, in token order", async () => {
     await open();
     const nav = screen.getByRole("navigation");
-    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Overview", "Growth", "By engine", "Work done"]);
-    expect(screen.queryByRole("button", { name: "Sources" })).toBeNull();
+    expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Overview", "Growth", "By engine", "Sources", "Work done"]);
+  });
+  it("STORY-099 scenario 11 (decision 83c): Sources renders domains with counts, coverage, and an unverified domain as not verified", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Sources" }));
+    expect(await screen.findByText("reddit.com")).toBeInTheDocument();
+    expect(screen.getAllByText("184").length).toBeGreaterThan(0);
+    expect(screen.getByText(/62\.5/)).toBeInTheDocument();
+    expect(screen.getByText(/not verified/i)).toBeInTheDocument();
+    expect(p.getPortalSources).toHaveBeenCalledWith("p1", "30d");
+  });
+  it("STORY-099 scenario 11 (decision 83c): Sources has all four async states", async () => {
+    p.getPortalSources.mockImplementation((() => new Promise(() => {})) as never);
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Sources" }));
+    expect(await screen.findByTestId("portal-tab-loading")).toHaveAttribute("aria-busy", "true");
+    cleanup();
+    p.getPortalSources.mockResolvedValue(ok({ ...SOURCES, source_coverage: null, domains: [] }));
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Sources" }));
+    expect(await screen.findByText(/no sources/i)).toBeInTheDocument();
+    cleanup();
+    let n = 0;
+    p.getPortalSources.mockImplementation((async () => (n++ < 1 ? fail(503, "degraded") : ok(SOURCES))) as never);
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Sources" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).not.toContain("req_77");
+    await userEvent.click(within(alert).getByRole("button", { name: /retry/i }));
+    expect(await screen.findByText("reddit.com")).toBeInTheDocument();
+  });
+  it("STORY-099 scenario 11 (decision 83c): under hide_costs the count columns are absent, never zero", async () => {
+    const hidden = { ...SOURCES, domains: SOURCES.domains.map(({ citations: _c, prompts: _p, ...d }) => d) };
+    p.getPortalSources.mockResolvedValue(ok(hidden));
+    p.getPortalOverview.mockResolvedValue(overview({ hide_costs: true }));
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Sources" }));
+    await screen.findByText("reddit.com");
+    expect(screen.queryByRole("columnheader", { name: /citations/i })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /prompts/i })).toBeNull();
+    const table = screen.getByRole("table");
+    expect(within(table).queryByText("0")).toBeNull();
+  });
+  it("STORY-099 scenario 11 (decision 83c): a 24-hour-locked link refused by the API says sources need 7, 30 or 90 days, not a generic error", async () => {
+    p.getPortalOverview.mockResolvedValue(overview({ timeframe: "24h", timeframe_locked: true }));
+    p.getPortalSources.mockResolvedValue(fail(422, "validation_failed"));
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Sources" }));
+    expect(await screen.findByText(/7, 30 or 90 days/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
+    expect(p.getPortalSources).toHaveBeenCalledWith("p1", "24h");
   });
 
   it("STORY-099 scenario 11: the overview read failing is an error state that names neither the agency nor the reason", async () => {

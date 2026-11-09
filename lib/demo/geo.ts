@@ -3,9 +3,8 @@
  * the digest, the seven analyses with a slug, and the alignment session. Numbers derive from the
  * project's profile and the same matrix cells the Prompts section shows, so views agree.
  */
-import type { GeoAlignment, GeoAnalysis, GeoDetail, GeoPatch } from "@/lib/api/pending";
-import type { GeoAction, GeoAnalysisSummary, GeoDigest, GeoSlug, Lever } from "@/lib/api/contract";
-import { METRIC_COPY } from "@/lib/copy/metrics";
+import type { GeoAnalysis, GeoDetail } from "@/lib/api/pending";
+import type { GeoAction, GeoAlignment, GeoAlignmentOpened, GeoAlignmentPatch, GeoAnalysisSummary, GeoDigest, GeoSlug, Lever } from "@/lib/api/contract";
 import { PLAN_ENGINES, type Tier } from "./plans";
 import { cellFor, promptsOf, uuidFrom } from "./prompts";
 import { sourceIndex } from "./sources";
@@ -63,7 +62,6 @@ Start free and upgrade when you are ready. Paid plans unlock more features for l
 `;
 
 const REVIEW = new Set(["compliance", "metric", "pricing_term"]);
-type Ext = DemoProject & { alignments?: Map<string, { draft: string; patches: GeoPatch[] }> };
 
 function rich(p: DemoProject) {
   return (p.profile?.n ?? 0) >= RICH_N;
@@ -380,115 +378,151 @@ export function geoDigest(p: Ext, plan: Tier): GeoDigest {
 }
 
 // ── alignment session (api-specification §8) ─────────────────────────────────────────────────────
-function hashOf(s: string) {
-  return `sha256:${(hash(s) >>> 0).toString(16).padStart(8, "0")}${(hash(`${s}#`) >>> 0).toString(16).padStart(8, "0")}`;
+/**
+ * What a session has done so far. `reads` counts GETs: the first read after open answers `pending`, so the pending state is
+ * reachable in demo mode exactly as it is against the API. A draft is `pending` for one read after it is saved.
+ */
+type Session = { target_url: string; cluster_id: string; reads: number; draft: string | null; measured: string | null; draftState: "pending" | "ready" | null; patches: number };
+type Ext = DemoProject & { alignments?: Map<string, Session> };
+
+const sessions = (p: Ext) => (p.alignments ??= new Map<string, Session>());
+export const alignmentIdFor = (p: DemoProject, clusterId: string) => uuidFrom(p.id, "algn", clusterId);
+
+export function alignmentFor(p: Ext, id: string): Session | null {
+  return sessions(p).get(id) ?? null;
 }
 
-export function alignmentFor(p: Ext, id: string): GeoAlignment | null {
-  const page = pagesOf(p).find((x) => uuidFrom(p.id, "algn", x.cluster_id) === id);
+/** Opens (or re-opens) the session for a page and its cluster; null when the pair is not one of this project's analysed pages. */
+export function openAlignment(p: Ext, targetUrl: string, clusterId: string): GeoAlignmentOpened | null {
+  const page = pagesOf(p).find((x) => x.target_url === targetUrl && x.cluster_id === clusterId);
   if (!page) return null;
-  const session = (p.alignments ??= new Map()).get(id) ?? { draft: SOURCE_MD(p.name), patches: [] };
-  p.alignments.set(id, session);
-  return buildAlignment(p, page, id, session.draft);
+  const id = alignmentIdFor(p, page.cluster_id);
+  sessions(p).set(id, { target_url: page.target_url, cluster_id: page.cluster_id, reads: 0, draft: null, measured: null, draftState: null, patches: 0 });
+  return { session_id: id, status: "pending", poll_url: `/v1/geo/alignment/${id}`, credits_charged: 0 };
 }
 
-export function openAlignment(p: Ext, targetUrl: string): GeoAlignment | null {
-  const page = pagesOf(p).find((x) => x.target_url === targetUrl);
-  return page ? alignmentFor(p, uuidFrom(p.id, "algn", page.cluster_id)) : null;
+/** One read: settles the analysis (second read on) and a pending draft (the read after it was saved). */
+export function readAlignment(p: Ext, id: string): GeoAlignment | null {
+  const session = alignmentFor(p, id);
+  if (!session) return null;
+  session.reads += 1;
+  if (session.reads > 1 && session.draftState === "pending" && session.draft !== null) {
+    session.draftState = "ready";
+    session.measured = session.draft;
+  }
+  return buildAlignment(p, session, id);
 }
 
+/** Stores the draft; `null` is the 409 for a session whose analysis is not final yet. */
 export function editAlignment(p: Ext, id: string, draft: string): GeoAlignment | null {
-  if (!alignmentFor(p, id)) return null;
-  p.alignments!.get(id)!.draft = draft;
-  return alignmentFor(p, id);
+  const session = alignmentFor(p, id);
+  if (!session || session.reads < 2) return null;
+  session.draft = draft;
+  session.draftState = "pending";
+  return buildAlignment(p, session, id);
 }
 
-function buildAlignment(p: DemoProject, page: ReturnType<typeof pagesOf>[number], id: string, draft: string): GeoAlignment {
+type Rec = GeoAlignment["recommendations"][number];
+// The two sentences the API serves verbatim as constants (contracts/analytics/geo-alignment.schema.ts).
+const ESTIMATE_CAVEAT = "Modeled estimate of embedding proximity to the passages engines cited for these prompts. It is not a measurement of any engine's behaviour and does not predict where, or whether, a page is cited." as const;
+const ANTI_FILLER = "Nominara returns phrases, structures, and schema - never generated prose." as const;
+
+function buildAlignment(p: DemoProject, session: Session, id: string): GeoAlignment {
+  const page = pagesOf(p).find((x) => x.cluster_id === session.cluster_id)!;
+  const status: GeoAlignment["status"] = session.reads < 2 ? "pending" : "ready";
   const thin = !rich(p);
-  const low = draft.toLowerCase();
-  const hasTable = /\|\s*-{3,}/.test(draft);
-  type Rec = GeoAlignment["recommendations"][number];
-  const recs: Rec[] = nodes(p).map((n) => ({
+  const text = session.measured ?? SOURCE_MD(p.name);
+  const low = text.toLowerCase();
+  const recs: Rec[] = nodes(p).map((n, i) => ({
     id: `rec_${n.phrase}`,
     kind: "semantic_node",
-    node_type: n.node_type,
+    node_id: uuidFrom(p.id, "node", n.phrase),
+    node_type: n.node_type as Rec["node_type"],
     phrase: n.phrase,
-    severity: n.severity,
+    // Not rated by the API yet: null, like the served payload. The demo's per-node severity is never sent.
+    severity: null,
     corpus_doc_ratio: n.ratio,
     present_in_content: low.includes(n.phrase.toLowerCase()),
     projected_gain: n.gain,
-    priority_rank: 0,
+    priority_rank: i + 1,
     guardrail: "phrase_only",
     requires_human_review: REVIEW.has(n.node_type),
-    warning: REVIEW.has(n.node_type) ? "Only include if factually accurate for your product." : undefined,
+    warning: REVIEW.has(n.node_type) ? "Only include if factually accurate for your product." : null,
     evidence: [{ domain: n.domain, url: `https://${n.domain}/${n.domain === "reddit.com" ? "r/sales/comments/1abcd" : "categories/crm"}`, snippet: n.snippet }],
+    auto_insert: false,
   }));
-  recs.splice(1, 0, {
-    id: "rec_table",
-    kind: "structure",
-    structure_rule: "capability_matrix_table",
-    severity: "high",
-    present_in_content: hasTable,
-    projected_gain: 0.048,
-    priority_rank: 0,
-    guardrail: "structure_only",
-    rationale: "19 of 25 cited passages present capabilities as a table; extractive engines lift table rows verbatim.",
-    template: "| Capability | Value | Notes |\n|---|---|---|\n| Reporting |  |  |\n| Integrations |  |  |\n| Pricing |  |  |\n",
-  });
-  recs.forEach((r, i) => (r.priority_rank = i + 1));
-  const shown = thin ? recs.filter((r) => r.priority_rank <= 3) : recs;
-  const blend = (list: Rec[]) => list.reduce((a, r, i) => a + r.projected_gain * 0.85 ** i, 0);
-  const applied = recs.filter((r) => r.present_in_content);
-  const current = Math.round((page.alignment + blend(applied)) * 1000) / 1000;
-  const semantic = recs.filter((r) => r.kind === "semantic_node");
+  const shown = thin ? recs.filter((r) => (r.priority_rank ?? 99) <= 3) : recs;
+  const blend = (list: Rec[]) => list.reduce((a, r, i) => a + (r.projected_gain ?? 0) * 0.85 ** i, 0);
+  const current = Math.round((page.alignment + blend(recs.filter((r) => r.present_in_content))) * 1000) / 1000;
   const required = 18;
   const basePresent = Math.round(page.coverage_ratio * required);
-  const present = Math.min(required, basePresent + semantic.filter((r) => r.present_in_content).length);
-  const all = Math.min(required, basePresent + semantic.length);
-  const sections = draft.split(/^## /m).slice(1);
-  const chunks = sections.map((s, i) => {
-    const heading = s.split("\n")[0]!.trim();
-    const tokens = Math.round(s.split(/\s+/).length * 1.3);
-    return { chunk_index: i, heading_path: [p.name, heading], token_count: tokens, alignment: Math.round((current - 0.03 + ((hash(heading) % 60) - 20) / 1000) * 1000) / 1000, weakest: false };
-  });
-  const weakest = chunks.reduce<(typeof chunks)[number] | null>((w, c) => (!w || c.alignment < w.alignment ? c : w), null);
+  const present = Math.min(required, basePresent + recs.filter((r) => r.present_in_content).length);
+  const chunks = text
+    .split(/^## /m)
+    .slice(1)
+    .map((s, i) => {
+      const heading = s.split("\n")[0]!.trim();
+      const tokens = Math.round(s.split(/\s+/).length * 1.3);
+      return { chunk_index: i, heading_path: [p.name, heading], token_count: tokens, alignment: Math.round((current - 0.03 + ((hash(heading) % 60) - 20) / 1000) * 1000) / 1000, weakest: false };
+    });
+  const weakest = chunks.reduce<(typeof chunks)[number] | null>((w, c) => (!w || (c.alignment ?? 0) < (w.alignment ?? 0) ? c : w), null);
   if (weakest) weakest.weakest = true;
+  const caveat = ESTIMATE_CAVEAT;
+  const pending = status === "pending";
   return {
     alignment_id: id,
     target_url: page.target_url,
     prompt_cluster: { cluster_id: page.cluster_id, label: page.cluster_label, prompt_count: p.topics.find((t) => t.label === page.cluster_label)?.prompt_count ?? 0, engines: ["chatgpt", "perplexity", "google_aio"] },
-    centroid: { source_passage_count: thin ? 6 : 25, source_domains: ["g2.com", "reddit.com", "capterra.com", "techcrunch.com"], built_at: new Date((p.lastRunAt ?? Date.now()) - 5 * 3_600_000).toISOString() },
-    alignment: { baseline: page.alignment, current, target_band: page.target_band, percentile_vs_cited_docs: Math.round(clamp((current - 0.55) * 300, 4, 96)) },
-    coverage: { required_nodes: required, present_nodes: present, coverage_ratio: Math.round((present / required) * 1000) / 1000 },
-    content: { chunks, source_md: draft },
-    recommendations: shown,
-    projection: {
-      if_all_applied: { alignment: Math.round((page.alignment + blend(shown)) * 1000) / 1000, coverage_ratio: Math.round((all / required) * 1000) / 1000 },
-      method: "additive_blend_estimate",
-      confidence: "modeled",
-      caveat: METRIC_COPY.projected_gain_caveat,
-    },
-    anti_filler_policy: { generation: "disabled", explanation: METRIC_COPY.anti_filler },
-    status: "open",
+    embedding: { model: "demo-embedding", dims: 1536, storage: "halfvec" },
+    centroid: { source_passage_count: thin ? 6 : 25, source_domains: ["g2.com", "reddit.com", "capterra.com", "techcrunch.com"], built_at: pending ? null : new Date((p.lastRunAt ?? Date.now()) - 5 * 3_600_000).toISOString() },
+    // While pending nothing is final: every figure is absent, never a partial value.
+    alignment: pending ? { baseline: null, current: null, target_band: null, percentile_vs_cited_docs: null } : { baseline: page.alignment, current, target_band: page.target_band, percentile_vs_cited_docs: Math.round(clamp((current - 0.55) * 300, 4, 96)) },
+    coverage: pending ? { required_nodes: null, present_nodes: null, coverage_ratio: null } : { required_nodes: required, present_nodes: present, coverage_ratio: Math.round((present / required) * 1000) / 1000 },
+    content: { chunks: pending ? [] : chunks },
     low_confidence: thin,
+    estimate: { method: "additive_blend_estimate", confidence: "modeled", caveat },
+    recommendations: pending ? [] : shown,
+    projection: pending ? null : { naive_sum: Math.round(shown.reduce((a, r) => a + (r.projected_gain ?? 0), 0) * 1000) / 1000, diminished_sum: Math.round(blend(shown) * 1000) / 1000, diminishing_returns_factor: 0.85, method: "additive_blend_estimate", confidence: "modeled", caveat },
+    anti_filler_policy: { generation: "disabled", explanation: ANTI_FILLER },
+    status,
+    status_reason: null,
+    draft_status: session.draftState,
   };
 }
 
-export function patchAlignment(p: Ext, id: string): GeoPatch | null {
-  const a = alignmentFor(p, id);
-  if (!a) return null;
-  const session = p.alignments!.get(id)!;
+/** The patch cut from the measured draft; null when there is none to cut (the API answers 409). */
+export function patchAlignment(p: Ext, id: string): GeoAlignmentPatch | null {
+  const session = alignmentFor(p, id);
+  if (!session || session.draftState !== "ready" || session.measured === null) return null;
+  const a = buildAlignment(p, session, id);
   const claims = a.recommendations.filter((r) => r.present_in_content && r.requires_human_review);
-  const patch: GeoPatch = {
-    patch_id: uuidFrom(id, "patch", session.patches.length),
-    target_url: a.target_url,
+  session.patches += 1;
+  return {
+    patch_id: uuidFrom(id, "patch", session.patches),
+    finding_id: null,
+    project_id: p.id,
+    rule_code: null,
     kind: "markdown",
-    content_md: session.draft,
-    precondition: { kind: "content_hash", value: hashOf(SOURCE_MD(p.name)) },
+    target_url: a.target_url,
+    content_before_hash: hashOf(SOURCE_MD(p.name)),
+    content_after: session.measured,
+    unified_diff: null,
+    jsonld_blocks: null,
+    reversal: null,
+    preconditions: [{ kind: "page_hash", value: hashOf(SOURCE_MD(p.name)) }],
+    explanation: null,
+    derivation: null,
     requires_human_review: claims.length > 0,
     review_reason: claims.length ? `Confirm these are accurate before publishing: ${claims.map((r) => r.phrase).join(", ")}.` : null,
+    risk_flags: [],
+    page_matches: null,
+    earlier_patch_ids: [],
+    free: true,
+    credits_charged: 0,
     created_at: new Date().toISOString(),
   };
-  session.patches.push(patch);
-  return patch;
+}
+
+function hashOf(s: string) {
+  return `sha256:${(hash(s) >>> 0).toString(16).padStart(8, "0")}${(hash(`${s}#`) >>> 0).toString(16).padStart(8, "0")}`;
 }

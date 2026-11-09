@@ -4,28 +4,22 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import type { PortalTab } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalTasks } from "@/lib/api/portal";
+import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalSources, getPortalTasks } from "@/lib/api/portal";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtPct, fmtScore } from "@/lib/format";
 import { DataSourceTag } from "@/components/metrics";
 import { Sparkline } from "@/components/metrics/Sparkline";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
-import { ErrorState, Skeleton } from "@/components/ui/States";
+import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { portalLogoSrc } from "@/lib/theme/assets";
 import { PortalFrame, PortalKpis } from "./PortalFrame";
 import { PortalPanel } from "./PortalPanel";
 import { usePortalBeats } from "./usePortalBeats";
 
-const TAB_LABEL: Record<Exclude<PortalTab, "sources">, string> = { overview: "Overview", growth_map: "Growth", matrix: "By engine", tasks: "Work done" };
-/**
- * Owner decision 76: the Sources tab is hidden because the API has no /v1/portal/sources. A link whose
- * token still lists "sources" simply does not show it. Follow-up: the tab returns with a scoped
- * GET /v1/portal/sources.
- */
-type ShownTab = Exclude<PortalTab, "sources">;
-const shown = (t: PortalTab): t is ShownTab => t !== "sources";
+const TAB_LABEL: Record<PortalTab, string> = { overview: "Overview", growth_map: "Growth", matrix: "By engine", sources: "Sources", tasks: "Work done" };
+const SOURCE_CLASS: Record<string, string> = { community_forum: "community", review_marketplace: "review market", developer_platform: "developer platform", encyclopedic: "encyclopedic", news_media: "news", blog: "blog", vendor_owned: "competitor-owned", academic: "academic", government: "government", other: "other" };
 
 /**
  * The client portal (page-inventory §16). Nothing renders before the password gate: the page HTML
@@ -168,7 +162,7 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
   const [tf, setTf] = useState<string | undefined>(undefined);
   const ov = useQuery({ queryKey: ["portal", "overview", tf], queryFn: async () => unwrap(await getPortalOverview(tf)), retry: false });
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [tab, setTab] = useState<ShownTab>("overview");
+  const [tab, setTab] = useState<PortalTab>("overview");
   // Revoked while open: the neutral page. An expired portal session: back to the gate. Anything else
   // (an outage) is an error with Retry — it is not evidence the link is dead.
   const code = ov.error instanceof ApiError ? ov.error.problem.code : null;
@@ -186,7 +180,7 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
   const o = ov.data;
   const p = o.projects.find((x) => x.id === projectId) ?? o.projects[0];
   if (!p) return null;
-  const tabs = o.tabs.filter(shown);
+  const tabs = o.tabs;
   const active = tabs.includes(tab) ? tab : tabs[0]!;
   const tz = "UTC";
   return (
@@ -232,7 +226,7 @@ function KpiRow({ projectId, timeframe, shared, visibility, delta, sentiment, ci
 }
 
 /** Reports the tab being read (decision 71(c)). Mounted only inside the opened report, so nothing is sent before the gate. */
-function TabBeats({ tab }: { tab: ShownTab }) {
+function TabBeats({ tab }: { tab: PortalTab }) {
   usePortalBeats(tab);
   return null;
 }
@@ -241,10 +235,11 @@ const SUB = "rounded-lg border p-4 text-ui";
 const BORDER = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
 type Panel = { projectId: string; timeframe: string; onGone: () => void; onGate: () => void };
 
-function TabBody({ tab, projectId, timeframe, hideCompetitors, onGone, onGate }: { tab: ShownTab; projectId: string; timeframe: string; hideCompetitors: boolean; onGone: () => void; onGate: () => void }) {
+function TabBody({ tab, projectId, timeframe, hideCompetitors, onGone, onGate }: { tab: PortalTab; projectId: string; timeframe: string; hideCompetitors: boolean; onGone: () => void; onGate: () => void }) {
   const panel = { projectId, timeframe, onGone, onGate };
   if (tab === "overview" || tab === "growth_map") return <TrendTab {...panel} competitors={tab === "growth_map"} hideCompetitors={hideCompetitors} />;
   if (tab === "tasks") return <TasksTab {...panel} />;
+  if (tab === "sources") return <SourcesTab {...panel} />;
   return <MatrixTab {...panel} />;
 }
 
@@ -346,6 +341,55 @@ function MatrixTab({ projectId, timeframe, onGone, onGate }: Panel) {
           </table>
         </div>
       )}
+    </PortalPanel>
+  );
+}
+
+function SourcesTab({ projectId, timeframe, onGone, onGate }: Panel) {
+  const sources = useQuery({ queryKey: ["portal", "sources", projectId, timeframe], queryFn: async () => unwrap(await getPortalSources(projectId, timeframe)), retry: false });
+  // A link locked to 24 hours has no source window (the index is 7, 30 or 90 days): the API refuses with validation_failed. That is a
+  // fact about this link, not an outage, so it is said plainly and there is nothing to retry.
+  if (sources.error instanceof ApiError && sources.error.problem.code === "validation_failed") return <EmptyState title="Sources are not available for this link" body="Sources are measured over 7, 30 or 90 days, and this link is locked to a shorter period." />;
+  return (
+    <PortalPanel query={sources} onGone={onGone} onGate={onGate} isEmpty={(d) => d.domains.length === 0} emptyTitle="No sources in this period yet" emptyBody="The sites AI engines cite will be listed here once enough answers have been captured.">
+      {(d) => {
+        // hide_costs drops the counts from the payload: a column with no figures is left out, never filled with zeros.
+        const counts = d.domains.some((x) => x.citations !== undefined);
+        const prompts = d.domains.some((x) => x.prompts !== undefined);
+        return (
+          <div className={SUB} style={BORDER}>
+            <p className="mb-2 font-semibold">
+              Where AI engines look · {fmtDate(d.window.from)} to {fmtDate(d.window.to)}
+              {d.source_coverage !== null && <span className="ml-2 font-normal opacity-70 tnum">Source coverage {d.source_coverage}%</span>}
+            </p>
+            <table className="w-full">
+              <caption className="sr-only">Sources cited by AI engines</caption>
+              <thead>
+                <tr className="text-left opacity-70">
+                  <th scope="col" className="py-1 font-normal">Domain</th>
+                  <th scope="col" className="py-1 font-normal">Type</th>
+                  <th scope="col" className="py-1 text-right font-normal">Influence</th>
+                  {counts && <th scope="col" className="py-1 text-right font-normal">Citations</th>}
+                  {prompts && <th scope="col" className="py-1 text-right font-normal">Prompts</th>}
+                  <th scope="col" className="py-1 text-right font-normal">Your brand</th>
+                </tr>
+              </thead>
+              <tbody className="tnum">
+                {d.domains.map((x) => (
+                  <tr key={x.domain}>
+                    <th scope="row" className="py-1 text-left font-normal">{x.domain}</th>
+                    <td className="py-1">{SOURCE_CLASS[x.source_class] ?? x.source_class}</td>
+                    <td className="py-1 text-right">{fmtPct(x.influence)}</td>
+                    {counts && <td className="py-1 text-right">{x.citations ?? "—"}</td>}
+                    {prompts && <td className="py-1 text-right">{x.prompts ?? "—"}</td>}
+                    <td className="py-1 text-right">{x.brand_present === null || !x.verified_at ? "not verified" : x.brand_present ? "present" : "absent"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }}
     </PortalPanel>
   );
 }

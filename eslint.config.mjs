@@ -13,4 +13,16 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
+  {
+    // STORY-116 D2/D3: the Attribution section never words a causal claim and never scales a count. Copy lives in lib/copy/metrics.ts.
+    files: ["components/attribution/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        { selector: "Literal[value=/\\b(caused|causes|because of|led to|drove|driven by|resulted in)\\b/i]", message: "Causal phrasing is forbidden: correlation only (NFR-ANL-05)." },
+        { selector: "JSXText[value=/\\b(caused|causes|because of|led to|drove|driven by|resulted in)\\b/i]", message: "Causal phrasing is forbidden: correlation only (NFR-ANL-05)." },
+        { selector: "Identifier[name=/estimated_total|extrapolat|strip(ping)?_?rate|scale_?up|gross_?up/i]", message: "No count in this section is scaled or estimated (NFR-ANL-09)." },
+      ],
+    },
+  },
 );
