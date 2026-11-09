@@ -39,6 +39,24 @@ afterEach(cleanup);
 const mount = () => render(<QueryClientProvider client={new QueryClient()}><ProjectStep /></QueryClientProvider>);
 
 describe("STORY-088 project step", () => {
+  it("FR-ONB-04: a fingerprint answered late for an address that has since changed is dropped, not shown for the new one", async () => {
+    const u = userEvent.setup();
+    let late!: (v: never) => void;
+    vi.mocked(projects.fingerprintUrl).mockImplementation((url: string) => (url.includes("old.com") ? new Promise((r) => (late = r as never)) : Promise.resolve(ok(fp({ root_url: "https://new.com", category: { value: "payments", confidence: 0.9 } })))));
+    mount();
+    const box = screen.getByLabelText(/website url/i);
+    await u.type(box, "https://old.com");
+    await u.tab();
+    await u.clear(box);
+    await u.type(box, "https://new.com");
+    await u.tab();
+    expect(await screen.findByText(/payment processing/i)).toBeInTheDocument();
+    late(ok(fp({ root_url: "https://old.com", category: { value: "crm", confidence: 0.9 } })));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/crm software/i)).toBeNull();
+    expect(screen.getByText(/payment processing/i)).toBeInTheDocument();
+  });
+
   it("FR-ONB-04 / scenario 10: passes are capped at the remaining slots and the arithmetic is shown", () => {
     state.used = 70; // 100 total - 70 used = 30 slots left -> two passes of 15
     mount();

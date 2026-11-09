@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Fingerprint } from "@/lib/api/contract";
 import { refusalMessage } from "@/lib/api/validation";
 import { createProject, fingerprintUrl, generatePrompts, listProjects } from "@/lib/api/projects";
@@ -59,11 +59,15 @@ export function ProjectStep() {
   const chosen = Math.min(passes, maxPasses);
   const atLimit = projectsMax !== null && (projects.data?.length ?? 0) >= projectsMax;
 
+  // Only the newest request may write: an answer for an address that has since changed is dropped.
+  const fpSeq = useRef(0);
   const onBlur = async () => {
     if (!/^https?:\/\/\S+\.\S+/.test(url)) return;
+    const mine = ++fpSeq.current;
     setFp({ state: "running" });
     setCategory(null);
     const r = await fingerprintUrl(url);
+    if (mine !== fpSeq.current) return;
     if (r.ok) {
       setFp({ state: "done", data: r.data });
       setVerticals(r.data.verticals.map((v) => v.value));
