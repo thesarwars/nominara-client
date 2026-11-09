@@ -5,6 +5,10 @@ import Link from "next/link";
 import { getGscCorrelation } from "@/lib/api/gsc";
 import { unwrap } from "@/lib/api/errors";
 import { GSC_COPY } from "@/lib/copy/metrics";
+import { minPlanFor } from "@/lib/plans/snapshot";
+import { ent, useEntitlements } from "@/lib/session";
+import { ApiError } from "@/lib/api/errors";
+import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { DASH, fmtDate, fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { Icon } from "@/components/ui/Icon";
@@ -24,8 +28,12 @@ const path = (u: string) => {
  * dash with the reason (decision 84: AI-surface impressions are unknown, never 0). Correlation only.
  */
 export function GscCorrelation({ projectId, ws, timeframe, tz }: { projectId: string; ws: string; timeframe: string; tz: string }) {
-  const q = useQuery({ queryKey: qk.gscCorrelation(ws, projectId, timeframe), queryFn: async () => unwrap(await getGscCorrelation(projectId, timeframe)), placeholderData: (p) => p });
+  const ents = useEntitlements(ws);
+  const entitled = ent(ents.data, "integrations.gsc") === true;
+  const q = useQuery({ queryKey: qk.gscCorrelation(ws, projectId, timeframe), queryFn: async () => unwrap(await getGscCorrelation(projectId, timeframe)), placeholderData: (p) => p, enabled: entitled });
   const c = q.data;
+  // A plan limit is a state with its remedy, never an outage: the entitlement decides up front, and a stale read that still gets the refusal lands on the same gate.
+  const gated = !ents.isPending && (!entitled || (q.error instanceof ApiError && q.error.problem.code === "feature_not_in_plan"));
   return (
     <section aria-labelledby="gsc-h" className="rounded-lg border border-line bg-surface">
       <header className="px-4 pt-4">
@@ -34,7 +42,13 @@ export function GscCorrelation({ projectId, ws, timeframe, tz }: { projectId: st
         </h2>
       </header>
       <div className="space-y-4 p-4">
-        {q.isLoading ? (
+        {ents.isPending ? (
+          <Skeleton className="h-64 w-full" />
+        ) : gated ? (
+          <EntitlementGate plan={minPlanFor("integrations.gsc", (v) => v === true)}>
+            <Icon name="link" size={13} /> Search Console beside our data
+          </EntitlementGate>
+        ) : q.isLoading ? (
           <Skeleton className="h-64 w-full" />
         ) : q.isError ? (
           <ErrorState message={q.error.message} onRetry={() => void q.refetch()} />

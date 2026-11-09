@@ -1,14 +1,28 @@
 "use server";
 
 import type { ApiResult, GeoAlignment, GeoAlignmentOpened, GeoAlignmentPatch } from "./contract";
-import type { GeoAnalysis } from "./pending";
+import type { GeoAnalysis, GeoDetail } from "./pending";
 import type { GeoSlug } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
 
+type ServedAnalysis = { summary: GeoAnalysis["summary"]; detail?: { slug: string } | null; actions: GeoAnalysis["actions"] };
+
+/**
+ * The generated type leaves `detail` as `{ slug }`; the per-analysis union stays declared in pending.ts until the contract types it.
+ * The alignment variant is NOT passed through on trust: GeoService.detailFor serves no alignment detail (no pages, no cluster ids), so
+ * what comes back is `{ slug: "alignment" }` with the page list absent, and the type says so (`pages?`) instead of a cast claiming otherwise.
+ */
+function detailOf(raw: ServedAnalysis["detail"]): GeoDetail | null {
+  if (!raw) return null;
+  if (raw.slug !== "alignment") return raw as GeoDetail;
+  const d = raw as { pages?: unknown; centroid?: unknown };
+  return Array.isArray(d.pages) && d.centroid ? (raw as GeoDetail) : { slug: "alignment" };
+}
+
 /** One analysis in full (FR-GEO-UI-01). 0 credits, unmetered (FR-GEO-03). */
 export async function getGeoAnalysis(projectId: string, slug: GeoSlug): Promise<ApiResult<GeoAnalysis>> {
-  // The generated type leaves `detail` as `{ slug }`; the per-analysis detail union stays declared in pending.ts until the contract types it.
-  return settle((await client()).GET("/v1/projects/{id}/geo-insights/{analysis}", params({ id: projectId, analysis: slug }))) as Promise<ApiResult<GeoAnalysis>>;
+  const r = await settle<ServedAnalysis>((await client()).GET("/v1/projects/{id}/geo-insights/{analysis}", params({ id: projectId, analysis: slug })));
+  return r.ok ? { ...r, data: { summary: r.data.summary, detail: detailOf(r.data.detail), actions: r.data.actions } } : r;
 }
 
 /** Opens an alignment analysis for one URL against one prompt cluster. Answers 202 `pending`: poll `getAlignment`. 0 credits, unlimited. */

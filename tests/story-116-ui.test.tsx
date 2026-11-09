@@ -14,7 +14,7 @@ vi.mock("@/components/project/useProject", () => ({
   useProject: () => ({ slug: "acme", project: { id: "p1", slug: "acme", name: "Acme", root_domain: "acme.com" }, ws: "w1", me: { data: { user: { email: "o@acme.com" } } } }),
   useProjectFilters: () => ({ filters: { timeframe: "30d", engines: [], topics: [] }, set: vi.fn(), key: "k" }),
 }));
-vi.mock("@/lib/session", () => ({ useWorkspaceTimezone: () => "UTC" }));
+vi.mock("@/lib/session", () => ({ useWorkspaceTimezone: () => "UTC", useEntitlements: () => ({ data: {}, isPending: false }), ent: () => true }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs(undefined, null, () => st.role));
 vi.mock("@/components/settings/StepUpDialog", () => ({ StepUpDialog: ({ onVerified }: { onVerified: () => void }) => <button onClick={onVerified}>stub step-up verify</button> }));
 const never = () => new Promise<never>(() => undefined);

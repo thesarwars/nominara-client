@@ -131,24 +131,35 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
   const [patch, setPatch] = useState<GeoAlignmentPatch | null>(null);
   const [ack, setAck] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped on every edit: a patch answered for an older draft is dropped, and Build waits while an edit is still on its way to the API.
+  const edits = useRef(0);
+  const [edit, setEdit] = useState(0);
+  const [settledEdit, setSettledEdit] = useState(0);
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }), [id]);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
   const recompute = useMutation({
-    mutationFn: async (text: string) => {
+    mutationFn: async ({ text }: { text: string; edit: number }) => {
       const t0 = performance.now();
       const r = unwrap(await recomputeAlignment(id, text));
       setMs(Math.round(performance.now() - t0));
       return r;
     },
-    onSuccess: (r) => qc.setQueryData(qk.alignment(ws, id), r),
+    onSuccess: (r, v) => {
+      qc.setQueryData(qk.alignment(ws, id), r);
+      setSettledEdit((n) => Math.max(n, v.edit)); // only an answered edit makes the stored draft the one on screen
+    },
     onError: (e: Error) => push({ title: "Couldn't test the draft", body: e.message, tone: "critical" }),
   });
   const makePatch = useMutation({
-    mutationFn: async () => unwrap(await createAlignmentPatch(id)),
-    onSuccess: (p) => {
+    mutationFn: async () => {
+      const forEdit = edits.current;
+      return { patch: unwrap(await createAlignmentPatch(id)), forEdit };
+    },
+    onSuccess: ({ patch: p, forEdit }) => {
+      if (forEdit !== edits.current) return; // the draft changed while this was being built: it is not a patch for what is on screen
       setAck(false);
       setPatch(p);
     },
@@ -157,8 +168,11 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
   const onDraft = (v: string) => {
     setDraft(v);
     setPatch(null);
+    const n = ++edits.current;
+    setEdit(n);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => recompute.mutate(v), 400);
+    // An empty draft is not accepted by the API (min 1) and would leave the old one, still "ready", behind: nothing is sent.
+    timer.current = v.trim() === "" ? null : setTimeout(() => recompute.mutate({ text: v, edit: n }), 400);
   };
 
   if (a.isLoading) return <Skeleton className="h-96 w-full" />;
@@ -169,6 +183,11 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
   // Absence is not zero: a movement exists only when both ends were measured and the draft's recompute is final.
   const moved = draftReady && d.alignment.current !== null && d.alignment.baseline !== null ? Math.round((d.alignment.current - d.alignment.baseline) * 1000) / 1000 : null;
   const recomputing = recompute.isPending || d.draft_status === "pending";
+  // Emptied after an edit: the stored draft is the old one. (Before any edit the textarea has never claimed to show the stored draft.)
+  const empty = edit > 0 && draft.trim() === "";
+  // The stored draft is only the one on screen once the last edit has been sent and answered.
+  const inSync = !empty && settledEdit === edit && !recompute.isPending;
+  const canBuild = draftReady && inSync && !makePatch.isPending;
 
   return (
     <section ref={ref} aria-label={`Alignment for ${path(d.target_url)}`} className="scroll-mt-4 rounded-lg border border-line">
@@ -308,10 +327,14 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
               />
               <p className="text-2xs text-muted">{d.anti_filler_policy.explanation} This is not a page editor — apply the patch on your site.</p>
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" onClick={() => makePatch.mutate()} disabled={makePatch.isPending || !draftReady}>
+                <Button size="sm" variant="primary" onClick={() => makePatch.mutate()} disabled={!canBuild}>
                   Build copy-ready patch
                 </Button>
-                {!draftReady && <span className="text-xs/inherit text-muted">{recomputing ? "Waiting for the recompute." : "Change the draft first."}</span>}
+                {!canBuild && !makePatch.isPending && (
+                  <span className="text-xs/inherit text-muted" {...(empty ? { "data-draft-empty": "" } : {})}>
+                    {empty ? "Paste the page text to measure; an empty draft is not sent." : !inSync || recomputing ? "Waiting for the recompute." : "Change the draft first."}
+                  </span>
+                )}
               </div>
               {patch && (
                 <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3">

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { GSC_COPY } from "@/lib/copy/metrics";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
@@ -14,11 +16,18 @@ import { Section } from "./SettingsShell";
 export function IntegrationsSettings() {
   const { ws, ents, projects, me } = useShell();
   const tz = useWorkspaceTimezone();
+  const outcome = useSearchParams()?.get("gsc");
+  const said = outcome === "connected" || outcome === "refused" || outcome === "unavailable" ? outcome : null;
   const allowed = ent(ents.data, "integrations.gsc") === true;
   const linkBtn = "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-3 text-ui font-medium whitespace-nowrap text-fg transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
   return (
     <>
       <Section title="Google Search Console" subtitle="Read-only, connected per project. Classic Search Console data feeds attribution and prompt discovery. Free.">
+        {said && (
+          <p role="status" className="mb-3 flex items-start gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
+            <Icon name={said === "connected" ? "check" : "info"} size={14} className="mt-0.5" /> {GSC_COPY.outcome[said]}
+          </p>
+        )}
         {!allowed ? (
           <EntitlementGate plan={minPlanFor("integrations.gsc", (v) => v === true)}>
             <Icon name="link" size={13} /> Connect Search Console

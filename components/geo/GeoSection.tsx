@@ -204,7 +204,14 @@ function Detail({ a, pid, ws, base }: { a: GeoAnalysis; pid: string; ws: string;
         {withheld || !d ? (
           <Withheld s={s} />
         ) : d.slug === "alignment" ? (
-          <AlignmentWorkbench projectId={pid} ws={ws} pages={d.pages} centroid={d.centroid} />
+          d.pages && d.centroid ? (
+            <AlignmentWorkbench projectId={pid} ws={ws} pages={d.pages} centroid={d.centroid} />
+          ) : (
+            <p className="flex gap-2 rounded-md bg-surface-2 px-3 py-3 text-ui text-fg-2">
+              <Icon name="info" size={14} className="mt-0.5" />
+              <span>Choosing a page to test against its topic cluster isn&apos;t available yet. The score above is still current.</span>
+            </p>
+          )
         ) : d.slug === "entity" ? (
           <EntityPanel d={d} base={base} />
         ) : d.slug === "structure" ? (

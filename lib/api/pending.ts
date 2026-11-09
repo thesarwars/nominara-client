@@ -46,7 +46,8 @@ export interface EntityNode {
 }
 
 export type GeoDetail =
-  | { slug: "alignment"; pages: AlignmentPageRow[]; centroid: { passages: number; domains: string[] } }
+  // `pages` and `centroid` are absent on the real API: no served route lists a project's pages or topic-cluster ids (STORY-192 gap, reported).
+  | { slug: "alignment"; pages?: AlignmentPageRow[]; centroid?: { passages: number; domains: string[] } }
   | {
       slug: "entity";
       score: number | null;

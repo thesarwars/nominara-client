@@ -18,7 +18,7 @@ test("STORY-115 #4/#20: settings shows a connected project's health and frontier
   await expect(row.getByText(/Data through/)).toBeVisible();
   await expect(row.getByRole("button", { name: "Disconnect" })).toBeDisabled();
   await expect(row.getByRole("button", { name: /Sync now/ })).toBeDisabled();
-  await expect(row.getByText(/does not return the connection id/)).toBeVisible();
+  await expect(row.getByText(/remove Nominara from your Google Account/)).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/access_token|refresh_token|client_secret/);
 });
 

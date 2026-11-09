@@ -89,7 +89,7 @@ export function AttributionSection() {
   const originValue = origin ?? (project ? `https://${project.root_domain}` : "");
 
   const configKey = qk.attributionConfig(ws ?? "", pid);
-  const config = useQuery({ queryKey: configKey, queryFn: async () => unwrap(await getAttributionConfig(pid)).config, enabled: !!ws && !!project, refetchInterval: (q) => (q.state.data && !q.state.data.receiving && q.state.data.status === "pending" ? 5_000 : false) });
+  const config = useQuery({ queryKey: configKey, queryFn: async () => unwrap(await getAttributionConfig(pid)).config, enabled: !!ws && !!project && can.allowed, retry: (n, e) => !(e instanceof ApiError && e.status === 403) && n < 2, refetchInterval: (q) => (q.state.data && !q.state.data.receiving && q.state.data.status === "pending" ? 5_000 : false) });
   // The report does not wait on the beacon: Search Console alone fills it, and it is simply empty with neither.
   const report = useQuery({ queryKey: qk.attribution(ws ?? "", pid, tf), queryFn: async () => unwrap(await getAttribution(pid, tf)), enabled: !!ws && !!project, placeholderData: (p) => p });
 
@@ -119,6 +119,8 @@ export function AttributionSection() {
     );
 
   if (!project || !ws) return <Skeleton className="m-6 h-96" />;
+  // The config read itself needs workspace:update. A role without it (or a 403 that says so) reads the report below; it is not an outage.
+  const readOnly = !can.pending && (!can.allowed || (config.error instanceof ApiError && config.error.status === 403));
   const c = config.data ?? null;
   const rs = receivingState(c, tz);
   const r = report.data;
@@ -135,7 +137,7 @@ export function AttributionSection() {
             </h1>
             <p className="text-xs text-muted">Do AI answers send you visitors who convert? {ATTRIBUTION_COPY.optional}</p>
           </div>
-          {!config.isLoading && !config.isError && (
+          {!readOnly && !config.isLoading && !config.isError && (
             <div className="ml-auto flex flex-wrap items-center gap-4 text-xs/inherit">
               <span className={cx("inline-flex items-center gap-1.5", rs.tone === "ok" ? "text-ok" : rs.tone === "warn" ? "text-warn" : "text-muted")}>
                 <Icon name={rs.live ? "check" : rs.tone === "warn" ? "info" : "x"} size={12} />
@@ -150,8 +152,22 @@ export function AttributionSection() {
           )}
         </header>
         <div className="space-y-5 p-4">
-          {config.isLoading ? (
+          {can.pending || config.isLoading ? (
             <Skeleton className="h-40 w-full" />
+          ) : readOnly ? (
+            <div className="space-y-2 text-ui text-fg-2">
+              <p>Setting up AI referral tracking needs permission to change this workspace. The report below is still yours to read.</p>
+              <Button variant="primary" size="sm" disabled aria-describedby="oa-perm-reason">
+                Get the snippet — free
+              </Button>
+              {can.allowed ? (
+                <p id="oa-perm-reason" data-permission-reason className="text-2xs text-muted">
+                  You do not have permission to set this up.
+                </p>
+              ) : (
+                <PermissionReason id="oa-perm-reason" can={can} className="block" />
+              )}
+            </div>
           ) : config.isError ? (
             <ErrorState message={config.error.message} onRetry={() => config.refetch()} />
           ) : !c ? (
@@ -209,7 +225,7 @@ export function AttributionSection() {
             </div>
           )}
 
-          {config.isLoading ? null : report.isLoading ? (
+          {can.pending || config.isLoading ? null : report.isLoading ? (
             <Skeleton className="h-64 w-full" />
           ) : report.isError ? (
             <ErrorState message={report.error.message} onRetry={() => report.refetch()} />

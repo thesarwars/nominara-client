@@ -9,7 +9,7 @@ import { GSC_COPY } from "@/lib/copy/metrics";
 /** STORY-115 client parts: connect, status, disconnect, manual sync, and the correlation view, over the served shapes (contracts/integrations/gsc.schema.ts). */
 const st = vi.hoisted(() => ({ corr: null as unknown, mode: "ok" as "ok" | "hang" | "error", start: null as unknown, role: "owner", calls: [] as unknown[][], assign: vi.fn() }));
 const never = () => new Promise<never>(() => undefined);
-vi.mock("@/lib/session", () => ({ useWorkspaceTimezone: () => "UTC" }));
+vi.mock("@/lib/session", () => ({ useWorkspaceTimezone: () => "UTC", useEntitlements: () => ({ data: {}, isPending: false }), ent: () => true }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs(undefined, null, () => st.role));
 vi.mock("@/components/settings/StepUpDialog", () => ({ StepUpDialog: ({ onVerified }: { onVerified: () => void }) => <button onClick={onVerified}>stub step-up verify</button> }));
 vi.mock("@/lib/api/gsc", () => ({
@@ -97,14 +97,15 @@ describe("STORY-115 settings row: status", () => {
     expect(document.body.textContent).not.toMatch(/SECRET|ya29/);
   });
 
-  it("STORY-115 AC C7: the connection id is not served for a project, so Disconnect and Sync are disabled and say why, never hidden", async () => {
+  it("STORY-115 AC C7: Disconnect and Sync are disabled and say how to revoke access in customer words (no internal wording), never hidden", async () => {
     wrap(<GscProjectRow project={project} ws="w1" tz="UTC" />);
     await screen.findByText(/healthy/);
     for (const name of [/disconnect/i, /sync now/i]) {
       const b = screen.getByRole("button", { name });
       expect(b).toBeDisabled();
       const why = (b.getAttribute("aria-describedby") ?? "").split(" ").map((i) => document.getElementById(i)?.textContent ?? "").join(" ");
-      expect(why).toMatch(/connection id/i);
+      expect(why).toMatch(/google account/i);
+      expect(why).not.toMatch(/\bAPI\b|connection id/i);
     }
   });
 });
