@@ -207,6 +207,15 @@ describe("STORY-115 actions with a connection id", () => {
     await waitFor(() => expect(st.calls).toEqual([["disconnect", "c1"]]));
   });
 
+  it("STORY-115 AC C6: a disconnect also refreshes the project's attribution read, whose gsc_connected flag it changes", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    qc.setQueryData(["ws", "w1", "project", "p1", "attribution", "30d"], { gsc_connected: true });
+    render(<QueryClientProvider client={qc}><GscActions connectionId="c1" projectId="p1" ws="w1" /></QueryClientProvider>);
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(qc.getQueryState(["ws", "w1", "project", "p1", "attribution", "30d"])?.isInvalidated).toBe(true));
+  });
+
   it("STORY-115 AC S2: Sync now states it is free and queues one sync by id", async () => {
     wrap(<GscActions connectionId="c1" projectId="p1" ws="w1" />);
     const b = screen.getByRole("button", { name: /sync now.*free/i });

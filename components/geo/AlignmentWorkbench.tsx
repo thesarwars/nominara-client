@@ -78,6 +78,7 @@ function LockedOpen() {
  */
 export function AlignmentWorkbench({ projectId, ws, optimizerEnabled = true }: { projectId: string; ws: string; optimizerEnabled?: boolean }) {
   const push = useToasts((s) => s.push);
+  const qc = useQueryClient();
   const [openId, setOpenId] = useState<string | null>(null);
   const [topic, setTopic] = useState<Record<string, string>>({});
   const targets = useQuery({
@@ -88,7 +89,10 @@ export function AlignmentWorkbench({ projectId, ws, optimizerEnabled = true }: {
   const open = useMutation({
     mutationFn: async (v: { url: string; clusterId: string }) => unwrap(await openAlignment(projectId, v.url, v.clusterId)),
     // The open answer is only a pointer (202, pending); the session is read from its own route.
-    onSuccess: (o) => setOpenId(o.session_id),
+    onSuccess: (o) => {
+      setOpenId(o.session_id);
+      void qc.invalidateQueries({ queryKey: qk.alignmentTargets(ws, projectId) }); // the opened session now belongs in the targets' session list
+    },
     onError: (e: Error) => push({ title: "Couldn't open the alignment", body: e.message, tone: "critical" }),
   });
 

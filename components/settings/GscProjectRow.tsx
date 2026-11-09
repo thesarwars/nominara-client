@@ -50,7 +50,11 @@ export function GscActions({ connectionId, projectId, ws, email }: { connectionI
   };
   const disconnect = useMutation({
     mutationFn: async () => unwrap(await disconnectGsc(connectionId)),
-    onSuccess: refresh,
+    // The attribution read carries `gsc_connected`; a disconnect changes it.
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["ws", ws, "project", projectId, "attribution"] });
+      return refresh();
+    },
     onError: (e: Error) => needsStepUp(e, "disconnect") || push({ title: "Couldn't disconnect", body: e.message, tone: "critical" }),
   });
   const sync = useMutation({

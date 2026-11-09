@@ -105,6 +105,12 @@ describe("STORY-192 alignment session", () => {
     expect(screen.getAllByText(/0 credits|free/i).length).toBeGreaterThan(0);
   });
 
+  it("STORY-192 AC2: opening a page re-reads the targets, so the new session is listed", async () => {
+    await openIt();
+    await screen.findByRole("region", { name: /alignment for/i });
+    await waitFor(() => expect(st.targetReads).toBeGreaterThanOrEqual(2));
+  });
+
   it("STORY-192 AC3: a pending analysis is shown as pending, with no coverage, alignment or gain figure", async () => {
     st.reads = [payload({ status: "pending", alignment: { baseline: null, current: null, target_band: null, percentile_vs_cited_docs: null }, coverage: { required_nodes: null, present_nodes: null, coverage_ratio: null }, recommendations: [], projection: null })];
     await openIt();
