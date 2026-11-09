@@ -69,6 +69,9 @@ export type CompetitorFinderAccepted = DataOf<paths["/v1/tools/competitor-finder
 /** STORY-082 — AUX Audit tool: accepted (202, already `completed` for a cached site-files answer) and the free paired estimate. */
 export type AuxAuditToolAccepted = DataOf<paths["/v1/tools/aux-audit"]["post"]>;
 export type AuxAuditToolEstimate = DataOf<paths["/v1/tools/aux-audit/estimate"]["get"]>;
+/** STORY-084 — Compare Runs: a free read of two stored runs (POST, decision 79) and the runs one run can be compared with (the pair index). */
+export type CompareRunsResult = DataOf<paths["/v1/tools/compare-runs"]["post"]>;
+export type ComparableRuns = DataOf<paths["/v1/tools/runs/{id}/comparable"]["get"]>;
 export type ConvertToolRunBody = BodyOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type ConvertToolRunResult = DataOf<paths["/v1/tools/runs/{id}/convert"]["post"]>;
 export type RunEstimate = DataOf<paths["/v1/projects/{id}/runs/estimate"]["post"]>;

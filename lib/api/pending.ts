@@ -4,7 +4,6 @@
  * endpoint lands, delete its type here and derive it in contract.ts instead.
  *
  *   POST  /tools/schema-builder                Schema Builder check
- *   POST  /tools/compare-runs                  Compare Runs
  *
  * The tool-run timeline (GET /tools/runs, GET|PATCH /tools/runs/{id}, POST /tools/runs/{id}/convert) landed with
  * STORY-078 and is served by the typed client; lib/api/tool-runs.ts maps it to the view types below.
@@ -510,14 +509,6 @@ export interface ToolRunDetail extends ToolRun {
   settling?: boolean;
   /** True for a finished (failed/partial/completed) run that has no stored result: render it from the run's own fields, never `result`. */
   noResult?: boolean;
-}
-
-export interface CompareResult {
-  tool_key: string;
-  older: { tool_run_id: string; created_at: string; expires_at: string };
-  newer: { tool_run_id: string; created_at: string; expires_at: string };
-  scan: { engine: string; presence: [boolean | null, boolean | null]; rank: [number | null, number | null]; sov: [number | null, number | null]; sentiment: [string | null, string | null]; citations_gained: string[]; citations_lost: string[]; excerpt_diff: { op: "same" | "add" | "del"; text: string }[] }[] | null;
-  audit: { score: [number | null, number | null]; resolved: string[]; regressed: string[]; new: string[] } | null;
 }
 
 /** Pending on GET /billing/wallet: the shared daily counter for capture-backed tools (FR-SCAN-01j). */

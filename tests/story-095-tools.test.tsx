@@ -1,8 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CompareRuns } from "@/components/tools/CompareRuns";
 import { PromptResearch } from "@/components/tools/PromptResearch";
 import { SchemaBuilder } from "@/components/tools/SchemaBuilder";
 import { mount, ok, shell } from "./helpers/story-095";
@@ -17,8 +16,6 @@ const t = {
   estimatePromptResearch: vi.fn(),
   getToolRun: vi.fn(),
   checkSchemaUrl: vi.fn(),
-  compareRuns: vi.fn(),
-  listToolRuns: vi.fn(),
 };
 vi.mock("@/components/shell/useShell", () => ({ useShell: () => useShell() }));
 vi.mock("@/lib/session", async (orig) => ({ ...(await orig<typeof import("@/lib/session")>()), useWorkspaceTimezone: () => "UTC", useWalletSink: () => undefined }));
@@ -29,15 +26,11 @@ vi.mock("@/lib/api/tools", () => ({
   estimatePromptResearch: (...a: unknown[]) => t.estimatePromptResearch(...a),
   getToolRun: (...a: unknown[]) => t.getToolRun(...a),
   checkSchemaUrl: (...a: unknown[]) => t.checkSchemaUrl(...a),
-  compareRuns: (...a: unknown[]) => t.compareRuns(...a),
-  listToolRuns: (...a: unknown[]) => t.listToolRuns(...a),
   convertRun: vi.fn(),
 }));
 vi.mock("@/lib/tools/sse", () => ({ streamTool: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/feedback/toast", () => ({ useToasts: (sel: (s: { push: () => void }) => unknown) => sel({ push: vi.fn() }) }));
-
-const base = { tool_run_id: "r-1", status: "completed" as const, credits_charged: 0, created_at: "2026-10-27T12:00:00.000Z", pinned: false, brand: null, engines: [], expires_at: "2026-11-26T12:00:00.000Z", converted_project_id: null };
 
 beforeEach(() => useShell.mockReturnValue(shell({ projects: { data: [{ slug: "acme", name: "Acme" }] } })));
 afterEach(() => {
@@ -113,26 +106,6 @@ describe("STORY-095 the other four surfaces", () => {
     vi.unstubAllGlobals();
   });
 
-  const runRow = (id: string, at: string) => ({ ...base, tool_run_id: id, tool_key: "visibility_scan", title: `Visibility Scan — Acme · “best crm”`, created_at: at, credits_charged: 10, input_key: "same", brand: "Acme" });
-
-  it("STORY-095 scenario 26 (FR-TL-05b): with no comparable pair, Compare Runs offers to run the second at its stated price", async () => {
-    t.listToolRuns.mockResolvedValue(ok([runRow("a", "2026-10-20T12:00:00.000Z")]));
-    mount(<CompareRuns />);
-    const offer = await screen.findByRole("link", { name: /Run it again — 10 credits/ });
-    expect(offer.getAttribute("href")).toBe("/tools/visibility-scan");
-    expect(screen.queryByRole("button", { name: /Compare — free/ })).toBeNull();
-  });
-
-  it("STORY-095 scenario 27 (FR-TL-05c): an open comparison states both capture timestamps and when the older run expires", async () => {
-    t.listToolRuns.mockResolvedValue(ok([runRow("a", "2026-10-20T12:00:00.000Z"), runRow("b", "2026-10-27T12:00:00.000Z")]));
-    t.compareRuns.mockResolvedValue(ok({ tool_key: "visibility_scan", older: { tool_run_id: "a", created_at: "2026-10-20T12:00:00.000Z", expires_at: "2026-11-19T12:00:00.000Z" }, newer: { tool_run_id: "b", created_at: "2026-10-27T12:00:00.000Z", expires_at: "2026-11-26T12:00:00.000Z" }, scan: [], audit: null }));
-    mount(<CompareRuns />);
-    fireEvent.change(await screen.findByLabelText("First run"), { target: { value: "a" } });
-    fireEvent.change(screen.getByLabelText(/Second run/), { target: { value: "b" } });
-    fireEvent.click(screen.getByRole("button", { name: /Compare — free/ }));
-    const header = await screen.findByText(/The older run is kept until/);
-    expect(header.textContent).toMatch(/Oct 20, 12:00.*→.*Oct 27, 12:00/);
-    expect(header.textContent).toMatch(/kept until Nov 19/);
-    await waitFor(() => expect(t.compareRuns).toHaveBeenCalledWith("a", "b"));
-  });
+  // Scenarios 26-27 (Compare Runs: the offer to run again, the open comparison's timestamps) moved to tests/story-084-compare-runs.test.tsx when the
+  // screen went onto the served routes (STORY-084): the old fixtures (input_key grouping, older/newer) no longer exist on the wire.
 });

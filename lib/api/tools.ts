@@ -1,7 +1,7 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
-import type { CompareResult, ToolRun, ToolRunDetail } from "./pending";
+import type { ApiResult, ApiToolRun, ComparableRuns, CompareRunsResult, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
+import type { ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
 
@@ -81,8 +81,14 @@ export async function checkSchemaUrl(url: string): Promise<ApiResult<ToolRunDeta
   return pending<ToolRunDetail>("POST", "/tools/schema-builder", { url });
 }
 
-export async function compareRuns(a: string, b: string): Promise<ApiResult<CompareResult>> {
-  return pending<CompareResult>("POST", "/tools/compare-runs", { a, b });
+/** The runs this one can be compared with (FR-TL-05c): same workspace, tool and normalised input, completed or partial, unexpired. A free read. */
+export async function comparableRuns(id: string): Promise<ApiResult<ComparableRuns>> {
+  return settle<ComparableRuns>((await client()).GET("/v1/tools/runs/{id}/comparable", params({ id })));
+}
+
+/** Reads two stored runs and stores the comparison on the timeline. Free, and with no path to a capture; `baseId` is the earlier run. */
+export async function compareRuns(baseId: string, compareId: string, idempotencyKey: string = newKey("compare")): Promise<ApiResult<CompareRunsResult>> {
+  return settle<CompareRunsResult>((await client()).POST("/v1/tools/compare-runs", { ...params({}), body: { base_run_id: baseId, compare_run_id: compareId }, headers: { "Idempotency-Key": idempotencyKey } }));
 }
 
 /**

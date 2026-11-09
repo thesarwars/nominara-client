@@ -37,13 +37,7 @@ describe("Tools (page-inventory §14)", () => {
     expect(run.result.engines.every((e: { engine: string }) => !["gemini", "claude"].includes(e.engine))).toBe(true);
     expect((await data(await call("GET", "/v1/billing/wallet", cookie))).available).toBe(after);
 
-    const res2 = await call("POST", "/v1/tools/visibility-scan", cookie, { brand_name: "Acme CRM", brand_url: "https://acme.test", query_text: "best crm for startups" }, { "x-nominara-confirmed-credits": "10" });
-    const id2 = JSON.parse(/event: scan.completed\ndata: (.*)/.exec(await res2.text())![1]!).tool_run_id;
-    const diff = await data(await call("POST", "/v1/tools/compare-runs", cookie, { a: done.tool_run_id, b: id2 }));
-    expect(diff.scan.length).toBe(4);
-    const other = (await data(await call("GET", "/v1/tools/runs?tool_key=schema_builder", cookie)))[0];
-    expect(other.id).toBeTruthy();
-    expect((await call("POST", "/v1/tools/compare-runs", cookie, { a: done.tool_run_id, b: other.id })).status).toBe(422);
+    // Compare Runs left the demo backend with STORY-084: the API serves it (tests/story-084-compare-runs.test.tsx).
   });
 
   it("prompt research charges only kept prompts and caps a run at 10; site files are free", { timeout: 20_000 }, async () => {

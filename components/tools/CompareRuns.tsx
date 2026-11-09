@@ -4,43 +4,111 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import type { ToolRun } from "@/lib/api/pending";
-import { unwrap } from "@/lib/api/errors";
-import { compareRuns, listToolRuns } from "@/lib/api/tools";
+import type { CompareRunsResult } from "@/lib/api/contract";
+import { ApiError, unwrap } from "@/lib/api/errors";
+import { comparableRuns, compareRuns, listToolRuns } from "@/lib/api/tools";
 import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { engineLabel } from "@/lib/engines";
-import { fmtDate, fmtDateTime, fmtPct } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtPct, fmtSigned } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { ErrorState, Skeleton } from "@/components/ui/States";
+import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
-import { ToolHeader } from "./shared";
+import { NotTracked, ToolHeader } from "./shared";
 import { useWorkspaceTimezone } from "@/lib/session";
 
-const pair = <T,>(v: [T, T], f: (x: T) => string) => (
+type Engine = NonNullable<CompareRunsResult["scan"]>["engines"][number];
+type Finding = { rule_code: string; title: string; severity: string };
+type Tool = "visibility_scan" | "aux_audit";
+
+const TOOLS: Tool[] = ["visibility_scan", "aux_audit"];
+const DASH = "—";
+
+/** An absent figure is a dash, never a zero. */
+const show = <T,>(v: T | null, f: (x: T) => string) => (v === null ? DASH : f(v));
+const delta = (d: number | null | undefined, f: (x: number) => string) => (d === null || d === undefined || d === 0 ? null : <span className="text-muted"> ({f(d)})</span>);
+const findings = (list: Finding[]) => list.map((f) => f.title || f.rule_code).join(", ") || "none";
+
+const pair = <T,>(v: [T, T], f: (x: T) => string, d?: React.ReactNode) => (
   <span className="tnum">
     {f(v[0])} → <span className={cx(v[0] !== v[1] && "font-semibold text-fg")}>{f(v[1])}</span>
+    {d}
   </span>
 );
 
-/** Compare Runs — /tools/compare-runs (FR-TL-05a…d). Two stored snapshots, two reads, no capture path. */
+/** The server's refusal names its reason as a `reason_code: ` prefix; the sentence after it is what the operator reads. */
+const refusal = (e: unknown) => (e instanceof ApiError ? e.message.replace(/^[a-z_]+: /, "") : "The comparison could not be run.");
+
+function EngineCard({ e }: { e: Engine }) {
+  const both = e.presence === "both";
+  const one = e.base ?? e.compare;
+  return (
+    <div className="rounded-md border border-line p-3">
+      <div className="mb-1 flex items-center gap-2">
+        <p className="font-medium text-fg">{engineLabel(e.engine)}</p>
+        {!both && (
+          <span className="inline-flex items-center gap-1 rounded-sm border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-fg-2">
+            <Icon name={e.presence === "added" ? "plus" : "x"} size={11} /> {e.presence === "added" ? "Added in the later run" : "Removed in the later run"}
+          </span>
+        )}
+      </div>
+      {both && e.base && e.compare ? (
+        <div className="grid gap-x-6 gap-y-1 text-xs/inherit text-fg-2 sm:grid-cols-5">
+          <span>Present {pair([e.base.brand_present, e.compare.brand_present], (v) => (v ? "yes" : "no"))}</span>
+          <span>Rank {pair([e.base.rank_position, e.compare.rank_position], (v) => show(v, (n) => `#${n}`))}</span>
+          <span>SoV {pair([e.base.sov, e.compare.sov], (v) => `≈ ${fmtPct(v)}`, delta(e.delta?.sov, (d) => `${fmtSigned(d * 100, 0)} pts`))}</span>
+          <span>Sentiment {pair([e.base.sentiment_label, e.compare.sentiment_label], (v) => v)}</span>
+          <span>Citations {pair([e.base.citation_count, e.compare.citation_count], String, delta(e.delta?.citation_count, (d) => fmtSigned(d, 0)))}</span>
+        </div>
+      ) : (
+        one && (
+          <div className="grid gap-x-6 gap-y-1 text-xs/inherit text-fg-2 sm:grid-cols-5">
+            <span>Present <span className="tnum">{one.brand_present ? "yes" : "no"}</span></span>
+            <span>Rank <span className="tnum">{show(one.rank_position, (n) => `#${n}`)}</span></span>
+            <span>SoV <span className="tnum">≈ {fmtPct(one.sov)}</span></span>
+            <span>Sentiment <span className="tnum">{one.sentiment_label}</span></span>
+            <span>Citations <span className="tnum">{one.citation_count}</span></span>
+          </div>
+        )
+      )}
+      {!both && <p className="mt-1 text-xs/inherit text-muted">Only one of the two runs has this engine, so there is no change to show: a missing engine is not a score of nothing.</p>}
+      {e.excerpt_diff && (
+        <p className="mt-2 leading-relaxed">
+          {e.excerpt_diff.map((w, i) => (
+            <span key={i} className={cx(w.op === "insert" && "rounded-sm bg-ok-bg text-ok", w.op === "delete" && "rounded-sm bg-critical-bg text-critical line-through")}>
+              {w.text}{" "}
+            </span>
+          ))}
+          {e.excerpt_diff_truncated && <span className="text-xs/inherit text-muted">The excerpt was too long to compare in full; this covers its first words.</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Compare Runs — /tools/compare-runs (FR-TL-05a…d). Two stored snapshots, free, and no path to a capture. */
 export function CompareRuns() {
   const search = useSearchParams();
   const { ws } = useShell();
   const tz = useWorkspaceTimezone();
-  const [tool, setTool] = useState<"visibility_scan" | "aux_audit">((search.get("tool") as "aux_audit") ?? "visibility_scan");
+  const asked = search.get("tool");
+  const [tool, setTool] = useState<Tool>(TOOLS.find((t) => t === asked) ?? "visibility_scan");
   const runs = useQuery({ queryKey: qk.toolRuns(ws ?? "", { tool_key: tool }), queryFn: async () => unwrap(await listToolRuns({ tool_key: tool })), enabled: !!ws });
-  const groups = useMemo(() => {
-    const m = new Map<string, ToolRun[]>();
-    for (const r of runs.data ?? []) if (r.input_key) m.set(r.input_key, [...(m.get(r.input_key) ?? []), r]);
-    return [...m.entries()];
-  }, [runs.data]);
   const [a, setA] = useState(search.get("a") ?? "");
   const [b, setB] = useState(search.get("b") ?? "");
-  const diff = useMutation({ mutationFn: async () => unwrap(await compareRuns(a, b)) });
-  const comparable = groups.filter(([, list]) => list.length >= 2);
-  const scanPrice = TOOL_SCHEDULE.find((t) => t.key === tool)!;
+  const comparable = useQuery({ queryKey: qk.toolRuns(ws ?? "", { comparable: a }), queryFn: async () => unwrap(await comparableRuns(a)), enabled: !!ws && !!a });
+  const diff = useMutation({ mutationFn: async () => {
+    const [base, other] = [a, b].sort((x, y) => Date.parse(created.get(x) ?? "") - Date.parse(created.get(y) ?? ""));
+    return unwrap(await compareRuns(base!, other!));
+  } });
+  const finished = useMemo(() => (runs.data ?? []).filter((r) => (r.status === "completed" || r.status === "partial") && !r.expired), [runs.data]);
+  const created = new Map([...finished.map((r) => [r.tool_run_id, r.created_at] as const), ...(comparable.data?.comparable ?? []).map((r) => [r.id, r.created_at] as const)]);
+  const price = TOOL_SCHEDULE.find((t) => t.key === tool)!;
+  const none = !runs.isLoading && !runs.isError && (finished.length < 2 || (!!a && comparable.isSuccess && comparable.data.comparable.length === 0));
+  const result = diff.data;
 
   return (
     <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
@@ -50,100 +118,106 @@ export function CompareRuns() {
           <label className="block">
             <span className="mb-1 block text-fg-2">Tool</span>
             <Select value={tool} onChange={(e) => {
-                setTool(e.target.value as typeof tool);
+                setTool(e.target.value as Tool);
                 setA("");
                 setB("");
+                diff.reset();
               }}>
               <option value="visibility_scan">Visibility Scan</option>
               <option value="aux_audit">AUX Audit</option>
             </Select>
           </label>
-          {comparable.length > 0 && (
+          {finished.length >= 2 && (
             <>
               <label className="block min-w-56 flex-1">
                 <span className="mb-1 block text-fg-2">First run</span>
                 <Select value={a} onChange={(e) => {
                     setA(e.target.value);
                     setB("");
+                    diff.reset();
                   }} className="w-full">
                   <option value="">Choose…</option>
-                  {comparable.flatMap(([, list]) =>
-                    list.map((r) => (
-                      <option key={r.tool_run_id} value={r.tool_run_id}>
-                        {r.title} · {fmtDate(r.created_at, tz)}
-                      </option>
-                    )),
-                  )}
+                  {finished.map((r) => (
+                    <option key={r.tool_run_id} value={r.tool_run_id}>
+                      {r.title} · {fmtDate(r.created_at, tz)}
+                    </option>
+                  ))}
                 </Select>
               </label>
               <label className="block min-w-56 flex-1">
                 <span className="mb-1 block text-fg-2">Second run (same input)</span>
-                <Select value={b} onChange={(e) => setB(e.target.value)} className="w-full" disabled={!a}>
-                  <option value="">Choose…</option>
-                  {(comparable.find(([, list]) => list.some((r) => r.tool_run_id === a))?.[1] ?? [])
-                    .filter((r) => r.tool_run_id !== a)
-                    .map((r) => (
-                      <option key={r.tool_run_id} value={r.tool_run_id}>
-                        {fmtDateTime(r.created_at, tz)}
-                      </option>
-                    ))}
+                <Select value={b} onChange={(e) => {
+                    setB(e.target.value);
+                    diff.reset();
+                  }} className="w-full" disabled={!a || !comparable.isSuccess}>
+                  <option value="">{a && comparable.isLoading ? "Loading…" : "Choose…"}</option>
+                  {(comparable.data?.comparable ?? []).map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {fmtDateTime(r.created_at, tz)}
+                    </option>
+                  ))}
                 </Select>
               </label>
-              <Button variant="primary" onClick={() => diff.mutate()} disabled={!a || !b || diff.isPending}>
-                Compare — free
-              </Button>
+              {!none && (
+                <Button variant="primary" onClick={() => diff.mutate()} disabled={!a || !b || diff.isPending}>
+                  Compare — free
+                </Button>
+              )}
             </>
           )}
         </div>
-        {!runs.isLoading && comparable.length === 0 && (
+        {runs.isLoading && <Skeleton className="h-9 w-full" />}
+        {runs.isError && <ErrorState message={runs.error.message} onRetry={() => runs.refetch()} />}
+        {comparable.isError && <ErrorState message={comparable.error.message} onRetry={() => comparable.refetch()} />}
+        {none && (
           <p className="text-fg-2">
             You need two saved results of the same {tool === "visibility_scan" ? "scan" : "audit"} to compare, and there is not one pair yet.{" "}
-            <Link href={scanPrice.href} className="font-medium text-primary-ink hover:underline">
-              Run it again — {scanPrice.parts.map((p) => priceLabel(p.credits)).join(" or ")}
+            <Link href={price.href} className="font-medium text-primary-ink hover:underline">
+              Run it again — {price.parts.map((p) => priceLabel(p.credits)).join(" or ")}
             </Link>{" "}
             at its normal price, then compare — comparing itself is free.
           </p>
         )}
+        {diff.isError && (
+          <p role="alert" className="flex items-start gap-1.5 rounded-md bg-critical-bg px-3 py-2 text-critical">
+            <Icon name="alert" size={14} className="mt-0.5 shrink-0" /> <span>Not compared: {refusal(diff.error)}</span>
+          </p>
+        )}
       </section>
 
-      {diff.data && (
+      {result && (
         <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-ui">
+          <div className="flex flex-wrap items-center gap-2">
+            <NotTracked />
+            <p className="text-fg-2">{result.statement}</p>
+          </div>
+          {result.reopened && <p className="text-fg-2">Re-opened the stored comparison — free, and nothing was run again.</p>}
           <p className="text-fg-2">
-            {fmtDateTime(diff.data.older.created_at, tz)} → {fmtDateTime(diff.data.newer.created_at, tz)}. The older run is kept until {fmtDate(diff.data.older.expires_at, tz)} on your plan.
+            {fmtDateTime(result.base.created_at, tz)} → {fmtDateTime(result.compare.created_at, tz)}. The older run is kept until {fmtDate(result.base.expires_at, tz)} on your plan.
           </p>
-          {diff.data.scan?.map((e) => (
-            <div key={e.engine} className="rounded-md border border-line p-3">
-              <p className="mb-1 font-medium text-fg">{engineLabel(e.engine)}</p>
-              <div className="grid gap-x-6 gap-y-1 text-xs/inherit text-fg-2 sm:grid-cols-4">
-                <span>Present {pair(e.presence, (v) => (v === null ? "—" : v ? "yes" : "no"))}</span>
-                <span>Rank {pair(e.rank, (v) => (v === null ? "—" : `#${v}`))}</span>
-                <span>SoV {pair(e.sov, (v) => (v === null ? "—" : `≈ ${fmtPct(v)}`))}</span>
-                <span>Sentiment {pair(e.sentiment, (v) => v ?? "—")}</span>
-              </div>
-              {(e.citations_gained.length > 0 || e.citations_lost.length > 0) && (
-                <p className="mt-1 text-xs/inherit">
-                  {e.citations_gained.length > 0 && <span className="text-ok">+ {e.citations_gained.join(", ")} </span>}
-                  {e.citations_lost.length > 0 && <span className="text-critical">− {e.citations_lost.join(", ")}</span>}
-                </p>
-              )}
-              <p className="mt-2 leading-relaxed">
-                {e.excerpt_diff.map((w, i) => (
-                  <span key={i} className={cx(w.op === "add" && "rounded-sm bg-ok-bg text-ok", w.op === "del" && "rounded-sm bg-critical-bg text-critical line-through")}>
-                    {w.text}{" "}
-                  </span>
-                ))}
-              </p>
-            </div>
-          ))}
-          {diff.data.audit && (
+          {result.scan?.engines.map((e) => <EngineCard key={e.engine} e={e} />)}
+          {result.audit && (
             <div className="space-y-1">
-              <p>AUX {pair(diff.data.audit.score, (v) => (v === null ? "—" : String(Math.round(v))))}</p>
-              <p className="text-ok">Resolved: {diff.data.audit.resolved.join(", ") || "none"}</p>
-              <p className="text-critical">New: {diff.data.audit.new.join(", ") || "none"}</p>
-              <p className="text-warn">Regressed: {diff.data.audit.regressed.join(", ") || "none"}</p>
+              <p>
+                AUX {pair([result.audit.score.base, result.audit.score.compare], (v) => show(v, (n) => String(Math.round(n))), delta(result.audit.score.delta, (d) => fmtSigned(d, 0)))}
+              </p>
+              <p className="text-ok">Resolved: {findings(result.audit.resolved)}</p>
+              <p className="text-critical">New: {findings(result.audit.new)}</p>
+              <p className="text-warn">
+                Regressed: {result.audit.regressed.map((f) => `${f.title || f.rule_code} (${f.base_severity} → ${f.severity})`).join(", ") || "none"}
+              </p>
+              {(result.audit.undetermined.possibly_resolved.length > 0 || result.audit.undetermined.possibly_new.length > 0) && (
+                <div className="rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
+                  <p>Possibly resolved: {findings(result.audit.undetermined.possibly_resolved)}</p>
+                  <p>Possibly new: {findings(result.audit.undetermined.possibly_new)}</p>
+                  <p className="text-muted">
+                    Some findings were omitted from a stored result (earlier run {result.audit.findings_omitted.base}, later run {result.audit.findings_omitted.compare}), so a finding missing from one side may have been cut rather than fixed.
+                  </p>
+                </div>
+              )}
             </div>
           )}
-          <p className="text-2xs text-muted">Read from the two stored snapshots only — nothing was captured and nothing was charged.</p>
+          <p className="text-2xs text-muted">{result.did_not_check} {result.not_tracked_note} Read from the two stored snapshots only — nothing was captured and nothing was charged.</p>
         </section>
       )}
     </div>

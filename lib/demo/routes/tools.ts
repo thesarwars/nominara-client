@@ -5,7 +5,7 @@ import { engineLabel } from "@/lib/engines";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { CREDIT_PACKS, planValue } from "../plans";
 import { state, type DemoWorkspace } from "../state";
-import { FINDER_SCOPE_STATEMENT, PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auxToolResult, contractDetail, contractItem, compare, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, store, toolEngines } from "../tools";
+import { FINDER_SCOPE_STATEMENT, PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auxToolResult, contractDetail, contractItem, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, schemaCheck, store, toolEngines } from "../tools";
 
 /** The plan's page cap the API enforces (src/lib/aux/page-selection.ts: provisional, the same on every plan). */
 const AUX_PAGE_CAP = 25;
@@ -343,19 +343,6 @@ export const toolRoutes: Route[] = [
       if (!findings) return problem(404, "not_found", "That page hasn't been fetched by an audit in this workspace. Run an AUX audit on it first, or paste the JSON-LD.");
       const result: ToolResult = { tool_key: "schema_builder", url, findings };
       return json(store(ws, { tool_key: "schema_builder", title: `Schema Builder — check ${new URL(url).pathname}`, status: "completed", credits_charged: 0, brand: new URL(url).hostname, input_key: `schema|${url}` }, { engines: [], notes: notesFor(result), result }), 201);
-    },
-  ],
-  [
-    "POST",
-    /^\/v1\/tools\/compare-runs$/,
-    (ctx) => {
-      const ws = workspaceOf(ctx)!;
-      const b = ctx.body as { a?: string; b?: string };
-      const x = b.a ? detailOf(ws, b.a) : null;
-      const y = b.b ? detailOf(ws, b.b) : null;
-      if (!x || !y) return problem(404, "not_found", "Run not found.");
-      if (x.tool_key !== y.tool_key || x.input_key !== y.input_key) return problem(422, "validation_failed", "Compare two runs of the same tool with the same input.");
-      return json(compare(x, y));
     },
   ],
   [
