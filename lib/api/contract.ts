@@ -41,6 +41,8 @@ export type BusinessCategory = BusinessCategories["categories"][number];
 /** GET /v1/projects/{id}/benchmark (STORY-176): category-relative values. `engines` is null, never [] and never zeros, when no aggregate is published. */
 export type ProjectBenchmark = DataOf<paths["/v1/projects/{id}/benchmark"]["get"]>;
 export type CategoryBenchmarkEngine = NonNullable<ProjectBenchmark["engines"]>[number];
+/** POST /v1/tools/schema-builder/url (STORY-083 AC5): the run is accepted (202) and read from GET /v1/tools/runs/{id}. Free. */
+export type SchemaBuilderUrlAccepted = DataOf<paths["/v1/tools/schema-builder/url"]["post"]>;
 export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
 export type GeneratePromptsBody = BodyOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
 export type GeneratePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;

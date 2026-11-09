@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SchemaBuilder } from "@/components/tools/SchemaBuilder";
 import { mount, ok } from "./helpers/story-095";
 
-// STORY-083 client (decisions 78a, 82): the check runs in the browser; Save sends findings only to POST /v1/tools/schema-builder.
+// STORY-083 client (decisions 78a, 82): the pasted check runs in the browser; Save sends findings only to POST /v1/tools/schema-builder. URL mode is tests/story-083-url-mode.test.tsx.
 // Shapes read from nominara-api contracts/tools/schema-builder.schema.ts and the generated client (saveSchemaBuilderRun).
 const t = { save: vi.fn() };
 vi.mock("@/lib/session", async (orig) => ({ ...(await orig<typeof import("@/lib/session")>()), useWorkspaceTimezone: () => "UTC" }));
@@ -82,10 +82,9 @@ describe("STORY-083 Schema Builder client", () => {
     expect(screen.getByText(/Engines can name you but cannot show your price/)).toBeTruthy();
   });
 
-  it("STORY-083 (decision 82): the URL option is hidden — no URL field, no call to a URL check", () => {
+  it("STORY-083 (decision 82): the paste path is unchanged beside the URL option, and the contradiction check stays unavailable for pasted markup", () => {
     openCheck();
-    expect(screen.queryByLabelText(/already fetched/i)).toBeNull();
-    expect(document.querySelector('input[type="url"]')).toBeNull();
+    expect(screen.getByLabelText(/Paste JSON-LD/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /contradiction/i })).toBeDisabled();
   });
 

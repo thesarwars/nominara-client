@@ -20,6 +20,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { CompareResultView } from "./CompareRuns";
 import { ConvertModal } from "./ConvertModal";
+import { SchemaUrlResultView } from "./SchemaUrlResult";
 import { Excerpt, NotTracked, Notes } from "./shared";
 
 /** Tools that ask an engine; a run of any other tool never says "no engine answered". */
@@ -547,7 +548,14 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
 
       {(r.tool_key as string) === "compare_runs" && <StoredComparison pair={r as unknown as StoredPair} tz={tz} />}
 
-      {r.tool_key === "schema_builder" && (
+      {r.tool_key === "schema_builder" && "source" in r && (
+        <>
+          <SchemaUrlResultView result={r} status={run.status} errorCode={run.error_code ?? null} runId={run.tool_run_id} />
+          <Notes notes={run.notes} />
+        </>
+      )}
+
+      {r.tool_key === "schema_builder" && !("source" in r) && (
         <>
           <p className="text-ui text-fg-2">
             {r.mode === "build" ? `Built ${r.entity_type ?? "markup"} — findings on the composed output` : "Checked in the browser — findings on the markup that was pasted"}. The markup itself was not saved.

@@ -337,7 +337,32 @@ export type ToolResult =
   // STORY-082: the stored `result_json` of an AUX Audit tool run (contracts/tools/aux-audit.schema.ts; the typed client publishes `result` as an open record).
   | ({ tool_key: "aux_audit"; prefill: ConvertPrefill } & AuxToolResult)
   // STORY-083: the stored `result_json` of a Schema Builder Save (contracts/tools/schema-builder.schema.ts): findings only, never markup. The consequence is the API's, from its rule catalog.
-  | { tool_key: "schema_builder"; schema_version: 1; mode: "build" | "check"; entity_type: string | null; vocab_version: string; findings: StoredSchemaFinding[] };
+  | { tool_key: "schema_builder"; schema_version: 1; mode: "build" | "check"; entity_type: string | null; vocab_version: string; findings: StoredSchemaFinding[] }
+  // STORY-083 AC5: a URL-mode run (contracts/tools/schema-builder-url.schema.ts). `pending` is stored while the run is running and states nothing about the page.
+  | ({ tool_key: "schema_builder" } & SchemaUrlResult);
+
+/** Why a URL-mode page could not be read: short codes, never the underlying error. */
+export type SchemaUrlUnreachableReason = "refused" | "unreachable" | "http_error" | "not_html";
+
+/** The stored `result_json` of a URL-mode Schema Builder run. */
+export type SchemaUrlResult =
+  | { schema_version: 1; source: "url"; state: "pending" }
+  | {
+      schema_version: 1;
+      source: "url";
+      state: "checked";
+      mode: "check";
+      entity_type: null;
+      vocab_version: string;
+      /** Structured-data rules that RAN on the page. 0 is possible and is not "no findings". */
+      rules_evaluated: number;
+      /** The page was cut at the response size cap: JSON-LD past the cut was never seen. */
+      page_truncated: boolean;
+      findings: StoredSchemaFinding[];
+      /** Findings left out to fit the cap. */
+      findings_omitted: number;
+    }
+  | { schema_version: 1; source: "url"; state: "unreachable"; reason: SchemaUrlUnreachableReason };
 
 /** One AI agent, in terms of what robots.txt lets it do. `unknown` when robots.txt could not be read: never "allowed" by default. */
 export interface AuxAgentAccess {
