@@ -133,7 +133,8 @@ export function Overview() {
         }
       />
 
-      <BenchmarkPanel ws={ws} projectId={project.id} />
+      {/* After the scorecards, like the schedule below: a screen whose own scorecards failed has one Retry, not two, and the panel lands below the fold without shifting what is above it. */}
+      {sc.data && <BenchmarkPanel ws={ws} projectId={project.id} />}
 
       {sc.data && (
         <SchedulePanel
