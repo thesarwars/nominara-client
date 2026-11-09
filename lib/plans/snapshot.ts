@@ -21,7 +21,7 @@ const MATRIX = [
   ["prompts.max_per_project", null, 30, 40, 50, "custom"],
   ["prompts.max_total", 0, 30, 120, 250, "uncapped"],
   ["prompts.free_at_creation", null, 10, 10, 10, 10],
-  ["prompts.credits_per_generated", null, 1, 1, 1, 1],
+  ["prompts.credits_per_generated", 1, 1, 1, 1, 1],
   ["seats.max", 1, 3, 7, 20, "unlimited"],
   ["seats.addon_allowed", false, true, true, true, null],
   ["competitors.max_per_project", null, 10, 10, 10, "custom"],

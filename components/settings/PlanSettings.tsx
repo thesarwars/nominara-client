@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AddonChange, AddonKind, PlanChangeResult } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
+import { getPublicPlans } from "@/lib/api/plans";
 import { addAddon, cancelPlanChange, getSubscription, listAddons, openBillingPortal, removeAddon } from "@/lib/api/settings";
 import { startCheckout } from "@/lib/api/workspaces";
 import { CHECKOUT_RETURN_COPY, PLAN_CHANGE_COPY, ADDON_COPY } from "@/lib/copy/metrics";
@@ -18,13 +19,15 @@ import { usePackReturnRefresh } from "@/lib/billing/use-pack-return-refresh";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { fmtInt, fmtUtc } from "@/lib/format";
 import { useCan } from "@/lib/permissions/useCan";
-import { PLAN_NAME, planValue, TIERS, type EntitlementValue, type Tier } from "@/lib/plans/snapshot";
-import { qk } from "@/lib/query/keys";
+import { publicValue, publishedRows } from "@/lib/plans/public";
+import { PLAN_NAME, TIERS, type EntitlementValue, type Tier } from "@/lib/plans/snapshot";
+import { qk, STALE } from "@/lib/query/keys";
 import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { DowngradeKeepChoice } from "./DowngradeKeepChoice";
@@ -170,7 +173,10 @@ export function PlanSettings() {
   const add = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await addAddon(k, 1)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't add it", body: e.message, tone: "critical" }) });
   const remove = useMutation({ mutationFn: async (k: AddonKind) => unwrap(await removeAddon(k)), onSuccess: noteRequest, onError: (e: Error) => push({ title: "Couldn't remove it", body: e.message, tone: "critical" }) });
   const live = (key: string) => (ents.data?.entitlements as Record<string, { live: boolean }> | undefined)?.[key]?.live !== false;
-  const rows = PLAN_ROWS.filter(([k]) => live(k));
+  // STORY-103 AC8: the comparison is the API's published body (GET /v1/public/plans), not a bundled copy. A key it does not
+  // publish has no row. Global data, the same for every workspace; 5 minutes matches the endpoint's Cache-Control.
+  const published = useQuery({ queryKey: qk.publicPlans(), queryFn: async () => unwrap(await getPublicPlans()), staleTime: STALE.publicPlans });
+  const rows = published.data ? publishedRows(published.data, PLAN_ROWS.filter(([k]) => live(k))) : [];
 
   if (current === null) {
     return (
@@ -299,13 +305,13 @@ export function PlanSettings() {
               </tr>
             </thead>
             <tbody className="tnum divide-y divide-line">
-              {rows.map(([k, label]) => (
+              {published.data && rows.map(([k, label]) => (
                 <tr key={k}>
                   <td className="py-1.5 pr-3 text-fg-2">{label}</td>
                   <td className="bg-primary-soft/30 px-3 py-1.5 font-medium text-fg">{show(ent(ents.data, k))}</td>
                   {TIERS.map((t) => (
                     <td key={t} className={cx("px-3 py-1.5", t === current ? "font-medium text-fg" : "text-fg-2")}>
-                      {show(planValue(t, k))}
+                      {show(publicValue(published.data!, t, k))}
                     </td>
                   ))}
                 </tr>
@@ -321,6 +327,15 @@ export function PlanSettings() {
               </tr>
             </tbody>
           </table>
+          {published.isPending && <Skeleton className="mt-2 h-60 w-full" />}
+          {published.isError && (
+            <div role="alert" className="mt-2 flex items-center gap-3 text-ui text-fg-2">
+              <span>We couldn’t load the plan comparison.</span>
+              <Button size="sm" onClick={() => published.refetch()}>
+                Try again
+              </Button>
+            </div>
+          )}
         </div>
         <PermissionReason id="plan-change-reason" can={gate} className="mt-2 block" />
         {noAccess && (

@@ -18,6 +18,8 @@ type DataOf<Op> = Success<Op> extends { data: infer D } ? D : never;
 type BodyOf<Op> = Op extends { requestBody?: { content: { "application/json": infer B } } } ? B : never;
 
 export type Entitlements = DataOf<paths["/v1/billing/entitlements"]["get"]>;
+/** GET /v1/public/plans: live, published entitlement values per plan (STORY-103). Public; no session needed. */
+export type PublicPlans = DataOf<paths["/v1/public/plans"]["get"]>;
 export type Wallet = DataOf<paths["/v1/billing/wallet"]["get"]>;
 export type WorkspaceList = DataOf<paths["/v1/workspaces"]["get"]>;
 export type Workspace = DataOf<paths["/v1/workspaces"]["post"]>;

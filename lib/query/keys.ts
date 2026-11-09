@@ -4,6 +4,8 @@
  */
 export const qk = {
   me: () => ["me"] as const,
+  /** STORY-103 AC8: global, not workspace data (the same body for everyone); a switch resets it with the rest, harmlessly. */
+  publicPlans: () => ["public-plans"] as const,
   workspaces: () => ["workspaces"] as const,
   ws: (ws: string) => ["ws", ws] as const,
   workspace: (ws: string) => ["ws", ws, "workspace"] as const,
@@ -72,6 +74,7 @@ export const STALE = {
   growthMap: 120_000,
   summary: 60_000,
   session: 300_000,
+  publicPlans: 300_000, // STORY-103: GET /v1/public/plans is `Cache-Control: public, max-age=300`
   tasks: 0, // the task list is kept current by realtime event invalidation, never by age
   wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
   engineStatus: 30_000, // STORY-031: the API's own `Cache-Control: private, max-age=30`; engine.degraded re-reads it sooner
