@@ -10,15 +10,16 @@ async function signInDemo(page: Page) {
   await expect(page.getByRole("heading", { name: "Active projects" })).toBeVisible({ timeout: 60_000 });
 }
 
-test("STORY-115 #4/#20: settings shows a connected project's health and frontier, never a credential, and disabled disconnect/sync name their reason", async ({ page }) => {
+test("STORY-115 #4/#20: settings shows a connected project's health and frontier, never a credential, and Disconnect and Sync now are live", async ({ page }) => {
   await signInDemo(page);
   await page.goto("/settings/integrations");
   const row = page.getByRole("listitem", { name: /Search Console for HubSpot/ });
   await expect(row.getByText(/healthy/)).toBeVisible({ timeout: 60_000 });
   await expect(row.getByText(/Data through/)).toBeVisible();
-  await expect(row.getByRole("button", { name: "Disconnect" })).toBeDisabled();
-  await expect(row.getByRole("button", { name: /Sync now/ })).toBeDisabled();
-  await expect(row.getByText(/remove Nominara from your Google Account/)).toBeVisible();
+  await expect(row.getByRole("button", { name: "Disconnect" })).toBeEnabled();
+  await expect(row.getByText(/aren't available from this page/)).toHaveCount(0);
+  await row.getByRole("button", { name: /Sync now/ }).click();
+  await expect(row.getByText(/Sync queued/)).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/access_token|refresh_token|client_secret/);
 });
 

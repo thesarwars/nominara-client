@@ -244,7 +244,7 @@ export function AttributionSection() {
                 <EmptyState title="Nothing to list yet" body={ATTRIBUTION_COPY.empty} />
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-190 text-ui">
+                  <table aria-label="AI sessions, citations and conversions by page" className="w-full min-w-190 text-ui">
                     <thead className="border-b border-line text-left text-2xs text-muted">
                       <tr>
                         <th className="py-2 font-medium">URL</th>
