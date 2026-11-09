@@ -25,6 +25,10 @@ export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibil
 
 /** Demo only: the bytes of an uploaded logo, by `${workspace}:${theme}`. The admin theme carries the API's path; the portal gets a data URL. */
 export const demoLogoData = new Map<string, string>();
+/** Demo only: the bytes behind each stored slot, by `${workspace}:${theme}:${slot}`, served raw by GET /v1/themes/{id}/assets/{slot} as the API does. */
+// On globalThis like the rest of the demo state: the server action that stores an upload and the route handler that serves it are separate module graphs in `next dev`.
+const demoGlobal = globalThis as unknown as { __demoThemeAssets?: Map<string, { type: string; base64: string }> };
+export const demoAssetData = (demoGlobal.__demoThemeAssets ??= new Map());
 
 export function themesOf(ws: WsExt): AgencyThemeAdmin[] {
   ws.themes ??= [

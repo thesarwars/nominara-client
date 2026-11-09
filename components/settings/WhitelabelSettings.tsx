@@ -11,7 +11,7 @@ import { saveTheme, uploadThemeAsset } from "@/lib/api/settings";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
-import { checkLogoFile, portalLogoSrc, fieldOfContrastToken, fileToBase64, isThemeAssetType, LOGO_MAX_BYTES } from "@/lib/theme/assets";
+import { checkAssetDimensions, checkAssetFile, editorLogoSrc, fieldOfContrastToken, fileToBase64, portalLogoSrc, readImageSize, SLOT_NAME, type ThemeSlot } from "@/lib/theme/assets";
 import { ent, useWorkspaces, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { field, Section } from "./SettingsShell";
+import { ThemeAssetField } from "./ThemeAssetField";
 import { ThemePreview } from "./ThemePreview";
 
 const COLORS: { key: "color_primary" | "color_accent" | "color_bg" | "color_fg"; label: string }[] = [
@@ -44,8 +45,9 @@ export function WhitelabelSettings() {
   const schedules = useQuery({ queryKey: qk.schedules(ws ?? ""), queryFn: async () => unwrap(await listSchedules()), enabled: !!ws });
   const [draft, setDraft] = useState<Partial<AgencyThemeAdmin>>({});
   const [contrastError, setContrastError] = useState<{ message: string; suggestion?: string; field: (typeof COLORS)[number]["key"] | null } | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
-  const [logoError, setLogoError] = useState<string | null>(null);
+  // What each slot looked like when it was last uploaded from THIS browser (a data: URL, shown at once), and the last refusal per slot. Keyed by theme.
+  const [uploadedSrc, setUploadedSrc] = useState<Record<string, string>>({});
+  const [assetError, setAssetError] = useState<Record<string, string | null>>({});
   const [viewsOf, setViewsOf] = useState<string | null>(null);
   // The access log can outgrow any page: one page at a time, "Load more" follows the cursor.
   const views = useInfiniteQuery({
@@ -60,9 +62,13 @@ export function WhitelabelSettings() {
   });
   const base = themes.data?.find((t) => t.is_default) ?? themes.data?.[0];
   const theme = base ? { ...base, ...draft } : null;
-  // The API names a stored logo by an authenticated path (`/v1/themes/{id}/assets/logo_light`, a 302 to a signed URL). This app has no
-  // such route, so an <img> must never get it: the preview shows only the bytes just uploaded from this browser, else the agency name.
-  const previewLogo = portalLogoSrc(logoPreview);
+  const slotKey = (slot: ThemeSlot) => `${base?.theme_id}:${slot}`;
+  const setSlotError = (slot: ThemeSlot, message: string | null) => setAssetError((e) => ({ ...e, [slotKey(slot)]: message }));
+  // A stored image is shown from the path the API names for it (`GET /v1/themes/{id}/assets/{slot}`, served on this origin with the session cookie);
+  // `editorLogoSrc` lets through that exact path for this theme and slot, a data: URL, and nothing else.
+  const storedUrl = (slot: ThemeSlot) => (slot === "logo_light" ? base?.logo_url : slot === "logo_dark" ? base?.logo_dark_url : base?.favicon_url);
+  const srcOf = (slot: ThemeSlot) => (base ? editorLogoSrc(uploadedSrc[slotKey(slot)] ?? storedUrl(slot), base.theme_id, slot) : null);
+  const previewLogo = portalLogoSrc(uploadedSrc[slotKey("logo_light")] ?? null);
   const save = useMutation({
     mutationFn: async () => unwrap(await saveTheme({ theme_id: base!.theme_id, ...draft })),
     onSuccess: () => {
@@ -79,23 +85,35 @@ export function WhitelabelSettings() {
       } else push({ title: "Couldn't save the theme", body: e.message, tone: "critical" });
     },
   });
-  const uploadLogo = useMutation({
-    mutationFn: async (file: File) => {
-      if (!isThemeAssetType(file.type)) throw new Error("A logo must be a PNG, JPEG or WebP image.");
-      return unwrap(await uploadThemeAsset(base!.theme_id, { slot: "logo_light", content_type: file.type, data_base64: await fileToBase64(file) }));
+  const upload = useMutation({
+    mutationFn: async ({ slot, file }: { slot: ThemeSlot; file: File }) => {
+      const body = { slot, content_type: file.type as "image/png" | "image/jpeg" | "image/webp", data_base64: await fileToBase64(file) };
+      await unwrap(await uploadThemeAsset(base!.theme_id, body));
+      return body;
     },
-    onSuccess: (_r, file) => {
-      setLogoError(null);
-      void fileToBase64(file).then((b64) => setLogoPreview(`data:${file.type};base64,${b64}`));
+    onSuccess: (body, { slot }) => {
+      setSlotError(slot, null);
+      setUploadedSrc((u) => ({ ...u, [slotKey(slot)]: `data:${body.content_type};base64,${body.data_base64}` }));
       qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
-      push({ title: "Logo uploaded", body: "The portal, PDFs and emails use it from now on." });
+      push({ title: `${SLOT_NAME[slot][0]!.toUpperCase()}${SLOT_NAME[slot].slice(1)} uploaded`, body: "The portal, PDFs and emails use it from now on." });
     },
-    onError: (e: Error) => {
+    onError: (e: Error, { slot }) => {
       // The API names the construct it refused (size, dimensions, file type); say which, not just "failed".
       const refused = e instanceof ApiError ? (e.problem.details as { refused?: { construct: string; message: string }[] } | undefined)?.refused : undefined;
-      setLogoError(refused?.length ? refused.map((r) => `${r.construct}: ${r.message}`).join("; ") : e.message);
+      setSlotError(slot, refused?.length ? refused.map((r) => `${r.construct}: ${r.message}`).join("; ") : e.message);
     },
   });
+  /** The editor's own checks first (type, size, then the pixels), each naming the limit; the API re-checks the bytes and is the authority. */
+  const pickAsset = async (slot: ThemeSlot, file: File) => {
+    const refusal = checkAssetFile(slot, file);
+    if (refusal) return setSlotError(slot, refusal);
+    const size = await readImageSize(file);
+    if (size === "unreadable") return setSlotError(slot, `The ${SLOT_NAME[slot]} could not be read as an image.`);
+    const wrong = size ? checkAssetDimensions(slot, size) : null;
+    if (wrong) return setSlotError(slot, wrong);
+    setSlotError(slot, null);
+    upload.mutate({ slot, file });
+  };
   const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokeShareToken(id)), onSuccess: () => qc.invalidateQueries({ queryKey: qk.shareTokens(ws ?? "") }) });
   const canHide = ent(ents.data, "whitelabel.remove_branding") === true;
   const projectName = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? "Project";
@@ -127,31 +145,9 @@ export function WhitelabelSettings() {
                   </label>
                 ))}
               </div>
-              <label className="block">
-                <span className="mb-1 block text-fg-2">Logo</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  aria-label="Logo file"
-                  disabled={uploadLogo.isPending}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!file) return;
-                    const refusal = checkLogoFile(file);
-                    if (refusal) return setLogoError(refusal);
-                    setLogoError(null);
-                    uploadLogo.mutate(file);
-                  }}
-                  className={field}
-                />
-                <span className="mt-1 block text-xs/inherit text-muted">PNG, JPEG or WebP, up to {LOGO_MAX_BYTES / 1024} KB and 1200 × 400 px. Uploads save immediately.</span>
-              </label>
-              {logoError && (
-                <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
-                  {logoError}
-                </p>
-              )}
+              {([["logo_light", "Logo", "Logo file"], ["logo_dark", "Dark logo", "Dark logo file"], ["favicon", "Favicon", "Favicon file"]] as const).map(([slot, title, inputLabel]) => (
+                <ThemeAssetField key={slot} slot={slot} title={title} inputLabel={inputLabel} src={srcOf(slot)} busy={upload.isPending && upload.variables?.slot === slot} error={assetError[slotKey(slot)] ?? null} onPick={(file) => void pickAsset(slot, file)} />
+              ))}
               <label className="block">
                 <span className="mb-1 block text-fg-2">Email sender name</span>
                 <input

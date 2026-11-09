@@ -5,7 +5,7 @@ import { connect, connectionView, correlationOf, disconnect, findConnection, pro
 import { json, jsonPage, problem, projectOf, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
-import { demoLogoData, themesOf, type WsExt } from "../reports";
+import { demoAssetData, demoLogoData, themesOf, type WsExt } from "../reports";
 import { promptsOf, uuidFrom } from "../prompts";
 import { state, type DemoWorkspace } from "../state";
 import { accessOf } from "@/lib/permissions/can";
@@ -890,17 +890,31 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx) as Ext;
       const t = themesOf(ws).find((x) => x.theme_id === m[1]);
       if (!t) return problem(404, "not_found", "Theme not found.");
-      const b = ctx.body as { slot: string; content_type: string; data_base64: string };
+      const b = ctx.body as { slot: "logo_light" | "logo_dark" | "favicon"; content_type: string; data_base64: string };
+      if (!["logo_light", "logo_dark", "favicon"].includes(b.slot)) return problem(400, "validation_failed", "Unknown asset slot.", { issues: [{ path: ["slot"], message: "must be logo_light, logo_dark or favicon" }] });
       const bytes = Math.floor((b.data_base64.length * 3) / 4);
-      if (b.slot !== "favicon" && bytes > 256 * 1024) return problem(400, "validation_failed", "The upload was refused.", { issues: [], refused: [{ construct: "size", message: `the file is ${bytes} bytes; the limit for ${b.slot} is ${256 * 1024} bytes` }] });
-      // As the API does: the admin theme names the asset by its authenticated path, never by bytes. The demo has no object store, so
-      // the bytes are kept aside and only the portal overview projection turns them into the enveloped data: URL.
+      const limit = b.slot === "favicon" ? 100 * 1024 : 256 * 1024;
+      if (bytes > limit) return problem(400, "validation_failed", "The upload was refused.", { issues: [], refused: [{ construct: "size", message: `the file is ${bytes} bytes; the limit for ${b.slot} is ${limit} bytes` }] });
+      // As the API does: the admin theme names the asset by its platform-origin path, never by bytes. The demo has no object store, so
+      // the bytes are kept aside: GET on that path answers them raw, and only the portal overview projection turns the logo into the enveloped data: URL.
+      demoAssetData.set(`${ws.id}:${t.theme_id}:${b.slot}`, { type: b.content_type, base64: b.data_base64 });
       if (b.slot === "logo_light") {
         t.logo_url = `/v1/themes/${t.theme_id}/assets/logo_light`;
         demoLogoData.set(`${ws.id}:${t.theme_id}`, `data:${b.content_type};base64,${b.data_base64}`);
-      }
+      } else if (b.slot === "logo_dark") t.logo_dark_url = `/v1/themes/${t.theme_id}/assets/logo_dark`;
+      else t.favicon_url = `/v1/themes/${t.theme_id}/assets/favicon`;
       audit(ws, ctx, "theme.updated", t.name, "workspace");
       return json({ theme_id: t.theme_id, slot: b.slot, url: `/v1/themes/${t.theme_id}/assets/${b.slot}`, content_type: b.content_type, width: 1, height: 1, bytes }, 201);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/themes\/([^/]+)\/assets\/(logo_light|logo_dark|favicon)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const stored = themesOf(ws).some((x) => x.theme_id === m[1]) ? demoAssetData.get(`${ws.id}:${m[1]}:${m[2]}`) : undefined;
+      if (!stored) return problem(404, "not_found", "No such asset.");
+      return new Response(Buffer.from(stored.base64, "base64"), { status: 200, headers: { "content-type": stored.type, "cache-control": "private, no-store" } });
     },
   ],
   [
