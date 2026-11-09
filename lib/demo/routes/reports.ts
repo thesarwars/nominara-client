@@ -100,12 +100,13 @@ export const reportRoutes: Route[] = [
       if (limit === false) return problem(403, "feature_not_in_plan", "Share links are not in your plan.", { key: "share_links.enabled", min_plan: "growth" });
       const active = tokensOf(ws).filter((t) => !t.revoked_at && (!t.expires_at || Date.parse(t.expires_at) > Date.now())).length;
       if (limit !== null && active >= limit) return problem(403, "entitlement_exceeded", `Your plan allows ${limit} active share links.`, { key: "share_tokens.max_active", limit, current: active });
-      const b = ctx.body as { label?: string; scope_project_ids?: string[]; scope_tabs?: PortalTab[]; hide_competitors?: boolean; hide_costs?: boolean; timeframe_lock?: "30d" | "90d" | null; password?: string | null; acknowledge_no_password?: boolean; allowed_email_domains?: string[]; max_views?: number | null; expires_at?: string | null };
+      const b = ctx.body as { theme_id?: string | null; label?: string; scope_project_ids?: string[]; scope_tabs?: PortalTab[]; hide_competitors?: boolean; hide_costs?: boolean; timeframe_lock?: "30d" | "90d" | null; password?: string | null; acknowledge_no_password?: boolean; allowed_email_domains?: string[]; max_views?: number | null; expires_at?: string | null };
       if (!b.label?.trim()) return problem(400, "validation_failed", "A share link needs a label.");
       const projects = (b.scope_project_ids ?? []).filter((id) => projectOf(ctx, id));
       if (!projects.length) return problem(400, "validation_failed", "Pick at least one project.");
       const tabs = (b.scope_tabs ?? []).filter((t) => TABS.includes(t));
       if (!tabs.length) return problem(400, "validation_failed", "Pick at least one section.");
+      if (b.theme_id && !themesOf(ws).some((t) => t.theme_id === b.theme_id)) return problem(400, "validation_failed", "theme_id does not name a theme of this workspace", { issues: [{ path: ["theme_id"], message: "no such theme" }] });
       if (!b.password && !b.acknowledge_no_password) return problem(400, "validation_failed", "Set a password, or confirm that anyone with the link may view it.");
       if (b.password && b.password.length < 8) return problem(400, "validation_failed", "Use at least 8 characters for the password.");
       const minted = mintToken(ws, {
@@ -119,6 +120,7 @@ export const reportRoutes: Route[] = [
         allowed_email_domains: (b.allowed_email_domains ?? []).map((d) => d.trim().toLowerCase()).filter(Boolean),
         max_views: b.max_views ?? null,
         expires_at: b.expires_at ?? null,
+        theme_id: b.theme_id ?? null,
       });
       return json({ ...minted, url: `${APP_URL}/r/${minted.secret}` }, 201);
     },

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ReportSection, ScheduledReport } from "@/lib/api/contract";
-import type { PortalTab, ShareToken } from "@/lib/api/contract";
+import type { AgencyThemeAdmin, PortalTab, ShareToken } from "@/lib/api/contract";
 import { getGrowthMap, getScorecards } from "@/lib/api/analytics";
 import { getLatestAudit } from "@/lib/api/aux";
 import { getCompetitorPanel } from "@/lib/api/competitors";
@@ -316,6 +316,7 @@ export function ReportsSection() {
         projectId={pid}
         projectName={project.name}
         defaults={{ hideCompetitors }}
+        themes={themes.data ?? []}
         onMinted={(m) => {
           qc.invalidateQueries({ queryKey: qk.shareTokens(ws) });
           setShare(false);
@@ -343,7 +344,8 @@ export function ReportsSection() {
   );
 }
 
-function ShareDialog({ open, onOpenChange, projectId, projectName, defaults, onMinted }: { open: boolean; onOpenChange: (o: boolean) => void; projectId: string; projectName: string; defaults: { hideCompetitors: boolean }; onMinted: (m: { url: string; label: string }) => void }) {
+/** Exported for its test. `themes` are the workspace's: a link may pin one (the portal then renders in it) or follow whichever theme is the default. */
+export function ShareDialog({ open, onOpenChange, projectId, projectName, defaults, themes, onMinted }: { open: boolean; onOpenChange: (o: boolean) => void; projectId: string; projectName: string; defaults: { hideCompetitors: boolean }; themes: AgencyThemeAdmin[]; onMinted: (m: { url: string; label: string }) => void }) {
   const push = useToasts((s) => s.push);
   const [label, setLabel] = useState(`${projectName} — client view`);
   const [tabs, setTabs] = useState<PortalTab[]>(["overview", "growth_map", "tasks"]);
@@ -354,6 +356,8 @@ function ShareDialog({ open, onOpenChange, projectId, projectName, defaults, onM
   const [maxViews, setMaxViews] = useState("");
   const [expires, setExpires] = useState("");
   const [lock, setLock] = useState<"" | "30d" | "90d">("90d");
+  const [themeId, setThemeId] = useState("");
+  const defaultTheme = themes.find((t) => t.is_default);
   const mint = useMutation({
     mutationFn: async () =>
       unwrap(
@@ -369,6 +373,7 @@ function ShareDialog({ open, onOpenChange, projectId, projectName, defaults, onM
           allowed_email_domains: domains.split(",").map((d) => d.trim()).filter(Boolean),
           max_views: maxViews ? Number(maxViews) : null,
           expires_at: expires ? new Date(`${expires}T23:59:59Z`).toISOString() : null,
+          theme_id: themeId || null,
         }),
       ),
     onSuccess: (r) => {
@@ -417,6 +422,17 @@ function ShareDialog({ open, onOpenChange, projectId, projectName, defaults, onM
               <option value="90d">Locked to 90 days</option>
               <option value="30d">Locked to 30 days</option>
               <option value="">Viewer can change it</option>
+            </Select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-fg-2">Theme</span>
+            <Select value={themeId} onChange={(e) => setThemeId(e.target.value)} aria-label="Theme" className="w-full">
+              <option value="">{defaultTheme ? `Workspace default (${defaultTheme.name})` : "Workspace default"}</option>
+              {themes.map((t) => (
+                <option key={t.theme_id} value={t.theme_id}>
+                  {t.name}
+                </option>
+              ))}
             </Select>
           </label>
           <label className="block">

@@ -12,7 +12,7 @@ const LOGO = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQV
 async function entitledLink(owner: Page, extraSections: string[] = []): Promise<string> {
   await signInDemo(owner);
   await owner.goto("/settings/whitelabel");
-  await owner.getByLabel("Logo file").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: LOGO });
+  await owner.getByLabel("Logo file", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: LOGO });
   await expect(owner.locator("p[role=alert]")).toHaveCount(0);
   const hide = owner.getByLabel(/Hide Nominara branding/);
   if (!(await hide.isChecked())) await hide.check();

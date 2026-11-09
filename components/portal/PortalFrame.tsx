@@ -1,38 +1,49 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import type { AgencyTheme, PortalFooter } from "@/lib/api/contract";
 import { MethodologyFooterView } from "@/components/reports/MethodologyFooterView";
 import { DASH, fmtInt } from "@/lib/format";
 import { BlendedInline, type BlendOf } from "@/components/metrics";
 import { BLEND_WITHHELD_COPY, type BlendWithheldReason } from "@/lib/copy/metrics";
 import { Icon } from "@/components/ui/Icon";
+import { ThemeStyle } from "./ThemeStyle";
+
+/** The part of a theme the portal tree renders: what the API's portal overview carries (no mail fields, no editor-only asset paths). */
+export type PortalThemeProps = Pick<AgencyTheme, "color_primary" | "color_accent" | "color_bg" | "color_fg" | "logo_url" | "hide_nominara_brand" | "custom_css">;
 
 /** Theme tokens for the portal tree — the same CSS custom properties the stored theme drives (§2). */
-export function themeStyle(t: Pick<AgencyTheme, "color_primary" | "color_accent" | "color_bg" | "color_fg">): CSSProperties {
+export function themeStyle(t: Pick<PortalThemeProps, "color_primary" | "color_accent" | "color_bg" | "color_fg">): CSSProperties {
   // A null colour means "inherit the default theme" (D6): the variable is left unset and the fallback applies.
   return {
     "--pt-primary": t.color_primary ?? undefined,
     "--pt-accent": t.color_accent ?? undefined,
     "--pt-bg": t.color_bg ?? undefined,
     "--pt-fg": t.color_fg ?? undefined,
+    // The four colour tokens an agency's `custom_css` may reference (decision 67(c)); each falls back to the platform default the same way the frame does.
+    "--nm-color-primary": "var(--pt-primary, var(--n-primary))",
+    "--nm-color-accent": "var(--pt-accent, var(--n-accent))",
+    "--nm-color-bg": "var(--pt-bg, var(--n-surface))",
+    "--nm-color-fg": "var(--pt-fg, var(--n-fg))",
     background: "var(--pt-bg, var(--n-surface))",
     color: "var(--pt-fg, var(--n-fg))",
   } as CSSProperties;
 }
 
 /** The client portal frame: agency header, read-only body, the methodology footer. Used by /r/{token} and the theme preview. */
-export function PortalFrame({ theme, agency, title, subtitle, footer, tz, children, landmark = true }: { theme: AgencyTheme; agency: string; title: string; subtitle: string; footer: PortalFooter | null; tz: string; children: ReactNode; /** False when the frame is embedded in a page that already has a main landmark (the theme preview). */ landmark?: boolean }) {
+export function PortalFrame({ theme, agency, title, subtitle, footer, tz, children, landmark = true }: { theme: PortalThemeProps; agency: string; title: string; subtitle: string; footer: PortalFooter | null; tz: string; children: ReactNode; /** False when the frame is embedded in a page that already has a main landmark (the theme preview). */ landmark?: boolean }) {
   const Body = landmark ? "main" : "div";
+  const scope = useId();
   return (
-    <div className="min-h-full" style={themeStyle(theme)}>
+    <div className="min-h-full" data-nm-scope={scope} style={themeStyle(theme)}>
+      <ThemeStyle css={theme.custom_css} scope={scope} />
       <header className="border-b py-4" style={{ borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" }}>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-6">
           {theme.logo_url ? <img src={theme.logo_url} alt={agency} className="h-8" /> : <span className="text-title font-semibold" style={{ color: "var(--pt-primary)" }}>{agency}</span>}
-          <span className="ml-auto inline-flex items-center gap-1 text-xs/inherit opacity-70">
+          <span className="nm-badge ml-auto inline-flex items-center gap-1 text-xs/inherit opacity-70">
             <Icon name="shield" size={12} /> read-only view
           </span>
         </div>
         <div className="mx-auto mt-3 max-w-5xl px-6">
-          <h1 className="text-xl/inherit font-semibold">{title}</h1>
+          <h1 className="nm-heading text-xl/inherit font-semibold">{title}</h1>
           <p className="text-ui opacity-70">{subtitle}</p>
         </div>
       </header>
@@ -50,7 +61,7 @@ export function PortalFrame({ theme, agency, title, subtitle, footer, tz, childr
  * number that is not shown would still be a claim about it. A dash is reserved for a score that was not measured.
  */
 export function PortalKpis({ visibility, withheld = "not_shared", delta, sentiment, citations, timeframe }: { visibility: BlendOf; withheld?: BlendWithheldReason; delta: number | null; sentiment: number | null; citations: number | null; timeframe: string }) {
-  const card = "rounded-lg border p-4";
+  const card = "nm-card nm-kpi rounded-lg border p-4";
   const border = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
   return (
     <div className="grid gap-3 sm:grid-cols-3">

@@ -268,6 +268,8 @@ export type Playbook = DataOf<paths["/v1/projects/{id}/sources/{domain}/playbook
 export type AgencyThemes = DataOf<paths["/v1/agency/theme"]["get"]>;
 /** What the agency's editor reads and writes: the portal theme plus the two email fields (STORY-100 AC10). */
 export type AgencyThemeAdmin = AgencyThemes[number];
+/** What PUT /agency/theme answers: the saved theme plus what the style and footer sanitisers left out (STORY-097). */
+export type AgencyThemeSaved = DataOf<paths["/v1/agency/theme"]["put"]>;
 /** What a portal viewer is sent: the editor's theme WITHOUT the agency's mail configuration. */
 export type AgencyTheme = Omit<AgencyThemeAdmin, "email_from_name" | "email_reply_to" | "email_footer_html">;
 export type CheckoutSessionBody = BodyOf<paths["/v1/billing/checkout-session"]["post"]>;

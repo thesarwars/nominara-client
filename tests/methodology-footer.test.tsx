@@ -16,7 +16,7 @@ const footer = (over: Partial<MethodologyFooter> = {}): MethodologyFooter => ({
   timeframe: "30d", sample_size: 1840, live_capture_ratio: 0.82, scoring_version: "v1", weight_overrides: null, note: "Visibility Score is a blend; impacts are observational.", ...over,
 });
 const theme = (over: Partial<AgencyTheme> = {}): AgencyTheme => ({
-  theme_id: "t1", name: "Apex", is_default: true, color_primary: null, color_accent: null, color_bg: null, color_fg: null, font_family: "Geist", logo_url: null, hide_nominara_brand: false, custom_css: null, ...over,
+  theme_id: "t1", name: "Apex", is_default: true, color_primary: null, color_accent: null, color_bg: null, color_fg: null, font_family: "Geist", logo_url: null, hide_nominara_brand: false, custom_css: null, logo_dark_url: null, favicon_url: null, ...over,
 });
 
 describe("NEW-E-FE: the methodology footer is one primitive that cannot show the wrong thing", () => {

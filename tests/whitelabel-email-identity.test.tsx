@@ -49,7 +49,7 @@ describe("STORY-100 AC10 FE: the theme editor holds the email identity", () => {
 
   it("an untouched field is OMITTED from the save, an edited one is sent", async () => {
     r.listThemes.mockResolvedValue(ok([theme()]));
-    s.saveTheme.mockResolvedValue(ok(theme({ email_from_name: "New Name" })));
+    s.saveTheme.mockResolvedValue(ok({ ...theme({ email_from_name: "New Name" }), dropped: { custom_css: [], email_footer_html: [] } }));
     mount();
     const name = await screen.findByLabelText("Email sender name");
     await userEvent.clear(name);
@@ -61,7 +61,7 @@ describe("STORY-100 AC10 FE: the theme editor holds the email identity", () => {
 
   it("clearing a field sends null (clear), not an empty string", async () => {
     r.listThemes.mockResolvedValue(ok([theme()]));
-    s.saveTheme.mockResolvedValue(ok(theme({ email_reply_to: null })));
+    s.saveTheme.mockResolvedValue(ok({ ...theme({ email_reply_to: null }), dropped: { custom_css: [], email_footer_html: [] } }));
     mount();
     await userEvent.clear(await screen.findByLabelText("Email reply-to"));
     await userEvent.click(screen.getByRole("button", { name: "Save theme" }));
@@ -71,7 +71,7 @@ describe("STORY-100 AC10 FE: the theme editor holds the email identity", () => {
 
   it("a pasted Reply-To with surrounding spaces is sent trimmed (the server does not trim an email)", async () => {
     r.listThemes.mockResolvedValue(ok([theme()]));
-    s.saveTheme.mockResolvedValue(ok(theme({ email_reply_to: "x@y.test" })));
+    s.saveTheme.mockResolvedValue(ok({ ...theme({ email_reply_to: "x@y.test" }), dropped: { custom_css: [], email_footer_html: [] } }));
     mount();
     const reply = await screen.findByLabelText("Email reply-to");
     await userEvent.clear(reply);

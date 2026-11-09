@@ -336,7 +336,9 @@ describe("STORY-087 Honesty AC3: the portal KPI carries the per-engine set", () 
     expect(screen.queryByText(BLEND_WITHHELD_COPY.none)).not.toBeInTheDocument();
   });
   it("STORY-087 Honesty AC3: the operator's white-label preview does not blame a tab the operator can see", () => {
-    expect(src("components/settings/WhitelabelSettings.tsx")).toMatch(/<PortalKpis[^>]*withheld="none"/);
+    // The preview is now the portal's whole tree (PortalReport); its sample overview SHARES the By-engine tab, so the KPI row reads the
+    // matrix and shows the blend beside its engines instead of withholding it ("not_shared" would blame a tab the operator can see).
+    expect(src("lib/theme/preview-sample.ts")).toMatch(/tabs:\s*\[[^\]]*"matrix"[^\]]*\]/);
   });
   it("STORY-087 scenario 9: a bare blended number is not accepted as the portal Visibility figure", () => {
     // @ts-expect-error the portal KPI takes a blend with its engines, not a bare number
@@ -385,6 +387,6 @@ describe("NFR-UI-01: the portal preview does not nest a second main landmark", (
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });
   it("the white-label settings preview embeds the frame without a landmark", () => {
-    expect(src("components/settings/WhitelabelSettings.tsx")).toMatch(/<PortalFrame\s+landmark=\{false\}/);
+    expect(src("components/settings/ThemePreview.tsx")).toMatch(/<PortalReport\b[^>]*\blandmark=\{false\}/);
   });
 });
