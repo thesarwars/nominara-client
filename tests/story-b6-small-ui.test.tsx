@@ -112,14 +112,28 @@ describe("project engine settings", () => {
 
   it("STORY-B6-ENGINES: only the changed engine is sent and the answer's effective state is shown", async () => {
     vi.mocked(engines.getEngineStatus).mockResolvedValue(catalog);
-    vi.mocked(projects.getProjectEngines).mockResolvedValue(served());
-    vi.mocked(projects.updateProjectEngines).mockResolvedValue({ ok: true, status: 200, wallet: null, data: { project_id: "p1", engines: [{ engine_key: "gemini", display_name: "Gemini", enabled: false, weight: 1, sample_count: 1 }, { engine_key: "claude", display_name: "Claude", enabled: true, weight: 1, sample_count: 1 }] } } as never);
+    const after = [{ engine_key: "gemini", display_name: "Gemini", enabled: false, weight: 1, sample_count: 1 }, { engine_key: "claude", display_name: "Claude", enabled: true, weight: 1, sample_count: 1 }];
+    // The read after the save is the API's state after the write, so it agrees with the answer.
+    vi.mocked(projects.getProjectEngines).mockResolvedValueOnce(served()).mockResolvedValue(served({ engines: after }));
+    vi.mocked(projects.updateProjectEngines).mockResolvedValue({ ok: true, status: 200, wallet: null, data: { project_id: "p1", engines: after } } as never);
     wrap(<EngineSettings />);
     await expand();
     await userEvent.selectOptions(await screen.findByLabelText(/gemini.*status/i), "off");
     await userEvent.click(screen.getByRole("button", { name: /save engines for acme/i }));
     await waitFor(() => expect(projects.updateProjectEngines).toHaveBeenCalledWith("p1", [{ engine_key: "gemini", enabled: false }]));
     expect(await screen.findByText(/gemini: off/i)).toBeTruthy();
+  });
+
+  it("STORY-B6-ENGINES: a read that lands after the save replaces the saved answer on screen instead of being shadowed by it", async () => {
+    vi.mocked(engines.getEngineStatus).mockResolvedValue(catalog);
+    const eng = (enabled: boolean, weight: number) => [{ engine_key: "gemini", display_name: "Gemini", enabled, weight, sample_count: 1 }, { engine_key: "claude", display_name: "Claude", enabled: true, weight: 1, sample_count: 1 }];
+    vi.mocked(projects.getProjectEngines).mockResolvedValueOnce(served()).mockResolvedValue(served({ engines: eng(false, 5) }));
+    vi.mocked(projects.updateProjectEngines).mockResolvedValue({ ok: true, status: 200, wallet: null, data: { project_id: "p1", engines: eng(false, 1) } } as never);
+    wrap(<EngineSettings />);
+    await expand();
+    await userEvent.selectOptions(await screen.findByLabelText(/gemini.*status/i), "off");
+    await userEvent.click(screen.getByRole("button", { name: /save engines for acme/i }));
+    expect(await screen.findByText(/gemini: off, weight 5/i)).toBeTruthy();
   });
 
   it("STORY-B6-ENGINES: saving with nothing changed is disabled, and a refusal is shown with its reason", async () => {

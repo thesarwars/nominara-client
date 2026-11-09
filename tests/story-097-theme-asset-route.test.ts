@@ -25,6 +25,12 @@ describe("GET /v1/themes/{id}/assets/{slot} on the app origin", () => {
     expect(sent.method).toBe("GET");
     expect(sent.headers.get("cookie")).toContain("__Host-nominara-access");
   });
+  it("keeps the API's Content-Security-Policy and no-store on the relayed image", async () => {
+    upstreamWithRefresh.mockResolvedValue(new Response(new Uint8Array([1]), { status: 200, headers: { "content-type": "image/png", "content-security-policy": "default-src 'none'; sandbox", "cache-control": "private, no-store" } }));
+    const res = await call(ID, "logo_light");
+    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
   it("asks nothing of the API for an id or slot that is not one", async () => {
     for (const [id, slot] of [["..", "favicon"], ["a%2Fb", "favicon"], ["x y", "favicon"], [ID, "logo_evil"], [ID, "../x"]] as const) expect((await call(id, slot)).status).toBe(404);
     expect(upstreamWithRefresh).not.toHaveBeenCalled();

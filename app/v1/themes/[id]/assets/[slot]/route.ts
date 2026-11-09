@@ -25,5 +25,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string; sl
   if (res.status !== 200) return text(503, "The image is temporarily unavailable.");
   const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
   if (!IMAGE_TYPES.has(type)) return text(502, "The image could not be served.");
-  return new Response(res.body, { status: 200, headers: { "content-type": type, "x-content-type-options": "nosniff", "cache-control": "private, no-cache" } });
+  // The API's own Content-Security-Policy and Cache-Control (no-store) travel with the bytes; the fallbacks apply only when it sent none.
+  const headers: Record<string, string> = { "content-type": type, "x-content-type-options": "nosniff", "cache-control": res.headers.get("cache-control") ?? "private, no-cache" };
+  const csp = res.headers.get("content-security-policy");
+  if (csp) headers["content-security-policy"] = csp;
+  return new Response(res.body, { status: 200, headers });
 }

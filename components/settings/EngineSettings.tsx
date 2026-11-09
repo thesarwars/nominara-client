@@ -57,7 +57,8 @@ function ProjectEngineRow({ project, ws, engineKeys }: { project: { id: string; 
   const can = useCan("project:update", { projectId: project.id });
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [invalid, setInvalid] = useState<string | null>(null);
-  const [saved, setSaved] = useState<ProjectEngines | null>(null);
+  // The save's answer stands in only until a read newer than the save lands: after that the read is the truth, and `saved` must not shadow it.
+  const [savedAnswer, setSaved] = useState<{ engines: ProjectEngines; readAt: number } | null>(null);
   const [open, setOpen] = useState(false);
   const read = useQuery({
     queryKey: qk.projectEngines(ws, project.id),
@@ -73,7 +74,7 @@ function ProjectEngineRow({ project, ws, engineKeys }: { project: { id: string; 
   const save = useMutation({
     mutationFn: async (engines: ProjectEngineOverride[]) => unwrap(await updateProjectEngines(project.id, engines)),
     onSuccess: (r) => {
-      setSaved(r);
+      setSaved({ engines: r, readAt: qc.getQueryState(qk.projectEngines(ws, project.id))?.dataUpdatedAt ?? 0 });
       setDrafts({});
       void qc.invalidateQueries({
         queryKey: qk.projectEngines(ws, project.id),
@@ -87,6 +88,7 @@ function ProjectEngineRow({ project, ws, engineKeys }: { project: { id: string; 
   const reason = `eng-perm-${project.id}`;
   const panel = `eng-panel-${project.id}`;
   const overridden = new Set((read.data?.overrides ?? []).map((o) => o.engine_key));
+  const saved = savedAnswer && read.dataUpdatedAt === savedAnswer.readAt ? savedAnswer.engines : null;
   const effective = saved?.engines ?? read.data?.engines ?? null;
   return (
     <li className="space-y-2" aria-label={`Engines for ${project.name}`}>
