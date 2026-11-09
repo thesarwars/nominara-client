@@ -397,3 +397,25 @@ export const WORKSPACE_DELETE_COPY = {
   billing: "Billing ends at the close of the current paid period, with no refund for the time left in it.",
   grace: "Everything is removed after a 30-day grace period unless support is contacted before then.",
 } as const;
+
+/** STORY-176 (decisions 91, 93): what the category benchmark is, and the privacy bands it is published under. */
+export const BENCHMARK_COPY = {
+  title: "Category benchmark",
+  how: "Compared with projects in the same category across 20+ workspaces. Percentiles are rounded to whole numbers, and sources are listed most-cited first without figures, so no single workspace can be read back out of them.",
+  emptyTitle: "No category benchmark yet",
+  emptyNoCategory: "Choose a category to compare this project with its peers.",
+  emptyTooFew: "A benchmark is published only when 20+ workspaces in the category contribute. Until then nothing is shown, rather than a zero.",
+  sources: "Top source domains, most-cited first",
+} as const;
+
+/**
+ * STORY-189 / STORY-176 (owner decisions 91, 93): what a project's business category is for and when a change shows. Category membership counts in
+ * the benchmarks only at the nightly update, and a project's membership moves at most once in 7 days.
+ */
+export const CATEGORY_COPY = {
+  purpose: "The category decides which projects yours is compared with in category benchmarks.",
+  changeTiming: "A change takes effect in the benchmarks at the next nightly update, and a project’s category moves in the benchmarks at most once in 7 days.",
+  needsConfirmation: "Needs confirmation",
+  needsConfirmationWhy: "We were not sure enough of this category to apply it. Until you confirm it, this project has no category benchmark.",
+  none: "No category yet",
+} as const;

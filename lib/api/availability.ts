@@ -1,5 +1,3 @@
-import { IS_DEMO } from "@/lib/env";
-
 /**
  * Routes the Track A screens need that nominara-api does not serve yet (NEW-A-15). In api mode a
  * wrapper behind one of these flags makes NO request and answers "not available yet": the UI says
@@ -10,8 +8,7 @@ import { IS_DEMO } from "@/lib/env";
  * client instead (tests/track-a-unserved.test.ts fails until both are gone).
  */
 export const routeServed = {
-  /** POST /v1/projects/fingerprint (in no spec: FR-ONB-04 allows it to be absent) */
-  urlFingerprint: IS_DEMO,
-} as const;
+  // Empty since STORY-195: POST /v1/projects/fingerprint is served by the typed client.
+} as const satisfies Record<string, boolean>;
 
 export const NOT_AVAILABLE_REASON = "not_available_yet";

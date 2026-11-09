@@ -53,9 +53,9 @@ The demo backend implements them; against a real API the affected panel shows it
    confirm which is right before Prompts is built.
 4. **`POST /workspaces` takes no slug and no plan.** Step 3 shows the slug (auto, editable) and
    the plan choice; the slug is not sent, and a paid plan goes through checkout.
-5. **No pre-creation fingerprint.** FR-ONB-04 wants category / verticals / CMS suggestions on URL
-   blur, before a project exists. The UI calls `POST /projects/fingerprint` (not in the spec); a
-   failure is silently non-blocking. Needs a spec entry or a different design.
+5. **Pre-creation fingerprint: resolved (STORY-195, decision 87).** `POST /v1/projects/fingerprint` is
+   served by the typed client; the UI shows its category, platform and verticals as suggestions the
+   operator accepts, and `status: "unavailable"` or an empty reading never blocks creation.
 6. **No free retry for an all-degraded first run.** Step 5 must offer a retry; the only run
    trigger is the paid deep scan. The retry button currently re-checks status.
 7. **`cadence_runs_per_cycle` reports only the full-set cadence.** FR-CRD-17 wants the real split
@@ -89,7 +89,6 @@ Routes the Track A screens use that nominara-api does not serve. In api mode eac
 |---|---|---|
 | `GET /projects/{id}/rendering-quality` | Overview, rendering card | "Per-attribute detail isn't available yet" |
 | `GET /projects/{id}/displacements` | Prompts markers, Competitors feed | Prompts: a note, no cell marked lost. Competitors: a not-available state (no Retry that cannot succeed) |
-| `POST /projects/fingerprint` (in no spec) | Onboarding URL blur | Silently skipped (FR-ONB-04) |
 
 `GET /projects/{id}/topics` and `PATCH /topics/{id}` ARE served (controller in `src/modules/prompts/topics.controller.ts`); the plan's "getTopics is unserved" was stale.
 

@@ -12,6 +12,8 @@ import { useLiveRunForProject } from "@/lib/realtime/live-runs";
 import { STEPS } from "@/components/onboarding/Frame";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { CategoryEditor } from "@/components/project/CategoryEditor";
+import { categoryLabel, useBusinessCategories } from "@/components/project/CategoryPicker";
 
 /**
  * Onboarding step 5 — First results (FR-ONB-05): live progress driven by run.progress, discovery
@@ -31,6 +33,7 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
     mutationFn: async (field: string) => unwrap(await confirmDiscovery(projectId, { [field]: { decision: "accept" } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.discovery(ws, projectId) }),
   });
+  const cats = useBusinessCategories();
   const allDegraded = run?.state === "failed" && (run.failed_engines?.length ?? 0) >= engineCount;
   const d = discovery.data;
 
@@ -66,7 +69,7 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
               {Object.entries(d.fields).map(([k, f]) => (
                 <li key={k} className="rounded-md border border-line px-3 py-2">
                   <span className="block text-2xs text-muted">{k.replace(/_/g, " ")}</span>
-                  <span className="text-fg">{String(f.value)}</span>
+                  <span className="text-fg">{k === "category" && typeof f.value === "string" ? (categoryLabel(cats.data, f.value) ?? f.value) : String(f.value)}</span>
                   <span className={`ml-1 text-2xs ${d.low_confidence_fields.includes(k) ? "text-warn" : "text-muted"}`}>
                     {Math.round(f.confidence * 100)}%{d.low_confidence_fields.includes(k) ? " · confirm" : ""}
                   </span>
@@ -74,6 +77,11 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
                     <Button size="sm" className="mt-1.5 w-full" onClick={() => confirm.mutate(k)} disabled={confirm.isPending}>
                       Confirm {k.replace(/_/g, " ")}
                     </Button>
+                  )}
+                  {k === "category" && (
+                    <div className="mt-1.5">
+                      <CategoryEditor ws={ws} projectId={projectId} current={typeof f.value === "string" ? f.value : null} lowConfidence={d.low_confidence_fields.includes(k)} showCurrent={false} />
+                    </div>
                   )}
                 </li>
               ))}

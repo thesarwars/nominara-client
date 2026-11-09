@@ -34,6 +34,16 @@ export type ProjectEngines = DataOf<paths["/v1/projects/{id}/engines"]["put"]>;
 export type ProjectEngineOverride = BodyOf<paths["/v1/projects/{id}/engines"]["put"]>["engines"][number];
 export type CreateProjectBody = BodyOf<paths["/v1/projects"]["post"]>;
 export type CreateProjectResult = DataOf<paths["/v1/projects"]["post"]>;
+/** POST /v1/projects/fingerprint (STORY-195): a pre-creation reading of the site. `status: "unavailable"` is an answer, not an error. */
+export type Fingerprint = DataOf<paths["/v1/projects/fingerprint"]["post"]>;
+/** GET /v1/business-categories (STORY-189): the fixed taxonomy the category picker lists. No tenant data. */
+export type BusinessCategories = DataOf<paths["/v1/business-categories"]["get"]>;
+export type BusinessCategory = BusinessCategories["categories"][number];
+/** GET /v1/projects/{id}/benchmark (STORY-176): category-relative values. `engines` is null, never [] and never zeros, when no aggregate is published. */
+export type ProjectBenchmark = DataOf<paths["/v1/projects/{id}/benchmark"]["get"]>;
+export type CategoryBenchmarkEngine = NonNullable<ProjectBenchmark["engines"]>[number];
+/** POST /v1/tools/schema-builder/url (STORY-083 AC5): the run is accepted (202) and read from GET /v1/tools/runs/{id}. Free. */
+export type SchemaBuilderUrlAccepted = DataOf<paths["/v1/tools/schema-builder/url"]["post"]>;
 export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
 export type GeneratePromptsBody = BodyOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
 export type GeneratePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;

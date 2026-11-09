@@ -452,7 +452,7 @@ export function contractRun(ws: DemoWorkspace, id: string) {
     credits_charged: d.credits_charged,
     duration_ms: scan?.duration_ms ?? null,
     cache_layer: "live" as const,
-    error_code: failed ? (finder ? "no_entities_named" : "engine_unavailable") : null,
+    error_code: failed ? (finder ? "no_entities_named" : d.tool_key === "schema_builder" ? "page_unreachable" : "engine_unavailable") : null,
     diff_base_run_id: null,
     diff_compare_run_id: null,
     converted_project_id: d.converted_project_id,

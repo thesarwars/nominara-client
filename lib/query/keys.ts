@@ -6,6 +6,8 @@ export const qk = {
   me: () => ["me"] as const,
   /** STORY-103 AC8: global, not workspace data (the same body for everyone); a switch resets it with the rest, harmlessly. */
   publicPlans: () => ["public-plans"] as const,
+  /** STORY-189: GET /v1/business-categories is the same body for everyone (a global read-only table), so the key carries no workspace. */
+  businessCategories: () => ["business-categories"] as const,
   workspaces: () => ["workspaces"] as const,
   ws: (ws: string) => ["ws", ws] as const,
   workspace: (ws: string) => ["ws", ws, "workspace"] as const,
@@ -45,6 +47,8 @@ export const qk = {
   verification: (ws: string, id: string) => ["ws", ws, "project", id, "verification"] as const,
   topics: (ws: string, id: string) => ["ws", ws, "project", id, "topics"] as const,
   rendering: (ws: string, id: string) => ["ws", ws, "project", id, "rendering"] as const,
+  /** STORY-176: GET /v1/projects/{id}/benchmark. Category-relative values move at the nightly update, so a changed category invalidates it. */
+  benchmark: (ws: string, id: string) => ["ws", ws, "project", id, "benchmark"] as const,
   discovery: (ws: string, id: string) => ["ws", ws, "project", id, "discovery"] as const,
   liveRuns: (ws: string) => ["ws", ws, "live-runs"] as const,
   /** STORY-031: GET /v1/engines/status. The body is global, but the key is workspace-scoped like every other, so a switch re-reads it. */
@@ -81,6 +85,8 @@ export const STALE = {
   summary: 60_000,
   session: 300_000,
   publicPlans: 300_000, // STORY-103: GET /v1/public/plans is `Cache-Control: public, max-age=300`
+  businessCategories: 3_600_000, // STORY-189: a fixed taxonomy, the same for everyone; it changes only with a release
+  benchmark: 300_000, // STORY-176: category aggregates move at the nightly update; a category change invalidates the key. A builder's choice, not a figure in ui-ux §2.
   tasks: 0, // the task list is kept current by realtime event invalidation, never by age
   wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
   engineStatus: 30_000, // STORY-031: the API's own `Cache-Control: private, max-age=30`; engine.degraded re-reads it sooner

@@ -344,6 +344,50 @@ export const toolRoutes: Route[] = [
     },
   ],
   [
+    "POST",
+    /^\/v1\/tools\/schema-builder\/url$/,
+    (ctx) => {
+      // STORY-083 AC5 (decision 82): free, asynchronous. The worker is the demo's settle-on-read; a host that names its own outcome shows every state.
+      const ws = workspaceOf(ctx)!;
+      if (!ctx.req.headers.get("idempotency-key")) return problem(400, "validation_failed", "An Idempotency-Key header is required.");
+      let url: URL;
+      try {
+        url = new URL(String((ctx.body as { url?: string }).url ?? ""));
+        if (!/^https?:$/.test(url.protocol)) throw new Error("scheme");
+      } catch {
+        return problem(400, "validation_failed", "Enter a full URL, like https://example.com.", { issues: [{ path: ["url"], message: "url must be an http(s) URL" }] });
+      }
+      if (/^(localhost|127\.|10\.|192\.168\.)/.test(url.hostname)) return problem(422, "unsafe_target", "That address cannot be checked: it points to a private or unsupported address.", { reason: "internal_address" });
+      const host = url.hostname.replace(/^www\./, "");
+      const reason = /unreachable/.test(host) ? "unreachable" : /refused/.test(host) ? "refused" : /error/.test(host) ? "http_error" : /plain/.test(host) ? "not_html" : null;
+      const checked = {
+        schema_version: 1 as const,
+        source: "url" as const,
+        state: "checked" as const,
+        mode: "check" as const,
+        entity_type: null,
+        vocab_version: "aux-rules@2026.08",
+        rules_evaluated: 8,
+        page_truncated: /truncated/.test(host),
+        findings: [
+          { consequence: CONSEQUENCE["AUX-R-012"], title: "Price missing", rule_code: "AUX-R-012", severity: "high", position: { line: 14, column: 7 }, field: "offers.price" },
+          { consequence: CONSEQUENCE["AUX-R-011"], title: "No profile links", rule_code: "AUX-R-011", severity: "medium", position: null, field: "sameAs" },
+        ],
+        findings_omitted: 0,
+      };
+      const final = (reason ? { schema_version: 1 as const, source: "url" as const, state: "unreachable" as const, reason } : checked) as unknown as ToolResult;
+      const pendingResult = { schema_version: 1 as const, source: "url" as const, state: "pending" as const } as unknown as ToolResult;
+      const d = store(ws, { tool_key: "schema_builder", title: `Schema Builder — ${host}`, status: "running", credits_charged: 0, brand: null, input_key: `schema-url|${host}` }, { engines: [], notes: ["Not tracked — a check is not scored into any project.", "One page only: the structured data of the page that was fetched."], result: pendingResult });
+      startSettling(d.tool_run_id, 1500, 0, () => {
+        const row = (state().toolRuns.get(ws.id) ?? []).find((x) => x.tool_run_id === d.tool_run_id);
+        const det = state().toolDetails.get(d.tool_run_id);
+        if (row) row.status = reason ? "failed" : "completed";
+        if (det) Object.assign(det, { status: reason ? "failed" : "completed", result: final });
+      });
+      return json({ tool_run_id: d.tool_run_id, tool_key: "schema_builder", mode: "check", source: "url", status: "running", credits_charged: 0, poll: `/v1/tools/runs/${d.tool_run_id}` }, 202);
+    },
+  ],
+  [
     "GET",
     /^\/v1\/tools\/runs$/,
     (ctx) => {

@@ -8,7 +8,7 @@ import type { CreateProjectBody, CreateProjectResult, CreateWorkspaceBody, Disco
 import type { Topics } from "@/lib/api/contract";
 import type { AccessGrant } from "@/lib/api/contract";
 import type { RenderingQuality } from "@/lib/api/contract";
-import type { Fingerprint } from "@/lib/api/pending";
+import type { Fingerprint } from "@/lib/api/contract";
 import type { Me, Persona, WorkspaceSummaryWire } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
 import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
@@ -21,6 +21,7 @@ import { hash, rng, round1 } from "./random";
 import { DEMO_EMAIL, DEMO_WORKSPACE_ID } from "./seed";
 import { DEMO_SOURCE_HEADER } from "@/lib/api/demo-served";
 import { findingsOf } from "./aux";
+import { DEMO_CATEGORIES } from "./categories";
 import { sectionRoutes } from "./routes";
 import { autoTopupOf } from "./routes/settings";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
@@ -37,14 +38,14 @@ function discoveryOf(p: NonNullable<ReturnType<typeof projectOf>>): Discovery {
     fields: done
       ? {
           brand_name: { value: p.name, confidence: 0.94, source: "Organization schema" },
-          category: { value: "b2b_software", confidence: 0.52, source: "text classification" },
+          category: p.categorySlug ? { value: p.categorySlug, confidence: 1, source: "operator" } : { value: "b2b_software", confidence: 0.52, source: "text classification" },
         }
       : {},
     competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
     prompts_generated: [],
     prompts_free_remaining: 0,
     credits_charged: 0,
-    low_confidence_fields: done ? ["category"].filter((k) => !p.confirmedFields?.includes(k)) : [],
+    low_confidence_fields: done && !p.categorySlug ? ["category"].filter((k) => !p.confirmedFields?.includes(k)) : [],
   };
 }
 
@@ -521,6 +522,8 @@ const coreRoutes: Route[] = [
       } catch {
         return problem(400, "validation_failed", "Enter a full URL, like https://example.com.", { issues: [{ path: ["root_url"], message: "Invalid url" }] });
       }
+      // STORY-189 AC2: a category outside the taxonomy is a 422 naming the field.
+      if (b.category_slug !== undefined && !DEMO_CATEGORIES.some((c) => c.slug === b.category_slug)) return problem(422, "validation_failed", "category is not one of the business categories", { issues: [{ path: ["category_slug"], message: "unknown business category" }] });
       const max = planValue(ws.plan, "projects.max");
       const current = [...s.projects.values()].filter((p) => p.workspaceId === ws.id).length;
       if (typeof max === "number" && current >= max)
@@ -539,6 +542,7 @@ const coreRoutes: Route[] = [
         rootDomain: host,
         status: "initializing",
         discoveryStatus: "running",
+        categorySlug: b.category_slug ?? null,
         discoveryDoneAt: now + 8000,
         promptsActive: Number(planValue(ws.plan, "prompts.free_at_creation") ?? 10),
         promptsCap: Number(planValue(ws.plan, "prompts.max_per_project") ?? 0),
@@ -575,14 +579,20 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
-      const names = Object.keys((ctx.body as { fields?: Record<string, unknown> }).fields ?? {});
+      const decisions = (ctx.body as { fields?: Record<string, { decision?: string; value?: unknown }> }).fields ?? {};
+      const names = Object.keys(decisions);
       // The real contract (confirm-discovery-request.schema.ts) accepts only these keys.
       const bad = names.filter((k) => !CONFIRMABLE_FIELDS.includes(k));
       if (bad.length > 0) return problem(400, "validation_failed", "Enter a field that can be confirmed.", { issues: bad.map((k) => ({ path: ["fields", k], message: "not a confirmable field" })) });
       // Only a field this project's discovery actually produced can be confirmed: a confirmable name with nothing discovered under it has no value to accept.
       const discovered = Object.keys(discoveryOf(p).fields);
-      const missing = names.filter((k) => !discovered.includes(k));
+      const missing = names.filter((k) => decisions[k]?.decision !== "override" && !discovered.includes(k));
       if (missing.length > 0) return problem(400, "validation_failed", "Confirm a field that was discovered.", { issues: missing.map((k) => ({ path: ["fields", k], message: "not discovered for this project" })) });
+      // An override carries the operator's own value; a category outside the taxonomy is a 422 naming the field (STORY-189 AC2), and refuses the whole confirmation.
+      const override = decisions.category?.decision === "override" ? decisions.category.value : undefined;
+      if (override !== undefined && !DEMO_CATEGORIES.some((c) => c.slug === override)) return problem(422, "validation_failed", "category is not one of the business categories", { issues: [{ path: ["fields", "category", "value"], message: "unknown business category" }] });
+      if (override !== undefined) p.categorySlug = override as string;
+      else if (names.includes("category")) p.categorySlug = String(discoveryOf(p).fields.category?.value ?? "") || p.categorySlug;
       p.confirmedFields = [...new Set([...(p.confirmedFields ?? []), ...names])];
       return json(discoveryOf(p));
     },
@@ -592,10 +602,14 @@ const coreRoutes: Route[] = [
     /^\/v1\/projects\/fingerprint$/,
     (ctx) => {
       const url = String((ctx.body as { root_url?: string }).root_url ?? "");
+      const base: Fingerprint = { root_url: url, status: "complete", reason: null, category: null, verticals: [], platform: null, not_derived: ["verticals"], duration_ms: 900, credits_charged: 0 };
+      // A host that names its own outcome keeps the demo able to show every state; anything else gets a stable pseudo-random reading.
+      if (/unreachable/i.test(url)) return json({ ...base, status: "unavailable", reason: "unreachable", not_derived: ["category", "verticals"] } satisfies Fingerprint);
+      if (/nothing/i.test(url)) return json(base);
       const r = rng(hash(url));
       const cats = ["crm", "payments", "help_desk", "analytics", "ecommerce_platform"];
-      const fp: Fingerprint = { category: cats[Math.floor(r() * cats.length)]!, verticals: ["b2b_saas", "smb"], cms: r() > 0.5 ? "WordPress" : null };
-      return json(fp);
+      const platforms = ["wordpress", "shopify", "webflow"] as const;
+      return json({ ...base, category: { value: cats[Math.floor(r() * cats.length)]!, confidence: 0.82 }, platform: r() > 0.5 ? { value: platforms[Math.floor(r() * platforms.length)]!, confidence: 0.9 } : null } satisfies Fingerprint);
     },
   ],
   [
