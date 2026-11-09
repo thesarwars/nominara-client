@@ -28,14 +28,17 @@ export interface DemoServedRoute {
 
 export const DEMO_SERVED_ROUTES: readonly DemoServedRoute[] = [];
 
-const compiled = DEMO_SERVED_ROUTES.map((r) => ({ method: r.method, re: new RegExp(`^${r.path.replace(/\{[^}]+\}/g, "[^/]+")}$`) }));
-
-/** True when this concrete request is on the allow-list. Method and the whole path must match. */
-export function isDemoServed(method: string, pathname: string): boolean {
-  return compiled.some((r) => r.method === method.toUpperCase() && r.re.test(pathname));
+/** The matching mechanism, over any list. The module's own exports use the reviewed list above; tests inject a fake one here so routing stays covered while the real list is empty. */
+export function createDemoRouting(routes: readonly DemoServedRoute[]) {
+  const compiled = routes.map((r) => ({ method: r.method, re: new RegExp(`^${r.path.replace(/\{[^}]+\}/g, "[^/]+")}$`) }));
+  return {
+    /** True when this concrete request is on the list. Method and the whole path must match. */
+    isDemoServed: (method: string, pathname: string): boolean => compiled.some((r) => r.method === method.toUpperCase() && r.re.test(pathname)),
+    /** True when a path TEMPLATE (as written in the list) is still listed: what a screen asks to decide its badge. */
+    isDemoListed: (method: string, template: string): boolean => routes.some((r) => r.method === method.toUpperCase() && r.path === template),
+  };
 }
 
-/** True when a path TEMPLATE (as written in DEMO_SERVED_ROUTES) is still listed: what a screen asks to decide its badge. */
-export function isDemoListed(method: string, template: string): boolean {
-  return DEMO_SERVED_ROUTES.some((r) => r.method === method.toUpperCase() && r.path === template);
-}
+const routing = createDemoRouting(DEMO_SERVED_ROUTES);
+export const isDemoServed = routing.isDemoServed;
+export const isDemoListed = routing.isDemoListed;

@@ -184,7 +184,7 @@ test("STORY-089 scenario 15: pressing Enter twice on a mutating command shows th
     if (r.method() === "POST" && r.headers()["next-action"]) posts.push(r.postData() ?? "");
   });
   await page.keyboard.press("Control+k");
-  await page.keyboard.type("scan hubspot");
+  await page.keyboard.type("run deep scan on hubspot");
   await expect(page.getByRole("option", { name: /Run deep scan now — HubSpot CRM/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByText(/Confirm: Run deep scan now — HubSpot CRM/)).toBeVisible();
