@@ -37,7 +37,7 @@ export function CategoryEditor({ ws, projectId, current, lowConfidence = false, 
     },
   });
   const reasonKey = `category-perm-${projectId}`;
-  const confirming = !!current && picked === current;
+  const confirming = lowConfidence && !!current && picked === current;
   const name = categoryLabel(categories.data, current);
 
   return (
