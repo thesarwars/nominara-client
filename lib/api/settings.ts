@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeAdmin, AgencyThemeBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeAdmin, AgencyThemeBody, ThemeAssetUploaded, ThemeAssetUploadBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain, GscConnection } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -136,6 +136,11 @@ export async function disconnectGsc(): Promise<ApiResult<null>> {
 
 export async function saveTheme(body: AgencyThemeBody): Promise<ApiResult<AgencyThemeAdmin>> {
   return settle((await client()).PUT("/v1/agency/theme", { body }));
+}
+
+/** STORY-097: POST /v1/themes/{id}/assets. The file travels as base64 in JSON; the API checks the bytes and answers with the served path. */
+export async function uploadThemeAsset(themeId: string, body: ThemeAssetUploadBody): Promise<ApiResult<ThemeAssetUploaded>> {
+  return settle((await client()).POST("/v1/themes/{id}/assets", { ...params({ id: themeId }), body }));
 }
 
 export async function listDomains(): Promise<ApiResult<CustomDomain[]>> {

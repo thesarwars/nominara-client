@@ -57,7 +57,7 @@ export function PortalKpis({ visibility, withheld = "not_shared", delta, sentime
       <div className={card} style={border}>
         <p className="text-2xs tracking-wide uppercase opacity-60">Visibility</p>
         <p className="tnum text-figure font-semibold" style={{ color: "var(--pt-primary)" }}>
-          {visibility.engines ? <BlendedInline score={visibility.score} engines={visibility.engines} /> : visibility.score === null ? DASH : <span className="text-xs font-normal opacity-70" data-blend-withheld={withheld}>{BLEND_WITHHELD_COPY[withheld]}</span>}
+          {visibility.engines ? <BlendedInline score={visibility.score} engines={visibility.engines} /> : visibility.score === null ? DASH : <span className="text-xs font-normal" style={{ color: "var(--pt-fg)" }} data-blend-withheld={withheld}>{BLEND_WITHHELD_COPY[withheld]}</span>}
           {delta !== null && visibility.engines && (
             <span className="ml-2 text-ui font-medium">
               {delta > 0 ? "▲ +" : delta < 0 ? "▼ −" : "▬ "}

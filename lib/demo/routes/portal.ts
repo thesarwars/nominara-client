@@ -5,7 +5,7 @@
  */
 import { json, problem, type Ctx, type Route } from "../http";
 import { growthMap, scorecards } from "../data";
-import { footerFor, themesOf, tokensOf, type WsExt } from "../reports";
+import { demoLogoData, footerFor, themesOf, tokensOf, type WsExt } from "../reports";
 import { hash } from "../random";
 import { sourceIndex } from "../sources";
 import { state } from "../state";
@@ -49,6 +49,15 @@ function portal(ctx: Ctx) {
   return { ws, t };
 }
 
+/** Seals a portal session for a token that has cleared its gate: counts the view and sets the scoped cookie. */
+function open(hit: { ws: WsExt; t: NonNullable<ReturnType<typeof tokenFor>>["t"] }) {
+  const sid = crypto.randomUUID();
+  store().sessions.set(sid, { tokenId: hit.t.id, wsId: hit.ws.id, until: Date.now() + TTL });
+  hit.t.view_count += 1;
+  hit.t.last_viewed_at = new Date().toISOString();
+  return json({ expires_at: new Date(Date.now() + TTL).toISOString() }, 200, { "set-cookie": `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL / 1000}` });
+}
+
 export const portalRoutes: Route[] = [
   [
     "POST",
@@ -70,14 +79,43 @@ export const portalRoutes: Route[] = [
       if (hit.t.allowed_email_domains.length) {
         const domain = b.email?.split("@")[1]?.toLowerCase();
         if (!domain) return problem(400, "validation_failed", "An email address is required for this link.", { issues: [{ path: ["email"], message: "required for this link" }] });
+        // Owner decision 71 (b): an allowed address is answered 202 and no cookie; the cookie comes from /portal/session/verify.
         if (!hit.t.allowed_email_domains.includes(domain)) return refused();
+        store().locks.delete(hit.t.id);
+        return json({ code_sent: true }, 202);
       }
       store().locks.delete(hit.t.id);
-      const sid = crypto.randomUUID();
-      store().sessions.set(sid, { tokenId: hit.t.id, wsId: hit.ws.id, until: Date.now() + TTL });
-      hit.t.view_count += 1;
-      hit.t.last_viewed_at = new Date().toISOString();
-      return json({ expires_at: new Date(Date.now() + TTL).toISOString() }, 200, { "set-cookie": `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TTL / 1000}` });
+      return open(hit);
+    },
+    { auth: false },
+  ],
+  [
+    "POST",
+    /^\/v1\/portal\/session\/verify$/,
+    (ctx) => {
+      const b = ctx.body as { secret?: string; password?: string; email?: string; code?: string };
+      const hit = b.secret ? tokenFor(b.secret) : null;
+      const domain = b.email?.split("@")[1]?.toLowerCase();
+      if (!hit || !domain || !hit.t.allowed_email_domains.includes(domain)) return problem(401, "unauthenticated", "The link or code is not valid.");
+      if (!usable(hit.t, true)) return gone();
+      if (hit.t.password_required && b.password !== hit.t.password) return problem(401, "unauthenticated", "The link or code is not valid.");
+      // DEMO ONLY: no mail is sent; the one code that verifies is 123456.
+      if (b.code !== "123456") return problem(401, "unauthenticated", "The link or code is not valid.");
+      return open(hit);
+    },
+    { auth: false },
+  ],
+  [
+    "POST",
+    /^\/v1\/portal\/telemetry$/,
+    (ctx) => {
+      // Decision 71(c): the beat names only a tab; the view is the cookie's. Demo has no view table, so the beat is accepted and not stored.
+      const p = portal(ctx);
+      if (!p) return problem(401, "unauthenticated", "Open the link and enter the password.");
+      if (p === "gone") return gone();
+      const tab = (ctx.body as { tab?: string } | null)?.tab;
+      if (!tab || !p.t.scope_tabs.includes(tab as never)) return problem(403, "project_out_of_scope", "Not shared.");
+      return json({ recorded: true });
     },
     { auth: false },
   ],
@@ -90,7 +128,9 @@ export const portalRoutes: Route[] = [
       if (p === "gone") return gone();
       const { ws, t } = p;
       const tf = t.timeframe_lock ?? ctx.url.searchParams.get("timeframe") ?? "90d";
-      const theme = themesOf(ws).find((x) => x.theme_id === t.theme_id) ?? themesOf(ws)[0]!;
+      const base = themesOf(ws).find((x) => x.theme_id === t.theme_id) ?? themesOf(ws)[0]!;
+      // Decision 71(a): the portal is served the logo enveloped as a data: URL; the admin theme only carries the authenticated path.
+      const theme = base.logo_url ? { ...base, logo_url: demoLogoData.get(`${ws.id}:${base.theme_id}`) ?? null } : base;
       const projects = t.scope_project_ids.map((id) => state().projects.get(id)).filter((x): x is NonNullable<typeof x> => !!x && x.workspaceId === ws.id);
       return json({
         agency: ws.name,

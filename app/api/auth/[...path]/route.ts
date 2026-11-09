@@ -6,12 +6,15 @@
  *
  *   /api/auth/<rest>          → /v1/auth/<rest>
  *   /api/auth/switch/<id>     → /v1/workspaces/<id>/switch   (a token is never valid for two tenants)
- *   /api/auth/portal-session  → /v1/portal/session           (the client portal's scoped cookie)
+ *   /api/auth/portal-session  → /v1/portal/session           (the client portal's scoped cookie); a body carrying `code` is the
+ *                               emailed-code step and goes to /v1/portal/session/verify
+ *   /api/auth/portal-telemetry → /v1/portal/telemetry         (the portal's tab-view beat, STORY-099)
  *   /api/auth/me/passkeys/{options,verify} → /v1/me/passkeys/{options,verify}  (add a passkey, signed in)
  */
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, REFRESH_COOKIE, expiredCookie, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 import { FORWARDED_FOR_HEADER, relayForwardedFor, relayableChain } from "@/lib/api/forwarded-for";
+import { isCodeStep } from "@/lib/api/portal-relay";
 import { DATA_SOURCE, forwardedHeaders, upstream, upstreamUrl } from "@/lib/api/transport";
 
 const CSRF_COOKIE = "__Host-nominara-csrf";
@@ -24,12 +27,14 @@ const needsSession = (target: string) => target === "/v1/auth/logout" || /^\/v1\
 
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const { path } = await ctx.params;
-  const target =
+  let target =
     path[0] === "switch" && path[1]
       ? `/v1/workspaces/${encodeURIComponent(path[1])}/switch`
       : path[0] === "portal-session" && path.length === 1
         ? "/v1/portal/session"
-        : path[0] === "me" && path[1] === "passkeys" && (path[2] === "options" || path[2] === "verify") && path.length === 3
+        : path[0] === "portal-telemetry" && path.length === 1
+          ? "/v1/portal/telemetry"
+          : path[0] === "me" && path[1] === "passkeys" && (path[2] === "options" || path[2] === "verify") && path.length === 3
           ? `/v1/me/passkeys/${path[2]}`
           : `/v1/auth/${path.map(encodeURIComponent).join("/")}`;
   const search = new URL(req.url).search;
@@ -37,6 +42,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
   const type = req.headers.get("content-type");
   if (type) headers.set("content-type", type);
   const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.text();
+  if (target === "/v1/portal/session" && isCodeStep(body)) target = "/v1/portal/session/verify";
 
   const url = upstreamUrl(`${target}${search}`);
   // Refresh is single-flight: a rotated-away token replayed by a second caller would revoke the session.

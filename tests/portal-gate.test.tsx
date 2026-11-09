@@ -6,7 +6,7 @@ import { Portal } from "@/components/portal/Portal";
 import { demoFetch } from "@/lib/demo/backend";
 import { DEMO_EMAIL } from "@/lib/demo/seed";
 
-vi.mock("@/lib/api/portal", () => ({ getPortalOverview: vi.fn(), getPortalGrowthMap: vi.fn(), getPortalMatrix: vi.fn(), getPortalSources: vi.fn(), getPortalTasks: vi.fn() }));
+vi.mock("@/lib/api/portal", () => ({ getPortalOverview: vi.fn(), getPortalGrowthMap: vi.fn(), getPortalMatrix: vi.fn(), getPortalTasks: vi.fn() }));
 import * as portalApi from "@/lib/api/portal";
 
 const p = vi.mocked(portalApi);

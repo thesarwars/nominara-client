@@ -4,7 +4,7 @@ import type { CustomDomain, GscConnection } from "@/lib/api/pending";
 import { json, jsonPage, problem, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
-import { themesOf, type WsExt } from "../reports";
+import { demoLogoData, themesOf, type WsExt } from "../reports";
 import { promptsOf, uuidFrom } from "../prompts";
 import { state, type DemoWorkspace } from "../state";
 import { accessOf } from "@/lib/permissions/can";
@@ -846,11 +846,33 @@ export const settingsRoutes: Route[] = [
       for (const k of ["color_primary", "color_accent", "color_bg", "color_fg"] as const) if (b[k] !== undefined && !hex.test(b[k]!)) return problem(400, "validation_failed", `${k} must be a 6-digit hex colour.`);
       const ratio = contrast(b.color_fg ?? t.color_fg ?? "#0f172a", b.color_bg ?? t.color_bg ?? "#ffffff");
       const pRatio = contrast(b.color_primary ?? t.color_primary ?? "#0f766e", b.color_bg ?? t.color_bg ?? "#ffffff");
-      if (ratio < 4.5 || pRatio < 3) return problem(422, "validation_failed", `This palette fails WCAG AA — ${ratio < 4.5 ? `text on background is ${ratio.toFixed(2)}:1 (needs 4.5:1)` : `the primary colour on background is ${pRatio.toFixed(2)}:1 (needs 3:1)`}.`, { measured: Math.min(ratio, pRatio), suggestion: ratio < 4.5 ? "#0f172a" : "#0f766e" });
+      // The API's shape (STORY-097): 400 validation_failed, details name the token, the measured ratio, the threshold and a passing hex.
+      if (ratio < 4.5) return problem(400, "validation_failed", `Text on background is ${ratio.toFixed(2)}:1; it needs 4.5:1.`, { issues: [{ path: ["color_fg"], message: "below 4.5:1" }], token: "color_fg_on_bg", measured_ratio: ratio, threshold: 4.5, suggestion: "#0f172a" });
+      if (pRatio < 3) return problem(400, "validation_failed", `The primary colour on background is ${pRatio.toFixed(2)}:1; it needs 3:1.`, { issues: [{ path: ["color_primary"], message: "below 3:1" }], token: "color_primary_on_bg", measured_ratio: pRatio, threshold: 3, suggestion: "#0f766e" });
       if (b.hide_nominara_brand && planValue(ws.plan, "whitelabel.remove_branding") !== true) return problem(403, "feature_not_in_plan", "Removing Nominara branding is not in your plan.", { key: "whitelabel.remove_branding", min_plan: "business" });
       Object.assign(t, { ...b, theme_id: t.theme_id, name: b.name?.trim() || t.name });
       audit(ws, ctx, "theme.updated", t.name, "workspace");
       return json(t);
+    },
+  ],
+  [
+    "POST",
+    /^\/v1\/themes\/([^/]+)\/assets$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const t = themesOf(ws).find((x) => x.theme_id === m[1]);
+      if (!t) return problem(404, "not_found", "Theme not found.");
+      const b = ctx.body as { slot: string; content_type: string; data_base64: string };
+      const bytes = Math.floor((b.data_base64.length * 3) / 4);
+      if (b.slot !== "favicon" && bytes > 256 * 1024) return problem(400, "validation_failed", "The upload was refused.", { issues: [], refused: [{ construct: "size", message: `the file is ${bytes} bytes; the limit for ${b.slot} is ${256 * 1024} bytes` }] });
+      // As the API does: the admin theme names the asset by its authenticated path, never by bytes. The demo has no object store, so
+      // the bytes are kept aside and only the portal overview projection turns them into the enveloped data: URL.
+      if (b.slot === "logo_light") {
+        t.logo_url = `/v1/themes/${t.theme_id}/assets/logo_light`;
+        demoLogoData.set(`${ws.id}:${t.theme_id}`, `data:${b.content_type};base64,${b.data_base64}`);
+      }
+      audit(ws, ctx, "theme.updated", t.name, "workspace");
+      return json({ theme_id: t.theme_id, slot: b.slot, url: `/v1/themes/${t.theme_id}/assets/${b.slot}`, content_type: b.content_type, width: 1, height: 1, bytes }, 201);
     },
   ],
   [

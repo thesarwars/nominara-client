@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import type { PortalTab } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalSources, getPortalTasks } from "@/lib/api/portal";
+import { getPortalGrowthMap, getPortalMatrix, getPortalOverview, getPortalTasks } from "@/lib/api/portal";
 import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtPct, fmtScore } from "@/lib/format";
 import { DataSourceTag } from "@/components/metrics";
@@ -13,50 +13,111 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { portalLogoSrc } from "@/lib/theme/assets";
 import { PortalFrame, PortalKpis } from "./PortalFrame";
+import { PortalPanel } from "./PortalPanel";
+import { usePortalBeats } from "./usePortalBeats";
 
-const TAB_LABEL: Record<PortalTab, string> = { overview: "Overview", growth_map: "Growth", matrix: "By engine", sources: "Sources", tasks: "Work done" };
+const TAB_LABEL: Record<Exclude<PortalTab, "sources">, string> = { overview: "Overview", growth_map: "Growth", matrix: "By engine", tasks: "Work done" };
+/**
+ * Owner decision 76: the Sources tab is hidden because the API has no /v1/portal/sources. A link whose
+ * token still lists "sources" simply does not show it. Follow-up: the tab returns with a scoped
+ * GET /v1/portal/sources.
+ */
+type ShownTab = Exclude<PortalTab, "sources">;
+const shown = (t: PortalTab): t is ShownTab => t !== "sources";
 
 /**
  * The client portal (page-inventory §16). Nothing renders before the password gate: the page HTML
  * carries no data, and every read after it is scoped by the token's own row (FR-POR-01/04).
  */
 export function Portal({ secret }: { secret: string }) {
-  const [state, setState] = useState<"gate" | "open" | "gone">("gate");
+  const [state, setState] = useState<"gate" | "code" | "open" | "gone">("gate");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [needEmail, setNeedEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const gone = useCallback(() => setState("gone"), []);
-  const submit = async () => {
+  // One path for both steps. The request step (POST /portal/session) answers 200 with the cookie, or 202 `{code_sent}` for a link with allowed
+  // email domains; the code step (the same path with `code`, which the route forwards to POST /portal/session/verify) answers 200 with the cookie. The refusals are the API's (api-specification §2).
+  const send = async (url: string, payload: Record<string, string>, onOk: (status: number) => void) => {
     setBusy(true);
     setError(null);
-    const res = await fetch("/api/auth/portal-session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret, password, ...(email ? { email } : {}) }) });
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
     setBusy(false);
-    if (res.ok) return setState("open");
+    if (res.ok) return onOk(res.status);
     const body = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string; details?: { issues?: { path?: (string | number)[] }[]; retry_after_ms?: number } } } | null;
     const e = body?.error;
-    // The refusals are the API's (api-specification §2): a revoked or expired link is 401 token_revoked and
-    // gets the neutral page; a wrong password, an unknown link and a refused domain are one message.
+    // A revoked or expired link is 401 token_revoked and gets the neutral page; a wrong password, an unknown link and a refused domain are one message.
     if (e?.code === "token_revoked") return setState("gone");
     if (e?.code === "validation_failed" && e.details?.issues?.some((i) => i.path?.[0] === "email")) {
       setNeedEmail(true);
       return setError("Enter the work email this link was shared with.");
     }
     if (e?.code === "rate_limited") {
-      const minutes = Math.max(1, Math.ceil((e.details?.retry_after_ms ?? 0) / 60_000));
-      return setError(`Too many attempts. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+      const wait = waitText(e.details?.retry_after_ms ?? 0);
+      // Keyed on the API's wording ("too many codes requested; try again later", portal-session.service.ts); tests/story-098 pins that exact message.
+      return setError("code" in payload ? `Too many attempts. Try again in ${wait}.` : /codes/i.test(e.message ?? "") ? `Too many codes have been requested for this link. Try again in ${wait}.` : `Too many attempts. Try again in ${wait}.`);
     }
     if (res.status >= 500) return setError("The report is temporarily unavailable. Try again in a moment.");
     setError(e?.message ?? "Something went wrong. Try again.");
   };
+  const submit = () =>
+    send("/api/auth/portal-session", { secret, password, ...(email ? { email } : {}) }, (status) => {
+      if (status === 202) {
+        setCode("");
+        return setState("code");
+      }
+      setState("open");
+    });
+  const verify = () => send("/api/auth/portal-session", { secret, ...(password ? { password } : {}), email, code: code.trim() }, () => setState("open"));
 
   if (state === "gone")
     return (
       <div className="grid min-h-screen place-items-center bg-canvas px-6">
         <p className="text-title text-fg-2">This link has expired.</p>
+      </div>
+    );
+  if (state === "code")
+    return (
+      <div className="grid min-h-screen place-items-center bg-canvas px-6">
+        <form
+          className="w-full max-w-sm space-y-3 rounded-lg border border-line bg-surface p-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void verify();
+          }}
+        >
+          <h1 className="text-heading font-semibold text-fg">Check your email</h1>
+          <p className="text-ui text-muted">
+            If <span className="font-medium text-fg-2">{email}</span> is allowed to view this report, we have sent it a 6-digit code. It is valid for 10 minutes.
+          </p>
+          <label className="block text-ui">
+            <span className="mb-1 block text-fg-2">Code</span>
+            <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required className="h-9 w-full rounded-md border border-line px-3 tnum tracking-widest focus:border-primary focus:outline-none" />
+          </label>
+          {error && (
+            <p role="alert" className="text-ui text-critical">
+              {error}
+            </p>
+          )}
+          <Button type="submit" variant="primary" className="w-full" disabled={busy || code.trim().length < 6}>
+            Verify code
+          </Button>
+          <button
+            type="button"
+            className="text-ui text-muted underline"
+            onClick={() => {
+              setError(null);
+              setState("gate");
+            }}
+          >
+            Use a different address
+          </button>
+        </form>
       </div>
     );
   if (state === "gate")
@@ -95,11 +156,19 @@ export function Portal({ secret }: { secret: string }) {
   return <PortalView onGone={gone} onGate={() => setState("gate")} />;
 }
 
+/** "15 minutes", "5 hours": the wait a rate-limit answer carries, in plain words (a daily cap runs to hours). */
+function waitText(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  const hours = Math.ceil(minutes / 60);
+  return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
+
 function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void }) {
   const [tf, setTf] = useState<string | undefined>(undefined);
   const ov = useQuery({ queryKey: ["portal", "overview", tf], queryFn: async () => unwrap(await getPortalOverview(tf)), retry: false });
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [tab, setTab] = useState<PortalTab>("overview");
+  const [tab, setTab] = useState<ShownTab>("overview");
   // Revoked while open: the neutral page. An expired portal session: back to the gate. Anything else
   // (an outage) is an error with Retry — it is not evidence the link is dead.
   const code = ov.error instanceof ApiError ? ov.error.problem.code : null;
@@ -108,19 +177,24 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
     else if (code === "unauthenticated") onGate();
   }, [code, onGone, onGate]);
   if (ov.isError) return code === "token_revoked" || code === "unauthenticated" ? null : <ErrorState message="The report couldn't be loaded. It may be a short outage." onRetry={() => void ov.refetch()} />;
-  if (!ov.data) return <Skeleton className="m-6 h-96" />;
+  if (!ov.data)
+    return (
+      <div role="status" aria-busy="true" aria-label="Loading the report" className="m-6">
+        <Skeleton className="h-96" />
+      </div>
+    );
   const o = ov.data;
   const p = o.projects.find((x) => x.id === projectId) ?? o.projects[0];
   if (!p) return null;
-  const tabs = o.tabs;
+  const tabs = o.tabs.filter(shown);
   const active = tabs.includes(tab) ? tab : tabs[0]!;
   const tz = "UTC";
   return (
-    <PortalFrame theme={o.theme} agency={o.agency} title={`${p.name} — AI visibility`} subtitle={`Prepared by ${o.agency} · last ${o.timeframe}`} footer={p.footer} tz={tz}>
+    <PortalFrame theme={{ ...o.theme, logo_url: portalLogoSrc(o.theme.logo_url) }} agency={o.agency} title={`${p.name} — AI visibility`} subtitle={`Prepared by ${o.agency} · last ${o.timeframe}`} footer={p.footer} tz={tz}>
       <div className="flex flex-wrap items-center gap-2">
         {o.projects.length > 1 &&
           o.projects.map((x) => (
-            <button key={x.id} type="button" onClick={() => setProjectId(x.id)} className={cx("h-8 rounded-md px-3 text-ui", x.id === p.id ? "font-semibold" : "opacity-70")} style={x.id === p.id ? { background: "color-mix(in oklab, var(--pt-primary) 14%, transparent)" } : undefined}>
+            <button key={x.id} type="button" aria-pressed={x.id === p.id} onClick={() => setProjectId(x.id)} className={cx("h-8 rounded-md px-3 text-ui", x.id === p.id ? "font-semibold" : "opacity-70")} style={x.id === p.id ? { background: "color-mix(in oklab, var(--pt-primary) 14%, transparent)" } : undefined}>
               {x.name}
             </button>
           ))}
@@ -139,7 +213,8 @@ function PortalView({ onGone, onGate }: { onGone: () => void; onGate: () => void
           </button>
         ))}
       </nav>
-      <TabBody tab={active} projectId={p.id} timeframe={tf ?? o.timeframe} hideCompetitors={o.hide_competitors} />
+      <TabBeats tab={active} />
+      <TabBody tab={active} projectId={p.id} timeframe={tf ?? o.timeframe} hideCompetitors={o.hide_competitors} onGone={onGone} onGate={onGate} />
     </PortalFrame>
   );
 }
@@ -156,104 +231,121 @@ function KpiRow({ projectId, timeframe, shared, visibility, delta, sentiment, ci
   return <PortalKpis visibility={{ score: visibility, engines: first ? [first, ...rest] : null }} withheld={withheld} delta={delta} sentiment={sentiment} citations={citations} timeframe={label} />;
 }
 
-function TabBody({ tab, projectId, timeframe, hideCompetitors }: { tab: PortalTab; projectId: string; timeframe: string; hideCompetitors: boolean }) {
-  const gm = useQuery({ queryKey: ["portal", "gm", projectId, timeframe], queryFn: async () => unwrap(await getPortalGrowthMap(projectId, timeframe)), enabled: tab === "growth_map" || tab === "overview" });
-  const tasks = useQuery({ queryKey: ["portal", "tasks", projectId], queryFn: async () => unwrap(await getPortalTasks(projectId)), enabled: tab === "tasks" });
-  const sources = useQuery({ queryKey: ["portal", "sources", projectId, timeframe], queryFn: async () => unwrap(await getPortalSources(projectId, timeframe)), enabled: tab === "sources" });
-  const matrix = useQuery({ queryKey: ["portal", "matrix", projectId, timeframe], queryFn: async () => unwrap(await getPortalMatrix(projectId, timeframe)), enabled: tab === "matrix" });
-  const sub = "rounded-lg border p-4 text-ui";
-  const border = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
-  if (tab === "overview" || tab === "growth_map") {
-    if (!gm.data) return <Skeleton className="h-40 w-full" />;
-    const brand = gm.data.series.find((s) => s.entity_type === "brand");
-    return (
-      <div className={sub} style={border}>
-        <p className="mb-2 font-semibold">Visibility over time</p>
-        {brand && <Sparkline values={brand.points.map((x) => x.visibility_score)} label="Visibility Score" />}
-        {tab === "growth_map" && (
-          <ul className="mt-3 space-y-1">
-            {gm.data.series
-              .filter((s) => s.entity_type === "competitor")
-              .map((s) => (
-                <li key={s.series_id} className="flex justify-between opacity-80">
-                  <span>{s.label}</span>
-                  <span className="tnum">{fmtScore(s.points.at(-1)?.visibility_score ?? null)}</span>
+/** Reports the tab being read (decision 71(c)). Mounted only inside the opened report, so nothing is sent before the gate. */
+function TabBeats({ tab }: { tab: ShownTab }) {
+  usePortalBeats(tab);
+  return null;
+}
+
+const SUB = "rounded-lg border p-4 text-ui";
+const BORDER = { borderColor: "color-mix(in oklab, var(--pt-fg) 12%, transparent)" };
+type Panel = { projectId: string; timeframe: string; onGone: () => void; onGate: () => void };
+
+function TabBody({ tab, projectId, timeframe, hideCompetitors, onGone, onGate }: { tab: ShownTab; projectId: string; timeframe: string; hideCompetitors: boolean; onGone: () => void; onGate: () => void }) {
+  const panel = { projectId, timeframe, onGone, onGate };
+  if (tab === "overview" || tab === "growth_map") return <TrendTab {...panel} competitors={tab === "growth_map"} hideCompetitors={hideCompetitors} />;
+  if (tab === "tasks") return <TasksTab {...panel} />;
+  return <MatrixTab {...panel} />;
+}
+
+function TrendTab({ projectId, timeframe, competitors, hideCompetitors, onGone, onGate }: Panel & { competitors: boolean; hideCompetitors: boolean }) {
+  const gm = useQuery({ queryKey: ["portal", "gm", projectId, timeframe], queryFn: async () => unwrap(await getPortalGrowthMap(projectId, timeframe)) });
+  return (
+    <PortalPanel
+      query={gm}
+      onGone={onGone}
+      onGate={onGate}
+      isEmpty={(d) => !d.series.some((s) => s.points.some((x) => x.visibility_score !== null)) && d.milestones.length === 0}
+      emptyTitle="No measurements in this period yet"
+      emptyBody="Visibility is measured on a schedule; the first results will appear here once a run has completed."
+    >
+      {(d) => {
+        const brand = d.series.find((s) => s.entity_type === "brand");
+        return (
+          <div className={SUB} style={BORDER}>
+            <p className="mb-2 font-semibold">Visibility over time</p>
+            {brand && <Sparkline values={brand.points.map((x) => x.visibility_score)} label="Visibility Score" />}
+            {competitors && (
+              <ul className="mt-3 space-y-1">
+                {d.series
+                  .filter((s) => s.entity_type === "competitor")
+                  .map((s) => (
+                    <li key={s.series_id} className="flex justify-between opacity-80">
+                      <span>{s.label}</span>
+                      <span className="tnum">{fmtScore(s.points.at(-1)?.visibility_score ?? null)}</span>
+                    </li>
+                  ))}
+              </ul>
+            )}
+            <ul className="mt-3 space-y-1">
+              {d.milestones.map((m) => (
+                <li key={m.milestone_id} className="flex gap-2">
+                  <span className="tnum w-20 shrink-0 opacity-60">{fmtDate(m.occurred_at)}</span>
+                  <span>{m.title}</span>
                 </li>
               ))}
-          </ul>
-        )}
-        <ul className="mt-3 space-y-1">
-          {gm.data.milestones.map((m) => (
-            <li key={m.milestone_id} className="flex gap-2">
-              <span className="tnum w-20 shrink-0 opacity-60">{fmtDate(m.occurred_at)}</span>
-              <span>{m.title}</span>
-            </li>
-          ))}
-        </ul>
-        {hideCompetitors && <p className="mt-2 text-2xs opacity-60">Competitor names are hidden in this view.</p>}
-      </div>
-    );
-  }
-  if (tab === "tasks")
-    return tasks.data ? (
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className={sub} style={border}>
-          <p className="mb-2 font-semibold">Completed this period ({tasks.data.completed.length})</p>
-          <ul className="space-y-1">
-            {tasks.data.completed.map((t) => (
-              <li key={t.title}>
-                {t.title}
-                {t.measured && <span className="block text-xs/inherit opacity-70">{t.measured.delta > 0 ? "+" : ""}{t.measured.delta} visibility over {t.measured.window_days} days · {t.measured.caveat}</span>}
-              </li>
-            ))}
-          </ul>
+            </ul>
+            {hideCompetitors && <p className="mt-2 text-2xs opacity-60">Competitor names are hidden in this view.</p>}
+          </div>
+        );
+      }}
+    </PortalPanel>
+  );
+}
+
+function TasksTab({ projectId, onGone, onGate }: Panel) {
+  const tasks = useQuery({ queryKey: ["portal", "tasks", projectId], queryFn: async () => unwrap(await getPortalTasks(projectId)) });
+  return (
+    <PortalPanel query={tasks} onGone={onGone} onGate={onGate} isEmpty={(d) => d.completed.length === 0 && d.open.length === 0} emptyTitle="No work recorded for this period yet" emptyBody="Completed work and open priorities will be listed here as they are recorded.">
+      {(d) => (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className={SUB} style={BORDER}>
+            <p className="mb-2 font-semibold">Completed this period ({d.completed.length})</p>
+            <ul className="space-y-1">
+              {d.completed.map((t) => (
+                <li key={t.title}>
+                  {t.title}
+                  {t.measured && <span className="block text-xs/inherit opacity-70">{t.measured.delta > 0 ? "+" : ""}{t.measured.delta} visibility over {t.measured.window_days} days · {t.measured.caveat}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className={SUB} style={BORDER}>
+            <p className="mb-2 font-semibold">Open priorities ({d.open.length})</p>
+            <ul className="space-y-1">
+              {d.open.map((t) => (
+                <li key={t.title}>{t.title}</li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <div className={sub} style={border}>
-          <p className="mb-2 font-semibold">Open priorities ({tasks.data.open.length})</p>
-          <ul className="space-y-1">
-            {tasks.data.open.map((t) => (
-              <li key={t.title}>{t.title}</li>
-            ))}
-          </ul>
+      )}
+    </PortalPanel>
+  );
+}
+
+function MatrixTab({ projectId, timeframe, onGone, onGate }: Panel) {
+  const matrix = useQuery({ queryKey: ["portal", "matrix", projectId, timeframe], queryFn: async () => unwrap(await getPortalMatrix(projectId, timeframe)) });
+  return (
+    <PortalPanel query={matrix} onGone={onGone} onGate={onGate} isEmpty={(d) => d.engines.length === 0} emptyTitle="No engine results for this period yet" emptyBody="Each engine's result will appear here once it has been measured.">
+      {(d) => (
+        <div className={SUB} style={BORDER}>
+          <table className="w-full">
+            <caption className="sr-only">Visibility by engine</caption>
+            <tbody className="tnum">
+              {d.engines.map((e) => (
+                <tr key={e.engine_key}>
+                  <th scope="row" className="py-1 text-left font-normal">
+                    {engineLabel(e.engine_key)} <DataSourceTag source={e.data_source} />
+                  </th>
+                  <td className="py-1 text-right font-semibold">{fmtScore(e.visibility_score)}</td>
+                  <td className="py-1 text-right opacity-70">presence {fmtPct(e.presence_rate)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
-    ) : (
-      <Skeleton className="h-40 w-full" />
-    );
-  if (tab === "sources")
-    return sources.data ? (
-      <div className={sub} style={border}>
-        <ul className="space-y-1">
-          {sources.data.domains.slice(0, 10).map((d) => (
-            <li key={d.domain} className="tnum flex justify-between">
-              <span>{d.domain}</span>
-              <span className="opacity-70">
-                {fmtPct(d.influence, 1)} · {d.brand_present === null ? "n/a" : d.brand_present ? "present" : "absent"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    ) : (
-      <Skeleton className="h-40 w-full" />
-    );
-  return matrix.data ? (
-    <div className={sub} style={border}>
-      <table className="w-full">
-        <tbody className="tnum">
-          {matrix.data.engines.map((e) => (
-            <tr key={e.engine_key}>
-              <td className="py-1">
-                {engineLabel(e.engine_key)} <DataSourceTag source={e.data_source} />
-              </td>
-              <td className="py-1 text-right font-semibold">{fmtScore(e.visibility_score)}</td>
-              <td className="py-1 text-right opacity-70">presence {fmtPct(e.presence_rate)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  ) : (
-    <Skeleton className="h-40 w-full" />
+      )}
+    </PortalPanel>
   );
 }

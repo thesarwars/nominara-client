@@ -1,14 +1,7 @@
 /**
- * The portal build's only route handler: mints the scoped portal cookie (integrations-and-sharing §3).
+ * The portal build's cookie-mint handler: mints the scoped portal cookie (and, for the emailed-code step, verifies the code) (integrations-and-sharing §3).
  * In the app build the auth proxy (`app/api/auth/[...path]`) serves the same path.
  */
-import { forwardedHeaders, upstream, upstreamUrl } from "@/lib/api/transport";
+import { isCodeStep, relayPortalPost } from "@/lib/api/portal-relay";
 
-export async function POST(req: Request) {
-  const headers = new Headers(await forwardedHeaders());
-  headers.set("content-type", "application/json");
-  const res = await upstream(new Request(upstreamUrl("/v1/portal/session"), { method: "POST", headers, body: await req.text() }));
-  const out = new Headers({ "content-type": res.headers.get("content-type") ?? "application/json", "cache-control": "private, no-store" });
-  for (const c of res.headers.getSetCookie()) out.append("set-cookie", c);
-  return new Response(await res.text(), { status: res.status, headers: out });
-}
+export const POST = (req: Request) => relayPortalPost(req, (body) => (isCodeStep(body) ? "/v1/portal/session/verify" : "/v1/portal/session"));
