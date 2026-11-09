@@ -73,3 +73,26 @@ test("STORY-097 s9/s11: a wrong-size logo or a non-square favicon is refused bef
   // The visible control is a styled button, not the browser's own file input.
   await expect(page.getByLabel("Logo file", { exact: true })).toHaveClass(/sr-only/);
 });
+
+test("STORY-097 s3/s12/s13: pending custom CSS restyles the real portal tree in the preview; a save reports what was dropped; a refused save names each construct", async ({ page }) => {
+  await signInDemo(page);
+  await page.goto("/settings/whitelabel");
+  const css = page.getByRole("textbox", { name: "Custom CSS", exact: true });
+  await css.fill(".nm-kpi { padding: 40px; } .sidebar { margin: 0; } .nm-card { display: none; }");
+  // Before any save: the preview already draws the pending override, scoped to the preview frame.
+  await expect.poll(() => page.locator('[aria-label="Portal preview"] .nm-kpi').first().evaluate((el) => getComputedStyle(el).paddingLeft)).toBe("40px");
+  await page.getByRole("button", { name: "Save theme" }).click();
+  const report = page.getByRole("region", { name: /left out of your custom css/i });
+  await expect(report).toContainText(".sidebar");
+  await expect(report).toContainText("display");
+  await css.fill(".nm-card { background: url(https://example.test/x.png); }");
+  await page.getByRole("button", { name: "Save theme" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "nothing was saved" })).toContainText("url()");
+  await css.fill("");
+  await page.getByRole("button", { name: "Save theme" }).click();
+  await expect(page.getByText(/nothing was left out/i)).toBeVisible();
+  const footer = page.getByRole("textbox", { name: "Email footer", exact: true });
+  await footer.fill("<p>Apex Agency</p><script>alert(1)</script>");
+  await page.getByRole("button", { name: "Save theme" }).click();
+  await expect(page.getByRole("region", { name: /removed from your email footer/i })).toContainText("<script>");
+});

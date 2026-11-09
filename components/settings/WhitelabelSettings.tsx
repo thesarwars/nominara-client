@@ -4,7 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import Link from "next/link";
 import { useState } from "react";
 import { PICKER_FALLBACK } from "@/lib/design/theme-defaults";
-import type { AgencyThemeAdmin } from "@/lib/api/contract";
+import type { AgencyThemeAdmin, AgencyThemeSaved } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { getShareTokenViews, listSchedules, listShareTokens, listThemes, revokeShareToken } from "@/lib/api/reports";
 import { saveTheme, uploadThemeAsset } from "@/lib/api/settings";
@@ -12,6 +12,7 @@ import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { checkAssetDimensions, checkAssetFile, editorLogoSrc, fieldOfContrastToken, fileToBase64, portalLogoSrc, readImageSize, SLOT_NAME, type ThemeSlot } from "@/lib/theme/assets";
+import { CSS_COLOUR_TOKENS, DESIGN_SYSTEM_CLASSES, MAX_CUSTOM_CSS_LENGTH, MAX_EMAIL_FOOTER_LENGTH } from "@/lib/theme/style";
 import { ent, useWorkspaces, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
@@ -48,6 +49,9 @@ export function WhitelabelSettings() {
   // What each slot looked like when it was last uploaded from THIS browser (a data: URL, shown at once), and the last refusal per slot. Keyed by theme.
   const [uploadedSrc, setUploadedSrc] = useState<Record<string, string>>({});
   const [assetError, setAssetError] = useState<Record<string, string | null>>({});
+  // What the last save left out of the style override and the footer, and what a refused save named: the API's own report, shown until the next edit.
+  const [dropped, setDropped] = useState<AgencyThemeSaved["dropped"] | null>(null);
+  const [refused, setRefused] = useState<{ construct: string; message: string }[] | null>(null);
   const [viewsOf, setViewsOf] = useState<string | null>(null);
   // The access log can outgrow any page: one page at a time, "Load more" follows the cursor.
   const views = useInfiniteQuery({
@@ -71,14 +75,22 @@ export function WhitelabelSettings() {
   const previewLogo = portalLogoSrc(uploadedSrc[slotKey("logo_light")] ?? null);
   const save = useMutation({
     mutationFn: async () => unwrap(await saveTheme({ theme_id: base!.theme_id, ...draft })),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       setDraft({});
       setContrastError(null);
+      setRefused(null);
+      setDropped(saved.dropped);
       qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
       push({ title: "Theme saved", body: "The portal, PDFs and emails use it from now on." });
     },
     onError: (e: Error) => {
-      if (e instanceof ApiError && e.problem.code === "validation_failed") {
+      const refusals = e instanceof ApiError ? (e.problem.details as { refused?: { construct: string; message: string }[] } | undefined)?.refused : undefined;
+      if (refusals?.length) {
+        // A style override or footer the API refused: nothing was stored. Name each construct; the typed text stays in the box.
+        setContrastError(null);
+        setRefused(refusals);
+      } else if (e instanceof ApiError && e.problem.code === "validation_failed") {
+        setRefused(null);
         const d = e.problem.details as { suggestion?: string; measured_ratio?: number; threshold?: number; token?: string } | undefined;
         const measured = typeof d?.measured_ratio === "number" && typeof d.threshold === "number" ? ` Measured ${d.measured_ratio.toFixed(2)}:1; it needs ${d.threshold}:1.` : "";
         setContrastError({ message: `${e.message}${measured}`, suggestion: d?.suggestion, field: d?.token ? fieldOfContrastToken(d.token) : null });
@@ -148,6 +160,60 @@ export function WhitelabelSettings() {
               {([["logo_light", "Logo", "Logo file"], ["logo_dark", "Dark logo", "Dark logo file"], ["favicon", "Favicon", "Favicon file"]] as const).map(([slot, title, inputLabel]) => (
                 <ThemeAssetField key={slot} slot={slot} title={title} inputLabel={inputLabel} src={srcOf(slot)} busy={upload.isPending && upload.variables?.slot === slot} error={assetError[slotKey(slot)] ?? null} onPick={(file) => void pickAsset(slot, file)} />
               ))}
+              <div>
+              <label className="block">
+                <span className="mb-1 block text-fg-2">Custom CSS</span>
+                <textarea
+                  value={theme.custom_css ?? ""}
+                  onChange={(e) => {
+                    setDropped(null);
+                    setRefused(null);
+                    setDraft({ ...draft, custom_css: e.target.value.trim() === "" ? null : e.target.value });
+                  }}
+                  maxLength={MAX_CUSTOM_CSS_LENGTH}
+                  rows={6}
+                  spellCheck={false}
+                  placeholder={".nm-card { border-radius: 12px; }"}
+                  className={`${field} h-auto py-1.5 font-mono`}
+                />
+                </label>
+                <span className="mt-1 block text-xs/inherit text-muted">
+                  Selectors may name only {DESIGN_SYSTEM_CLASSES.map((c) => `.${c}`).join(", ")}. Colours are {CSS_COLOUR_TOKENS.map((t) => `var(${t})`).join(", ")} only. No url(), @import, content or position: fixed. Anything else is left out and listed after you save.
+                </span>
+              </div>
+              {dropped && <DroppedReport title="Left out of your custom CSS" items={dropped.custom_css.map((d) => ({ construct: d.construct, reason: d.reason, kind: d.kind }))} />}
+              <div>
+              <label className="block">
+                <span className="mb-1 block text-fg-2">Email footer</span>
+                <textarea
+                  value={theme.email_footer_html ?? ""}
+                  onChange={(e) => {
+                    setDropped(null);
+                    setRefused(null);
+                    setDraft({ ...draft, email_footer_html: e.target.value.trim() === "" ? null : e.target.value });
+                  }}
+                  maxLength={MAX_EMAIL_FOOTER_LENGTH}
+                  rows={3}
+                  spellCheck={false}
+                  placeholder="<p>Apex Agency · 12 Example Street</p>"
+                  className={`${field} h-auto py-1.5 font-mono`}
+                />
+                </label>
+                <span className="mt-1 block text-xs/inherit text-muted">Appended to scheduled report emails. Plain text with p, br, strong, em, small, ul, li and links; anything else is removed and listed after you save.</span>
+              </div>
+              {dropped && <DroppedReport title="Removed from your email footer" items={dropped.email_footer_html.map((d) => ({ construct: d.construct, reason: d.reason }))} />}
+              {refused && (
+                <div role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
+                  <p className="font-medium">Refused — nothing was saved.</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {refused.map((x, i) => (
+                      <li key={i}>
+                        <span className="font-mono">{x.construct}</span>: {x.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <label className="block">
                 <span className="mb-1 block text-fg-2">Email sender name</span>
                 <input
@@ -294,5 +360,30 @@ export function WhitelabelSettings() {
         </ul>
       </Section>
     </>
+  );
+}
+
+/** The API's report of input it did not keep. An empty report is said in words: silence would read as "nothing happened". */
+function DroppedReport({ title, items }: { title: string; items: { construct: string; reason: string; kind?: string }[] }) {
+  if (items.length === 0)
+    return (
+      <p className="text-xs/inherit text-muted">
+        {title.startsWith("Left") ? "Custom CSS saved: nothing was left out." : "Email footer saved: nothing was removed."}
+      </p>
+    );
+  return (
+    <section aria-label={title} className="rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
+      <p className="font-medium text-fg">
+        {title} ({items.length})
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {items.map((d, i) => (
+          <li key={i}>
+            <span className="font-mono">{d.construct}</span> — {d.reason}
+            {d.kind ? ` (${d.kind.replace("_", "-")})` : ""}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

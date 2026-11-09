@@ -40,3 +40,23 @@ describe("demo theme assets", () => {
     expect((await call("GET", "/v1/themes/not-mine/assets/favicon", cookie)).status).toBe(404);
   });
 });
+
+describe("demo theme style override and footer", () => {
+  const put = async (cookie: string, body: unknown) => call("PUT", "/v1/agency/theme", cookie, body);
+  it("drops what is not allowed and reports it; refuses url(), @import, content and position: fixed whole", async () => {
+    const cookie = await signIn();
+    const id = (await (await call("GET", "/v1/agency/theme", cookie)).json()).data[0].theme_id;
+    const ok = await put(cookie, { theme_id: id, custom_css: ".nm-card { padding: 8px; display: none; } .sidebar { margin: 0; }", email_footer_html: "<p>Hi</p><script>x</script>" });
+    const data = (await ok.json()).data;
+    expect(ok.status).toBe(200);
+    expect(data.custom_css).toBe(".nm-card { padding: 8px; }");
+    expect(data.dropped.custom_css.map((d: { kind: string }) => d.kind).sort()).toEqual(["property", "selector"]);
+    expect(data.email_footer_html).toBe("<p>Hi</p>");
+    expect(data.dropped.email_footer_html[0].construct).toBe("<script>");
+    const bad = await put(cookie, { theme_id: id, custom_css: ".nm-card { background: url(x); position: fixed; }" });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error.details.refused.map((r: { construct: string }) => r.construct)).toEqual(["url()", "position: fixed"]);
+    const after = (await (await call("GET", "/v1/agency/theme", cookie)).json()).data[0];
+    expect(after.custom_css).toBe(".nm-card { padding: 8px; }");
+  });
+});

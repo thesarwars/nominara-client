@@ -17,3 +17,11 @@ export function scopeCustomCss(css: string | null | undefined, scope: string): s
   if (depth !== 0) return null;
   return `[data-nm-scope="${scope.replace(/["\\]/g, "")}"] { ${text} }`;
 }
+
+/** The classes a `custom_css` selector may name (the API's list, decision 67(m)); the portal tree carries each as a hook. */
+export const DESIGN_SYSTEM_CLASSES = ["nm-card", "nm-kpi", "nm-heading", "nm-table", "nm-button", "nm-badge", "nm-nav", "nm-chart"] as const;
+/** The only colours a rule may use: tokens the theme's own contrast check already covers (decision 67(c)). */
+export const CSS_COLOUR_TOKENS = ["--nm-color-primary", "--nm-color-accent", "--nm-color-bg", "--nm-color-fg"] as const;
+/** The API's own bounds (contracts/agency/theme.schema.ts). */
+export const MAX_CUSTOM_CSS_LENGTH = 20_000;
+export const MAX_EMAIL_FOOTER_LENGTH = 2_000;
