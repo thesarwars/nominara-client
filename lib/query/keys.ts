@@ -67,6 +67,7 @@ export const qk = {
   schedules: (ws: string) => ["ws", ws, "scheduled-reports"] as const,
   attributionConfig: (ws: string, id: string) => ["ws", ws, "project", id, "attribution", "config"] as const,
   attribution: (ws: string, id: string, tf: string) => ["ws", ws, "project", id, "attribution", tf] as const,
+  gscConnection: (ws: string, id: string) => ["ws", ws, "project", id, "gsc", "connection"] as const,
   gscCorrelation: (ws: string, id: string, tf: string) => ["ws", ws, "project", id, "gsc", tf] as const,
 };
 

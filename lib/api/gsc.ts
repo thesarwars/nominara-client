@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { parseSetCookie } from "@/lib/session/refresh";
-import type { ApiResult, GscConnection, GscCorrelation, GscOauthStart, GscSync } from "./contract";
+import type { ApiResult, GscConnection, GscProjectConnection, GscCorrelation, GscOauthStart, GscSync } from "./contract";
 import { client, params, settle } from "./transport";
 
 const OAUTH_BINDING_COOKIE = "__Host-nominara-oauth-binding";
@@ -23,6 +23,11 @@ async function relayBindingCookie(res: Response): Promise<void> {
 /** Starts consent. Read-only scope is fixed server-side (FR-GSC-01a); needs a fresh step-up (401 step_up_required). */
 export async function startGscOauth(projectId: string, propertyUrl: string): Promise<ApiResult<GscOauthStart>> {
   return settle((await client({ onResponse: relayBindingCookie })).POST("/v1/integrations/gsc/oauth/start", { body: { project_id: projectId, property_url: propertyUrl } }));
+}
+
+/** The project's active connection, or `{ connection: null }` when none is connected (project:read). Carries the id the two routes below need. */
+export async function getProjectGscConnection(projectId: string): Promise<ApiResult<GscProjectConnection>> {
+  return settle((await client()).GET("/v1/projects/{id}/gsc", params({ id: projectId })));
 }
 
 /** By connection id: the connect callback returns it, and no read served for a project does. */

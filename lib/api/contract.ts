@@ -132,6 +132,7 @@ export type AttributionRow = AttributionReport["rows"][number];
 export type AttributionPattern = AttributionRow["pattern"];
 /** STORY-115: the Search Console connection (by connection id), the consent start, a queued sync and the per-project correlation. */
 export type GscConnection = DataOf<paths["/v1/integrations/gsc/{id}"]["get"]>;
+export type GscProjectConnection = DataOf<paths["/v1/projects/{id}/gsc"]["get"]>;
 export type GscHealth = GscConnection["health_status"];
 export type GscOauthStart = DataOf<paths["/v1/integrations/gsc/oauth/start"]["post"]>;
 export type GscSync = DataOf<paths["/v1/integrations/gsc/{id}/sync"]["post"]>;

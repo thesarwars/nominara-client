@@ -1,7 +1,7 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
 import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain } from "@/lib/api/pending";
-import { connect, connectionView, correlationOf, disconnect, findConnection, propertyMatches, queueSync } from "../gsc";
+import { connect, connectionView, correlationOf, disconnect, findConnection, gscOf, propertyMatches, queueSync } from "../gsc";
 import { json, jsonPage, problem, projectOf, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
@@ -852,6 +852,16 @@ export const settingsRoutes: Route[] = [
       if (!f) return problem(404, "not_found", "no such Search Console connection");
       queueSync(f.c);
       return json({ connection_id: f.c.id, queued: true }, 202);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/gsc$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const c = gscOf(p);
+      return json({ connection: c ? connectionView(p, c) : null });
     },
   ],
   [

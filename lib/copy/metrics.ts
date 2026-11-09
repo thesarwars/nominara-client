@@ -369,7 +369,6 @@ export const GSC_COPY = {
     unauthorized: "access was refused by Google: reconnect to resume syncing",
     revoked: "revoked: syncing has stopped and synced history is kept",
   },
-  noConnectionId: "Disconnect and Sync now aren't available from this page yet. To stop Nominara reading your Search Console data, remove Nominara from your Google Account under third-party access, or contact support.",
   outcome: {
     connected: "Search Console is connected. Figures appear after the first sync.",
     refused: "Google sign-in wasn't completed, so nothing was connected. Start again from the project below.",
