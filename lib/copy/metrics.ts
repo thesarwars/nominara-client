@@ -346,6 +346,13 @@ export const ATTRIBUTION_COPY = {
   noEvents: "No event has arrived yet. This panel turns live on the first visit from an AI engine.",
   stale: (last: string) => `Stale: no event for over 24 hours, last event ${last}. Check the snippet is still on your pages.`,
   optional: "Optional. Nothing else in Nominara depends on it.",
+  totalsAiHeading: "AI-referred sessions",
+  totalsUnattributedHeading: "Unattributed sessions",
+  unattributedNote: "Sessions whose referrer was stripped. Shown beside the AI figures and not added to the AI figures: we cannot tell whether any came from an AI engine.",
+  neverReceived: "No visit has been counted yet, so there are no session figures for this window. A dash means no measurement, not zero visits.",
+  partlyCovered: (from: string) => `The beacon began counting on ${from}, so it covers only part of this window. The counts are real but cover fewer days, and no change against the prior window is stated.`,
+  stopped: (to: string) => `The beacon stopped: its last counted visit was on ${to}. Nothing after that date is counted, so later days read lower than they were.`,
+  noPrior: "no prior comparison",
 } as const;
 
 /** STORY-115 (decision 84): Search Console wording. Classic report only; AI-surface impressions are unknown, never zero. */

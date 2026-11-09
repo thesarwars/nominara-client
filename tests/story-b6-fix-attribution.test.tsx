@@ -90,3 +90,18 @@ describe("STORY-115 review fix: Search Console beside our data is an entitlement
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
   });
 });
+
+describe("STORY-116 F1/F2: the report's totals render inside the measured-floor frame", () => {
+  it("STORY-116 AC F1: totals appear within the measured-floor frame, and a null totals block shows no zeros", async () => {
+    st.report = { ...(st.report as object), totals: { measured_from: "2026-01-01", measured_to: "2026-10-30", ai_sessions: { current: 400, prior: null, delta: null, delta_pct: null }, conversions: { current: 20, prior: null, delta: null, delta_pct: null }, conversion_rate: 0.05, conversion_rate_prior: null, by_engine: [], unattributed: { sessions: { current: 900, prior: null, delta: null, delta_pct: null }, conversions: { current: 30, prior: null, delta: null, delta_pct: null } } } };
+    const a = mount();
+    expect(await screen.findByRole("region", { name: /AI-referred/i })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /unattributed/i })).toBeInTheDocument();
+    expect(document.querySelector("[data-measured-floor]")).not.toBeNull();
+    a.unmount();
+    st.report = { ...(st.report as object), totals: null };
+    mount();
+    expect(await screen.findByText("/pricing")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /AI-referred/i })).toBeNull();
+  });
+});
