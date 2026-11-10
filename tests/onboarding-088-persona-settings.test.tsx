@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api/session", () => ({ getMe: vi.fn(), savePersona: vi.fn() }));
+vi.mock("@/lib/api/notifications", () => ({ getNotificationPreferences: vi.fn(async () => ({ ok: true, status: 200, data: { digest_cadence: "weekly", is_default: true, sentiment_alerts: true }, wallet: null })), updateSentimentAlerts: vi.fn() }));
 import * as session from "@/lib/api/session";
 import { PersonaSettings } from "@/components/settings/PersonaSettings";
 
@@ -19,7 +20,8 @@ describe("STORY-088 persona defaults in settings", () => {
     mount();
     expect(await screen.findByText(/white-label and client reporting in your navigation: on/i)).toBeInTheDocument();
     expect(screen.getByText(/projects open on: aux/i)).toBeInTheDocument();
-    expect(screen.getByText(/sentiment alerts: off/i)).toBeInTheDocument();
+    // Sentiment alerts are not a persona default any more (decision 96a: on for every member until they turn it off): they are the member's own toggle, tested in onboarding-b8-sentiment-alerts.
+    expect(screen.queryByText(/sentiment alerts: (on|off)/i)).toBeNull();
   });
 
   it("FR-ONB-02 / scenario 5: when the saved persona cannot be loaded, the panel shows an error with retry and offers no save", async () => {

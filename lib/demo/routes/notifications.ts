@@ -7,7 +7,7 @@ type Cadence = NotificationPreferences["digest_cadence"];
 interface DemoNote extends Omit<Notification, "read" | "read_at" | "audience"> {
   userId: string | null;
 }
-type Ext = DemoWorkspace & { notes?: DemoNote[]; noteReads?: Map<string, string>; digestCadence?: Map<string, Cadence> };
+type Ext = DemoWorkspace & { notes?: DemoNote[]; noteReads?: Map<string, string>; digestCadence?: Map<string, Cadence>; sentimentAlerts?: Map<string, boolean> };
 
 const HOUR = 3_600_000;
 
@@ -53,7 +53,7 @@ function cadenceOf(ws: Ext, userId: string): NotificationPreferences {
   const stored = (ws.digestCadence ??= new Map()).get(userId);
   const role = ws.members.find((m) => m.userId === userId)?.role ?? "viewer";
   const fallback: Cadence = role === "owner" || role === "admin" || role === "manager" ? "weekly" : "off";
-  return { digest_cadence: stored ?? fallback, is_default: stored === undefined, sentiment_alerts: true };
+  return { digest_cadence: stored ?? fallback, is_default: stored === undefined, sentiment_alerts: (ws.sentimentAlerts ??= new Map()).get(userId) ?? true };
 }
 
 export const notificationRoutes: Route[] = [
@@ -118,11 +118,23 @@ export const notificationRoutes: Route[] = [
     (ctx, m) => {
       const found = inbox(ctx, m[1]!);
       if (found instanceof Response) return found;
-      const next = (ctx.body as { digest_cadence?: unknown } | null)?.digest_cadence;
-      if (next !== null && next !== "off" && next !== "daily" && next !== "weekly") return problem(400, "validation_failed", "digest_cadence must be off, daily, weekly or null.");
-      const map = (found.ws.digestCadence ??= new Map());
-      if (next === null) map.delete(found.userId);
-      else map.set(found.userId, next);
+      const body = (ctx.body ?? {}) as { digest_cadence?: unknown; sentiment_alerts?: unknown };
+      if (body.digest_cadence === undefined && body.sentiment_alerts === undefined) return problem(400, "validation_failed", "Set digest_cadence, sentiment_alerts or both.");
+      // Each is optional and independent: omitted leaves it as it is; null returns it to its default (weekly by role; sentiment alerts on).
+      if (body.digest_cadence !== undefined) {
+        const next = body.digest_cadence;
+        if (next !== null && next !== "off" && next !== "daily" && next !== "weekly") return problem(400, "validation_failed", "digest_cadence must be off, daily, weekly or null.");
+        const map = (found.ws.digestCadence ??= new Map());
+        if (next === null) map.delete(found.userId);
+        else map.set(found.userId, next);
+      }
+      if (body.sentiment_alerts !== undefined) {
+        const next = body.sentiment_alerts;
+        if (next !== null && typeof next !== "boolean") return problem(400, "validation_failed", "sentiment_alerts must be true, false or null.");
+        const map = (found.ws.sentimentAlerts ??= new Map());
+        if (next === null) map.delete(found.userId);
+        else map.set(found.userId, next);
+      }
       return json(cadenceOf(found.ws, found.userId));
     },
   ],

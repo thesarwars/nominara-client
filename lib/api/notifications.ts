@@ -28,3 +28,11 @@ export async function getNotificationPreferences(ws: string): Promise<ApiResult<
 export async function updateNotificationPreferences(ws: string, cadence: NotificationPreferences["digest_cadence"] | null): Promise<ApiResult<NotificationPreferences>> {
   return settle((await client()).PATCH("/v1/workspaces/{id}/notification-preferences", { ...params({ id: ws }), body: { digest_cadence: cadence } }));
 }
+
+/**
+ * The caller's OWN sentiment-alerts setting (STORY-195 AC5, owner decision 96a): off stops `alert.negative_spike` for this member in the email and the inbox. `null`
+ * returns to the default, which is on. Sent alone: the digest cadence is left as it is. Only this member's row changes; no teammate's alerts do.
+ */
+export async function updateSentimentAlerts(ws: string, enabled: boolean | null): Promise<ApiResult<NotificationPreferences>> {
+  return settle((await client()).PATCH("/v1/workspaces/{id}/notification-preferences", { ...params({ id: ws }), body: { sentiment_alerts: enabled } }));
+}

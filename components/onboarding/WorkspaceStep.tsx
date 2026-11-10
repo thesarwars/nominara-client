@@ -3,7 +3,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { updateSentimentAlerts } from "@/lib/api/notifications";
 import { createWorkspace, inviteMember, startCheckout } from "@/lib/api/workspaces";
+import { takeHeldSentimentOff } from "@/lib/onboarding/sentiment-choice";
 import { fmtInt, slugify } from "@/lib/format";
 import { isReservedWorkspaceSlug } from "@/lib/api/reserved-slugs";
 import { slugRefusalMessage, slugToSend, slugTyped } from "@/lib/onboarding/workspace-slug";
@@ -84,6 +86,12 @@ export function WorkspaceStep() {
       return setError(ws.error.code === "workspace_limit_reached" && owned ? `You already own “${String(owned)}”. You can own one workspace; join others by invitation.` : ws.error.message);
     }
     await fetch(`/api/auth/switch/${ws.data.id}`, { method: "POST" });
+    // An "off" chosen on the persona step (before this workspace existed) is written for this member now that it does, and before any checkout redirect.
+    const notes: string[] = [];
+    if (takeHeldSentimentOff()) {
+      const a = await updateSentimentAlerts(ws.data.id, false);
+      if (!a.ok) notes.push("Your sentiment alerts choice was not saved. You can turn them off in Settings › Preferences.");
+    }
     let next = "/tools";
     if (plan !== "free") {
       const c = await startCheckout(plan);
@@ -99,9 +107,9 @@ export function WorkspaceStep() {
       if (!r.ok) failed.push(`${inv.email}: ${r.error.message}`);
     }
     qc.clear();
-    if (failed.length) {
+    if (failed.length || notes.length) {
       setBusy(false);
-      setError(`Workspace created. These invitations were not sent — ${failed.join("; ")}`);
+      setError(["Workspace created.", failed.length ? `These invitations were not sent — ${failed.join("; ")}` : "", ...notes].filter(Boolean).join(" "));
       setTimeout(() => router.push(next), 2500);
       return;
     }

@@ -13,6 +13,7 @@ import { QUESTIONS } from "@/components/onboarding/PersonaStep";
 import { Button } from "@/components/ui/Button";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { Section } from "./SettingsShell";
+import { SentimentAlertsSettings } from "./SentimentAlertsSettings";
 
 type Answers = Pick<Persona, "org_type" | "volume" | "focus">;
 const MIXED: Persona = { org_type: null, volume: null, focus: null, skipped: true };
@@ -43,35 +44,37 @@ export function PersonaSettings() {
   if (me.isError) return <ErrorState message="We couldn't load your defaults." onRetry={() => me.refetch()} />;
 
   return (
-    <Section title="Defaults from your onboarding answers" subtitle="Nothing here is permanent. Change an answer and save, or reset to the mixed defaults.">
-      <div className="space-y-5">
-        {QUESTIONS.map((q) => (
-          <fieldset key={q.key}>
-            <legend className="mb-1.5 text-ui font-medium text-fg">{q.label}</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-1.5">
-              {q.options.map((o) => (
-                <label key={o.value} className="inline-flex items-center gap-2 text-ui text-fg-2">
-                  <input type="radio" name={q.key} value={o.value} checked={answers[q.key] === o.value} onChange={() => setDraft({ ...answers, [q.key]: o.value })} />
-                  {o.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        ))}
-        <ul className="space-y-1 rounded-md border border-line bg-surface-2 p-3 text-ui text-fg-2" aria-label="What these answers set">
-          <li>White-label and client reporting in your navigation: {shown.whiteLabelNav ? "on" : "off"}</li>
-          <li>Projects open on: {shown.projectLandingTab === "aux" ? "AUX (site readiness)" : "Overview"}</li>
-          <li>Sentiment alerts: {shown.sentimentAlerts ? "on" : "off"} (saved; alerts are not available yet)</li>
-        </ul>
-        <div className="flex items-center justify-between">
-          <Button variant="ghost" onClick={() => save.mutate(MIXED)} disabled={save.isPending}>
-            Reset to mixed defaults
-          </Button>
-          <Button variant="primary" onClick={() => save.mutate({ ...answers, skipped: false })} disabled={!draft || !complete || save.isPending}>
-            Save defaults
-          </Button>
+    <>
+      <Section title="Defaults from your onboarding answers" subtitle="Nothing here is permanent. Change an answer and save, or reset to the mixed defaults.">
+        <div className="space-y-5">
+          {QUESTIONS.map((q) => (
+            <fieldset key={q.key}>
+              <legend className="mb-1.5 text-ui font-medium text-fg">{q.label}</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                {q.options.map((o) => (
+                  <label key={o.value} className="inline-flex items-center gap-2 text-ui text-fg-2">
+                    <input type="radio" name={q.key} value={o.value} checked={answers[q.key] === o.value} onChange={() => setDraft({ ...answers, [q.key]: o.value })} />
+                    {o.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+          <ul className="space-y-1 rounded-md border border-line bg-surface-2 p-3 text-ui text-fg-2" aria-label="What these answers set">
+            <li>White-label and client reporting in your navigation: {shown.whiteLabelNav ? "on" : "off"}</li>
+            <li>Projects open on: {shown.projectLandingTab === "aux" ? "AUX (site readiness)" : "Overview"}</li>
+          </ul>
+          <div className="flex items-center justify-between">
+            <Button variant="ghost" onClick={() => save.mutate(MIXED)} disabled={save.isPending}>
+              Reset to mixed defaults
+            </Button>
+            <Button variant="primary" onClick={() => save.mutate({ ...answers, skipped: false })} disabled={!draft || !complete || save.isPending}>
+              Save defaults
+            </Button>
+          </div>
         </div>
-      </div>
-    </Section>
+      </Section>
+    <SentimentAlertsSettings />
+    </>
   );
 }
