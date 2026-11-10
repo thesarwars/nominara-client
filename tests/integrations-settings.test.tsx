@@ -7,7 +7,7 @@ import { IntegrationsSettings } from "@/components/settings/IntegrationsSettings
 import type { ApiResult } from "@/lib/api/contract";
 
 vi.mock("@/lib/env", () => ({ IS_DEMO: false, DATA_SOURCE: "api" }));
-vi.mock("@/lib/api/gsc", () => ({ getGscCorrelation: vi.fn(), startGscOauth: vi.fn(), disconnectGsc: vi.fn(), syncGsc: vi.fn() }));
+vi.mock("@/lib/api/gsc", () => ({ getGscCorrelation: vi.fn(), getProjectGscConnection: vi.fn(), startGscOauth: vi.fn(), disconnectGsc: vi.fn(), syncGsc: vi.fn() }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 vi.mock("@/lib/session", () => ({ ent: () => true, useWorkspaceTimezone: () => "UTC" }));
 vi.mock("@/components/shell/useShell", () => ({
@@ -34,7 +34,7 @@ afterEach(cleanup);
 
 describe("Integrations settings layout", () => {
   it("each project has its own Search Console row", async () => {
-    s.getGscCorrelation.mockResolvedValue(ok({ connected: false, health_status: null, frontier: null }) as never);
+    s.getProjectGscConnection.mockResolvedValue(ok({ connection: null }) as never);
     mount();
     expect(await screen.findByRole("listitem", { name: "Search Console for HubSpot" })).toBeTruthy();
     expect(screen.getByRole("listitem", { name: "Search Console for Acme" })).toBeTruthy();
@@ -53,7 +53,7 @@ describe("Integrations settings layout", () => {
   });
 
   it("referral tracking: each project links to its Attribution page", async () => {
-    s.getGscCorrelation.mockResolvedValue(ok({ connected: false, health_status: null, frontier: null }) as never);
+    s.getProjectGscConnection.mockResolvedValue(ok({ connection: null }) as never);
     mount();
     const a = await screen.findByRole("link", { name: "Set up referral tracking for HubSpot" });
     expect(a.getAttribute("href")).toBe("/p/hubspot/attribution");

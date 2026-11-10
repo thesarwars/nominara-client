@@ -103,7 +103,7 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
                     </span>
                     <span className={cx("min-w-0 flex-1", label)}>
                       <span className="block truncate">{p.name}</span>
-                      {!rail && <ProjectBlend row={p} className="block text-xs text-fg" />}
+                      {!rail && <ProjectBlend row={p} className={cx("block text-xs text-fg", active && "[&_.text-muted]:text-fg-2")} />}
                     </span>
                     {!rail && <MicroSpark values={spark} />}
                   </Link>

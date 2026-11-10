@@ -55,6 +55,12 @@ describe("STORY-115 wire", () => {
     expect(pendingCalls).toEqual([]);
   });
 
+  it("STORY-115 AC C7: the project's connection is a typed GET /v1/projects/{id}/gsc", async () => {
+    await gsc.getProjectGscConnection("p1");
+    expect(calls[0]).toMatchObject({ method: "GET", path: "/v1/projects/{id}/gsc", init: { params: { path: { id: "p1" } } } });
+    expect(pendingCalls).toEqual([]);
+  });
+
   it("STORY-115 AC X1: the correlation is a typed GET with the timeframe as the query", async () => {
     await gsc.getGscCorrelation("p1", "90d");
     expect(calls[0]).toMatchObject({ method: "GET", path: "/v1/projects/{id}/gsc/correlation", init: { params: { path: { id: "p1" }, query: { timeframe: "90d" } } } });

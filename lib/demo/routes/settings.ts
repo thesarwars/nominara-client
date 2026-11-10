@@ -1,11 +1,12 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
 import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain } from "@/lib/api/pending";
-import { connect, connectionView, correlationOf, disconnect, findConnection, propertyMatches, queueSync } from "../gsc";
+import { connect, connectionView, correlationOf, disconnect, findConnection, gscOf, propertyMatches, queueSync } from "../gsc";
 import { json, jsonPage, problem, projectOf, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
-import { demoLogoData, themesOf, type WsExt } from "../reports";
+import { demoAssetData, demoLogoData, themesOf, type WsExt } from "../reports";
+import { demoSanitiseCss, demoSanitiseFooter } from "../theme-style";
 import { promptsOf, uuidFrom } from "../prompts";
 import { state, type DemoWorkspace } from "../state";
 import { accessOf } from "@/lib/permissions/can";
@@ -856,6 +857,16 @@ export const settingsRoutes: Route[] = [
   ],
   [
     "GET",
+    /^\/v1\/projects\/([^/]+)\/gsc$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const c = gscOf(p);
+      return json({ connection: c ? connectionView(p, c) : null });
+    },
+  ],
+  [
+    "GET",
     /^\/v1\/projects\/([^/]+)\/gsc\/correlation$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
@@ -868,19 +879,43 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/agency\/theme$/,
     (ctx) => {
       const ws = workspaceOf(ctx) as Ext;
-      const b = ctx.body as { theme_id?: string; color_primary?: string; color_accent?: string; color_bg?: string; color_fg?: string; font_family?: string; hide_nominara_brand?: boolean; name?: string };
-      const t = themesOf(ws).find((x) => x.theme_id === b.theme_id) ?? themesOf(ws)[0]!;
+      const b = ctx.body as { theme_id?: string; color_primary?: string | null; color_accent?: string | null; color_bg?: string | null; color_fg?: string | null; font_family?: string; hide_nominara_brand?: boolean; name?: string; is_default?: boolean; email_from_name?: string | null; email_reply_to?: string | null; custom_css?: string | null; email_footer_html?: string | null };
+      const themes = themesOf(ws);
+      const existing = b.theme_id ? themes.find((x) => x.theme_id === b.theme_id) : undefined;
+      if (b.theme_id && !existing) return problem(404, "not_found", "Theme not found.");
+      // No theme_id creates a theme (the API's contract); a new theme starts on the platform colours with no assets.
+      const t = existing ?? { theme_id: `thm_${crypto.randomUUID().slice(0, 8)}`, name: "Untitled theme", is_default: themes.length === 0, color_primary: null, color_accent: null, color_bg: null, color_fg: null, font_family: "Geist", logo_url: null, hide_nominara_brand: false, custom_css: null, email_from_name: null, email_reply_to: null, email_footer_html: null, logo_dark_url: null, favicon_url: null };
       const hex = /^#[0-9a-f]{6}$/i;
-      for (const k of ["color_primary", "color_accent", "color_bg", "color_fg"] as const) if (b[k] !== undefined && !hex.test(b[k]!)) return problem(400, "validation_failed", `${k} must be a 6-digit hex colour.`);
-      const ratio = contrast(b.color_fg ?? t.color_fg ?? "#0f172a", b.color_bg ?? t.color_bg ?? "#ffffff");
-      const pRatio = contrast(b.color_primary ?? t.color_primary ?? "#0f766e", b.color_bg ?? t.color_bg ?? "#ffffff");
+      for (const k of ["color_primary", "color_accent", "color_bg", "color_fg"] as const) if (typeof b[k] === "string" && !hex.test(b[k]!)) return problem(400, "validation_failed", `${k} must be a 6-digit hex colour.`);
+      const pick = (k: "color_primary" | "color_accent" | "color_bg" | "color_fg") => (b[k] !== undefined ? b[k] : t[k]);
+      const ratio = contrast(pick("color_fg") ?? "#0f172a", pick("color_bg") ?? "#ffffff");
+      const pRatio = contrast(pick("color_primary") ?? "#0f766e", pick("color_bg") ?? "#ffffff");
       // The API's shape (STORY-097): 400 validation_failed, details name the token, the measured ratio, the threshold and a passing hex.
       if (ratio < 4.5) return problem(400, "validation_failed", `Text on background is ${ratio.toFixed(2)}:1; it needs 4.5:1.`, { issues: [{ path: ["color_fg"], message: "below 4.5:1" }], token: "color_fg_on_bg", measured_ratio: ratio, threshold: 4.5, suggestion: "#0f172a" });
       if (pRatio < 3) return problem(400, "validation_failed", `The primary colour on background is ${pRatio.toFixed(2)}:1; it needs 3:1.`, { issues: [{ path: ["color_primary"], message: "below 3:1" }], token: "color_primary_on_bg", measured_ratio: pRatio, threshold: 3, suggestion: "#0f766e" });
       if (b.hide_nominara_brand && planValue(ws.plan, "whitelabel.remove_branding") !== true) return problem(403, "feature_not_in_plan", "Removing Nominara branding is not in your plan.", { key: "whitelabel.remove_branding", min_plan: "business" });
-      Object.assign(t, { ...b, theme_id: t.theme_id, name: b.name?.trim() || t.name });
+      if (existing?.is_default && b.is_default === false) return problem(400, "validation_failed", "a workspace always has exactly one default theme; make another theme the default instead", { issues: [{ path: ["is_default"], message: "the default theme cannot be unset directly" }] });
+      // The style override and the footer are sanitised here as on the API path: a refused construct rejects the whole save, the rest is dropped and reported.
+      const dropped = { custom_css: [] as { construct: string; reason: string; kind: "property" | "value" | "selector" | "at_rule" | "rule" }[], email_footer_html: [] as { construct: string; reason: string }[] };
+      let css = t.custom_css;
+      if (b.custom_css !== undefined) {
+        const r = demoSanitiseCss(b.custom_css);
+        if (!r.ok) return problem(400, "validation_failed", "The style override was refused.", { issues: [], refused: r.refused });
+        css = r.css;
+        dropped.custom_css = r.dropped;
+      }
+      let footer = t.email_footer_html;
+      if (b.email_footer_html !== undefined) {
+        const f = demoSanitiseFooter(b.email_footer_html);
+        footer = f.html;
+        dropped.email_footer_html = f.dropped;
+      }
+      const { theme_id: _id, is_default: _d, custom_css: _c, email_footer_html: _f, ...rest } = b;
+      Object.assign(t, rest, { name: b.name?.trim() || t.name, custom_css: css, email_footer_html: footer });
+      if (!existing) themes.push(t);
+      if (b.is_default === true || (!existing && themes.length === 1)) for (const x of themes) x.is_default = x === t;
       audit(ws, ctx, "theme.updated", t.name, "workspace");
-      return json(t);
+      return json({ ...t, dropped });
     },
   ],
   [
@@ -890,17 +925,31 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx) as Ext;
       const t = themesOf(ws).find((x) => x.theme_id === m[1]);
       if (!t) return problem(404, "not_found", "Theme not found.");
-      const b = ctx.body as { slot: string; content_type: string; data_base64: string };
+      const b = ctx.body as { slot: "logo_light" | "logo_dark" | "favicon"; content_type: string; data_base64: string };
+      if (!["logo_light", "logo_dark", "favicon"].includes(b.slot)) return problem(400, "validation_failed", "Unknown asset slot.", { issues: [{ path: ["slot"], message: "must be logo_light, logo_dark or favicon" }] });
       const bytes = Math.floor((b.data_base64.length * 3) / 4);
-      if (b.slot !== "favicon" && bytes > 256 * 1024) return problem(400, "validation_failed", "The upload was refused.", { issues: [], refused: [{ construct: "size", message: `the file is ${bytes} bytes; the limit for ${b.slot} is ${256 * 1024} bytes` }] });
-      // As the API does: the admin theme names the asset by its authenticated path, never by bytes. The demo has no object store, so
-      // the bytes are kept aside and only the portal overview projection turns them into the enveloped data: URL.
+      const limit = b.slot === "favicon" ? 100 * 1024 : 256 * 1024;
+      if (bytes > limit) return problem(400, "validation_failed", "The upload was refused.", { issues: [], refused: [{ construct: "size", message: `the file is ${bytes} bytes; the limit for ${b.slot} is ${limit} bytes` }] });
+      // As the API does: the admin theme names the asset by its platform-origin path, never by bytes. The demo has no object store, so
+      // the bytes are kept aside: GET on that path answers them raw, and only the portal overview projection turns the logo into the enveloped data: URL.
+      demoAssetData.set(`${ws.id}:${t.theme_id}:${b.slot}`, { type: b.content_type, base64: b.data_base64 });
       if (b.slot === "logo_light") {
         t.logo_url = `/v1/themes/${t.theme_id}/assets/logo_light`;
         demoLogoData.set(`${ws.id}:${t.theme_id}`, `data:${b.content_type};base64,${b.data_base64}`);
-      }
+      } else if (b.slot === "logo_dark") t.logo_dark_url = `/v1/themes/${t.theme_id}/assets/logo_dark`;
+      else t.favicon_url = `/v1/themes/${t.theme_id}/assets/favicon`;
       audit(ws, ctx, "theme.updated", t.name, "workspace");
       return json({ theme_id: t.theme_id, slot: b.slot, url: `/v1/themes/${t.theme_id}/assets/${b.slot}`, content_type: b.content_type, width: 1, height: 1, bytes }, 201);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/themes\/([^/]+)\/assets\/(logo_light|logo_dark|favicon)$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      const stored = themesOf(ws).some((x) => x.theme_id === m[1]) ? demoAssetData.get(`${ws.id}:${m[1]}:${m[2]}`) : undefined;
+      if (!stored) return problem(404, "not_found", "No such asset.");
+      return new Response(Buffer.from(stored.base64, "base64"), { status: 200, headers: { "content-type": stored.type, "cache-control": "private, no-store" } });
     },
   ],
   [

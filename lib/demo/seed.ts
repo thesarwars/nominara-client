@@ -178,6 +178,7 @@ export function seed(s: DemoState) {
         slug: "hubspot-crm",
         name: "HubSpot CRM",
         rootDomain: "hubspot.com",
+        categorySlug: "crm",
         profile: hubspot,
         promptsActive: 47,
         competitors: [
@@ -201,6 +202,7 @@ export function seed(s: DemoState) {
         slug: "stripe-payments",
         name: "Stripe Payments",
         rootDomain: "stripe.com",
+        categorySlug: "payments",
         profile: stripe,
         promptsActive: 50,
         competitors: [
@@ -221,6 +223,7 @@ export function seed(s: DemoState) {
         slug: "zendesk-service-hub",
         name: "Zendesk Service Hub",
         rootDomain: "zendesk.com",
+        categorySlug: "help_desk",
         profile: zendesk,
         promptsActive: 40,
         promptsCap: 50,

@@ -21,6 +21,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { useCan } from "@/lib/permissions/useCan";
 import { useWorkspaceTimezone } from "@/lib/session";
+import { AttributionTotals } from "./AttributionTotals";
 import { GscCorrelation } from "./GscCorrelation";
 
 const PATTERN: Record<Exclude<AttributionPattern, "insufficient_data">, { label: string; flag: boolean }> = {
@@ -237,12 +238,13 @@ export function AttributionSection() {
               ) : (
                 <p className="text-ui text-fg-2">{ATTRIBUTION_COPY.neverComputed}</p>
               )}
+              {r.totals && <AttributionTotals totals={r.totals} windowStart={r.window_start} windowDays={r.window_days} tz={tz} />}
               {gscConnected && <p className="text-xs/inherit text-muted">{ATTRIBUTION_COPY.impressions}</p>}
               {rows.length === 0 ? (
                 <EmptyState title="Nothing to list yet" body={ATTRIBUTION_COPY.empty} />
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-190 text-ui">
+                  <table aria-label="AI sessions, citations and conversions by page" className="w-full min-w-190 text-ui">
                     <thead className="border-b border-line text-left text-2xs text-muted">
                       <tr>
                         <th className="py-2 font-medium">URL</th>

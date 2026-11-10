@@ -23,7 +23,7 @@ const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, data, wallet
 const fail = (status: number, code: string, message: string, details?: unknown): ApiResult<never> => ({ ok: false, status, error: { code, message, request_id: "r", details }, wallet: null }) as unknown as ApiResult<never>;
 const theme = (over: Partial<AgencyThemeAdmin> = {}): AgencyThemeAdmin => ({
   theme_id: "t1", name: "Agency", is_default: true, color_primary: null, color_accent: null, color_bg: "#ffffff", color_fg: "#0f172a", font_family: "Inter", logo_url: null,
-  hide_nominara_brand: false, email_from_name: null, email_reply_to: null, custom_css: null, email_footer_html: null, ...over,
+  hide_nominara_brand: false, email_from_name: null, email_reply_to: null, custom_css: null, email_footer_html: null, logo_dark_url: null, favicon_url: null, ...over,
 }) as AgencyThemeAdmin;
 const png = (bytes: number, type = "image/png") => new File([new Uint8Array(bytes)], "logo.png", { type });
 
@@ -72,18 +72,24 @@ describe("STORY-097 · the theme editor", () => {
     mount();
     await userEvent.upload(await screen.findByLabelText("Logo file"), new File([new Uint8Array([1, 2, 3])], "l.png", { type: "image/png" }));
     await waitFor(() => expect(s.uploadThemeAsset).toHaveBeenCalledWith("t1", { slot: "logo_light", content_type: "image/png", data_base64: "AQID" }));
-    // The API names the stored logo by an authenticated /v1 path this app does not serve: no <img> may ever point at it. The preview
-    // shows the bytes just uploaded (a data URL) instead.
+    // Straight after the upload the preview shows the bytes just read from this browser, not a round trip to the stored copy.
     await waitFor(() => expect(document.querySelector('img[src^="data:image/png;base64,AQID"]')).not.toBeNull());
-    expect(document.querySelector('img[src^="/v1/"]')).toBeNull();
   });
 
-  it("a stored logo (API-shaped path) is never put in an <img>: the preview falls back to the agency name", async () => {
+  it("a stored logo is shown from its own platform-origin path (the session cookie loads it); any other path or origin is never put in an <img>", async () => {
     r.listThemes.mockReset();
     r.listThemes.mockResolvedValue(ok([theme({ logo_url: "/v1/themes/t1/assets/logo_light" })]));
     mount();
     await screen.findByLabelText("Logo file");
-    expect(document.querySelector('img[src^="/v1/"]')).toBeNull();
+    await waitFor(() => expect(document.querySelector('img[src="/v1/themes/t1/assets/logo_light"]')).not.toBeNull());
+    cleanup();
+    for (const foreign of ["/v1/themes/other/assets/logo_light", "https://cdn.example.com/logo.png", "/v1/themes/t1/assets/logo_light/../../x", "//evil.test/x.png"]) {
+      r.listThemes.mockResolvedValue(ok([theme({ logo_url: foreign })]));
+      mount();
+      await screen.findByLabelText("Logo file");
+      expect(document.querySelector(`img[src="${foreign}"]`)).toBeNull();
+      cleanup();
+    }
   });
 
   it("a refused asset names the construct the API refused", async () => {

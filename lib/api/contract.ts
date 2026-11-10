@@ -29,10 +29,21 @@ export type ActionItem = DataOf<paths["/v1/workspaces/{id}/action-items"]["get"]
 export type ActionItemPrimaryAction = ActionItem["primary_action"];
 export type ProjectList = DataOf<paths["/v1/projects"]["get"]>;
 export type ProjectListItem = ProjectList[number];
+export type ProjectEnginesRead = DataOf<paths["/v1/projects/{id}/engines"]["get"]>;
 export type ProjectEngines = DataOf<paths["/v1/projects/{id}/engines"]["put"]>;
 export type ProjectEngineOverride = BodyOf<paths["/v1/projects/{id}/engines"]["put"]>["engines"][number];
 export type CreateProjectBody = BodyOf<paths["/v1/projects"]["post"]>;
 export type CreateProjectResult = DataOf<paths["/v1/projects"]["post"]>;
+/** POST /v1/projects/fingerprint (STORY-195): a pre-creation reading of the site. `status: "unavailable"` is an answer, not an error. */
+export type Fingerprint = DataOf<paths["/v1/projects/fingerprint"]["post"]>;
+/** GET /v1/business-categories (STORY-189): the fixed taxonomy the category picker lists. No tenant data. */
+export type BusinessCategories = DataOf<paths["/v1/business-categories"]["get"]>;
+export type BusinessCategory = BusinessCategories["categories"][number];
+/** GET /v1/projects/{id}/benchmark (STORY-176): category-relative values. `engines` is null, never [] and never zeros, when no aggregate is published. */
+export type ProjectBenchmark = DataOf<paths["/v1/projects/{id}/benchmark"]["get"]>;
+export type CategoryBenchmarkEngine = NonNullable<ProjectBenchmark["engines"]>[number];
+/** POST /v1/tools/schema-builder/url (STORY-083 AC5): the run is accepted (202) and read from GET /v1/tools/runs/{id}. Free. */
+export type SchemaBuilderUrlAccepted = DataOf<paths["/v1/tools/schema-builder/url"]["post"]>;
 export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
 export type GeneratePromptsBody = BodyOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
 export type GeneratePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
@@ -132,11 +143,14 @@ export type AttributionRow = AttributionReport["rows"][number];
 export type AttributionPattern = AttributionRow["pattern"];
 /** STORY-115: the Search Console connection (by connection id), the consent start, a queued sync and the per-project correlation. */
 export type GscConnection = DataOf<paths["/v1/integrations/gsc/{id}"]["get"]>;
+export type GscProjectConnection = DataOf<paths["/v1/projects/{id}/gsc"]["get"]>;
 export type GscHealth = GscConnection["health_status"];
 export type GscOauthStart = DataOf<paths["/v1/integrations/gsc/oauth/start"]["post"]>;
 export type GscSync = DataOf<paths["/v1/integrations/gsc/{id}/sync"]["post"]>;
 export type GscCorrelation = DataOf<paths["/v1/projects/{id}/gsc/correlation"]["get"]>;
 /** STORY-192: the alignment session. Open answers 202 `pending`; the read and the draft edit return one payload; the patch is the AUX patch wire shape. */
+/** STORY-192: the pages, topics and earlier sessions a project can open an alignment on. */
+export type GeoAlignmentTargets = DataOf<paths["/v1/geo/alignment/targets"]["get"]>;
 export type GeoAlignmentOpened = DataOf<paths["/v1/geo/alignment"]["post"]>;
 export type GeoAlignment = DataOf<paths["/v1/geo/alignment/{id}"]["get"]>;
 export type GeoAlignmentRecommendation = GeoAlignment["recommendations"][number];
@@ -254,6 +268,8 @@ export type Playbook = DataOf<paths["/v1/projects/{id}/sources/{domain}/playbook
 export type AgencyThemes = DataOf<paths["/v1/agency/theme"]["get"]>;
 /** What the agency's editor reads and writes: the portal theme plus the two email fields (STORY-100 AC10). */
 export type AgencyThemeAdmin = AgencyThemes[number];
+/** What PUT /agency/theme answers: the saved theme plus what the style and footer sanitisers left out (STORY-097). */
+export type AgencyThemeSaved = DataOf<paths["/v1/agency/theme"]["put"]>;
 /** What a portal viewer is sent: the editor's theme WITHOUT the agency's mail configuration. */
 export type AgencyTheme = Omit<AgencyThemeAdmin, "email_from_name" | "email_reply_to" | "email_footer_html">;
 export type CheckoutSessionBody = BodyOf<paths["/v1/billing/checkout-session"]["post"]>;

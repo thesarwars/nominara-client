@@ -9,9 +9,13 @@
  * The tool-run timeline (GET /tools/runs, GET|PATCH /tools/runs/{id}, POST /tools/runs/{id}/convert) landed with
  * STORY-078 and is served by the typed client; lib/api/tool-runs.ts maps it to the view types below.
  *
- * Not documented anywhere yet (a request to the docs repo): a pre-creation URL fingerprint for
- * onboarding step 4 (FR-ONB-04 asks for suggestions on URL blur, before a project id exists).
- *   POST  /projects/fingerprint                Still absent from @nominara/client
+ * The pre-creation URL fingerprint (POST /projects/fingerprint) landed with STORY-195 and is served by the typed client (Fingerprint in contract.ts).
+ *
+ * Still absent from @nominara/client (settings.ts calls them through pending()):
+ *   GET     /agency/domains
+ *   POST    /agency/domains
+ *   POST    /agency/domains/{id}/verify
+ *   DELETE  /agency/domains/{id}
  */
 
 import type { AuxAudit, AuxFinding, GeoAction, GeoAnalysisSummary, ServedTask } from "./contract";
@@ -46,7 +50,7 @@ export interface EntityNode {
 }
 
 export type GeoDetail =
-  // `pages` and `centroid` are absent on the real API: no served route lists a project's pages or topic-cluster ids (STORY-192 gap, reported).
+  // `pages` and `centroid` are demo-only and no longer read: the workbench takes its pages and topics from GET /v1/geo/alignment/targets.
   | { slug: "alignment"; pages?: AlignmentPageRow[]; centroid?: { passages: number; domains: string[] } }
   | {
       slug: "entity";
@@ -116,12 +120,6 @@ export interface ToolRun {
   /** Set when retention removed the stored result; the row keeps its headline figures (STORY-078). */
   expired?: { removed_at: string; summary: string } | null;
   headline?: { sov_estimate: number | null; citation_count: number | null; aux_score: number | null; entities_found: number | null; pages_scanned: number | null } | null;
-}
-
-export interface Fingerprint {
-  category: string | null;
-  verticals: string[];
-  cms: string | null;
 }
 
 /** A copy-ready patch (integrations-and-sharing §1, aux-and-geo-analysis §5). */
@@ -339,7 +337,32 @@ export type ToolResult =
   // STORY-082: the stored `result_json` of an AUX Audit tool run (contracts/tools/aux-audit.schema.ts; the typed client publishes `result` as an open record).
   | ({ tool_key: "aux_audit"; prefill: ConvertPrefill } & AuxToolResult)
   // STORY-083: the stored `result_json` of a Schema Builder Save (contracts/tools/schema-builder.schema.ts): findings only, never markup. The consequence is the API's, from its rule catalog.
-  | { tool_key: "schema_builder"; schema_version: 1; mode: "build" | "check"; entity_type: string | null; vocab_version: string; findings: StoredSchemaFinding[] };
+  | { tool_key: "schema_builder"; schema_version: 1; mode: "build" | "check"; entity_type: string | null; vocab_version: string; findings: StoredSchemaFinding[] }
+  // STORY-083 AC5: a URL-mode run (contracts/tools/schema-builder-url.schema.ts). `pending` is stored while the run is running and states nothing about the page.
+  | ({ tool_key: "schema_builder" } & SchemaUrlResult);
+
+/** Why a URL-mode page could not be read: short codes, never the underlying error. */
+export type SchemaUrlUnreachableReason = "refused" | "unreachable" | "http_error" | "not_html";
+
+/** The stored `result_json` of a URL-mode Schema Builder run. */
+export type SchemaUrlResult =
+  | { schema_version: 1; source: "url"; state: "pending" }
+  | {
+      schema_version: 1;
+      source: "url";
+      state: "checked";
+      mode: "check";
+      entity_type: null;
+      vocab_version: string;
+      /** Structured-data rules that RAN on the page. 0 is possible and is not "no findings". */
+      rules_evaluated: number;
+      /** The page was cut at the response size cap: JSON-LD past the cut was never seen. */
+      page_truncated: boolean;
+      findings: StoredSchemaFinding[];
+      /** Findings left out to fit the cap. */
+      findings_omitted: number;
+    }
+  | { schema_version: 1; source: "url"; state: "unreachable"; reason: SchemaUrlUnreachableReason };
 
 /** One AI agent, in terms of what robots.txt lets it do. `unknown` when robots.txt could not be read: never "allowed" by default. */
 export interface AuxAgentAccess {

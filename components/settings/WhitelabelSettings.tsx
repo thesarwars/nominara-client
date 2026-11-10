@@ -4,24 +4,25 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import Link from "next/link";
 import { useState } from "react";
 import { PICKER_FALLBACK } from "@/lib/design/theme-defaults";
-import type { AgencyThemeAdmin } from "@/lib/api/contract";
+import type { AgencyThemeAdmin, AgencyThemeSaved } from "@/lib/api/contract";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { getShareTokenViews, listSchedules, listShareTokens, listThemes, revokeShareToken } from "@/lib/api/reports";
 import { saveTheme, uploadThemeAsset } from "@/lib/api/settings";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
 import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
-import { checkLogoFile, portalLogoSrc, fieldOfContrastToken, fileToBase64, isThemeAssetType, LOGO_MAX_BYTES } from "@/lib/theme/assets";
+import { checkAssetDimensions, checkAssetFile, editorLogoSrc, fieldOfContrastToken, fileToBase64, portalLogoSrc, readImageSize, SLOT_NAME, type ThemeSlot } from "@/lib/theme/assets";
+import { CSS_COLOUR_TOKENS, DESIGN_SYSTEM_CLASSES, MAX_CUSTOM_CSS_LENGTH, MAX_EMAIL_FOOTER_LENGTH } from "@/lib/theme/style";
 import { ent, useWorkspaces, useWorkspaceTimezone } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
-import { blendOfProject } from "@/components/metrics";
-import { PortalFrame, PortalKpis } from "@/components/portal/PortalFrame";
 import { useShell } from "@/components/shell/useShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { RowMenu } from "@/components/ui/RowMenu";
 import { field, Section } from "./SettingsShell";
+import { ThemeAssetField } from "./ThemeAssetField";
+import { ThemePreview } from "./ThemePreview";
 
 const COLORS: { key: "color_primary" | "color_accent" | "color_bg" | "color_fg"; label: string }[] = [
   { key: "color_primary", label: "Primary" },
@@ -43,10 +44,16 @@ export function WhitelabelSettings() {
   const themes = useQuery({ queryKey: qk.themes(ws ?? ""), queryFn: async () => unwrap(await listThemes()), enabled: !!ws });
   const tokens = useQuery({ queryKey: qk.shareTokens(ws ?? ""), queryFn: async () => unwrap(await listShareTokens()), enabled: !!ws });
   const schedules = useQuery({ queryKey: qk.schedules(ws ?? ""), queryFn: async () => unwrap(await listSchedules()), enabled: !!ws });
-  const [draft, setDraft] = useState<Partial<AgencyThemeAdmin>>({});
+  // Several themes can be open for editing: the one being looked at, and an unsaved draft kept per theme so switching never loses typed work.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Partial<AgencyThemeAdmin>>>({});
   const [contrastError, setContrastError] = useState<{ message: string; suggestion?: string; field: (typeof COLORS)[number]["key"] | null } | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
-  const [logoError, setLogoError] = useState<string | null>(null);
+  // What each slot looked like when it was last uploaded from THIS browser (a data: URL, shown at once), and the last refusal per slot. Keyed by theme.
+  const [uploadedSrc, setUploadedSrc] = useState<Record<string, string>>({});
+  const [assetError, setAssetError] = useState<Record<string, string | null>>({});
+  // What the last save left out of the style override and the footer, and what a refused save named: the API's own report, shown until the next edit.
+  const [dropped, setDropped] = useState<AgencyThemeSaved["dropped"] | null>(null);
+  const [refused, setRefused] = useState<{ construct: string; message: string }[] | null>(null);
   const [viewsOf, setViewsOf] = useState<string | null>(null);
   // The access log can outgrow any page: one page at a time, "Load more" follows the cursor.
   const views = useInfiniteQuery({
@@ -59,52 +66,123 @@ export function WhitelabelSettings() {
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: !!viewsOf,
   });
-  const base = themes.data?.find((t) => t.is_default) ?? themes.data?.[0];
+  const ordered = [...(themes.data ?? [])].sort((a, b) => Number(b.is_default) - Number(a.is_default));
+  const base = ordered.find((t) => t.theme_id === selectedId) ?? ordered[0];
+  const draft = (base && drafts[base.theme_id]) || {};
+  const setDraft = (d: Partial<AgencyThemeAdmin>) => base && setDrafts((m) => ({ ...m, [base.theme_id]: d }));
   const theme = base ? { ...base, ...draft } : null;
-  // The API names a stored logo by an authenticated path (`/v1/themes/{id}/assets/logo_light`, a 302 to a signed URL). This app has no
-  // such route, so an <img> must never get it: the preview shows only the bytes just uploaded from this browser, else the agency name.
-  const previewLogo = portalLogoSrc(logoPreview);
+  const cssPending = "custom_css" in draft && (draft.custom_css ?? null) !== (base?.custom_css ?? null);
+  const slotKey = (slot: ThemeSlot) => `${base?.theme_id}:${slot}`;
+  const setSlotError = (slot: ThemeSlot, message: string | null) => setAssetError((e) => ({ ...e, [slotKey(slot)]: message }));
+  // A stored image is shown from the path the API names for it (`GET /v1/themes/{id}/assets/{slot}`, served on this origin with the session cookie);
+  // `editorLogoSrc` lets through that exact path for this theme and slot, a data: URL, and nothing else.
+  const storedUrl = (slot: ThemeSlot) => (slot === "logo_light" ? base?.logo_url : slot === "logo_dark" ? base?.logo_dark_url : base?.favicon_url);
+  const srcOf = (slot: ThemeSlot) => (base ? editorLogoSrc(uploadedSrc[slotKey(slot)] ?? storedUrl(slot), base.theme_id, slot) : null);
+  const previewLogo = portalLogoSrc(uploadedSrc[slotKey("logo_light")] ?? null);
   const save = useMutation({
     mutationFn: async () => unwrap(await saveTheme({ theme_id: base!.theme_id, ...draft })),
-    onSuccess: () => {
-      setDraft({});
+    onSuccess: (saved) => {
+      setDrafts((m) => ({ ...m, [saved.theme_id]: {} }));
       setContrastError(null);
+      setRefused(null);
+      setDropped(saved.dropped);
       qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
       push({ title: "Theme saved", body: "The portal, PDFs and emails use it from now on." });
     },
     onError: (e: Error) => {
-      if (e instanceof ApiError && e.problem.code === "validation_failed") {
+      const refusals = e instanceof ApiError ? (e.problem.details as { refused?: { construct: string; message: string }[] } | undefined)?.refused : undefined;
+      if (refusals?.length) {
+        // A style override or footer the API refused: nothing was stored. Name each construct; the typed text stays in the box.
+        setContrastError(null);
+        setRefused(refusals);
+      } else if (e instanceof ApiError && e.problem.code === "validation_failed") {
+        setRefused(null);
         const d = e.problem.details as { suggestion?: string; measured_ratio?: number; threshold?: number; token?: string } | undefined;
         const measured = typeof d?.measured_ratio === "number" && typeof d.threshold === "number" ? ` Measured ${d.measured_ratio.toFixed(2)}:1; it needs ${d.threshold}:1.` : "";
         setContrastError({ message: `${e.message}${measured}`, suggestion: d?.suggestion, field: d?.token ? fieldOfContrastToken(d.token) : null });
       } else push({ title: "Couldn't save the theme", body: e.message, tone: "critical" });
     },
   });
-  const uploadLogo = useMutation({
-    mutationFn: async (file: File) => {
-      if (!isThemeAssetType(file.type)) throw new Error("A logo must be a PNG, JPEG or WebP image.");
-      return unwrap(await uploadThemeAsset(base!.theme_id, { slot: "logo_light", content_type: file.type, data_base64: await fileToBase64(file) }));
-    },
-    onSuccess: (_r, file) => {
-      setLogoError(null);
-      void fileToBase64(file).then((b64) => setLogoPreview(`data:${file.type};base64,${b64}`));
+  const create = useMutation({
+    mutationFn: async () => unwrap(await saveTheme({ name: "New theme" })),
+    onSuccess: (made) => {
+      setSelectedId(made.theme_id);
       qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
-      push({ title: "Logo uploaded", body: "The portal, PDFs and emails use it from now on." });
     },
-    onError: (e: Error) => {
+    onError: (e: Error) => push({ title: "Couldn't create the theme", body: e.message, tone: "critical" }),
+  });
+  const makeDefault = useMutation({
+    mutationFn: async (id: string) => unwrap(await saveTheme({ theme_id: id, is_default: true })),
+    onSuccess: (made) => {
+      qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
+      push({ title: "Default theme changed", body: `${made.name} now applies to links, exports and emails that do not pin a theme.` });
+    },
+    onError: (e: Error) => push({ title: "Couldn't change the default", body: e.message, tone: "critical" }),
+  });
+  const upload = useMutation({
+    mutationFn: async ({ slot, file }: { slot: ThemeSlot; file: File }) => {
+      const body = { slot, content_type: file.type as "image/png" | "image/jpeg" | "image/webp", data_base64: await fileToBase64(file) };
+      await unwrap(await uploadThemeAsset(base!.theme_id, body));
+      return body;
+    },
+    onSuccess: (body, { slot }) => {
+      setSlotError(slot, null);
+      setUploadedSrc((u) => ({ ...u, [slotKey(slot)]: `data:${body.content_type};base64,${body.data_base64}` }));
+      qc.invalidateQueries({ queryKey: qk.themes(ws ?? "") });
+      push({ title: `${SLOT_NAME[slot][0]!.toUpperCase()}${SLOT_NAME[slot].slice(1)} uploaded`, body: "The portal, PDFs and emails use it from now on." });
+    },
+    onError: (e: Error, { slot }) => {
       // The API names the construct it refused (size, dimensions, file type); say which, not just "failed".
       const refused = e instanceof ApiError ? (e.problem.details as { refused?: { construct: string; message: string }[] } | undefined)?.refused : undefined;
-      setLogoError(refused?.length ? refused.map((r) => `${r.construct}: ${r.message}`).join("; ") : e.message);
+      setSlotError(slot, refused?.length ? refused.map((r) => `${r.construct}: ${r.message}`).join("; ") : e.message);
     },
   });
+  /** The editor's own checks first (type, size, then the pixels), each naming the limit; the API re-checks the bytes and is the authority. */
+  const pickAsset = async (slot: ThemeSlot, file: File) => {
+    const refusal = checkAssetFile(slot, file);
+    if (refusal) return setSlotError(slot, refusal);
+    const size = await readImageSize(file);
+    if (size === "unreadable") return setSlotError(slot, `The ${SLOT_NAME[slot]} could not be read as an image.`);
+    const wrong = size ? checkAssetDimensions(slot, size) : null;
+    if (wrong) return setSlotError(slot, wrong);
+    setSlotError(slot, null);
+    upload.mutate({ slot, file });
+  };
   const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokeShareToken(id)), onSuccess: () => qc.invalidateQueries({ queryKey: qk.shareTokens(ws ?? "") }) });
   const canHide = ent(ents.data, "whitelabel.remove_branding") === true;
   const projectName = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? "Project";
-  const first = projects.data?.[0];
 
   return (
     <>
       <Section title="Theme" subtitle="Applies to the client portal, PDF and CSV exports and scheduled emails">
+        {base && (
+          <div role="group" aria-label="Themes" className="mb-4 flex flex-wrap items-center gap-2">
+            {ordered.map((t) => (
+              <button
+                key={t.theme_id}
+                type="button"
+                aria-pressed={t.theme_id === base.theme_id}
+                onClick={() => {
+                  setSelectedId(t.theme_id);
+                  setDropped(null);
+                  setRefused(null);
+                  setContrastError(null);
+                }}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-ui ${t.theme_id === base.theme_id ? "border-primary bg-primary-soft font-semibold text-fg" : "border-line bg-surface text-fg-2 hover:bg-surface-2"}`}
+              >
+                {t.name}
+                {t.is_default && <Badge tone="ok">default</Badge>}
+              </button>
+            ))}
+            <Button size="sm" onClick={() => create.mutate()} disabled={create.isPending}>
+              New theme
+            </Button>
+            <Button size="sm" onClick={() => makeDefault.mutate(base.theme_id)} disabled={base.is_default || makeDefault.isPending}>
+              Make default
+            </Button>
+            {base.is_default && <span className="text-xs/inherit text-muted">This is the default theme.</span>}
+          </div>
+        )}
         {!theme ? null : (
           <div className="grid gap-6 xl:grid-cols-[minmax(280px,360px)_1fr]">
             <form
@@ -129,30 +207,63 @@ export function WhitelabelSettings() {
                   </label>
                 ))}
               </div>
+              {([["logo_light", "Logo", "Logo file"], ["logo_dark", "Dark logo", "Dark logo file"], ["favicon", "Favicon", "Favicon file"]] as const).map(([slot, title, inputLabel]) => (
+                <ThemeAssetField key={slot} slot={slot} title={title} inputLabel={inputLabel} src={srcOf(slot)} busy={upload.isPending && upload.variables?.slot === slot} error={assetError[slotKey(slot)] ?? null} onPick={(file) => void pickAsset(slot, file)} />
+              ))}
+              <div>
               <label className="block">
-                <span className="mb-1 block text-fg-2">Logo</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  aria-label="Logo file"
-                  disabled={uploadLogo.isPending}
+                <span className="mb-1 block text-fg-2">Custom CSS</span>
+                <textarea
+                  value={theme.custom_css ?? ""}
                   onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!file) return;
-                    const refusal = checkLogoFile(file);
-                    if (refusal) return setLogoError(refusal);
-                    setLogoError(null);
-                    uploadLogo.mutate(file);
+                    setDropped(null);
+                    setRefused(null);
+                    setDraft({ ...draft, custom_css: e.target.value.trim() === "" ? null : e.target.value });
                   }}
-                  className={field}
+                  maxLength={MAX_CUSTOM_CSS_LENGTH}
+                  rows={6}
+                  spellCheck={false}
+                  placeholder={".nm-card { border-radius: 12px; }"}
+                  className={`${field} h-auto py-1.5 font-mono`}
                 />
-                <span className="mt-1 block text-xs/inherit text-muted">PNG, JPEG or WebP, up to {LOGO_MAX_BYTES / 1024} KB and 1200 × 400 px. Uploads save immediately.</span>
-              </label>
-              {logoError && (
-                <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
-                  {logoError}
-                </p>
+                </label>
+                <span className="mt-1 block text-xs/inherit text-muted">
+                  {cssPending && <strong className="block text-fg-2">Save to preview your CSS. The preview shows only what the API has checked and stored.</strong>}
+                  Selectors may name only {DESIGN_SYSTEM_CLASSES.map((c) => `.${c}`).join(", ")}. Colours are {CSS_COLOUR_TOKENS.map((t) => `var(${t})`).join(", ")} only. No url(), @import, content or position: fixed. Anything else is left out and listed after you save.
+                </span>
+              </div>
+              {dropped && <DroppedReport title="Left out of your custom CSS" items={dropped.custom_css.map((d) => ({ construct: d.construct, reason: d.reason, kind: d.kind }))} />}
+              <div>
+              <label className="block">
+                <span className="mb-1 block text-fg-2">Email footer</span>
+                <textarea
+                  value={theme.email_footer_html ?? ""}
+                  onChange={(e) => {
+                    setDropped(null);
+                    setRefused(null);
+                    setDraft({ ...draft, email_footer_html: e.target.value.trim() === "" ? null : e.target.value });
+                  }}
+                  maxLength={MAX_EMAIL_FOOTER_LENGTH}
+                  rows={3}
+                  spellCheck={false}
+                  placeholder="<p>Apex Agency · 12 Example Street</p>"
+                  className={`${field} h-auto py-1.5 font-mono`}
+                />
+                </label>
+                <span className="mt-1 block text-xs/inherit text-muted">Appended to scheduled report emails. Plain text with p, br, strong, em, small, ul, li and links; anything else is removed and listed after you save.</span>
+              </div>
+              {dropped && <DroppedReport title="Removed from your email footer" items={dropped.email_footer_html.map((d) => ({ construct: d.construct, reason: d.reason }))} />}
+              {refused && (
+                <div role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
+                  <p className="font-medium">Refused — nothing was saved.</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {refused.map((x, i) => (
+                      <li key={i}>
+                        <span className="font-mono">{x.construct}</span>: {x.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
               <label className="block">
                 <span className="mb-1 block text-fg-2">Email sender name</span>
@@ -206,11 +317,7 @@ export function WhitelabelSettings() {
                 </Button>
               </div>
             </form>
-            <div className="overflow-hidden rounded-lg border border-line" aria-label="Portal preview">
-              <PortalFrame landmark={false} theme={{ ...theme, logo_url: previewLogo }} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} title={`${first?.name ?? "Your client"} — AI visibility`} subtitle="Preview of the client portal" footer={null} tz={tz}>
-                <PortalKpis visibility={blendOfProject(first)} withheld="none" delta={null} sentiment={null} citations={null} timeframe="90d" />
-              </PortalFrame>
-            </div>
+            <ThemePreview theme={{ ...theme, logo_url: previewLogo ?? theme.logo_url, custom_css: base?.custom_css ?? null }} cssPending={cssPending} agency={workspaces.data?.find((w) => w.workspace_id === ws)?.name ?? ""} />
           </div>
         )}
       </Section>
@@ -221,6 +328,7 @@ export function WhitelabelSettings() {
             <tr>
               <th className="py-1.5 font-medium">Label</th>
               <th className="py-1.5 font-medium">Projects</th>
+              <th className="py-1.5 font-medium">Theme</th>
               <th className="py-1.5 pr-6 text-right font-medium">Views</th>
               <th className="py-1.5 font-medium">Last viewed</th>
               <th className="py-1.5 font-medium">Status</th>
@@ -232,6 +340,7 @@ export function WhitelabelSettings() {
               <tr key={t.id}>
                 <td className="py-2 font-medium text-fg">{t.label}</td>
                 <td className="py-2 text-fg-2">{t.scope_project_ids.map(projectName).join(", ")}</td>
+                <td className="py-2 text-fg-2">{t.theme_id ? (themes.data?.find((x) => x.theme_id === t.theme_id)?.name ?? "Pinned theme") : "Default theme"}</td>
                 <td className="tnum py-2 pr-6 text-right text-fg-2">{fmtInt(t.view_count)}</td>
                 <td className="py-2 text-fg-2">{t.last_viewed_at ? fmtDateTime(t.last_viewed_at, tz) : "never"}</td>
                 <td className="py-2">{t.revoked_at ? <Badge>revoked</Badge> : <Badge tone="ok">active</Badge>}</td>
@@ -245,7 +354,7 @@ export function WhitelabelSettings() {
             ))}
             {(tokens.data ?? []).length === 0 && (
               <tr>
-                <td colSpan={6} className="py-2 text-muted">
+                <td colSpan={7} className="py-2 text-muted">
                   No share links yet — create one from a project&apos;s Reports page.
                 </td>
               </tr>
@@ -304,5 +413,30 @@ export function WhitelabelSettings() {
         </ul>
       </Section>
     </>
+  );
+}
+
+/** The API's report of input it did not keep. An empty report is said in words: silence would read as "nothing happened". */
+function DroppedReport({ title, items }: { title: string; items: { construct: string; reason: string; kind?: string }[] }) {
+  if (items.length === 0)
+    return (
+      <p className="text-xs/inherit text-muted">
+        {title.startsWith("Left") ? "Custom CSS saved: nothing was left out." : "Email footer saved: nothing was removed."}
+      </p>
+    );
+  return (
+    <section aria-label={title} className="rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
+      <p className="font-medium text-fg">
+        {title} ({items.length})
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {items.map((d, i) => (
+          <li key={i}>
+            <span className="font-mono">{d.construct}</span> — {d.reason}
+            {d.kind ? ` (${d.kind.replace("_", "-")})` : ""}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

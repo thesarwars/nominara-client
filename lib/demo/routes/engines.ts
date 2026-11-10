@@ -1,5 +1,5 @@
 /** DEMO ONLY. STORY-031 AC11 — GET /v1/engines/status: every engine active with a closed breaker (the demo has no vendor outages). */
-import type { EngineStatus, ProjectEngines } from "@/lib/api/contract";
+import type { EngineStatus, ProjectEngines, ProjectEnginesRead } from "@/lib/api/contract";
 import { ENGINE_KEYS, ENGINE_LABEL, type EngineKey } from "@/lib/engines";
 import { json, problem, projectOf, type Route } from "../http";
 
@@ -29,6 +29,21 @@ export const engineRoutes: Route[] = [
         generated_at: new Date().toISOString(),
       };
       return json(body, 200, { "cache-control": "private, max-age=30" });
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/engines$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const mine = overrides.get(p.id) ?? new Map<string, { enabled: boolean; weight: number; sample_count: number }>();
+      const body: ProjectEnginesRead = {
+        project_id: p.id,
+        overrides: [...mine].map(([engine_key, o]) => ({ engine_key, ...o })),
+        engines: ENGINE_KEYS.map((k) => ({ engine_key: k, display_name: ENGINE_LABEL[k as EngineKey], ...(mine.get(k) ?? { enabled: true, weight: 1, sample_count: 1 }) })),
+      };
+      return json(body);
     },
   ],
   [

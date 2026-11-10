@@ -51,6 +51,7 @@ vi.mock("@/lib/api/analytics", () => ({
   },
 }));
 vi.mock("@/lib/api/geo", () => ({
+  listAlignmentTargets: async () => ({ ok: true, data: { project_id: "p1", clusters: [{ cluster_id: "c", label: "Cluster", prompt_count: 3 }], pages: [{ target_url: "https://acme.com/p", sources: ["project_root"] }], sessions: [], corpus: { passages: 20, domains: ["a.com"] }, credits_charged: 0 }, wallet: null }),
   getGeoAnalysis: async () => ({ ok: false, error: { message: "n/a", code: "x", status: 404 } }),
   openAlignment: async () => ({ ok: true, data: state.opened }),
   getAlignment: async () => ({ ok: true, data: state.alignment }),
@@ -273,8 +274,8 @@ describe("recommendations", () => {
   const openSession = async () => {
     Element.prototype.scrollIntoView = () => {};
     state.opened = { session_id: "al1", status: "pending", poll_url: "/v1/geo/alignment/al1", credits_charged: 0 };
-    wrap(<AlignmentWorkbench projectId="p1" ws="w1" centroid={{ passages: 20, domains: ["a.com"] }} pages={[{ target_url: "https://acme.com/p", cluster_id: "c", cluster_label: "Cluster", alignment: 0.5, target_band: [0.6, 0.8], percentile: 40, coverage_ratio: 0.4 }] as never} />);
-    await userEvent.click(screen.getByRole("button", { name: /open/i }));
+    wrap(<AlignmentWorkbench projectId="p1" ws="w1" />);
+    await userEvent.click(await screen.findByRole("button", { name: /open/i }));
     await screen.findByRole("region", { name: /alignment for/i });
   };
 
@@ -310,6 +311,9 @@ describe("recommendations", () => {
     state.patch = patch;
     await openSession();
     expect(screen.getByText("Only add this if true.")).toBeTruthy();
+    // A stored draft is not on screen until the operator edits: type, wait for the recompute, then build.
+    await userEvent.type(screen.getByRole("textbox", { name: /test a change/i }), "x");
+    await waitFor(() => expect(screen.getByRole("button", { name: /build copy-ready patch/i })).toBeEnabled(), { timeout: 3000 });
     await userEvent.click(screen.getByRole("button", { name: /build copy-ready patch/i }));
     const copyBtn = (await screen.findByRole("button", { name: /copy patch/i })) as HTMLButtonElement;
     expect(screen.getByText("Contains compliance claims.")).toBeTruthy();

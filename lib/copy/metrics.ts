@@ -346,6 +346,13 @@ export const ATTRIBUTION_COPY = {
   noEvents: "No event has arrived yet. This panel turns live on the first visit from an AI engine.",
   stale: (last: string) => `Stale: no event for over 24 hours, last event ${last}. Check the snippet is still on your pages.`,
   optional: "Optional. Nothing else in Nominara depends on it.",
+  totalsAiHeading: "AI-referred sessions",
+  totalsUnattributedHeading: "Unattributed sessions",
+  unattributedNote: "Sessions whose referrer was stripped. Shown beside the AI figures and not added to the AI figures: we cannot tell whether any came from an AI engine.",
+  neverReceived: "No visit has been counted yet, so there are no session figures for this window. A dash means no measurement, not zero visits.",
+  partlyCovered: (from: string) => `The beacon began counting on ${from}, so it covers only part of this window. The counts are real but cover fewer days, and no change against the prior window is stated.`,
+  stopped: (to: string) => `The beacon stopped: its last counted visit was on ${to}. Nothing after that date is counted, so later days read lower than they were.`,
+  noPrior: "no prior comparison",
 } as const;
 
 /** STORY-115 (decision 84): Search Console wording. Classic report only; AI-surface impressions are unknown, never zero. */
@@ -369,7 +376,6 @@ export const GSC_COPY = {
     unauthorized: "access was refused by Google: reconnect to resume syncing",
     revoked: "revoked: syncing has stopped and synced history is kept",
   },
-  noConnectionId: "Disconnect and Sync now aren't available from this page yet. To stop Nominara reading your Search Console data, remove Nominara from your Google Account under third-party access, or contact support.",
   outcome: {
     connected: "Search Console is connected. Figures appear after the first sync.",
     refused: "Google sign-in wasn't completed, so nothing was connected. Start again from the project below.",
@@ -377,9 +383,11 @@ export const GSC_COPY = {
   },
 } as const;
 
-/** Per-project engine settings (PUT /v1/projects/{id}/engines). The API serves no read of the current overrides, so none is shown before a save. */
+/** Per-project engine settings (PUT /v1/projects/{id}/engines). The saved overrides and the effective set are read back before any save. */
 export const ENGINE_COPY = {
-  notShown: "The current setting is shown after you save. Engines you leave as is are not changed; a disabled engine stops being captured, and a weight changes how much that engine counts in the blended score.",
+  notShown: "Engines you leave as is are not changed; a disabled engine stops being captured, and a weight changes how much that engine counts in the blended score.",
+  savedOverride: "saved override",
+  isDefault: "default",
   weightRange: "weight must be above 0 and at most 5.",
   samplesRange: "samples must be a whole number from 1 to 5.",
 } as const;
@@ -388,4 +396,26 @@ export const ENGINE_COPY = {
 export const WORKSPACE_DELETE_COPY = {
   billing: "Billing ends at the close of the current paid period, with no refund for the time left in it.",
   grace: "Everything is removed after a 30-day grace period unless support is contacted before then.",
+} as const;
+
+/** STORY-176 (decisions 91, 93): what the category benchmark is, and the privacy bands it is published under. */
+export const BENCHMARK_COPY = {
+  title: "Category benchmark",
+  how: "Compared with projects in the same category across 20+ workspaces. Percentiles are rounded to whole numbers, and sources are listed most-cited first without figures, so no single workspace can be read back out of them.",
+  emptyTitle: "No category benchmark yet",
+  emptyNoCategory: "Choose a category to compare this project with its peers.",
+  emptyTooFew: "A benchmark is published only when 20+ workspaces in the category contribute. Until then nothing is shown, rather than a zero.",
+  sources: "Top source domains, most-cited first",
+} as const;
+
+/**
+ * STORY-189 / STORY-176 (owner decisions 91, 93): what a project's business category is for and when a change shows. Category membership counts in
+ * the benchmarks only at the nightly update, and a project's membership moves at most once in 7 days.
+ */
+export const CATEGORY_COPY = {
+  purpose: "The category decides which projects yours is compared with in category benchmarks.",
+  changeTiming: "A change takes effect in the benchmarks at the next nightly update, and a project’s category moves in the benchmarks at most once in 7 days.",
+  needsConfirmation: "Needs confirmation",
+  needsConfirmationWhy: "We were not sure enough of this category to apply it. Until you confirm it, this project has no category benchmark.",
+  none: "No category yet",
 } as const;

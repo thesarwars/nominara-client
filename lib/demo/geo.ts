@@ -4,7 +4,7 @@
  * project's profile and the same matrix cells the Prompts section shows, so views agree.
  */
 import type { GeoAnalysis, GeoDetail } from "@/lib/api/pending";
-import type { GeoAction, GeoAlignment, GeoAlignmentOpened, GeoAlignmentPatch, GeoAnalysisSummary, GeoDigest, GeoSlug, Lever } from "@/lib/api/contract";
+import type { GeoAction, GeoAlignment, GeoAlignmentOpened, GeoAlignmentPatch, GeoAlignmentTargets, GeoAnalysisSummary, GeoDigest, GeoSlug, Lever } from "@/lib/api/contract";
 import { PLAN_ENGINES, type Tier } from "./plans";
 import { cellFor, promptsOf, uuidFrom } from "./prompts";
 import { sourceIndex } from "./sources";
@@ -401,6 +401,33 @@ export function openAlignment(p: Ext, targetUrl: string, clusterId: string): Geo
   return { session_id: id, status: "pending", poll_url: `/v1/geo/alignment/${id}`, credits_charged: 0 };
 }
 
+/** What a project can open an alignment on: its analysed pages, their topics, and the sessions opened so far (GET /geo/alignment/targets). */
+export function alignmentTargets(p: Ext): GeoAlignmentTargets {
+  const pages = pagesOf(p);
+  const thin = !rich(p);
+  return {
+    project_id: p.id,
+    clusters: pages.map((x) => ({ cluster_id: x.cluster_id, label: x.cluster_label, prompt_count: p.topics.find((t) => t.label === x.cluster_label)?.prompt_count ?? 0 })),
+    pages: pages.map((x) => ({ target_url: x.target_url, sources: ["project_root" as const] })),
+    sessions: [...sessions(p)].map(([session_id, s]) => {
+      const a = buildAlignment(p, s, session_id);
+      return {
+        session_id,
+        target_url: s.target_url,
+        cluster_id: s.cluster_id,
+        status: a.status,
+        alignment: a.alignment.current,
+        target_band: a.alignment.target_band,
+        percentile_vs_cited_docs: a.alignment.percentile_vs_cited_docs,
+        coverage_ratio: a.coverage.coverage_ratio,
+        updated_at: new Date(p.lastRunAt ?? Date.now()).toISOString(),
+      };
+    }),
+    corpus: { passages: thin ? 6 : 25, domains: ["g2.com", "reddit.com", "capterra.com", "techcrunch.com"] },
+    credits_charged: 0,
+  };
+}
+
 /** One read: settles the analysis (second read on) and a pending draft (the read after it was saved). */
 export function readAlignment(p: Ext, id: string): GeoAlignment | null {
   const session = alignmentFor(p, id);
@@ -487,6 +514,7 @@ function buildAlignment(p: DemoProject, session: Session, id: string): GeoAlignm
     status,
     status_reason: null,
     draft_status: session.draftState,
+    live_content_md: pending ? null : SOURCE_MD(p.name),
   };
 }
 

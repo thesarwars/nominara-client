@@ -3,9 +3,12 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 vi.mock("@/lib/api/projects", () => ({ getDiscovery: vi.fn(), confirmDiscovery: vi.fn() }));
+vi.mock("@/lib/api/categories", () => ({ listBusinessCategories: vi.fn() }));
 let run: unknown;
 vi.mock("@/lib/realtime/live-runs", () => ({ useLiveRunForProject: () => run }));
+import * as categories from "@/lib/api/categories";
 import * as projects from "@/lib/api/projects";
 import { FirstResults } from "@/components/overview/FirstResults";
 
@@ -18,6 +21,10 @@ const discovery = (over: object = {}) => ({
 beforeEach(() => {
   vi.resetAllMocks();
   run = undefined;
+  vi.mocked(categories.listBusinessCategories).mockResolvedValue(ok([
+    { slug: "crm", name: "CRM software", parent_slug: "software", parent_name: "Software", description: "Customer relationship tools." },
+    { slug: "payments", name: "Payment processing", parent_slug: "finance", parent_name: "Finance", description: "Gateways." },
+  ]));
   vi.mocked(projects.getDiscovery).mockResolvedValue(ok(discovery()));
   vi.mocked(projects.confirmDiscovery).mockResolvedValue(ok(discovery({ low_confidence_fields: [] })));
 });
@@ -57,7 +64,8 @@ describe("STORY-088 first results", () => {
   it("FR-ONB-05 / scenario 18: a low-confidence field is flagged for confirmation and is only accepted when the operator confirms", async () => {
     const u = userEvent.setup();
     mount();
-    const item = (await screen.findByText("crm")).closest("li")!;
+    const item = (await screen.findByText(/41% · confirm/)).closest("li")!; // the category is named, not shown as its slug
+    expect(await within(item).findByText("CRM software")).toBeInTheDocument();
     expect(within(item).getByText(/41% · confirm/)).toBeInTheDocument();
     expect(projects.confirmDiscovery).not.toHaveBeenCalled(); // nothing is applied silently
     // A confident field offers no confirm control.
@@ -83,5 +91,29 @@ describe("STORY-088 first results", () => {
     mount();
     await screen.findByText("custom");
     expect(screen.queryByRole("button", { name: /confirm/i })).toBeNull();
+  });
+
+  it("STORY-189 (91): a low-confidence category is named and marked as needing confirmation, with the picker one click away", async () => {
+    const u = userEvent.setup();
+    mount();
+    const item = (await screen.findByText(/41% · confirm/)).closest("li")!;
+    expect(within(item).getByText(/needs confirmation/i)).toBeInTheDocument();
+    expect(await within(item).findByText("CRM software")).toBeInTheDocument();
+    await u.click(within(item).getByRole("button", { name: /change category/i }));
+    expect(within(item).getByText(/next nightly update/i)).toBeInTheDocument();
+    await u.click(await within(item).findByRole("radio", { name: /payment processing/i }));
+    await u.click(within(item).getByRole("button", { name: /save category/i }));
+    await waitFor(() => expect(projects.confirmDiscovery).toHaveBeenCalledWith("p1", { category: { decision: "override", value: "payments" } }));
+  });
+
+  it("STORY-189 AC2: a 422 from the category change names the field in the alert", async () => {
+    const u = userEvent.setup();
+    vi.mocked(projects.confirmDiscovery).mockResolvedValue({ ok: false, status: 422, error: { code: "validation_failed", message: "category is not one of the business categories", details: { issues: [{ path: ["fields", "category", "value"], message: "unknown business category" }] }, request_id: "r" }, wallet: null } as never);
+    mount();
+    const item = (await screen.findByText(/41% · confirm/)).closest("li")!;
+    await u.click(within(item).getByRole("button", { name: /change category/i }));
+    await u.click(await within(item).findByRole("radio", { name: /payment processing/i }));
+    await u.click(within(item).getByRole("button", { name: /save category/i }));
+    expect(await within(item).findByRole("alert")).toHaveTextContent(/category was not accepted: unknown business category/i);
   });
 });

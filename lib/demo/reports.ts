@@ -4,7 +4,7 @@
  */
 import type { DemoScheduledReport as ScheduledReport } from "./models";
 import type { MethodologyFooter, PortalTab, ReportSection, ShareToken } from "@/lib/api/contract";
-import type { AgencyTheme } from "@/lib/api/contract";
+import type { AgencyThemeAdmin } from "@/lib/api/contract";
 import { engineLabel } from "@/lib/engines";
 import { scorecards } from "./data";
 import { PLAN_ENGINES, planValue, type Tier } from "./plans";
@@ -13,7 +13,7 @@ import type { DemoProject, DemoWorkspace } from "./state";
 import { tasksOf } from "./tasks";
 
 type WsExt = DemoWorkspace & {
-  themes?: AgencyTheme[];
+  themes?: AgencyThemeAdmin[];
   shareTokens?: (ShareToken & { secret_hash: string; password: string | null })[];
   schedules?: ScheduledReport[];
   pdfUsed?: number;
@@ -25,12 +25,16 @@ export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibil
 
 /** Demo only: the bytes of an uploaded logo, by `${workspace}:${theme}`. The admin theme carries the API's path; the portal gets a data URL. */
 export const demoLogoData = new Map<string, string>();
+/** Demo only: the bytes behind each stored slot, by `${workspace}:${theme}:${slot}`, served raw by GET /v1/themes/{id}/assets/{slot} as the API does. */
+// On globalThis like the rest of the demo state: the server action that stores an upload and the route handler that serves it are separate module graphs in `next dev`.
+const demoGlobal = globalThis as unknown as { __demoThemeAssets?: Map<string, { type: string; base64: string }> };
+export const demoAssetData = (demoGlobal.__demoThemeAssets ??= new Map());
 
-export function themesOf(ws: WsExt): AgencyTheme[] {
+export function themesOf(ws: WsExt): AgencyThemeAdmin[] {
   ws.themes ??= [
-    { theme_id: "thm_apex", name: "Apex default", is_default: true, color_primary: "#0f766e", color_accent: "#b45309", color_bg: "#ffffff", color_fg: "#0f172a", font_family: "Geist", logo_url: null, hide_nominara_brand: false, custom_css: null },
+    { theme_id: "thm_apex", name: "Apex default", is_default: true, color_primary: "#0f766e", color_accent: "#b45309", color_bg: "#ffffff", color_fg: "#0f172a", font_family: "Geist", logo_url: null, hide_nominara_brand: false, custom_css: null, email_from_name: null, email_reply_to: null, email_footer_html: null, logo_dark_url: null, favicon_url: null },
   ];
-  return ws.themes;
+  return ws.themes!;
 }
 
 export function footerFor(p: DemoProject, ws: DemoWorkspace, timeframe: MethodologyFooter["timeframe"]): MethodologyFooter {
@@ -128,7 +132,7 @@ export function publicToken(t: ShareToken & { secret_hash?: string; password?: s
   return rest;
 }
 
-export function mintToken(ws: WsExt, b: { label: string; scope_project_ids: string[]; scope_tabs: PortalTab[]; hide_competitors: boolean; hide_costs: boolean; timeframe_lock: "30d" | "90d" | null; password: string | null; allowed_email_domains: string[]; max_views: number | null; expires_at: string | null }) {
+export function mintToken(ws: WsExt, b: { label: string; scope_project_ids: string[]; scope_tabs: PortalTab[]; hide_competitors: boolean; hide_costs: boolean; timeframe_lock: "30d" | "90d" | null; password: string | null; allowed_email_domains: string[]; max_views: number | null; expires_at: string | null; theme_id: string | null }) {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const secret = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const t = {
@@ -140,7 +144,8 @@ export function mintToken(ws: WsExt, b: { label: string; scope_project_ids: stri
     hide_competitors: b.hide_competitors,
     hide_costs: b.hide_costs,
     timeframe_lock: b.timeframe_lock,
-    theme_id: themesOf(ws).find((x) => x.is_default)?.theme_id ?? null,
+    // As the API: null means "no pin", and the portal then renders in whichever theme is the default.
+    theme_id: b.theme_id,
     password_required: b.password !== null,
     allowed_email_domains: b.allowed_email_domains,
     max_views: b.max_views,

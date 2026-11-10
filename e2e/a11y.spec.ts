@@ -18,6 +18,8 @@ async function audit(page: Page, route: string, info: TestInfo) {
   await expect(page.locator("main, form, [role=main]").first()).toBeVisible({ timeout: 30_000 });
   // Skeletons are not the final surface: wait until nothing in the page is still loading.
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  // A control that was disabled while its data loaded eases back to its enabled colours over the transition; axe samples the in-between colour. Wait for running transitions to end, not for a fixed time.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   // Serious and critical block. So do the landmark rules at any impact: a nested or duplicate <main> is "moderate" and would otherwise pass unseen.
   const blocking = violations.filter((v) => v.impact === "serious" || v.impact === "critical" || v.id.startsWith("landmark-"));

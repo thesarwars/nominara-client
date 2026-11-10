@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, GeoAlignment, GeoAlignmentOpened, GeoAlignmentPatch } from "./contract";
+import type { ApiResult, GeoAlignment, GeoAlignmentOpened, GeoAlignmentTargets, GeoAlignmentPatch } from "./contract";
 import type { GeoAnalysis, GeoDetail } from "./pending";
 import type { GeoSlug } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
@@ -23,6 +23,11 @@ function detailOf(raw: ServedAnalysis["detail"]): GeoDetail | null {
 export async function getGeoAnalysis(projectId: string, slug: GeoSlug): Promise<ApiResult<GeoAnalysis>> {
   const r = await settle<ServedAnalysis>((await client()).GET("/v1/projects/{id}/geo-insights/{analysis}", params({ id: projectId, analysis: slug })));
   return r.ok ? { ...r, data: { summary: r.data.summary, detail: detailOf(r.data.detail), actions: r.data.actions } } : r;
+}
+
+/** The project's pages, topic clusters and earlier sessions (0 credits). Opening a page needs one of each. */
+export async function listAlignmentTargets(projectId: string): Promise<ApiResult<GeoAlignmentTargets>> {
+  return settle((await client()).GET("/v1/geo/alignment/targets", params({}, { project_id: projectId })));
 }
 
 /** Opens an alignment analysis for one URL against one prompt cluster. Answers 202 `pending`: poll `getAlignment`. 0 credits, unlimited. */

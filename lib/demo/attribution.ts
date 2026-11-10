@@ -68,7 +68,7 @@ export function attributionOf(p: Ext, timeframe: string): AttributionReport {
   const c = configOf(p);
   const days = timeframe === "7d" ? 7 : timeframe === "90d" ? 90 : 30;
   const gsc = gscConnected(p);
-  if (!c && !gsc) return { window_days: days as 7 | 30 | 90, window_start: null, computed_at: null, gsc_connected: false, substitution_candidates: 0, measured_floor_note: ATTRIBUTION_FLOOR, rows: [] };
+  if (!c && !gsc) return { window_days: days as 7 | 30 | 90, window_start: null, computed_at: null, gsc_connected: false, substitution_candidates: 0, measured_floor_note: ATTRIBUTION_FLOOR, totals: null, rows: [] };
   const k = days / 30;
   const now = p.lastRunAt ?? Date.now();
   const rows: AttributionRow[] = [
@@ -99,6 +99,22 @@ export function attributionOf(p: Ext, timeframe: string): AttributionReport {
       note: pt === "ai_substitution_candidate" ? SUBSTITUTION_NOTE : null,
     };
   });
+  const sum = (f: (r: AttributionRow) => number) => rows.reduce((a, r) => a + f(r), 0);
+  const fig = (current: number, prior: number) => (c ? { current, prior, delta: current - prior, delta_pct: prior === 0 ? null : Math.round(((current - prior) / prior) * 1000) / 1000 } : { current: null, prior: null, delta: null, delta_pct: null });
+  const sessions = sum((r) => r.ai_sessions);
+  const sessionsPrior = sum((r) => r.ai_sessions_prior);
+  const conversions = sum((r) => r.conversions);
+  const split: [NonNullable<AttributionReport["totals"]>["by_engine"][number]["referrer_class"], number][] = [["chatgpt", 0.6], ["perplexity", 0.25], ["gemini", 0.15]];
+  const totals: AttributionReport["totals"] = {
+    measured_from: c ? isoDay(now - 120 * DAY) : null,
+    measured_to: c ? isoDay(now) : null,
+    ai_sessions: fig(sessions, sessionsPrior),
+    conversions: fig(conversions, Math.round(conversions * 0.9)),
+    conversion_rate: c && sessions > 0 ? Math.round((conversions / sessions) * 1000) / 1000 : null,
+    conversion_rate_prior: c && sessionsPrior > 0 ? Math.round(((conversions * 0.9) / sessionsPrior) * 1000) / 1000 : null,
+    by_engine: split.map(([referrer_class, share]) => ({ referrer_class, sessions: fig(Math.round(sessions * share), Math.round(sessionsPrior * share)), conversions: fig(Math.round(conversions * share), Math.round(conversions * 0.9 * share)) })),
+    unattributed: { sessions: fig(Math.round(sessions * 1.6), Math.round(sessionsPrior * 1.5)), conversions: fig(Math.round(conversions * 1.2), Math.round(conversions * 1.1)) },
+  };
   return {
     window_days: days as 7 | 30 | 90,
     window_start: isoDay(now - days * DAY),
@@ -106,6 +122,7 @@ export function attributionOf(p: Ext, timeframe: string): AttributionReport {
     gsc_connected: gsc,
     substitution_candidates: rows.filter((r) => r.flagged).length,
     measured_floor_note: ATTRIBUTION_FLOOR,
+    totals,
     rows,
   };
 }

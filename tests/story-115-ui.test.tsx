@@ -7,12 +7,13 @@ import { GscActions, GscProjectRow } from "@/components/settings/GscProjectRow";
 import { GSC_COPY } from "@/lib/copy/metrics";
 
 /** STORY-115 client parts: connect, status, disconnect, manual sync, and the correlation view, over the served shapes (contracts/integrations/gsc.schema.ts). */
-const st = vi.hoisted(() => ({ corr: null as unknown, mode: "ok" as "ok" | "hang" | "error", start: null as unknown, role: "owner", calls: [] as unknown[][], assign: vi.fn() }));
+const st = vi.hoisted(() => ({ corr: null as unknown, conn: null as unknown, disconnectError: null as unknown, mode: "ok" as "ok" | "hang" | "error", start: null as unknown, role: "owner", calls: [] as unknown[][], assign: vi.fn() }));
 const never = () => new Promise<never>(() => undefined);
 vi.mock("@/lib/session", () => ({ useWorkspaceTimezone: () => "UTC", useEntitlements: () => ({ data: {}, isPending: false }), ent: () => true }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs(undefined, null, () => st.role));
 vi.mock("@/components/settings/StepUpDialog", () => ({ StepUpDialog: ({ onVerified }: { onVerified: () => void }) => <button onClick={onVerified}>stub step-up verify</button> }));
 vi.mock("@/lib/api/gsc", () => ({
+  getProjectGscConnection: async () => (st.mode === "hang" ? never() : st.mode === "error" ? { ok: false, status: 503, error: { code: "degraded", message: "boom", request_id: "r" }, wallet: null } : { ok: true, data: st.conn, wallet: null }),
   getGscCorrelation: async () => (st.mode === "hang" ? never() : st.mode === "error" ? { ok: false, status: 503, error: { code: "degraded", message: "boom", request_id: "r" }, wallet: null } : { ok: true, data: st.corr, wallet: null }),
   startGscOauth: async (...a: unknown[]) => {
     st.calls.push(["start", ...a]);
@@ -20,6 +21,11 @@ vi.mock("@/lib/api/gsc", () => ({
   },
   disconnectGsc: async (...a: unknown[]) => {
     st.calls.push(["disconnect", ...a]);
+    if (st.disconnectError) {
+      const e = st.disconnectError;
+      st.disconnectError = null;
+      return e;
+    }
     return { ok: true, data: null, wallet: null };
   },
   syncGsc: async (...a: unknown[]) => {
@@ -52,10 +58,15 @@ const corr = (over: Record<string, unknown> = {}) => ({
   ],
   ...over,
 });
+const conn = (over: Record<string, unknown> = {}) => ({
+  connection: { id: "c1", project_id: "p1", property_url: "sc-domain:acme.com", property_type: "domain", health_status: "healthy", last_error: null, last_sync_date: "2026-10-27", last_sync_at: "2026-10-27T03:00:00.000Z", backfill_completed: true, frontier_note: "Google reports with a lag of a few days; the newest days are not in these figures.", created_at: "2026-09-01T00:00:00.000Z", ...over },
+});
 const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 beforeEach(() => {
   st.corr = corr();
+  st.conn = conn();
+  st.disconnectError = null;
   st.mode = "ok";
   st.role = "owner";
   st.calls = [];
@@ -70,7 +81,7 @@ describe("STORY-115 settings row: status", () => {
     wrap(<GscProjectRow project={project} ws="w1" tz="UTC" />);
     expect(await screen.findByText(/healthy/)).toBeInTheDocument();
     expect(screen.getByText(/Data through/)).toBeInTheDocument();
-    expect(screen.getByText(corr().frontier_note)).toBeInTheDocument();
+    expect(screen.getByText(conn().connection.frontier_note)).toBeInTheDocument();
   });
 
   it("STORY-115 AC C7: loading is a skeleton and a failed read is an error with retry, not a blank", async () => {
@@ -84,35 +95,53 @@ describe("STORY-115 settings row: status", () => {
   });
 
   it("STORY-115 AC C5: an unauthorized connection is named in words, not colour alone, and offers a reconnect", async () => {
-    st.corr = corr({ health_status: "unauthorized" });
+    st.conn = conn({ health_status: "unauthorized" });
     wrap(<GscProjectRow project={project} ws="w1" tz="UTC" />);
     expect(await screen.findByText(/access was refused/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reconnect/i })).toBeInTheDocument();
   });
 
   it("STORY-115 AC C1: no credential field is ever shown, even if a response carried one", async () => {
-    st.corr = corr({ access_token: "ya29.SECRET", refresh_token: "1//SECRET" });
+    st.conn = { ...conn(), access_token: "ya29.SECRET", refresh_token: "1//SECRET" };
     wrap(<GscProjectRow project={project} ws="w1" tz="UTC" />);
     await screen.findByText(/healthy/);
     expect(document.body.textContent).not.toMatch(/SECRET|ya29/);
   });
 
-  it("STORY-115 AC C7: Disconnect and Sync are disabled and say how to revoke access in customer words (no internal wording), never hidden", async () => {
+  it("STORY-115 AC C7: a connected row passes the served connection id, so Disconnect and Sync now are enabled and the old unavailable text is gone", async () => {
     wrap(<GscProjectRow project={project} ws="w1" tz="UTC" />);
     await screen.findByText(/healthy/);
-    for (const name of [/disconnect/i, /sync now/i]) {
-      const b = screen.getByRole("button", { name });
-      expect(b).toBeDisabled();
-      const why = (b.getAttribute("aria-describedby") ?? "").split(" ").map((i) => document.getElementById(i)?.textContent ?? "").join(" ");
-      expect(why).toMatch(/google account/i);
-      expect(why).not.toMatch(/\bAPI\b|connection id/i);
-    }
+    expect(screen.getByRole("button", { name: "Disconnect" })).toBeEnabled();
+    const sync = screen.getByRole("button", { name: /sync now/i });
+    expect(sync).toBeEnabled();
+    expect(document.body.textContent).not.toMatch(/aren't available from this page/i);
+    await userEvent.click(sync);
+    await waitFor(() => expect(st.calls).toEqual([["sync", "c1"]]));
+  });
+
+  it("STORY-115 AC C7: a null connection from GET /projects/{id}/gsc shows Connect, not Disconnect or Sync", async () => {
+    st.conn = { connection: null };
+    wrap(<GscProjectRow project={project} ws="w1" tz="UTC" />);
+    expect(await screen.findByRole("button", { name: /connect/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sync now/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+  });
+
+  it("STORY-115 AC C6: a step-up requirement on Disconnect opens the re-authentication and retries the delete once", async () => {
+    st.disconnectError = { ok: false, status: 401, error: { code: "step_up_required", message: "m", details: { methods: ["email_otp"] }, request_id: "r" }, wallet: null };
+    wrap(<GscProjectRow project={project} ws="w1" tz="UTC" />);
+    await screen.findByText(/healthy/);
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Disconnect" }));
+    const verify = await screen.findByRole("button", { name: /stub step-up verify/i });
+    await userEvent.click(verify);
+    await waitFor(() => expect(st.calls).toEqual([["disconnect", "c1"], ["disconnect", "c1"]]));
   });
 });
 
 describe("STORY-115 settings row: connect", () => {
   beforeEach(() => {
-    st.corr = corr({ connected: false, health_status: null, window_start: null, window_end: null, frontier: null, pages: [], search_queries: [] });
+    st.conn = { connection: null };
   });
 
   it("STORY-115 AC C1: connecting is stated as free and read-only, prefilled with the project's domain property", async () => {
@@ -178,6 +207,15 @@ describe("STORY-115 actions with a connection id", () => {
     await waitFor(() => expect(st.calls).toEqual([["disconnect", "c1"]]));
   });
 
+  it("STORY-115 AC C6: a disconnect also refreshes the project's attribution read, whose gsc_connected flag it changes", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    qc.setQueryData(["ws", "w1", "project", "p1", "attribution", "30d"], { gsc_connected: true });
+    render(<QueryClientProvider client={qc}><GscActions connectionId="c1" projectId="p1" ws="w1" /></QueryClientProvider>);
+    await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(qc.getQueryState(["ws", "w1", "project", "p1", "attribution", "30d"])?.isInvalidated).toBe(true));
+  });
+
   it("STORY-115 AC S2: Sync now states it is free and queues one sync by id", async () => {
     wrap(<GscActions connectionId="c1" projectId="p1" ws="w1" />);
     const b = screen.getByRole("button", { name: /sync now.*free/i });
@@ -198,7 +236,7 @@ describe("STORY-115 correlation view", () => {
     }
     expect(screen.getByText(corr().independence_note)).toBeInTheDocument();
     expect(screen.getByText(corr().correlation_note)).toBeInTheDocument();
-    expect(screen.getByText(corr().frontier_note)).toBeInTheDocument();
+    expect(screen.getByText(conn().connection.frontier_note)).toBeInTheDocument();
   });
 
   it("STORY-115 decision 84: an unknown AI-surface figure is a dash, never 0, and the degraded state is explained", async () => {

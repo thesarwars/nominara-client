@@ -16,7 +16,7 @@ async function call(method: string, path: string, cookie?: string, body?: unknow
 const keys = (o: object) => Object.keys(o).sort();
 
 const TOKEN_KEYS = ["allowed_email_domains", "created_at", "expires_at", "hide_competitors", "hide_costs", "id", "label", "last_viewed_at", "max_views", "password_required", "revoked_at", "scope_project_ids", "scope_tabs", "theme_id", "timeframe_lock", "token_prefix", "view_count"];
-const THEME_KEYS = ["color_accent", "color_bg", "color_fg", "color_primary", "custom_css", "font_family", "hide_nominara_brand", "is_default", "logo_url", "name", "theme_id"];
+const THEME_KEYS = ["color_accent", "color_bg", "color_fg", "color_primary", "custom_css", "email_footer_html", "email_from_name", "email_reply_to", "favicon_url", "font_family", "hide_nominara_brand", "is_default", "logo_dark_url", "logo_url", "name", "theme_id"];
 const VIEW_KEYS = ["at", "authenticated", "duration_s", "geo", "ip", "pages", "user_agent"];
 
 describe("NEW-E-FE: the demo's Track E routes carry exactly the contract's keys", () => {
@@ -28,7 +28,7 @@ describe("NEW-E-FE: the demo's Track E routes carry exactly the contract's keys"
     const themes = (await call("GET", "/v1/agency/theme", cookie)).json.data;
     expect(keys(themes[0])).toEqual(THEME_KEYS);
 
-    const minted = (await call("POST", "/v1/share-tokens", cookie, { label: "Client", scope_project_ids: [hub.id], scope_tabs: ["overview", "tasks"], hide_competitors: true, hide_costs: true, timeframe_lock: null, password: "correct-horse", acknowledge_no_password: false, allowed_email_domains: [], max_views: null, expires_at: null })).json.data;
+    const minted = (await call("POST", "/v1/share-tokens", cookie, { label: "Client", scope_project_ids: [hub.id], scope_tabs: ["overview", "tasks"], hide_competitors: true, hide_costs: true, timeframe_lock: null, password: "correct-horse", acknowledge_no_password: false, allowed_email_domains: [], max_views: null, expires_at: null, theme_id: null })).json.data;
     expect(keys(minted)).toEqual(["secret", "token", "url"]);
     expect(keys(minted.token)).toEqual(TOKEN_KEYS);
     const listed = (await call("GET", "/v1/share-tokens", cookie)).json.data;

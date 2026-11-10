@@ -3,16 +3,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { GeoAlignment, GeoAlignmentPatch } from "@/lib/api/contract";
-import type { AlignmentPageRow } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
-import { createAlignmentPatch, getAlignment, openAlignment, recomputeAlignment } from "@/lib/api/geo";
+import { createAlignmentPatch, getAlignment, listAlignmentTargets, openAlignment, recomputeAlignment } from "@/lib/api/geo";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { DASH, fmtPct } from "@/lib/format";
+import { minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
+import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { useToasts } from "@/components/feedback/toast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Select } from "@/components/ui/Select";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { renderableRecommendations } from "./recommendations";
@@ -53,20 +55,52 @@ function Band({ a }: { a: GeoAlignment["alignment"] }) {
 /** How often a pending analysis or draft recompute is read again; the API settles it (or fails it) within its own deadline. */
 const POLL_MS = 1500;
 
+/** Both the API's refusal for a plan without the optimizer and its own entitlement read land here. */
+const notInPlan = (e: unknown): boolean => (e as { problem?: { code?: string } } | null)?.problem?.code === "feature_not_in_plan";
+
+/** The optimizer is not in the plan: Open stays on the page, disabled, naming the plan that unlocks it (STORY-192 AC1). */
+function LockedOpen() {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-xs/inherit font-semibold tracking-wide text-muted uppercase">Pages against what engines cite</h3>
+      <p className="text-ui text-fg-2">Testing a page against the passages engines cite is part of the optimizer.</p>
+      <EntitlementGate plan={minPlanFor("optimizer.enabled", (v) => v === true)}>
+        Open <Icon name="arrowRight" size={12} />
+      </EntitlementGate>
+    </section>
+  );
+}
+
 /**
- * A1 alignment workbench (api-specification §8, FR-GEO-UI-03…06). The draft field exists only to
- * test a change: recompute is in-database and free; the output is a copy-ready patch. There is no
- * page editor, no generate control and no auto-apply.
+ * A1 alignment workbench (api-specification §8, FR-GEO-UI-03…06). Pages and topics come from GET /geo/alignment/targets; an earlier
+ * session reopens by its id. The draft field exists only to test a change: recompute is in-database and free; the output is a
+ * copy-ready patch. There is no page editor, no generate control and no auto-apply.
  */
-export function AlignmentWorkbench({ projectId, ws, pages, centroid }: { projectId: string; ws: string; pages: AlignmentPageRow[]; centroid: { passages: number; domains: string[] } }) {
+export function AlignmentWorkbench({ projectId, ws, optimizerEnabled = true }: { projectId: string; ws: string; optimizerEnabled?: boolean }) {
   const push = useToasts((s) => s.push);
+  const qc = useQueryClient();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [topic, setTopic] = useState<Record<string, string>>({});
+  const targets = useQuery({
+    queryKey: qk.alignmentTargets(ws, projectId),
+    queryFn: async () => unwrap(await listAlignmentTargets(projectId)),
+    enabled: optimizerEnabled,
+  });
   const open = useMutation({
-    mutationFn: async (p: AlignmentPageRow) => unwrap(await openAlignment(projectId, p.target_url, p.cluster_id)),
+    mutationFn: async (v: { url: string; clusterId: string }) => unwrap(await openAlignment(projectId, v.url, v.clusterId)),
     // The open answer is only a pointer (202, pending); the session is read from its own route.
-    onSuccess: (o) => setOpenId(o.session_id),
+    onSuccess: (o) => {
+      setOpenId(o.session_id);
+      void qc.invalidateQueries({ queryKey: qk.alignmentTargets(ws, projectId) }); // the opened session now belongs in the targets' session list
+    },
     onError: (e: Error) => push({ title: "Couldn't open the alignment", body: e.message, tone: "critical" }),
   });
+
+  if (!optimizerEnabled || (targets.isError && notInPlan(targets.error))) return <LockedOpen />;
+  if (targets.isLoading) return <Skeleton className="h-48 w-full" />;
+  if (targets.isError) return <ErrorState message={targets.error.message} onRetry={() => targets.refetch()} />;
+  const t = targets.data!;
+  const label = (id: string | null) => t.clusters.find((c) => c.cluster_id === id)?.label ?? "No topic";
 
   return (
     <div className="space-y-5">
@@ -74,42 +108,85 @@ export function AlignmentWorkbench({ projectId, ws, pages, centroid }: { project
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-xs/inherit font-semibold tracking-wide text-muted uppercase">Pages against what engines cite</h3>
           <p className="text-xs/inherit text-muted">
-            Centroid from {centroid.passages} cited passages on {centroid.domains.join(", ")} — your own pages excluded
+            Centroid from {t.corpus.passages} cited passages on {t.corpus.domains.join(", ")} — your own pages excluded
           </p>
         </div>
-        <table className="w-full text-ui">
-          <thead className="text-left text-2xs text-muted">
-            <tr className="border-b border-line">
-              <th className="py-1.5 font-medium">Page</th>
-              <th className="py-1.5 font-medium">Topic cluster</th>
-              <th className="py-1.5 text-right font-medium">Alignment</th>
-              <th className="py-1.5 text-right font-medium">Target band</th>
-              <th className="py-1.5 text-right font-medium">Percentile</th>
-              <th className="py-1.5 text-right font-medium">Coverage</th>
-              <th className="w-28" />
-            </tr>
-          </thead>
-          <tbody className="tnum divide-y divide-line">
-            {pages.map((p) => (
-              <tr key={p.target_url}>
-                <td className="py-2 font-medium text-fg">{path(p.target_url)}</td>
-                <td className="py-2 text-fg-2">{p.cluster_label}</td>
-                <td className={cx("py-2 text-right font-medium", p.alignment < p.target_band[0] ? "text-warn" : "text-fg")}>{p.alignment.toFixed(3)}</td>
-                <td className="py-2 text-right text-fg-2">
-                  {p.target_band[0]}–{p.target_band[1]}
-                </td>
-                <td className="py-2 text-right text-fg-2">p{p.percentile}</td>
-                <td className="py-2 text-right text-fg-2">{fmtPct(p.coverage_ratio)}</td>
-                <td className="py-1.5 text-right">
-                  <Button size="sm" onClick={() => open.mutate(p)} disabled={open.isPending} title="Free and unlimited — 0 credits">
-                    Open <Icon name="arrowRight" size={12} />
-                  </Button>
-                </td>
+        {t.pages.length === 0 ? (
+          <p className="rounded-md bg-surface-2 px-3 py-3 text-ui text-fg-2">No page to test yet. Pages appear here once the project&apos;s site has been audited or a page has been opened.</p>
+        ) : t.clusters.length === 0 ? (
+          <p className="rounded-md bg-surface-2 px-3 py-3 text-ui text-fg-2">No topic yet. A page is tested against a topic, and topics come from the prompts you track: add prompts to this project, then come back.</p>
+        ) : (
+          <table className="w-full text-ui">
+            <thead className="text-left text-2xs text-muted">
+              <tr className="border-b border-line">
+                <th className="py-1.5 font-medium">Page</th>
+                <th className="py-1.5 font-medium">Topic</th>
+                <th className="w-28" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {t.pages.map((p) => {
+                const chosen = topic[p.target_url] ?? t.clusters[0]!.cluster_id;
+                return (
+                  <tr key={p.target_url}>
+                    <td className="py-2 font-medium text-fg">{path(p.target_url)}</td>
+                    <td className="py-2">
+                      <Select aria-label={`Topic for ${path(p.target_url)}`} value={chosen} onChange={(e) => setTopic((m) => ({ ...m, [p.target_url]: e.target.value }))}>
+                        {t.clusters.map((c) => (
+                          <option key={c.cluster_id} value={c.cluster_id}>
+                            {c.label} ({c.prompt_count} prompts)
+                          </option>
+                        ))}
+                      </Select>
+                    </td>
+                    <td className="py-1.5 text-right">
+                      <Button size="sm" onClick={() => open.mutate({ url: p.target_url, clusterId: chosen })} disabled={open.isPending} title="Free and unlimited — 0 credits">
+                        Open <Icon name="arrowRight" size={12} />
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </section>
+      {t.sessions.length > 0 && (
+        <section>
+          <table aria-label="Earlier sessions" className="w-full text-ui">
+            <thead className="text-left text-2xs text-muted">
+              <tr className="border-b border-line">
+                <th className="py-1.5 font-medium">Earlier sessions</th>
+                <th className="py-1.5 font-medium">Topic</th>
+                <th className="py-1.5 font-medium">Status</th>
+                <th className="py-1.5 text-right font-medium">Alignment</th>
+                <th className="py-1.5 text-right font-medium">Target band</th>
+                <th className="py-1.5 text-right font-medium">Percentile</th>
+                <th className="py-1.5 text-right font-medium">Coverage</th>
+                <th className="w-32" />
+              </tr>
+            </thead>
+            <tbody className="tnum divide-y divide-line">
+              {t.sessions.map((x) => (
+                <tr key={x.session_id}>
+                  <td className="py-2 font-medium text-fg">{path(x.target_url)}</td>
+                  <td className="py-2 text-fg-2">{label(x.cluster_id)}</td>
+                  <td className="py-2 text-fg-2">{x.status}</td>
+                  <td className={cx("py-2 text-right font-medium", x.alignment !== null && x.target_band !== null && x.alignment < x.target_band[0] ? "text-warn" : "text-fg")}>{num(x.alignment)}</td>
+                  <td className="py-2 text-right text-fg-2">{x.target_band ? `${x.target_band[0]}–${x.target_band[1]}` : DASH}</td>
+                  <td className="py-2 text-right text-fg-2">{x.percentile_vs_cited_docs === null ? DASH : `p${x.percentile_vs_cited_docs}`}</td>
+                  <td className="py-2 text-right text-fg-2">{fmtPct(x.coverage_ratio)}</td>
+                  <td className="py-1.5 text-right">
+                    <Button size="sm" onClick={() => setOpenId(x.session_id)}>
+                      View session <Icon name="arrowRight" size={12} />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {openId && <Session id={openId} ws={ws} onClose={() => setOpenId(null)} />}
     </div>
   );
@@ -136,6 +213,14 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
   const [edit, setEdit] = useState(0);
   const [settledEdit, setSettledEdit] = useState(0);
   const ref = useRef<HTMLElement>(null);
+
+  // The live page text is the starting draft once the analysis is final. It is only measured, never sent until the operator edits it.
+  // When the session already holds a stored draft, the live text is NOT that draft: it is not offered as one, or Build (which uses the stored draft) could answer for text that is not on screen.
+  const storedDraft = a.data?.draft_status != null;
+  const live = a.data?.status === "ready" && !storedDraft ? a.data.live_content_md : null;
+  useEffect(() => {
+    if (live && edits.current === 0) setDraft((cur) => (cur === "" ? live : cur));
+  }, [live]);
 
   useEffect(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "start" }), [id]);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
@@ -187,7 +272,9 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
   const empty = edit > 0 && draft.trim() === "";
   // The stored draft is only the one on screen once the last edit has been sent and answered.
   const inSync = !empty && settledEdit === edit && !recompute.isPending;
-  const canBuild = draftReady && inSync && !makePatch.isPending;
+  // A stored draft the operator has not touched this visit is not on screen: Build waits for an edit.
+  const storedUnseen = d.draft_status != null && edit === 0;
+  const canBuild = draftReady && inSync && !storedUnseen && !makePatch.isPending;
 
   return (
     <section ref={ref} aria-label={`Alignment for ${path(d.target_url)}`} className="scroll-mt-4 rounded-lg border border-line">
@@ -332,7 +419,7 @@ function Session({ id, ws, onClose }: { id: string; ws: string; onClose: () => v
                 </Button>
                 {!canBuild && !makePatch.isPending && (
                   <span className="text-xs/inherit text-muted" {...(empty ? { "data-draft-empty": "" } : {})}>
-                    {empty ? "Paste the page text to measure; an empty draft is not sent." : !inSync || recomputing ? "Waiting for the recompute." : "Change the draft first."}
+                    {storedUnseen ? "A draft from an earlier visit is stored but not shown here. Edit the draft to build a patch from what you see." : empty ? "Paste the page text to measure; an empty draft is not sent." : !inSync || recomputing ? "Waiting for the recompute." : "Change the draft first."}
                   </span>
                 )}
               </div>

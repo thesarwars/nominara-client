@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, ComparableRuns, CompareRunsResult, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, SchemaBuilderBody, SchemaBuilderSaved, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
+import type { ApiResult, ApiToolRun, SchemaBuilderUrlAccepted, ComparableRuns, CompareRunsResult, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, SchemaBuilderBody, SchemaBuilderSaved, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
 import type { ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
 import { client, idempotencyKey, params, settle } from "./transport";
@@ -82,6 +82,14 @@ export async function auditSite(mode: "site_files" | "full", url: string, confir
  */
 export async function saveSchemaFindings(body: SchemaBuilderBody, idempotencyKey: string = newKey("schema")): Promise<ApiResult<SchemaBuilderSaved>> {
   return settle((await client()).POST("/v1/tools/schema-builder", { ...params({}), body, headers: { "Idempotency-Key": idempotencyKey } }));
+}
+
+/**
+ * URL mode (STORY-083 AC5, decision 82): Nominara fetches one page and runs the structured-data rules on it. Free, and asynchronous: 202 with a running
+ * run, whose result is read with getToolRun. `idempotencyKey` is minted by the caller per distinct URL, so a retry of the same one is not stored twice.
+ */
+export async function startSchemaBuilderUrlCheck(url: string, idempotencyKey: string = newKey("schema-url")): Promise<ApiResult<SchemaBuilderUrlAccepted>> {
+  return settle((await client()).POST("/v1/tools/schema-builder/url", { ...params({}), body: { url }, headers: { "Idempotency-Key": idempotencyKey } }));
 }
 
 /** The runs this one can be compared with (FR-TL-05c): same workspace, tool and normalised input, completed or partial, unexpired. A free read. */

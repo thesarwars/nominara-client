@@ -1,10 +1,7 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
-import type { Fingerprint } from "./pending";
-
-import { routeServed } from "./availability";
-import { client, idempotencyKey, notAvailableYet, params, pending, settle } from "./transport";
+import type { ApiResult, CreateProjectBody, ProjectBenchmark, Fingerprint, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEnginesRead, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
+import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function listProjects(): Promise<ApiResult<ProjectList>> {
   return settle((await client()).GET("/v1/projects"));
@@ -19,8 +16,13 @@ export async function getDiscovery(projectId: string): Promise<ApiResult<Discove
   return settle((await client()).GET("/v1/projects/{id}/discovery", params({ id: projectId })));
 }
 
-/** Accepts low-confidence discovered fields the operator has confirmed; nothing is applied until this is called. */
-export async function confirmDiscovery(projectId: string, fields: Record<string, { decision: "accept" }>): Promise<ApiResult<Discovery>> {
+/** GET /v1/projects/{id}/benchmark (STORY-176): the project's category-relative values, free. `engines: null` means no aggregate is published (fewer than 20 workspaces, or no category). */
+export async function getProjectBenchmark(projectId: string): Promise<ApiResult<ProjectBenchmark>> {
+  return settle((await client()).GET("/v1/projects/{id}/benchmark", params({ id: projectId })));
+}
+
+/** Accepts low-confidence discovered fields the operator has confirmed, or overrides one with a value they chose (a category change); nothing is applied until this is called. */
+export async function confirmDiscovery(projectId: string, fields: Record<string, { decision: "accept" } | { decision: "override"; value: string | string[] }>): Promise<ApiResult<Discovery>> {
   const c = await client();
   return settle(c.POST("/v1/projects/{id}/discovery/confirm", { ...params({ id: projectId }), body: { fields } }));
 }
@@ -46,14 +48,19 @@ export async function getRenderingQuality(projectId: string): Promise<ApiResult<
   return settle((await client()).GET("/v1/projects/{id}/rendering-quality", params({ id: projectId })));
 }
 
-/** Undocumented endpoint (see pending.ts). A failure is non-blocking by design (FR-ONB-04). */
+/** POST /v1/projects/fingerprint (STORY-195): suggestions read from the page, free, before any project exists. A failure, or `status: "unavailable"`, never blocks creation (FR-ONB-04). */
 export async function fingerprintUrl(url: string): Promise<ApiResult<Fingerprint>> {
-  return routeServed.urlFingerprint ? pending<Fingerprint>("POST", "/projects/fingerprint", { root_url: url }) : notAvailableYet("URL suggestions");
+  return settle((await client()).POST("/v1/projects/fingerprint", { body: { root_url: url } }));
+}
+
+/** GET /v1/projects/{id}/engines (project:read): the saved overrides and the effective set (overrides applied over the defaults). */
+export async function getProjectEngines(projectId: string): Promise<ApiResult<ProjectEnginesRead>> {
+  return settle((await client()).GET("/v1/projects/{id}/engines", params({ id: projectId })));
 }
 
 /**
  * PUT /v1/projects/{id}/engines (project:update): per-engine overrides only. An engine that is not listed is left as it was, so the caller
- * sends just what the operator changed. There is no GET for the current overrides; the answer is the effective set after the write.
+ * sends just what the operator changed. The answer is the effective set after the write; GET reads it back.
  */
 export async function updateProjectEngines(projectId: string, engines: ProjectEngineOverride[]): Promise<ApiResult<ProjectEngines>> {
   return settle((await client()).PUT("/v1/projects/{id}/engines", { ...params({ id: projectId }), body: { engines } }));

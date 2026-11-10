@@ -1,11 +1,12 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import type { SchemaBuilderBody, SchemaBuilderSaved } from "@/lib/api/contract";
-import { saveSchemaFindings } from "@/lib/api/tools";
+import { getToolRun, saveSchemaFindings, startSchemaBuilderUrlCheck } from "@/lib/api/tools";
+import type { SchemaUrlResult } from "@/lib/api/pending";
 import { build, buildFindings, check, ENTITY_TYPES, faqIssues, missingRequired, scriptTag, VOCAB_VERSION, type EntityType, type SchemaFinding } from "@/lib/tools/schema";
 import { useToasts } from "@/components/feedback/toast";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +16,7 @@ import { cx } from "@/components/ui/cx";
 import { qk } from "@/lib/query/keys";
 import { useShell } from "@/components/shell/useShell";
 import { ToolHeader } from "./shared";
+import { SchemaUrlResultView, URL_CHECK_COPY } from "./SchemaUrlResult";
 
 const input = "w-full rounded-md border border-line bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
 
@@ -85,6 +87,97 @@ function SaveFindings({ body }: { body: SchemaBuilderBody }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** How often a pending URL-mode run is read, and how long the screen waits before saying the run is still going and where to find it. */
+const URL_POLL_MS = 1_500;
+const URL_POLL_CEILING_MS = 90_000;
+
+const isHttpUrl = (v: string): boolean => {
+  try {
+    return /^https?:$/.test(new URL(v.trim()).protocol);
+  } catch {
+    return false;
+  }
+};
+
+/** The run's result, read from GET /v1/tools/runs/{id} until it is no longer pending. */
+function UrlCheckRun({ ws, id }: { ws: string; id: string }) {
+  const started = useRef(0);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    started.current = Date.now();
+    const t = setTimeout(() => setLate(true), URL_POLL_CEILING_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const run = useQuery({
+    queryKey: qk.toolRun(ws, id),
+    queryFn: async () => unwrap(await getToolRun(id)),
+    staleTime: 0,
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      const pending = !d || d.status === "running" || (d.result as { state?: string } | null)?.state === "pending";
+      return pending && Date.now() - started.current < URL_POLL_CEILING_MS ? URL_POLL_MS : false;
+    },
+  });
+  if (run.isError) return <p role="alert" className="text-ui text-critical">{run.error.message}</p>;
+  const d = run.data;
+  const result = d?.result as unknown as SchemaUrlResult | null | undefined;
+  const pending = !d || d.status === "running" || result?.state === "pending" || !result || result.source !== "url";
+  if (pending && late)
+    return (
+      <p role="status" className="text-ui text-fg-2">
+        This check is taking longer than usual. It is still running and is saved to your <Link href={`/tools/runs/${id}`} className="underline">tool history</Link>; open it there in a moment. Nothing is charged.
+      </p>
+    );
+  if (pending) return <SchemaUrlResultView result={{ schema_version: 1, source: "url", state: "pending" }} status="running" errorCode={null} runId={id} />;
+  return <SchemaUrlResultView result={result} status={d.status} errorCode={d.error_code ?? null} runId={id} />;
+}
+
+/** URL mode (STORY-083 AC5, decision 82): Nominara fetches one page. Free; the result arrives asynchronously. */
+function UrlCheck() {
+  const { ws } = useShell();
+  const qc = useQueryClient();
+  const [url, setUrl] = useState("");
+  const [runId, setRunId] = useState<string | null>(null);
+  const key = useRef<{ url: string; id: string } | null>(null);
+  const start = useMutation({
+    mutationFn: async (target: string) => {
+      // One key per distinct URL until a start settles: a retry after a failure is the same request, not a second run.
+      if (key.current?.url !== target) key.current = { url: target, id: `schema-url-${crypto.randomUUID()}` };
+      return unwrap(await startSchemaBuilderUrlCheck(target, key.current.id));
+    },
+    onSuccess: (r) => {
+      key.current = null; // a settled start is spent: checking the same page again is a new request, not a replay
+      setRunId(r.tool_run_id);
+      void qc.invalidateQueries({ queryKey: qk.toolRuns(ws ?? "") });
+    },
+  });
+  const valid = isHttpUrl(url);
+  return (
+    <section className="space-y-3 rounded-lg border border-line bg-surface p-4" aria-labelledby="url-h">
+      <h2 id="url-h" className="text-ui font-semibold text-fg">
+        Check a page by URL
+      </h2>
+      <label htmlFor="page-url" className="block text-ui text-fg-2">
+        Page URL — Nominara fetches this one page
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <input id="page-url" type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/pricing" aria-invalid={url !== "" && !valid} className={`${input} h-8 max-w-md flex-1`} />
+        <Button size="sm" variant="primary" onClick={() => start.mutate(url.trim())} disabled={!valid || start.isPending}>
+          Check page — free
+        </Button>
+      </div>
+      <p className="text-2xs text-muted">{URL_CHECK_COPY.scope}</p>
+      {url !== "" && !valid && <p className="text-xs/inherit text-critical">Enter a full address starting with http:// or https://.</p>}
+      {start.error instanceof ApiError && (
+        <p role="alert" className="text-ui text-critical">
+          {start.error.message}
+        </p>
+      )}
+      {runId && <UrlCheckRun key={runId} ws={ws ?? ""} id={runId} />}
+    </section>
   );
 }
 
@@ -179,6 +272,7 @@ export function SchemaBuilder() {
         </div>
       ) : (
         <div className="grid gap-4">
+          <UrlCheck />
           <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
             <label htmlFor="paste" className="block text-ui text-fg-2">
               Paste JSON-LD — checked in your browser, nothing is sent
