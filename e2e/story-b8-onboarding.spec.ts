@@ -113,3 +113,25 @@ test("STORY-045 95(a): the prompts screen shows a generating state and then the 
   await expect(dialog.getByTestId("activation-split")).toBeVisible({ timeout: 30_000 });
   expect(await dialog.getByRole("checkbox").count()).toBe(15);
 });
+
+test("STORY-088 FR-ONB-04 (review B8): typing the URL and clicking Create straight away succeeds; the reading status and suggestions never move the button", async ({ page }) => {
+  await signUp(page);
+  await page.getByRole("button", { name: "Skip — use mixed defaults" }).click();
+  await page.waitForURL("**/onboarding/workspace");
+  await page.waitForLoadState("networkidle");
+  await page.fill("#ws-name", `Immediate ${Date.now()}`);
+  await page.click("label:has-text('$129/mo')");
+  await page.getByRole("button", { name: "Create workspace on Growth" }).click();
+  await page.waitForURL("**/settings/plan?checkout=success");
+  await expect(page.getByText(/Your plan is updated/)).toBeVisible({ timeout: 30_000 });
+  await page.goto("/onboarding/project");
+  await page.waitForLoadState("networkidle");
+
+  const create = page.getByRole("button", { name: "Create project — free" });
+  await page.fill("#p-url", "https://immediate.example.org");
+  // No wait for the blur or the reading: the mousedown blurs the field, and the press must still land on the same button.
+  await create.click();
+  // The URL field keeps exactly one hint line whether or not the reading is running.
+  await expect(page.locator("#p-url").locator("xpath=../p")).toHaveCount(1);
+  await expect(page.getByText(/Step 5 of 5|Writing your first prompts/).first()).toBeVisible({ timeout: 60_000 });
+});

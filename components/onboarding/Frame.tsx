@@ -41,14 +41,19 @@ export function OnboardingFrame({ step, title, subtitle, children, wide }: { ste
   );
 }
 
-export function Field({ label, hint, htmlFor, children }: { label: string; hint?: ReactNode; htmlFor?: string; children: ReactNode }) {
+/** `live`: the hint line is announced politely when its text changes (a status that shares the hint's one line instead of adding another). */
+export function Field({ label, hint, htmlFor, live, children }: { label: string; hint?: ReactNode; htmlFor?: string; live?: boolean; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="block text-ui font-medium text-fg-2">
         {label}
       </label>
       {children}
-      {hint && <p className="text-xs/inherit text-muted">{hint}</p>}
+      {hint && (
+        <p className="text-xs/inherit text-muted" aria-live={live ? "polite" : undefined}>
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

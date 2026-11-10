@@ -98,6 +98,16 @@ describe("STORY-195 AC5 / decision 96(a): the onboarding persona step can turn i
     expect(sessionStorage.length).toBe(0);
   });
 
+  it("review B8: the copy says which workspace the choice applies to", () => {
+    activeWs = "w9";
+    const { unmount } = wrap(<PersonaStep />);
+    expect(screen.getByText("This applies to your current workspace.")).toBeInTheDocument();
+    unmount();
+    activeWs = null;
+    wrap(<PersonaStep />);
+    expect(screen.getByText("This applies to the workspace you create next.")).toBeInTheDocument();
+  });
+
   it("with no workspace yet, turning it off is held for the workspace step; nothing is sent to a workspace that does not exist", async () => {
     const u = userEvent.setup();
     wrap(<PersonaStep />);

@@ -162,32 +162,9 @@ export function ProjectStep() {
     <OnboardingFrame step={3} title="Add your first project" subtitle="Just a URL. We discover the rest — brand, category, competitors and your first prompts." wide>
       <div className="space-y-6">
         <div className="space-y-4 rounded-lg border border-line bg-surface p-5">
-          <Field label="Website URL" htmlFor="p-url" hint="The site root we crawl, audit and treat as yours.">
+          <Field label="Website URL" htmlFor="p-url" live hint={fp.state === "running" ? FINGERPRINT_COPY.running : "The site root we crawl, audit and treat as yours."}>
             <input id="p-url" type="url" inputMode="url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={onBlur} placeholder="https://hubspot.com" />
           </Field>
-          {fp.state === "running" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.running}</p>}
-          {fp.state === "unavailable" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.failed}</p>}
-          {fp.state === "done" && fp.data && <Suggestions fp={fp.data} category={category} onCategory={setCategory} verticals={verticals} onVerticals={setVerticals} categoryName={(slug) => categoryLabel(cats.data, slug) ?? slug} />}
-          {fp.state !== "idle" && fp.state !== "running" && (
-            <div className="space-y-2 text-ui">
-              <p className="text-fg-2">
-                Category (optional): <span className="font-medium text-fg">{categoryLabel(cats.data, category) ?? "none chosen — discovery proposes one"}</span>
-              </p>
-              {picking ? (
-                <CategoryPicker
-                  value={category}
-                  onChange={(c) => {
-                    setCategory(c);
-                    setPicking(false);
-                  }}
-                />
-              ) : (
-                <Button size="sm" onClick={() => setPicking(true)}>
-                  {category ? "Change category" : fp.data?.category ? "Choose a different category" : "Choose a category"}
-                </Button>
-              )}
-            </div>
-          )}
           <Field label="Name (optional)" htmlFor="p-name" hint="Leave blank and we use the brand name we find.">
             <input id="p-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="HubSpot CRM" />
           </Field>
@@ -218,6 +195,29 @@ export function ProjectStep() {
               />
             </div>
           </Field>
+          {/* Below the fields, never above them: what arrives later must not move a control the operator is already aiming at. */}
+          {fp.state === "unavailable" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.failed}</p>}
+          {fp.state === "done" && fp.data && <Suggestions fp={fp.data} category={category} onCategory={setCategory} verticals={verticals} onVerticals={setVerticals} categoryName={(slug) => categoryLabel(cats.data, slug) ?? slug} />}
+          {fp.state !== "idle" && fp.state !== "running" && (
+            <div className="space-y-2 text-ui">
+              <p className="text-fg-2">
+                Category (optional): <span className="font-medium text-fg">{categoryLabel(cats.data, category) ?? "none chosen — discovery proposes one"}</span>
+              </p>
+              {picking ? (
+                <CategoryPicker
+                  value={category}
+                  onChange={(c) => {
+                    setCategory(c);
+                    setPicking(false);
+                  }}
+                />
+              ) : (
+                <Button size="sm" onClick={() => setPicking(true)}>
+                  {category ? "Change category" : fp.data?.category ? "Choose a different category" : "Choose a category"}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         <fieldset className="rounded-lg border border-line bg-surface p-5">
