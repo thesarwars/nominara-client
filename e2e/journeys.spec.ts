@@ -57,7 +57,8 @@ test("Sign-up onboarding reaches first results", async ({ page }) => {
   await page.getByRole("button", { name: "Skip — use mixed defaults" }).click();
   await page.waitForURL("**/onboarding/workspace");
   await page.waitForLoadState("networkidle");
-  await page.fill("#ws-name", "E2E Agency");
+  // Unique per run: the slug is sent and the API refuses an address that is taken, and the demo server keeps its workspaces until it restarts.
+  await page.fill("#ws-name", `E2E Agency ${Date.now()}`);
   await page.click("label:has-text('$129/mo')");
   await page.getByRole("button", { name: "Create workspace on Growth" }).click();
   // STORY-075a: Checkout returns to Plan & Add-ons, which waits for the plan to land (entitlement_version) before the next step.
