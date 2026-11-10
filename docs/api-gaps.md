@@ -51,8 +51,10 @@ The demo backend implements them; against a real API the affected panel shows it
    `credits_charged: 0` (a literal), while plans-and-entitlements §4 says activation beyond the free
    10 costs 1 credit each. Onboarding therefore only *generates* prompts (free) and says so; please
    confirm which is right before Prompts is built.
-4. **`POST /workspaces` takes no slug and no plan.** Step 3 shows the slug (auto, editable) and
-   the plan choice; the slug is not sent, and a paid plan goes through checkout.
+4. **`POST /workspaces` and the slug: resolved (STORY-195 AC2, decision 96c).** Step 3 sends the slug (derived,
+   editable), warns before submit about the reserved addresses (a copy of the API's list, pinned by
+   `tests/reserved-slugs-pin.test.ts`), and words `409 slug_taken` / `slug_reserved`. The plan is still not
+   accepted at creation: a paid plan goes through checkout.
 5. **Pre-creation fingerprint: resolved (STORY-195, decision 87).** `POST /v1/projects/fingerprint` is
    served by the typed client; the UI shows its category, platform and verticals as suggestions the
    operator accepts, and `status: "unavailable"` or an empty reading never blocks creation.

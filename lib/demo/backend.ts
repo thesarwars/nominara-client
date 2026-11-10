@@ -15,6 +15,7 @@ import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
 import { GROWTH_MAP_GRANULARITY, growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
 import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
+import { isReservedWorkspaceSlug } from "@/lib/api/reserved-slugs";
 
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
 import { hash, rng, round1 } from "./random";
@@ -324,12 +325,18 @@ const coreRoutes: Route[] = [
       const b = ctx.body as CreateWorkspaceBody;
       const owned = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === ctx.userId && m.role === "owner"));
       if (owned) return problem(409, "workspace_limit_reached", "You already own a workspace.", { owned_workspace_id: owned.id, owned_workspace_name: owned.name });
+      // STORY-195 AC2: a supplied slug is validated and never silently altered; absent, it is derived from the name and skips the reserved words.
+      if (b.slug !== undefined && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(b.slug)) return problem(400, "validation_failed", "Use lowercase letters, digits and single hyphens.", { issues: [{ path: ["slug"], message: "lowercase letters, digits and single hyphens only" }] });
+      if (b.slug !== undefined && isReservedWorkspaceSlug(b.slug)) return problem(409, "conflict", "this workspace address is kept by the product", { reason: "slug_reserved" });
+      if (b.slug !== undefined && [...s.workspaces.values()].some((w) => w.slug === b.slug)) return problem(409, "conflict", "this workspace address is already taken", { reason: "slug_taken" });
+      let derived = slugify(b.name) || "workspace";
+      if (isReservedWorkspaceSlug(derived)) derived = `${derived}-${crypto.randomUUID().slice(0, 6)}`;
       const id = crypto.randomUUID();
       const now = Date.now();
       const ws: DemoWorkspace = {
         id,
         name: b.name,
-        slug: slugify(b.name) || "workspace",
+        slug: b.slug ?? derived,
         orgType: b.org_type ?? "in_house",
         region: b.region ?? "us-east-1",
         timezone: b.timezone ?? "UTC",
