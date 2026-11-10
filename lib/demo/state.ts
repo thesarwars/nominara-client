@@ -50,6 +50,8 @@ export interface DemoProject {
   discoveryDoneAt: number;
   /** Discovered fields the operator accepted (STORY-088); they leave low_confidence_fields. */
   confirmedFields?: string[];
+  /** Fields the operator overrode with their own value (`user_edited: true`): an accept keeps the machine's value and is not an edit. */
+  editedFields?: string[];
   /** The business category the project holds (STORY-189), or null when it has none. A discovered low-confidence category is not held until confirmed. */
   categorySlug?: string | null;
   promptsActive: number;

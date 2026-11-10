@@ -6,6 +6,7 @@ import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
 import { unwrap } from "@/lib/api/errors";
 import { confirmDiscovery, getDiscovery } from "@/lib/api/projects";
 import { retryFirstRun } from "@/lib/api/tracking";
+import { DISCOVERY_POLL_MS, discoveryLine, discoveryUnsettled } from "@/lib/onboarding/discovery";
 import { RETRY_WAIT_MS, retryRefusal } from "@/lib/onboarding/free-retry";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
@@ -28,7 +29,7 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
   const discovery = useQuery({
     queryKey: qk.discovery(ws, projectId),
     queryFn: async () => unwrap(await getDiscovery(projectId)),
-    refetchInterval: (q) => (q.state.data && q.state.data.discovery_status !== "running" && q.state.data.discovery_status !== "pending" ? false : 3000),
+    refetchInterval: (q) => (q.state.data && !discoveryUnsettled(q.state.data.discovery_status) ? false : DISCOVERY_POLL_MS),
   });
   const qc = useQueryClient();
   const confirm = useMutation({
@@ -84,6 +85,11 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
             </div>
             {run?.state === "running" && run.eta_seconds != null && run.eta_seconds > 0 && <p className="mt-1 text-xs/inherit text-muted">About {run.eta_seconds}s left. First answers usually appear within 90 seconds.</p>}
           </div>
+          {d && discoveryLine(d.discovery_status, Object.keys(d.fields).length) && (
+            <p role="status" aria-label="Discovery progress" className="text-ui text-fg-2">
+              {discoveryLine(d.discovery_status, Object.keys(d.fields).length)}
+            </p>
+          )}
           {d && Object.keys(d.fields).length > 0 && (
             <ul className="grid gap-1.5 text-ui sm:grid-cols-3">
               {Object.entries(d.fields).map(([k, f]) => (
@@ -93,6 +99,13 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
                   <span className={`ml-1 text-2xs ${d.low_confidence_fields.includes(k) ? "text-warn" : "text-muted"}`}>
                     {Math.round(f.confidence * 100)}%{d.low_confidence_fields.includes(k) ? " · confirm" : ""}
                   </span>
+                  {(f.source || f.user_edited) && (
+                    <span className="mt-0.5 block text-2xs text-muted">
+                      {f.source ? `from ${f.source}` : null}
+                      {f.source && f.user_edited ? " · " : null}
+                      {f.user_edited ? "edited by you" : null}
+                    </span>
+                  )}
                   {d.low_confidence_fields.includes(k) && CONFIRMABLE_FIELDS.includes(k) && (
                     <Button size="sm" className="mt-1.5 w-full" onClick={() => confirm.mutate(k)} disabled={confirm.isPending}>
                       Confirm {k.replace(/_/g, " ")}

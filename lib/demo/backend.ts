@@ -29,24 +29,32 @@ import { available, emit, state, type DemoProject, type DemoRun, type DemoWorksp
 
 import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
 
-/** The discovery payload for a project: GET and the confirm response share it, minus the fields already confirmed. */
+/**
+ * The discovery payload for a project: GET and the confirm response share it, minus the fields already confirmed. Like the API (STORY-195 AC6), a field
+ * is written the moment it is found, so a read DURING the pass shows what exists so far: the brand name early, the category later, then `completed`.
+ */
+const DISCOVERY_MS = 8000;
+const BRAND_AT = 0.3;
+const CATEGORY_AT = 0.65;
 function discoveryOf(p: NonNullable<ReturnType<typeof projectOf>>): Discovery {
-  const done = Date.now() >= p.discoveryDoneAt;
+  const elapsed = Date.now() - (p.discoveryDoneAt - DISCOVERY_MS);
+  const done = elapsed >= DISCOVERY_MS;
   if (done && p.discoveryStatus === "running") p.discoveryStatus = "completed";
+  const edited = (k: string) => (p.editedFields?.includes(k) ? { user_edited: true as const } : {});
+  const fields: Discovery["fields"] = {};
+  if (elapsed >= DISCOVERY_MS * BRAND_AT) fields.brand_name = { value: p.name, confidence: 0.94, source: "Organization schema", ...edited("brand_name") };
+  // An accept keeps the machine's confidence and source (`user_edited` stays false); an override, or a category supplied at creation, is the operator's own (confidence 1).
+  const accepted = !!p.categorySlug && !p.editedFields?.includes("category") && !!p.confirmedFields?.includes("category");
+  if (elapsed >= DISCOVERY_MS * CATEGORY_AT) fields.category = accepted ? { value: p.categorySlug!, confidence: 0.52, source: "text classification" } : p.categorySlug ? { value: p.categorySlug, confidence: 1, source: "operator", ...edited("category") } : { value: "b2b_software", confidence: 0.52, source: "text classification" };
   return {
     discovery_status: p.discoveryStatus,
     duration_ms: done ? 7800 : null,
-    fields: done
-      ? {
-          brand_name: { value: p.name, confidence: 0.94, source: "Organization schema" },
-          category: p.categorySlug ? { value: p.categorySlug, confidence: 1, source: "operator" } : { value: "b2b_software", confidence: 0.52, source: "text classification" },
-        }
-      : {},
+    fields,
     competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
     prompts_generated: [],
     prompts_free_remaining: 0,
     credits_charged: 0,
-    low_confidence_fields: done && !p.categorySlug ? ["category"].filter((k) => !p.confirmedFields?.includes(k)) : [],
+    low_confidence_fields: fields.category && !p.categorySlug ? ["category"].filter((k) => !p.confirmedFields?.includes(k)) : [],
   };
 }
 
@@ -611,7 +619,10 @@ const coreRoutes: Route[] = [
       // An override carries the operator's own value; a category outside the taxonomy is a 422 naming the field (STORY-189 AC2), and refuses the whole confirmation.
       const override = decisions.category?.decision === "override" ? decisions.category.value : undefined;
       if (override !== undefined && !DEMO_CATEGORIES.some((c) => c.slug === override)) return problem(422, "validation_failed", "category is not one of the business categories", { issues: [{ path: ["fields", "category", "value"], message: "unknown business category" }] });
-      if (override !== undefined) p.categorySlug = override as string;
+      if (override !== undefined) {
+        p.categorySlug = override as string;
+        p.editedFields = [...new Set([...(p.editedFields ?? []), "category"])];
+      }
       else if (names.includes("category")) p.categorySlug = String(discoveryOf(p).fields.category?.value ?? "") || p.categorySlug;
       p.confirmedFields = [...new Set([...(p.confirmedFields ?? []), ...names])];
       return json(discoveryOf(p));
