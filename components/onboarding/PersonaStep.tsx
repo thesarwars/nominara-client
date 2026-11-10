@@ -57,7 +57,7 @@ export function PersonaStep() {
   /** On is the default for every member (decision 96a: null means on), so only an "off" is ever written. */
   const [sentiment, setSentiment] = useState(true);
   const activeWs = useWorkspaceId();
-  const userId = useMe().data?.user.user_id ?? null;
+  const me = useMe();
   const defaults = personaDefaults({ ...answers, skipped: false });
 
   const save = async (skipped: boolean) => {
@@ -69,6 +69,10 @@ export function PersonaStep() {
     if (!r.ok) return setError(r.error.message);
     // The sentiment-alerts setting belongs to a member of a workspace. With one already, write it now; with none (a new account) hold an "off" for the workspace step.
     if (!sentiment) {
+      // The account may still be loading if the person answered quickly: wait for it rather than refuse.
+      const known = me.data ?? (await me.refetch()).data;
+      const userId = known?.user.user_id ?? null;
+      const activeWs = known?.active_workspace_id ?? null;
       if (activeWs) {
         const w = await updateSentimentAlerts(activeWs, false);
         if (!w.ok) return setError(`Your answers were saved, but your sentiment-alerts choice was not: ${w.error.message}. You can turn it off in Settings › Preferences.`);
