@@ -1,5 +1,5 @@
 /** DEMO ONLY. Prompts, matrix, results (api-specification §3 Prompts, Tracking; §6). */
-import type { ActivatePromptsResult, GeneratePromptsResult, PromptActivationPreview, PromptList } from "@/lib/api/contract";
+import type { ActivatePromptsResult, PromptActivationPreview, PromptGenerationResult, PromptList } from "@/lib/api/contract";
 import type { ReparseDiff } from "@/lib/api/contract";
 import type { Topic } from "@/lib/api/contract";
 import { displacementsOf } from "../competitive";
@@ -9,7 +9,10 @@ import { available, debit, json, problem, projectOf, workspaceOf, type Ctx, type
 import { planValue } from "../plans";
 import { locateResult, matrixFor, promptsOf, resultDocument, uuidFrom, type DemoPrompt } from "../prompts";
 import { hash } from "../random";
-import { state } from "../state";
+import { state, type DemoGeneration } from "../state";
+
+/** How long a demo generation takes to settle: long enough to show the generating state, short enough not to slow a journey. */
+const GENERATION_MS = 1800;
 
 /** What activating `ids` costs (STORY-046): only archived prompts are charged; an already-active one is a no-op. */
 function activationQuote(p: NonNullable<ReturnType<typeof projectOf>>, plan: string, ids: string[]) {
@@ -130,8 +133,8 @@ export const promptRoutes: Route[] = [
       const n = Math.min(Math.max((ctx.body as { batch_size?: number }).batch_size ?? 15, 1), 60);
       const hint = (ctx.body as { topic_hint?: string }).topic_hint?.trim();
       const batch = crypto.randomUUID();
-      const all = promptsOf(p);
-      const variants: GeneratePromptsResult["variants"] = [];
+      const written: DemoPrompt[] = [];
+      const variants: PromptGenerationResult["variants"] = [];
       for (let i = 0; i < n; i++) {
         const a = ARCH[i % ARCH.length]!;
         const text = `${STEMS[i % STEMS.length]} for ${hint || p.name.split(" ")[0]!.toLowerCase()} — ${a.replace(/_/g, " ")} angle (${Date.now().toString(36).slice(-3)}${i})`;
@@ -153,7 +156,7 @@ export const promptRoutes: Route[] = [
           created_at: new Date().toISOString(),
           topic: null,
         };
-        all.push(prompt);
+        written.push(prompt);
         variants.push({
           prompt_id: id,
           text,
@@ -170,7 +173,7 @@ export const promptRoutes: Route[] = [
           status: "archived",
         });
       }
-      const body: GeneratePromptsResult = {
+      const result: PromptGenerationResult = {
         generation_batch_id: batch,
         variants,
         rejected: [],
@@ -178,7 +181,34 @@ export const promptRoutes: Route[] = [
         summary: { requested: n, generated: n, accepted: n, rejected_duplicate: 0, activated: 0, priority_flagged: 0 },
         cached: false,
       };
-      return json(body);
+      const g: DemoGeneration = { id: batch, workspaceId: p.workspaceId, projectId: p.id, requestedAt: Date.now(), readyAt: Date.now() + GENERATION_MS, result, prompts: written, committed: false };
+      state().generations.set(batch, g);
+      return json({ generation_batch_id: batch, status: "pending", poll_url: `/v1/projects/${p.id}/prompts/generations/${batch}` }, 202);
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/prompts\/generations\/([^/]+)$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      const g = state().generations.get(m[2]!);
+      if (!p || !g || g.projectId !== p.id || g.workspaceId !== p.workspaceId) return problem(404, "not_found", "Generation not found.");
+      const now = Date.now();
+      const done = now >= g.readyAt;
+      if (done && !g.committed) {
+        g.committed = true;
+        promptsOf(p).push(...g.prompts);
+      }
+      const status = done ? "succeeded" : now >= g.requestedAt + GENERATION_MS / 2 ? "running" : "pending";
+      return json({
+        generation_batch_id: g.id,
+        project_id: g.projectId,
+        status,
+        result: done ? g.result : null,
+        failure_code: null,
+        requested_at: new Date(g.requestedAt).toISOString(),
+        completed_at: done ? new Date(g.readyAt).toISOString() : null,
+      } satisfies import("@/lib/api/contract").PromptGeneration);
     },
   ],
   [

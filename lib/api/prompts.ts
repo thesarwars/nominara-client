@@ -1,6 +1,6 @@
 "use server";
 
-import type { ActivatePromptsResult, ApiResult, Displacement, CreatePromptResult, GeneratePromptsResult, Matrix, PromptActivationPreview, PromptList, PromptListItem, ReparseDiff, ResultDocument, Topic, UpdatePromptBody } from "./contract";
+import type { ActivatePromptsResult, ApiResult, Displacement, CreatePromptResult, GeneratePromptsAccepted, Matrix, PromptActivationPreview, PromptGeneration, PromptList, PromptListItem, ReparseDiff, ResultDocument, Topic, UpdatePromptBody } from "./contract";
 
 import { MAX_PAGES } from "./paging";
 import { client, idempotencyKey, params, settle, settleRedirect } from "./transport";
@@ -44,8 +44,8 @@ function confirmedHeaders(confirmedCredits?: number): Record<string, string> {
   return confirmedCredits !== undefined && confirmedCredits > 0 ? { "X-Nominara-Confirmed-Credits": String(confirmedCredits) } : {};
 }
 
-/** One batch of 15 candidates. Generating is free; activation is what is priced. */
-export async function generateBatch(projectId: string, topicHint?: string): Promise<ApiResult<GeneratePromptsResult>> {
+/** One batch of 15 candidates. Generating is free; activation is what is priced. Answers 202 (decision 95a): the pass is a background job read with `getPromptGeneration`. */
+export async function generateBatch(projectId: string, topicHint?: string): Promise<ApiResult<GeneratePromptsAccepted>> {
   const c = await client();
   return settle(
     c.POST("/v1/projects/{id}/prompts/generate", {
@@ -54,6 +54,11 @@ export async function generateBatch(projectId: string, topicHint?: string): Prom
       headers: { "Idempotency-Key": idempotencyKey("prompts-generate") },
     }),
   );
+}
+
+/** GET /v1/projects/{id}/prompts/generations/{generationId}: pending, running, succeeded (`result` is the pass) or failed (`failure_code`). Free. */
+export async function getPromptGeneration(projectId: string, generationId: string): Promise<ApiResult<PromptGeneration>> {
+  return settle((await client()).GET("/v1/projects/{id}/prompts/generations/{generationId}", params({ id: projectId, generationId })));
 }
 
 /** Read-only, 0 credits: the exact price of activating these prompts, and how many are free vs charged. */

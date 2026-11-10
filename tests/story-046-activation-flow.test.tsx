@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GenerateDialog } from "@/components/prompts/GenerateDialog";
 import { ReactivateDialog } from "@/components/prompts/ReactivateDialog";
 import { useToasts } from "@/components/feedback/toast";
-import type { ActivatePromptsResult, ApiResult, GeneratePromptsResult, PromptActivationPreview } from "@/lib/api/contract";
+import type { ActivatePromptsResult, ApiResult, PromptGenerationResult, PromptActivationPreview } from "@/lib/api/contract";
 
-vi.mock("@/lib/api/prompts", () => ({ generateBatch: vi.fn(), previewPromptActivation: vi.fn(), activatePrompts: vi.fn(), updatePrompt: vi.fn() }));
+vi.mock("@/lib/api/prompts", () => ({ generateBatch: vi.fn(), getPromptGeneration: vi.fn(), previewPromptActivation: vi.fn(), activatePrompts: vi.fn(), updatePrompt: vi.fn() }));
 import * as prompts from "@/lib/api/prompts";
 // Not a permissions test: the viewer is the owner, so the matrix enables every control here.
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
@@ -25,7 +25,7 @@ const fail = (status: number, code: string, details?: Record<string, unknown>): 
   ({ ok: false, status, error: { code, message: `server says ${code}`, details, request_id: "r" }, wallet: null }) as unknown as ApiResult<never>;
 const quote = (credits: number, free = 0): PromptActivationPreview => ({ credits, prompts: { requested: 2, already_active: 0, free, charged: 2 - free }, credits_charged: 0 });
 const variant = (id: string, a: string) => ({ prompt_id: id, text: `prompt ${id}`, intent_archetype: a, funnel_stage: "decision" }) as never;
-const batch = { variants: [variant("a", "x"), variant("b", "y")] } as unknown as GeneratePromptsResult;
+const batch = { variants: [variant("a", "x"), variant("b", "y")] } as unknown as PromptGenerationResult;
 const activated = (charged: number) => ({ summary: { activated: 2 }, credits_charged: charged }) as unknown as ActivatePromptsResult;
 
 function wrap(ui: ReactNode) {
@@ -33,7 +33,8 @@ function wrap(ui: ReactNode) {
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 }
 async function openBatch(available = 500) {
-  p.generateBatch.mockResolvedValue(ok(batch));
+  p.generateBatch.mockResolvedValue(ok({ generation_batch_id: "g1", status: "pending", poll_url: "/x" }) as never);
+  p.getPromptGeneration.mockResolvedValue(ok({ generation_batch_id: "g1", project_id: "p1", status: "succeeded", result: batch, failure_code: null, requested_at: "2026-11-10T10:00:00Z", completed_at: "2026-11-10T10:00:02Z" }) as never);
   wrap(<GenerateDialog open onOpenChange={() => {}} ws="w1" projectId="p1" slots={5} cap={10} available={available} />);
   await userEvent.click(screen.getByRole("button", { name: /generate 15 prompts/i }));
 }

@@ -21,7 +21,7 @@ let respond: (url: string, body: unknown) => { status: number; json: unknown };
 const wsRow = (workspace_id: string) => ({ workspace_id, name: workspace_id, slug: workspace_id, role: "owner", plan_key: "growth", status: "active", relationship: "owned" });
 function signedInAs(list: string[], active: string | null) {
   vi.mocked(session.listWorkspaces).mockResolvedValue({ ok: true, data: list.map(wsRow) } as never);
-  vi.mocked(session.getMe).mockResolvedValue({ ok: true, data: { active_workspace_id: active } } as never);
+  vi.mocked(session.getMe).mockResolvedValue({ ok: true, data: { user: { user_id: "u1" }, active_workspace_id: active } } as never);
 }
 beforeEach(() => {
   signedInAs(["w1"], "w1");

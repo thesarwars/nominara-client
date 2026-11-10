@@ -3,8 +3,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { updateSentimentAlerts } from "@/lib/api/notifications";
 import { createWorkspace, inviteMember, startCheckout } from "@/lib/api/workspaces";
+import { takeHeldSentimentOff } from "@/lib/onboarding/sentiment-choice";
 import { fmtInt, slugify } from "@/lib/format";
+import { isReservedWorkspaceSlug } from "@/lib/api/reserved-slugs";
+import { slugRefusalMessage, slugToSend, slugTyped } from "@/lib/onboarding/workspace-slug";
 import { PLAN_NAME, planValue, TIERS, type Tier } from "@/lib/plans/snapshot";
 import { useMe } from "@/lib/session";
 import { Button } from "@/components/ui/Button";
@@ -47,6 +51,9 @@ export function WorkspaceStep() {
   const [name, setName] = useState("");
   const [customSlug, setCustomSlug] = useState<string | null>(null);
   const slug = customSlug ?? slugify(name);
+  /** What is sent, and checked against the addresses the API keeps (decision 96c) before the person asks. */
+  const sendSlug = slugToSend(slug);
+  const reserved = sendSlug !== "" && isReservedWorkspaceSlug(sendSlug);
   const [regionChoice, setRegion] = useState<"us-east-1" | "eu-central-1">("us-east-1");
   const [plan, setPlan] = useState<Tier>("growth");
   const [invites, setInvites] = useState<{ email: string; role: Role }[]>([]);
@@ -66,6 +73,7 @@ export function WorkspaceStep() {
     setError(null);
     const ws = await createWorkspace({
       name,
+      slug: sendSlug,
       org_type: me.data?.persona?.org_type ?? undefined,
       region,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -73,9 +81,17 @@ export function WorkspaceStep() {
     if (!ws.ok) {
       setBusy(false);
       const owned = ws.error.details?.owned_workspace_name;
+      const slugProblem = slugRefusalMessage(ws.error, sendSlug);
+      if (slugProblem) return setError(slugProblem);
       return setError(ws.error.code === "workspace_limit_reached" && owned ? `You already own “${String(owned)}”. You can own one workspace; join others by invitation.` : ws.error.message);
     }
     await fetch(`/api/auth/switch/${ws.data.id}`, { method: "POST" });
+    // An "off" chosen on the persona step (before this workspace existed) is written for this member now that it does, and before any checkout redirect.
+    const notes: string[] = [];
+    if (takeHeldSentimentOff(me.data?.user.user_id)) {
+      const a = await updateSentimentAlerts(ws.data.id, false);
+      if (!a.ok) notes.push("Your sentiment alerts choice was not saved. You can turn them off in Settings › Preferences.");
+    }
     let next = "/tools";
     if (plan !== "free") {
       const c = await startCheckout(plan);
@@ -91,9 +107,9 @@ export function WorkspaceStep() {
       if (!r.ok) failed.push(`${inv.email}: ${r.error.message}`);
     }
     qc.clear();
-    if (failed.length) {
+    if (failed.length || notes.length) {
       setBusy(false);
-      setError(`Workspace created. These invitations were not sent — ${failed.join("; ")}`);
+      setError(["Workspace created.", failed.length ? `These invitations were not sent — ${failed.join("; ")}` : "", ...notes].filter(Boolean).join(" "));
       setTimeout(() => router.push(next), 2500);
       return;
     }
@@ -117,9 +133,16 @@ export function WorkspaceStep() {
               id="ws-slug"
               className={inputCls}
               value={slug}
-              onChange={(e) => setCustomSlug(slugify(e.target.value))}
+              onChange={(e) => setCustomSlug(slugTyped(e.target.value))}
+              aria-describedby={reserved ? "ws-slug-reserved" : undefined}
               placeholder="apex-marketing"
             />
+            {reserved && (
+              <p id="ws-slug-reserved" className="flex items-start gap-1.5 text-xs/inherit text-warn">
+                <Icon name="alert" size={13} className="mt-0.5 shrink-0" />
+                “{sendSlug}” is kept by Nominara and can’t be used for a workspace. Choose another address.
+              </p>
+            )}
           </Field>
           <fieldset className="sm:col-span-2">
             <legend className="mb-1.5 text-ui font-medium text-fg-2">Data region</legend>
@@ -223,7 +246,7 @@ export function WorkspaceStep() {
           <Button variant="ghost" onClick={() => router.push("/onboarding/persona")}>
             Back
           </Button>
-          <Button variant="primary" onClick={submit} disabled={!name.trim() || !slug || busy}>
+          <Button variant="primary" onClick={submit} disabled={!name.trim() || !sendSlug || reserved || busy}>
             {plan === "free" ? "Create workspace" : `Create workspace on ${PLAN_NAME[plan]}`}
           </Button>
         </div>

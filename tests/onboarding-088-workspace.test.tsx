@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn(), back: vi.fn() }) }));
 vi.mock("@/lib/api/workspaces", () => ({ createWorkspace: vi.fn(), inviteMember: vi.fn(), startCheckout: vi.fn() }));
-vi.mock("@/lib/session", () => ({ useMe: () => ({ data: { persona: null } }) }));
+vi.mock("@/lib/session", () => ({ useMe: () => ({ data: { persona: null, user: { user_id: "u1" } } }) }));
 import * as workspaces from "@/lib/api/workspaces";
 import { WorkspaceStep } from "@/components/onboarding/WorkspaceStep";
 

@@ -2,19 +2,21 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Fingerprint } from "@/lib/api/contract";
 import { refusalMessage } from "@/lib/api/validation";
 import { createProject, fingerprintUrl, generatePrompts, listProjects } from "@/lib/api/projects";
 import { usePrefill, useSeeded } from "@/lib/command/prefill";
 import { FINGERPRINT_COPY, PLATFORM_LABEL, unavailableCopy } from "@/lib/onboarding/fingerprint";
 import { PROMPTS_PER_GENERATION_PASS } from "@/lib/credits/schedule";
+import { usePromptGeneration } from "@/lib/prompts/use-prompt-generation";
 import { fmtInt } from "@/lib/format";
 import { PLAN_NAME, minPlanFor } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { entNumber, useEntitlements, useWorkspaceId } from "@/lib/session";
 import { categoryLabel, CategoryPicker, useBusinessCategories } from "@/components/project/CategoryPicker";
 import { useShell } from "@/components/shell/useShell";
+import { GenerationStatus } from "@/components/prompts/GenerationStatus";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/States";
@@ -47,6 +49,10 @@ export function ProjectStep() {
   const [passes, setPasses] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Set once the project exists and its first prompts are being written (decision 95a: generation is a background job). */
+  const [created, setCreated] = useState<string | null>(null);
+  const gen = usePromptGeneration(ws);
+  const opened = useRef(false);
 
   const perProject = entNumber(ents.data, "prompts.max_per_project") ?? 0;
   const total = entNumber(ents.data, "prompts.max_total");
@@ -77,24 +83,56 @@ export function ProjectStep() {
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const created = await createProject({
+    const made = await createProject({
       root_url: url.trim(),
       ...(name.trim() ? { name: name.trim() } : {}),
       ...(category ? { category_slug: category } : {}),
       ...(verticals.length ? { verticals } : {}),
       ...(competitors.length ? { competitors: competitors.map((c) => ({ name: c })) } : {}),
     });
-    if (!created.ok) {
+    if (!made.ok) {
       setBusy(false);
       // A 422 names the field it refused (STORY-189 AC2): say which, not a generic failure.
-      return setError(refusalMessage(created.error));
+      return setError(refusalMessage(made.error));
     }
-    if (chosen > 0) await generatePrompts(created.data.project_id, chosen * PROMPTS_PER_GENERATION_PASS);
-    const list = await listProjects();
-    const slug = list.ok ? list.data.find((p) => p.id === created.data.project_id)?.slug : undefined;
-    if (ws) qc.invalidateQueries({ queryKey: qk.projects(ws) });
-    router.push(`/p/${slug ?? created.data.project_id}/overview?onboarding=first-results`);
+    if (chosen > 0) {
+      setCreated(made.data.project_id);
+      return void gen.start(made.data.project_id, () => generatePrompts(made.data.project_id, chosen * PROMPTS_PER_GENERATION_PASS));
+    }
+    await openProject(made.data.project_id);
   };
+
+  const openProject = async (projectId: string) => {
+    const list = await listProjects();
+    const slug = list.ok ? list.data.find((p) => p.id === projectId)?.slug : undefined;
+    if (ws) qc.invalidateQueries({ queryKey: qk.projects(ws) });
+    router.push(`/p/${slug ?? projectId}/overview?onboarding=first-results`);
+  };
+
+  // The first results open once the prompts exist, so the first scan has something to run.
+  useEffect(() => {
+    if (gen.state.phase !== "succeeded" || !created || opened.current) return;
+    opened.current = true;
+    void openProject(created);
+    // openProject reads only what the step already holds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gen.state.phase, created]);
+
+  if (created)
+    return (
+      <OnboardingFrame step={3} title="Setting up your project" subtitle="Your project exists. We are writing its first prompts." wide>
+        <GenerationStatus state={gen.state} subject="your first prompts" onRetry={() => void gen.retry()} onCheckAgain={gen.checkAgain}>
+          <Button
+            onClick={() => {
+              opened.current = true;
+              void openProject(created);
+            }}
+          >
+            Continue without these prompts
+          </Button>
+        </GenerationStatus>
+      </OnboardingFrame>
+    );
 
   if (ents.isLoading || projects.isLoading)
     return (
@@ -124,32 +162,9 @@ export function ProjectStep() {
     <OnboardingFrame step={3} title="Add your first project" subtitle="Just a URL. We discover the rest — brand, category, competitors and your first prompts." wide>
       <div className="space-y-6">
         <div className="space-y-4 rounded-lg border border-line bg-surface p-5">
-          <Field label="Website URL" htmlFor="p-url" hint="The site root we crawl, audit and treat as yours.">
+          <Field label="Website URL" htmlFor="p-url" live hint={fp.state === "running" ? FINGERPRINT_COPY.running : "The site root we crawl, audit and treat as yours."}>
             <input id="p-url" type="url" inputMode="url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={onBlur} placeholder="https://hubspot.com" />
           </Field>
-          {fp.state === "running" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.running}</p>}
-          {fp.state === "unavailable" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.failed}</p>}
-          {fp.state === "done" && fp.data && <Suggestions fp={fp.data} category={category} onCategory={setCategory} verticals={verticals} onVerticals={setVerticals} categoryName={(slug) => categoryLabel(cats.data, slug) ?? slug} />}
-          {fp.state !== "idle" && fp.state !== "running" && (
-            <div className="space-y-2 text-ui">
-              <p className="text-fg-2">
-                Category (optional): <span className="font-medium text-fg">{categoryLabel(cats.data, category) ?? "none chosen — discovery proposes one"}</span>
-              </p>
-              {picking ? (
-                <CategoryPicker
-                  value={category}
-                  onChange={(c) => {
-                    setCategory(c);
-                    setPicking(false);
-                  }}
-                />
-              ) : (
-                <Button size="sm" onClick={() => setPicking(true)}>
-                  {category ? "Change category" : fp.data?.category ? "Choose a different category" : "Choose a category"}
-                </Button>
-              )}
-            </div>
-          )}
           <Field label="Name (optional)" htmlFor="p-name" hint="Leave blank and we use the brand name we find.">
             <input id="p-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="HubSpot CRM" />
           </Field>
@@ -180,6 +195,29 @@ export function ProjectStep() {
               />
             </div>
           </Field>
+          {/* Below the fields, never above them: what arrives later must not move a control the operator is already aiming at. */}
+          {fp.state === "unavailable" && <p className="text-xs/inherit text-muted">{FINGERPRINT_COPY.failed}</p>}
+          {fp.state === "done" && fp.data && <Suggestions fp={fp.data} category={category} onCategory={setCategory} verticals={verticals} onVerticals={setVerticals} categoryName={(slug) => categoryLabel(cats.data, slug) ?? slug} />}
+          {fp.state !== "idle" && fp.state !== "running" && (
+            <div className="space-y-2 text-ui">
+              <p className="text-fg-2">
+                Category (optional): <span className="font-medium text-fg">{categoryLabel(cats.data, category) ?? "none chosen — discovery proposes one"}</span>
+              </p>
+              {picking ? (
+                <CategoryPicker
+                  value={category}
+                  onChange={(c) => {
+                    setCategory(c);
+                    setPicking(false);
+                  }}
+                />
+              ) : (
+                <Button size="sm" onClick={() => setPicking(true)}>
+                  {category ? "Change category" : fp.data?.category ? "Choose a different category" : "Choose a category"}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         <fieldset className="rounded-lg border border-line bg-surface p-5">

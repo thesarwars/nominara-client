@@ -54,6 +54,8 @@ export const qk = {
   /** STORY-031: GET /v1/engines/status. The body is global, but the key is workspace-scoped like every other, so a switch re-reads it. */
   engineStatus: (ws: string) => ["ws", ws, "engine-status"] as const,
   run: (ws: string, runId: string) => ["ws", ws, "run", runId] as const,
+  /** Decision 95a: one prompt-generation pass, polled until it settles. Never cached past the screen that asked for it. */
+  promptGeneration: (ws: string, id: string, generationId: string) => ["ws", ws, "project", id, "prompt-generation", generationId] as const,
   prompts: (ws: string, id: string) => ["ws", ws, "project", id, "prompts"] as const,
   activationQuote: (ws: string, id: string, ids: readonly string[]) => ["ws", ws, "project", id, "activation-quote", [...ids].sort().join(",")] as const,
   matrix: (ws: string, id: string, f?: object) => (f ? (["ws", ws, "project", id, "matrix", f] as const) : (["ws", ws, "project", id, "matrix"] as const)),

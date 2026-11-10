@@ -51,13 +51,16 @@ The demo backend implements them; against a real API the affected panel shows it
    `credits_charged: 0` (a literal), while plans-and-entitlements §4 says activation beyond the free
    10 costs 1 credit each. Onboarding therefore only *generates* prompts (free) and says so; please
    confirm which is right before Prompts is built.
-4. **`POST /workspaces` takes no slug and no plan.** Step 3 shows the slug (auto, editable) and
-   the plan choice; the slug is not sent, and a paid plan goes through checkout.
+4. **`POST /workspaces` and the slug: resolved (STORY-195 AC2, decision 96c).** Step 3 sends the slug (derived,
+   editable), warns before submit about the reserved addresses (a copy of the API's list, pinned by
+   `tests/reserved-slugs-pin.test.ts`), and words `409 slug_taken` / `slug_reserved`. The plan is still not
+   accepted at creation: a paid plan goes through checkout.
 5. **Pre-creation fingerprint: resolved (STORY-195, decision 87).** `POST /v1/projects/fingerprint` is
    served by the typed client; the UI shows its category, platform and verticals as suggestions the
    operator accepts, and `status: "unavailable"` or an empty reading never blocks creation.
-6. **No free retry for an all-degraded first run.** Step 5 must offer a retry; the only run
-   trigger is the paid deep scan. The retry button currently re-checks status.
+6. **Free retry of an all-degraded first run: resolved (STORY-195 AC4, decisions 96b).** `POST /projects/{id}/runs/retry` is
+   served by the typed client; step 5 offers "Try again — free" and words every 409 reason (`no_first_run`,
+   `run_since_first_run`, `not_all_degraded`, `failure_not_degradation`, `retry_already_used`, `run_in_progress`).
 7. **`cadence_runs_per_cycle` reports only the full-set cadence.** FR-CRD-17 wants the real split
    (e.g. "daily on the priority subset; weekly full"). The engine table renders the field as is.
 8. **No scoring-version boundaries in the growth-map payload.** ui-ux §7 asks for a

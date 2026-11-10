@@ -15,6 +15,7 @@ import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
 import { GROWTH_MAP_GRANULARITY, growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
 import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
+import { isReservedWorkspaceSlug } from "@/lib/api/reserved-slugs";
 
 import { CREDIT_PACKS, PLAN_ENGINES, planValue, resolveEntitlements, TIERS, type Tier } from "./plans";
 import { hash, rng, round1 } from "./random";
@@ -28,24 +29,32 @@ import { available, emit, state, type DemoProject, type DemoRun, type DemoWorksp
 
 import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
 
-/** The discovery payload for a project: GET and the confirm response share it, minus the fields already confirmed. */
+/**
+ * The discovery payload for a project: GET and the confirm response share it, minus the fields already confirmed. Like the API (STORY-195 AC6), a field
+ * is written the moment it is found, so a read DURING the pass shows what exists so far: the brand name early, the category later, then `completed`.
+ */
+const DISCOVERY_MS = 8000;
+const BRAND_AT = 0.3;
+const CATEGORY_AT = 0.65;
 function discoveryOf(p: NonNullable<ReturnType<typeof projectOf>>): Discovery {
-  const done = Date.now() >= p.discoveryDoneAt;
+  const elapsed = Date.now() - (p.discoveryDoneAt - DISCOVERY_MS);
+  const done = elapsed >= DISCOVERY_MS;
   if (done && p.discoveryStatus === "running") p.discoveryStatus = "completed";
+  const edited = (k: string) => (p.editedFields?.includes(k) ? { user_edited: true as const } : {});
+  const fields: Discovery["fields"] = {};
+  if (elapsed >= DISCOVERY_MS * BRAND_AT) fields.brand_name = { value: p.name, confidence: 0.94, source: "Organization schema", ...edited("brand_name") };
+  // An accept keeps the machine's confidence and source (`user_edited` stays false); an override, or a category supplied at creation, is the operator's own (confidence 1).
+  const accepted = !!p.categorySlug && !p.editedFields?.includes("category") && !!p.confirmedFields?.includes("category");
+  if (elapsed >= DISCOVERY_MS * CATEGORY_AT) fields.category = accepted ? { value: p.categorySlug!, confidence: 0.52, source: "text classification" } : p.categorySlug ? { value: p.categorySlug, confidence: 1, source: "operator", ...edited("category") } : { value: "b2b_software", confidence: 0.52, source: "text classification" };
   return {
     discovery_status: p.discoveryStatus,
     duration_ms: done ? 7800 : null,
-    fields: done
-      ? {
-          brand_name: { value: p.name, confidence: 0.94, source: "Organization schema" },
-          category: p.categorySlug ? { value: p.categorySlug, confidence: 1, source: "operator" } : { value: "b2b_software", confidence: 0.52, source: "text classification" },
-        }
-      : {},
+    fields,
     competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
     prompts_generated: [],
     prompts_free_remaining: 0,
     credits_charged: 0,
-    low_confidence_fields: done && !p.categorySlug ? ["category"].filter((k) => !p.confirmedFields?.includes(k)) : [],
+    low_confidence_fields: fields.category && !p.categorySlug ? ["category"].filter((k) => !p.confirmedFields?.includes(k)) : [],
   };
 }
 
@@ -89,12 +98,24 @@ function tick() {
       pct,
       eta_ms: run.eta_ms,
     });
-    if (pct >= 100) complete(r);
+    if (pct >= 100) (r.degrade ? failCompletely : complete)(r);
   }
   if (!active && ticker) {
     clearInterval(ticker);
     ticker = null;
   }
+}
+
+/** A run whose every engine was degraded: `failed`, nothing captured, nothing charged (STORY-195 AC4's first run). */
+function failCompletely(r: DemoRun) {
+  const run = r.run;
+  r.settled = true;
+  run.status = "failed";
+  run.captured = 0;
+  run.pct = 0;
+  run.finished_at = new Date().toISOString();
+  run.eta_ms = null;
+  emit(r.workspaceId, "run.failed", { run_id: run.run_id, project_id: run.project_id, error_code: "engine_unavailable", failed_engines: run.engine_keys });
 }
 
 function complete(r: DemoRun) {
@@ -151,7 +172,7 @@ function firstProfile(p: DemoProject, n: number): NonNullable<DemoProject["profi
   };
 }
 
-function newRun(p: DemoProject, trigger: Run["trigger"], reservation: number, delayMs: number, durationMs: number): DemoRun {
+function newRun(p: DemoProject, trigger: Run["trigger"], reservation: number, delayMs: number, durationMs: number, extra: Pick<DemoRun, "degrade" | "retryOf"> = {}): DemoRun {
   const s = state();
   const ws = s.workspaces.get(p.workspaceId)!;
   const engines = PLAN_ENGINES[ws.plan];
@@ -165,6 +186,7 @@ function newRun(p: DemoProject, trigger: Run["trigger"], reservation: number, de
     durationMs,
     reservation,
     settled: false,
+    ...extra,
     run: {
       run_id: crypto.randomUUID(),
       project_id: p.id,
@@ -324,12 +346,18 @@ const coreRoutes: Route[] = [
       const b = ctx.body as CreateWorkspaceBody;
       const owned = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === ctx.userId && m.role === "owner"));
       if (owned) return problem(409, "workspace_limit_reached", "You already own a workspace.", { owned_workspace_id: owned.id, owned_workspace_name: owned.name });
+      // STORY-195 AC2: a supplied slug is validated and never silently altered; absent, it is derived from the name and skips the reserved words.
+      if (b.slug !== undefined && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(b.slug)) return problem(400, "validation_failed", "Use lowercase letters, digits and single hyphens.", { issues: [{ path: ["slug"], message: "lowercase letters, digits and single hyphens only" }] });
+      if (b.slug !== undefined && isReservedWorkspaceSlug(b.slug)) return problem(409, "conflict", "this workspace address is kept by the product", { reason: "slug_reserved" });
+      if (b.slug !== undefined && [...s.workspaces.values()].some((w) => w.slug === b.slug)) return problem(409, "conflict", "this workspace address is already taken", { reason: "slug_taken" });
+      let derived = slugify(b.name) || "workspace";
+      if (isReservedWorkspaceSlug(derived)) derived = `${derived}-${crypto.randomUUID().slice(0, 6)}`;
       const id = crypto.randomUUID();
       const now = Date.now();
       const ws: DemoWorkspace = {
         id,
         name: b.name,
-        slug: slugify(b.name) || "workspace",
+        slug: b.slug ?? derived,
         orgType: b.org_type ?? "in_house",
         region: b.region ?? "us-east-1",
         timezone: b.timezone ?? "UTC",
@@ -556,7 +584,9 @@ const coreRoutes: Route[] = [
       };
       s.projects.set(id, p);
       // The first results run: included, 0 credits, starts once discovery has proposed prompts.
-      newRun(p, "scheduled", 0, 8000, 36000);
+      // A `degraded.` domain (the free-retry fixture) fails sooner than a healthy first run completes, so a journey does not wait out a whole scan to see it.
+      const degrade = host.startsWith("degraded.");
+      newRun(p, "scheduled", 0, 8000, degrade ? 4000 : 36000, degrade ? { degrade: true } : {});
       const supplied = (Object.keys(b) as (keyof CreateProjectBody)[]).filter((k) => k !== "root_url");
       return json(
         { project_id: id, root_url: b.root_url, root_domain: host, status: "initializing", discovery_status: "running", prompts_cap: p.promptsCap, fields_supplied: supplied as CreateProjectResult["fields_supplied"], poll: { discovery: `/v1/projects/${id}/discovery`, expected_ms: 8000 } } satisfies CreateProjectResult,
@@ -591,7 +621,10 @@ const coreRoutes: Route[] = [
       // An override carries the operator's own value; a category outside the taxonomy is a 422 naming the field (STORY-189 AC2), and refuses the whole confirmation.
       const override = decisions.category?.decision === "override" ? decisions.category.value : undefined;
       if (override !== undefined && !DEMO_CATEGORIES.some((c) => c.slug === override)) return problem(422, "validation_failed", "category is not one of the business categories", { issues: [{ path: ["fields", "category", "value"], message: "unknown business category" }] });
-      if (override !== undefined) p.categorySlug = override as string;
+      if (override !== undefined) {
+        p.categorySlug = override as string;
+        p.editedFields = [...new Set([...(p.editedFields ?? []), "category"])];
+      }
       else if (names.includes("category")) p.categorySlug = String(discoveryOf(p).fields.category?.value ?? "") || p.categorySlug;
       p.confirmedFields = [...new Set([...(p.confirmedFields ?? []), ...names])];
       return json(discoveryOf(p));
@@ -730,6 +763,26 @@ const coreRoutes: Route[] = [
       ledger(ws.id, { entry_type: "reserve", action_code: "manual_scan", credits: -est.credits, project_id: p.id, reference_type: "run" });
       const r = newRun(p, "manual", est.credits, 6000, 20000);
       return json(runPublic(r), 202, walletHeaders(ws.id));
+    },
+  ],
+  // STORY-195 AC4 (decision 96b): the free retry of a project's FIRST run, once, when it failed completely. Refusals are 409 conflict with details.reason, in the API's order.
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/runs\/retry$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      if (!ctx.req.headers.get("idempotency-key")) return problem(400, "validation_failed", "Idempotency-Key is required.");
+      const runs = [...state().runs.values()].filter((r) => r.run.project_id === p.id).sort((a, b) => a.queuedAt - b.queuedAt);
+      const first = runs[0];
+      const refuse = (reason: string, message: string) => problem(409, "conflict", message, { reason });
+      if (!first) return refuse("no_first_run", "this project has no first run to retry");
+      if (runs.some((r) => r.retryOf === first.run.run_id)) return refuse("retry_already_used", "the free retry of this project's first run has already been used");
+      if (!first.settled) return refuse("run_in_progress", "this project's first run has not finished");
+      if (first.run.status !== "failed") return refuse("not_all_degraded", "this project's first run did not end with every engine degraded");
+      if (runs.length > 1) return refuse("run_since_first_run", "this project has run since its first run");
+      const r = newRun(p, "scheduled", 0, 2000, 10000, { retryOf: first.run.run_id });
+      return json(runPublic(r), 202);
     },
   ],
   [

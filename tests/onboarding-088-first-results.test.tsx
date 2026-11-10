@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 vi.mock("@/lib/api/projects", () => ({ getDiscovery: vi.fn(), confirmDiscovery: vi.fn() }));
+vi.mock("@/lib/api/tracking", () => ({ retryFirstRun: vi.fn() }));
 vi.mock("@/lib/api/categories", () => ({ listBusinessCategories: vi.fn() }));
 let run: unknown;
 vi.mock("@/lib/realtime/live-runs", () => ({ useLiveRunForProject: () => run }));
@@ -44,7 +45,7 @@ describe("STORY-088 first results", () => {
     run = { run_id: "r1", project_id: "p1", planned: 30, captured: 0, pct: 0, eta_seconds: null, state: "failed", failed_engines: ["gemini", "openai", "claude"] };
     mount(3);
     expect(await screen.findByRole("heading", { name: /every engine is unavailable/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /retry/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /try again — free/i })).toBeEnabled();
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 

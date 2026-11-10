@@ -4,13 +4,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Persona } from "@/lib/api/contract";
+import { updateSentimentAlerts } from "@/lib/api/notifications";
 import { savePersona } from "@/lib/api/session";
+import { clearHeldSentiment, holdSentimentOff } from "@/lib/onboarding/sentiment-choice";
+import { useMe, useWorkspaceId } from "@/lib/session";
 import { personaDefaults } from "@/lib/persona";
 import { qk } from "@/lib/query/keys";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { FormError, OnboardingFrame } from "./Frame";
+import { SentimentAlertsField } from "./SentimentAlertsField";
 
 export const QUESTIONS = [
   {
@@ -50,6 +54,10 @@ export function PersonaStep() {
   const [answers, setAnswers] = useState<Pick<Persona, "org_type" | "volume" | "focus">>({ org_type: null, volume: null, focus: null });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** On is the default for every member (decision 96a: null means on), so only an "off" is ever written. */
+  const [sentiment, setSentiment] = useState(true);
+  const activeWs = useWorkspaceId();
+  const me = useMe();
   const defaults = personaDefaults({ ...answers, skipped: false });
 
   const save = async (skipped: boolean) => {
@@ -59,6 +67,18 @@ export function PersonaStep() {
     const r = await savePersona(persona);
     setBusy(false);
     if (!r.ok) return setError(r.error.message);
+    // The sentiment-alerts setting belongs to a member of a workspace. With one already, write it now; with none (a new account) hold an "off" for the workspace step.
+    if (!sentiment) {
+      // The account may still be loading if the person answered quickly: wait for it rather than refuse.
+      const known = me.data ?? (await me.refetch()).data;
+      const userId = known?.user.user_id ?? null;
+      const activeWs = known?.active_workspace_id ?? null;
+      if (activeWs) {
+        const w = await updateSentimentAlerts(activeWs, false);
+        if (!w.ok) return setError(`Your answers were saved, but your sentiment-alerts choice was not: ${w.error.message}. You can turn it off in Settings › Preferences.`);
+      } else if (userId) holdSentimentOff(userId);
+      else return setError("Your answers were saved, but your sentiment-alerts choice could not be kept for the next step. You can turn it off in Settings › Preferences.");
+    } else clearHeldSentiment();
     qc.invalidateQueries({ queryKey: qk.me() });
     router.push("/onboarding/workspace");
   };
@@ -102,11 +122,11 @@ export function PersonaStep() {
               <Icon name="check" size={14} className="text-ok" />
               Projects open on {defaults.projectLandingTab === "aux" ? "AUX (site readiness)" : "Overview"}
             </li>
-            <li className="flex items-center gap-2">
-              <Icon name={defaults.sentimentAlerts ? "check" : "x"} size={14} className={defaults.sentimentAlerts ? "text-ok" : "text-subtle"} />
-              Sentiment alerts
-            </li>
           </ul>
+        </div>
+
+        <div className="rounded-lg border border-line bg-surface p-4">
+          <SentimentAlertsField checked={sentiment} onChange={setSentiment} disabled={busy} note={activeWs ? "This applies to your current workspace." : "This applies to the workspace you create next."} />
         </div>
 
         <FormError>{error}</FormError>

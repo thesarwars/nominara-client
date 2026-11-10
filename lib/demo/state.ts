@@ -50,6 +50,8 @@ export interface DemoProject {
   discoveryDoneAt: number;
   /** Discovered fields the operator accepted (STORY-088); they leave low_confidence_fields. */
   confirmedFields?: string[];
+  /** Fields the operator overrode with their own value (`user_edited: true`): an accept keeps the machine's value and is not an edit. */
+  editedFields?: string[];
   /** The business category the project holds (STORY-189), or null when it has none. A discovered low-confidence category is not held until confirmed. */
   categorySlug?: string | null;
   promptsActive: number;
@@ -98,6 +100,22 @@ export interface DemoRun {
   durationMs: number;
   reservation: number;
   settled: boolean;
+  /** Demo fixture: this run ends `failed` with every engine degraded (a project whose domain starts with `degraded.`), so the free retry can be seen. */
+  degrade?: boolean;
+  /** The failed first run this run is the free retry of (STORY-195 AC4). */
+  retryOf?: string;
+}
+
+/** One demo prompt-generation pass. `result` is built at request time; `prompts` reach the project when `readyAt` passes. */
+export interface DemoGeneration {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  requestedAt: number;
+  readyAt: number;
+  result: NonNullable<import("@/lib/api/contract").PromptGeneration["result"]>;
+  prompts: import("./prompts").DemoPrompt[];
+  committed: boolean;
 }
 
 export type DemoEvent = { event: string; data: Record<string, unknown> };
@@ -114,6 +132,8 @@ export interface DemoState {
   toolDetails: Map<string, ToolRunDetail>;
   /** Capture-backed tool runs per workspace per UTC day (credits.lookups_per_day_max). */
   dailyLookups: Map<string, number>;
+  /** Prompt generations (decision 95a): a pass is a background job; the demo settles it a moment after the request. Prompts are written when it settles. */
+  generations: Map<string, DemoGeneration>;
   ledgers: Map<string, Record<string, unknown>[]>;
   listeners: Map<string, Set<(e: DemoEvent) => void>>;
   /** Credit-pack purchases awaiting their (simulated) webhook, by purchase id. */
@@ -138,6 +158,7 @@ export function state(): DemoState {
       toolRuns: new Map(),
       toolDetails: new Map(),
       dailyLookups: new Map(),
+      generations: new Map(),
       ledgers: new Map(),
       listeners: new Map(),
       purchases: new Map(),

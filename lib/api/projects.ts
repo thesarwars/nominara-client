@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, CreateProjectBody, ProjectBenchmark, Fingerprint, CreateProjectResult, Discovery, GeneratePromptsResult, ProjectEngines, ProjectEnginesRead, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
+import type { ApiResult, CreateProjectBody, ProjectBenchmark, Fingerprint, CreateProjectResult, Discovery, GeneratePromptsAccepted, ProjectEngines, ProjectEnginesRead, ProjectEngineOverride, ProjectList, RenderingQuality, Topic, Topics } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
 
 export async function listProjects(): Promise<ApiResult<ProjectList>> {
@@ -27,8 +27,8 @@ export async function confirmDiscovery(projectId: string, fields: Record<string,
   return settle(c.POST("/v1/projects/{id}/discovery/confirm", { ...params({ id: projectId }), body: { fields } }));
 }
 
-/** One generation pass = 15 candidates. Generation is free; activation is what consumes slots. */
-export async function generatePrompts(projectId: string, batchSize: number): Promise<ApiResult<GeneratePromptsResult>> {
+/** One generation pass = 15 candidates. Generation is free; activation is what consumes slots. Answers 202 (decision 95a): read the pass with `getPromptGeneration`. */
+export async function generatePrompts(projectId: string, batchSize: number): Promise<ApiResult<GeneratePromptsAccepted>> {
   const c = await client();
   return settle(
     c.POST("/v1/projects/{id}/prompts/generate", {
