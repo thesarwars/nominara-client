@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/States";
 
 /**
  * What a prompt-generation pass looks like while it is not yet a list (decision 95a): writing (a status, with a skeleton the size of the
- * list it becomes), slow (the job is still going; check again), failed or refused (said in words, with a retry). Generation is free, and says so.
+ * list it becomes), slow (the job is still going; check again), failed or refused (said in words, with a retry where one can help). Generation is free, and says so.
  */
 export function GenerationStatus({ state, subject, rows = 4, onRetry, onCheckAgain, children }: { state: GenerationState; subject: string; rows?: number; onRetry: () => void; onCheckAgain: () => void; children?: React.ReactNode }) {
   if (state.phase === "starting" || state.phase === "generating")
@@ -34,25 +34,29 @@ export function GenerationStatus({ state, subject, rows = 4, onRetry, onCheckAga
         </Button>
       </div>
     );
-  if (state.phase === "failed" || state.phase === "error")
+  if (state.phase === "failed" || state.phase === "error") {
+    const checkAgain = state.phase === "error" && state.polling;
+    // A project that no longer exists, or a refusal that would be repeated (permission, validation, credits), is not helped by another try.
+    const canRetry = state.phase === "failed" ? state.code !== "project_not_found" : state.retryable;
     return (
       <div className="space-y-3">
         <p role="alert" className="text-ui text-critical">
           {state.message}
         </p>
         <div className="flex flex-wrap gap-2">
-          {state.phase === "error" && state.polling ? (
+          {checkAgain ? (
             <Button onClick={onCheckAgain}>
               <Icon name="refresh" size={14} /> Check again
             </Button>
-          ) : (
+          ) : canRetry ? (
             <Button onClick={onRetry}>
               <Icon name="refresh" size={14} /> Try again
             </Button>
-          )}
+          ) : null}
           {children}
         </div>
       </div>
     );
+  }
   return null;
 }

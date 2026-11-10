@@ -29,8 +29,8 @@ export type GenerationState =
   | { phase: "succeeded"; result: PromptGenerationResult }
   | { phase: "failed"; code: PromptGenerationFailureCode; message: string }
   | { phase: "slow" }
-  /** `polling`: the pass was accepted but reading it failed, so it may still finish (check again); otherwise the request itself was refused (try again). */
-  | { phase: "error"; message: string; polling: boolean };
+  /** `polling`: the pass was accepted but reading it failed, so it may still finish (check again); otherwise the request itself was refused. `retryable` is true only for a server or network failure (5xx, which includes an unreachable service): a permission, validation or credit refusal would be refused again. */
+  | { phase: "error"; message: string; polling: boolean; retryable: boolean };
 
 type Start = () => Promise<ApiResult<GeneratePromptsAccepted>>;
 
@@ -46,7 +46,7 @@ export function usePromptGeneration(ws: string | null, opts: { pollMs?: number; 
   const ceilingMs = opts.ceilingMs ?? GENERATION_CEILING_MS;
   const [target, setTarget] = useState<{ projectId: string; id: string } | null>(null);
   const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [slow, setSlow] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const startedAt = useRef(0);
@@ -91,7 +91,7 @@ export function usePromptGeneration(ws: string | null, opts: { pollMs?: number; 
     if (!mounted.current || mine !== seq.current) return;
     inFlight.current = false;
     setStarting(false);
-    if (!r.ok) return setStartError(r.error.message);
+    if (!r.ok) return setStartError({ message: r.error.message, retryable: r.status >= 500 });
     startedAt.current = Date.now();
     setEpoch((e) => e + 1);
     setTarget({ projectId, id: r.data.generation_batch_id });
@@ -118,13 +118,13 @@ export function usePromptGeneration(ws: string | null, opts: { pollMs?: number; 
   const g = query.data;
   let state: GenerationState;
   if (starting) state = { phase: "starting" };
-  else if (startError) state = { phase: "error", message: startError, polling: false };
+  else if (startError) state = { phase: "error", message: startError.message, polling: false, retryable: startError.retryable };
   else if (!target) state = { phase: "idle" };
   else if (g?.status === "succeeded" && g.result) state = { phase: "succeeded", result: g.result };
   else if (g?.status === "failed") {
     const code = g.failure_code ?? "generation_failed";
     state = { phase: "failed", code, message: GENERATION_FAILURE_COPY[code] };
-  } else if (query.isError) state = { phase: "error", message: query.error instanceof Error ? query.error.message : "We couldn’t check on your prompts.", polling: true };
+  } else if (query.isError) state = { phase: "error", message: query.error instanceof Error ? query.error.message : "We couldn’t check on your prompts.", polling: true, retryable: false };
   else if (slow) state = { phase: "slow" };
   else state = { phase: "generating" };
 
