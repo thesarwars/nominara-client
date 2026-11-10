@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { unwrap } from "@/lib/api/errors";
 import { getNotificationPreferences, updateSentimentAlerts } from "@/lib/api/notifications";
 import { qk } from "@/lib/query/keys";
@@ -17,9 +18,12 @@ export function SentimentAlertsSettings() {
   const push = useToasts((s) => s.push);
   const key = ws ?? "";
   const prefs = useQuery({ queryKey: qk.notificationPreferences(key), queryFn: async () => unwrap(await getNotificationPreferences(key)), enabled: ws !== null });
+  /** What the box shows while a write is in flight: the choice just made, so it answers the click at once. A failure puts the server's value back. */
+  const [chosen, setChosen] = useState<boolean | null>(null);
   const save = useMutation({
     mutationFn: async (enabled: boolean) => unwrap(await updateSentimentAlerts(key, enabled)),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.notificationPreferences(key) }),
+    onSettled: () => setChosen(null),
     onError: (e: Error) => push({ title: "Couldn’t save your alert setting", body: e.message, tone: "critical" }),
   });
 
@@ -32,7 +36,14 @@ export function SentimentAlertsSettings() {
         <ErrorState message="We couldn’t load your alert settings." onRetry={() => void prefs.refetch()} />
       ) : (
         <div className="space-y-2">
-          <SentimentAlertsField checked={prefs.data!.sentiment_alerts} onChange={(on) => save.mutate(on)} disabled={save.isPending} />
+          <SentimentAlertsField
+            checked={chosen ?? prefs.data!.sentiment_alerts}
+            onChange={(on) => {
+              setChosen(on);
+              save.mutate(on);
+            }}
+            disabled={save.isPending}
+          />
           {save.isError && (
             <p role="alert" className="text-ui text-critical">
               Couldn’t save that: {save.error instanceof Error ? save.error.message : "try again"}

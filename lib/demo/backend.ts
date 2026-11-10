@@ -584,7 +584,9 @@ const coreRoutes: Route[] = [
       };
       s.projects.set(id, p);
       // The first results run: included, 0 credits, starts once discovery has proposed prompts.
-      newRun(p, "scheduled", 0, 8000, 36000, host.startsWith("degraded.") ? { degrade: true } : {});
+      // A `degraded.` domain (the free-retry fixture) fails sooner than a healthy first run completes, so a journey does not wait out a whole scan to see it.
+      const degrade = host.startsWith("degraded.");
+      newRun(p, "scheduled", 0, 8000, degrade ? 4000 : 36000, degrade ? { degrade: true } : {});
       const supplied = (Object.keys(b) as (keyof CreateProjectBody)[]).filter((k) => k !== "root_url");
       return json(
         { project_id: id, root_url: b.root_url, root_domain: host, status: "initializing", discovery_status: "running", prompts_cap: p.promptsCap, fields_supplied: supplied as CreateProjectResult["fields_supplied"], poll: { discovery: `/v1/projects/${id}/discovery`, expected_ms: 8000 } } satisfies CreateProjectResult,
