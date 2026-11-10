@@ -46,7 +46,13 @@ export type CategoryBenchmarkEngine = NonNullable<ProjectBenchmark["engines"]>[n
 export type SchemaBuilderUrlAccepted = DataOf<paths["/v1/tools/schema-builder/url"]["post"]>;
 export type Discovery = DataOf<paths["/v1/projects/{id}/discovery"]["get"]>;
 export type GeneratePromptsBody = BodyOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
-export type GeneratePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
+/** 202 (decision 95a): generation is a background job. The body names the pass; `result` arrives on the GET below. */
+export type GeneratePromptsAccepted = DataOf<paths["/v1/projects/{id}/prompts/generate"]["post"]>;
+/** GET /v1/projects/{id}/prompts/generations/{generationId}: `status` pending | running | succeeded | failed. */
+export type PromptGeneration = DataOf<paths["/v1/projects/{id}/prompts/generations/{generationId}"]["get"]>;
+/** The old synchronous pass shape (variants, rejected, coverage, summary), now `PromptGeneration.result`: non-null exactly when `succeeded`. */
+export type PromptGenerationResult = NonNullable<PromptGeneration["result"]>;
+export type PromptGenerationFailureCode = NonNullable<PromptGeneration["failure_code"]>;
 export type Scorecards = DataOf<paths["/v1/projects/{id}/scorecards"]["get"]>;
 export type ScorecardEntry = Scorecards["blended"];
 export type GrowthMap = DataOf<paths["/v1/projects/{id}/growth-map"]["get"]>;

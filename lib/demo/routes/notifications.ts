@@ -53,7 +53,7 @@ function cadenceOf(ws: Ext, userId: string): NotificationPreferences {
   const stored = (ws.digestCadence ??= new Map()).get(userId);
   const role = ws.members.find((m) => m.userId === userId)?.role ?? "viewer";
   const fallback: Cadence = role === "owner" || role === "admin" || role === "manager" ? "weekly" : "off";
-  return { digest_cadence: stored ?? fallback, is_default: stored === undefined };
+  return { digest_cadence: stored ?? fallback, is_default: stored === undefined, sentiment_alerts: true };
 }
 
 export const notificationRoutes: Route[] = [

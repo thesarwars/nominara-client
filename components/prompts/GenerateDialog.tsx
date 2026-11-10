@@ -2,8 +2,8 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import type { GeneratePromptsResult } from "@/lib/api/contract";
+import { useEffect, useMemo, useState } from "react";
+import type { PromptGenerationResult } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import { activatePrompts, generateBatch, previewPromptActivation } from "@/lib/api/prompts";
 import { requiresConfirmation } from "@/lib/credits/escalation";
@@ -20,9 +20,11 @@ import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { useCan } from "@/lib/permissions/useCan";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
+import { usePromptGeneration } from "@/lib/prompts/use-prompt-generation";
 import { activationFailure } from "./activation";
+import { GenerationStatus } from "./GenerationStatus";
 
-type Variant = GeneratePromptsResult["variants"][number];
+type Variant = PromptGenerationResult["variants"][number];
 
 /** Breadth first: one per archetype family before any second pick (FR-CRD-07). */
 export function preselect(variants: Variant[], slots: number): string[] {
@@ -66,7 +68,10 @@ export function GenerateDialog({
   const sink = useWalletSink(ws);
   const push = useToasts((s) => s.push);
   const [hint, setHint] = useState("");
-  const [batch, setBatch] = useState<GeneratePromptsResult | null>(null);
+  const gen = usePromptGeneration(ws);
+  const batch: PromptGenerationResult | null = gen.state.phase === "succeeded" ? gen.state.result : null;
+  /** The pass whose candidates are already pre-selected: a finished pass is taken once. */
+  const [taken, setTaken] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -88,7 +93,8 @@ export function GenerateDialog({
   const needsConfirm = useMemo(() => requiresConfirmation({ debit: price, available, zeroProjectTier: false }), [price, available]);
 
   const reset = () => {
-    setBatch(null);
+    gen.reset();
+    setTaken(null);
     setPicked([]);
     setConfirming(false);
     setError(null);
@@ -103,17 +109,24 @@ export function GenerateDialog({
     setError(null);
   };
 
-  const generate = async () => {
-    setBusy(true);
+  // Generating is a background job (decision 95a): the dialog asks, follows the pass, and takes its `result` once it succeeds.
+  const generate = () => {
     setError(null);
-    const r = await generateBatch(projectId, hint || undefined);
-    setBusy(false);
-    if (r.wallet) sink(r.wallet);
-    if (!r.ok) return setError(r.error.message);
-    setBatch(r.data);
-    setPicked(preselect(r.data.variants, slots));
-    qc.invalidateQueries({ queryKey: qk.prompts(ws, projectId) });
+    return gen.start(projectId, async () => {
+      const r = await generateBatch(projectId, hint || undefined);
+      if (r.wallet) sink(r.wallet);
+      return r;
+    });
   };
+  if (batch && batch.generation_batch_id !== taken) {
+    setTaken(batch.generation_batch_id);
+    setPicked(preselect(batch.variants, slots));
+  }
+  useEffect(() => {
+    if (batch) qc.invalidateQueries({ queryKey: qk.prompts(ws, projectId) });
+    // Once per finished pass.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batch?.generation_batch_id]);
 
   const activate = async () => {
     if (!q) return;
@@ -163,10 +176,10 @@ export function GenerateDialog({
             Topic hint (optional)
           </label>
           <input id="gen-hint" className={inputCls} value={hint} onChange={(e) => setHint(e.target.value)} placeholder="lead management" />
-          {error && <p className="text-ui text-critical">{error}</p>}
+          {gen.state.phase === "idle" ? null : <GenerationStatus state={gen.state} subject="your prompts" rows={5} onRetry={() => void generate()} onCheckAgain={gen.checkAgain} />}
           <div className="flex justify-end gap-2">
             <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button variant="primary" onClick={generate} disabled={busy || !write.allowed} aria-describedby={reasonId(write, "gen-perm-reason")}>
+            <Button variant="primary" onClick={() => void generate()} disabled={gen.state.phase === "starting" || gen.state.phase === "generating" || !write.allowed} aria-describedby={reasonId(write, "gen-perm-reason")}>
               <Icon name="spark" size={14} /> Generate 15 prompts — free
             </Button>
             <PermissionReason id="gen-perm-reason" can={write} className="self-center" />

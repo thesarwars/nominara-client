@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HighlightedText } from "@/components/prompts/HighlightedText";
 import { preselect } from "@/components/prompts/GenerateDialog";
 import { demoFetch } from "@/lib/demo/backend";
@@ -47,7 +47,18 @@ describe("prompt activation (plans-and-entitlements §10)", () => {
     expect(added.res.status).toBe(201);
     expect(Number((await call("GET", "/v1/billing/wallet", cookie)).json.data.available)).toBe(before);
 
-    const gen = await call("POST", `/v1/projects/${hub.id}/prompts/generate`, cookie, { batch_size: 15 });
+    // Decision 95a: generation answers 202 and settles a moment later; the prompts exist only once it has.
+    const accepted = await call("POST", `/v1/projects/${hub.id}/prompts/generate`, cookie, { batch_size: 15 });
+    expect(accepted.res.status).toBe(202);
+    expect(accepted.json.data).toMatchObject({ status: "pending", poll_url: `/v1/projects/${hub.id}/prompts/generations/${accepted.json.data.generation_batch_id}` });
+    const pollUrl = accepted.json.data.poll_url as string;
+    const early = await call("GET", pollUrl, cookie);
+    expect(early.json.data).toMatchObject({ status: "pending", result: null, failure_code: null, completed_at: null });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 5000 });
+    const gen = await call("GET", pollUrl, cookie);
+    vi.useRealTimers();
+    expect(gen.json.data.status).toBe("succeeded");
+    gen.json.data = gen.json.data.result;
     expect(gen.json.data.variants).toHaveLength(15);
     const tooMany = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, { prompt_ids: gen.json.data.variants.map((x: { prompt_id: string }) => x.prompt_id) });
     expect(tooMany.json.error.code).toBe("entitlement_exceeded");

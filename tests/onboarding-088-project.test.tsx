@@ -7,6 +7,7 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, back: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/api/projects", () => ({ createProject: vi.fn(), fingerprintUrl: vi.fn(), generatePrompts: vi.fn(), listProjects: vi.fn() }));
 vi.mock("@/lib/api/categories", () => ({ listBusinessCategories: vi.fn() }));
+vi.mock("@/lib/api/prompts", () => ({ getPromptGeneration: vi.fn() }));
 const state = { perProject: 50, total: 100 as number | null, used: 0, free: 10 };
 vi.mock("@/lib/session", async (orig) => {
   const real = await orig<typeof import("@/lib/session")>();
@@ -17,6 +18,7 @@ vi.mock("@/components/shell/useShell", () => ({
 }));
 import * as categories from "@/lib/api/categories";
 import * as projects from "@/lib/api/projects";
+import * as promptsApi from "@/lib/api/prompts";
 import { ProjectStep } from "@/components/onboarding/ProjectStep";
 
 const ok = (data: unknown) => ({ ok: true, status: 200, data, wallet: null }) as never;
@@ -32,7 +34,8 @@ beforeEach(() => {
     { slug: "payments", name: "Payment processing", parent_slug: "finance", parent_name: "Finance", description: "Gateways." },
   ]));
   vi.mocked(projects.createProject).mockResolvedValue(ok({ project_id: "p1" }));
-  vi.mocked(projects.generatePrompts).mockResolvedValue(ok({}));
+  vi.mocked(projects.generatePrompts).mockResolvedValue(ok({ generation_batch_id: "g1", status: "pending", poll_url: "/v1/projects/p1/prompts/generations/g1" }));
+  vi.mocked(promptsApi.getPromptGeneration).mockResolvedValue(ok({ generation_batch_id: "g1", project_id: "p1", status: "succeeded", result: { variants: [] }, failure_code: null, requested_at: "2026-11-10T10:00:00Z", completed_at: "2026-11-10T10:00:02Z" }));
   vi.mocked(projects.listProjects).mockResolvedValue(ok([{ id: "p1", slug: "acme" }]));
 });
 afterEach(cleanup);
