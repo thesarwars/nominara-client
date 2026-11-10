@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import { unwrap } from "@/lib/api/errors";
 import { clearRecent } from "@/lib/command/recent";
+import { clearHeldSentiment } from "@/lib/onboarding/sentiment-choice";
 import { listProjects } from "@/lib/api/projects";
 import { clearPlanHintCookie } from "@/lib/plans/hint";
 import { qk } from "@/lib/query/keys";
@@ -48,6 +49,7 @@ export function useSwitchWorkspace() {
       }
       if (!res?.ok) return false;
       qc.clear();
+      clearHeldSentiment();
       router.push("/");
       router.refresh();
       return true;
@@ -69,6 +71,7 @@ export function useSignOut() {
     if (!res?.ok) return false;
     qc.clear();
     clearRecent();
+    clearHeldSentiment();
     document.cookie = clearPlanHintCookie(process.env.NEXT_PUBLIC_PLAN_HINT_DOMAIN);
     router.push("/onboarding/auth?mode=sign_in");
     return true;

@@ -11,7 +11,7 @@ vi.mock("@/lib/api/workspaces", () => ({ createWorkspace: vi.fn(), inviteMember:
 let activeWs: string | null = null;
 vi.mock("@/lib/session", async (orig) => {
   const real = await orig<typeof import("@/lib/session")>();
-  return { ...real, useWorkspaceId: () => activeWs, useMe: () => ({ data: { persona: null, active_workspace_id: activeWs } }) };
+  return { ...real, useWorkspaceId: () => activeWs, useMe: () => ({ data: { persona: null, active_workspace_id: activeWs, user: { user_id: "u1" } } }) };
 });
 import * as notifications from "@/lib/api/notifications";
 import * as session from "@/lib/api/session";
@@ -106,7 +106,7 @@ describe("STORY-195 AC5 / decision 96(a): the onboarding persona step can turn i
     await u.click(screen.getByRole("button", { name: /continue/i }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/onboarding/workspace"));
     expect(notifications.updateSentimentAlerts).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem("nominara.onboarding.sentiment_alerts")).toBe("off");
+    expect(JSON.parse(sessionStorage.getItem("nominara.onboarding.sentiment_alerts")!)).toMatchObject({ userId: "u1" });
   });
 
   it("with a workspace already, turning it off is written to that workspace for this member", async () => {
@@ -126,7 +126,7 @@ describe("STORY-195 AC5 / decision 96(a): the onboarding persona step can turn i
     await u.click(field());
     await u.click(screen.getByRole("button", { name: /skip/i }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/onboarding/workspace"));
-    expect(sessionStorage.getItem("nominara.onboarding.sentiment_alerts")).toBe("off");
+    expect(JSON.parse(sessionStorage.getItem("nominara.onboarding.sentiment_alerts")!)).toMatchObject({ userId: "u1" });
   });
 
   it("a write that fails says so and does not block the step (it can be changed in Settings > Preferences)", async () => {
@@ -151,7 +151,7 @@ describe("STORY-195 AC5: the workspace step applies the held choice once the wor
 
   it("a held 'off' is written to the new workspace after the switch, then cleared", async () => {
     const u = userEvent.setup();
-    sessionStorage.setItem("nominara.onboarding.sentiment_alerts", "off");
+    sessionStorage.setItem("nominara.onboarding.sentiment_alerts", JSON.stringify({ userId: "u1", at: Date.now() }));
     wrap(<WorkspaceStep />);
     await create(u);
     await waitFor(() => expect(notifications.updateSentimentAlerts).toHaveBeenCalledWith("w1", false));
@@ -171,7 +171,7 @@ describe("STORY-195 AC5: the workspace step applies the held choice once the wor
   it("a failed write is said in words and does not undo the workspace", async () => {
     const u = userEvent.setup();
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    sessionStorage.setItem("nominara.onboarding.sentiment_alerts", "off");
+    sessionStorage.setItem("nominara.onboarding.sentiment_alerts", JSON.stringify({ userId: "u1", at: Date.now() }));
     vi.mocked(notifications.updateSentimentAlerts).mockResolvedValue(bad("nope"));
     wrap(<WorkspaceStep />);
     await create(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));

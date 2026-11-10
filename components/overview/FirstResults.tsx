@@ -86,7 +86,7 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
             {run?.state === "running" && run.eta_seconds != null && run.eta_seconds > 0 && <p className="mt-1 text-xs/inherit text-muted">About {run.eta_seconds}s left. First answers usually appear within 90 seconds.</p>}
           </div>
           {d && discoveryLine(d.discovery_status, Object.keys(d.fields).length) && (
-            <p role="status" aria-label="Discovery progress" className="text-ui text-fg-2">
+            <p role="status" className="text-ui text-fg-2">
               {discoveryLine(d.discovery_status, Object.keys(d.fields).length)}
             </p>
           )}

@@ -7,7 +7,7 @@ import type { Persona } from "@/lib/api/contract";
 import { updateSentimentAlerts } from "@/lib/api/notifications";
 import { savePersona } from "@/lib/api/session";
 import { clearHeldSentiment, holdSentimentOff } from "@/lib/onboarding/sentiment-choice";
-import { useWorkspaceId } from "@/lib/session";
+import { useMe, useWorkspaceId } from "@/lib/session";
 import { personaDefaults } from "@/lib/persona";
 import { qk } from "@/lib/query/keys";
 import { Button } from "@/components/ui/Button";
@@ -57,6 +57,7 @@ export function PersonaStep() {
   /** On is the default for every member (decision 96a: null means on), so only an "off" is ever written. */
   const [sentiment, setSentiment] = useState(true);
   const activeWs = useWorkspaceId();
+  const userId = useMe().data?.user.user_id ?? null;
   const defaults = personaDefaults({ ...answers, skipped: false });
 
   const save = async (skipped: boolean) => {
@@ -71,7 +72,8 @@ export function PersonaStep() {
       if (activeWs) {
         const w = await updateSentimentAlerts(activeWs, false);
         if (!w.ok) return setError(`Your answers were saved, but your sentiment-alerts choice was not: ${w.error.message}. You can turn it off in Settings › Preferences.`);
-      } else holdSentimentOff();
+      } else if (userId) holdSentimentOff(userId);
+      else return setError("Your answers were saved, but your sentiment-alerts choice could not be kept for the next step. You can turn it off in Settings › Preferences.");
     } else clearHeldSentiment();
     qc.invalidateQueries({ queryKey: qk.me() });
     router.push("/onboarding/workspace");
@@ -121,6 +123,7 @@ export function PersonaStep() {
 
         <div className="rounded-lg border border-line bg-surface p-4">
           <SentimentAlertsField checked={sentiment} onChange={setSentiment} disabled={busy} />
+          <p className="mt-2 pl-7 text-xs/inherit text-muted">{activeWs ? "This applies to your current workspace." : "This applies to the workspace you create next."}</p>
         </div>
 
         <FormError>{error}</FormError>

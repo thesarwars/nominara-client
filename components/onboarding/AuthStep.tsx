@@ -2,7 +2,9 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { updateSentimentAlerts } from "@/lib/api/notifications";
 import { getMe, listWorkspaces } from "@/lib/api/session";
+import { takeHeldSentimentOff } from "@/lib/onboarding/sentiment-choice";
 import { useWorkspaceStore } from "@/lib/stores/useWorkspaceStore";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -25,17 +27,25 @@ const PROVIDERS = [
  */
 export async function routeAfterAuth(router: ReturnType<typeof useRouter>, next: string | null) {
   const [ws, me] = await Promise.all([listWorkspaces(), getMe()]);
+  const userId = me.ok ? me.data.user.user_id : null;
   if (ws.ok && ws.data.length === 0) {
     router.push("/onboarding/persona");
   } else {
+    let active = me.ok ? me.data.active_workspace_id : null;
     if (ws.ok && !(me.ok && me.data.active_workspace_id)) {
       const lastUsed = useWorkspaceStore.getState().activeWorkspaceId;
       const pick = ws.data.find((w) => w.workspace_id === lastUsed) ?? ws.data[0];
       if (pick) {
         const res = await fetch(`/api/auth/switch/${pick.workspace_id}`, { method: "POST" }).catch(() => null);
-        if (res?.ok) useWorkspaceStore.getState().setActiveWorkspace(pick.workspace_id);
+        if (res?.ok) {
+          useWorkspaceStore.getState().setActiveWorkspace(pick.workspace_id);
+          active = pick.workspace_id;
+        }
       }
     }
+    // Joined by invitation (a workspace exists without this person having created one): a sentiment-alerts "off" they chose during onboarding is applied
+    // to the workspace now active, never to a different one; a foreign or stale one is discarded. A failed write leaves the toggle in Settings > Preferences.
+    if (takeHeldSentimentOff(userId) && active) await updateSentimentAlerts(active, false);
     router.push(next && next.startsWith("/") ? next : "/");
   }
   router.refresh();

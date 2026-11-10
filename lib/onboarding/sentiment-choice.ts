@@ -4,25 +4,35 @@
  */
 const KEY = "nominara.onboarding.sentiment_alerts";
 
-export function holdSentimentOff(): void {
+/**
+ * The held choice is tied to the person who made it: `{ userId, at }`. It is applied only for that signed-in user and only while recent. 30 minutes is a
+ * builder's bound (persona to a created workspace is minutes; past half an hour the person has walked away and the choice is no longer fresh intent).
+ * Anything else is removed unread: another user on this tab never inherits it.
+ */
+export const HELD_SENTIMENT_MAX_AGE_MS = 30 * 60_000;
+
+export function holdSentimentOff(userId: string): void {
   try {
-    sessionStorage.setItem(KEY, "off");
+    sessionStorage.setItem(KEY, JSON.stringify({ userId, at: Date.now() }));
   } catch {
     // Storage blocked: the choice is lost, and Settings > Preferences still has the toggle.
   }
 }
 
-/** Reads and clears a held "off". True when there was one. */
-export function takeHeldSentimentOff(): boolean {
+/** Reads and clears a held "off". True only when it was held by `userId` and is recent; a foreign, stale or unreadable one is cleared and is false. */
+export function takeHeldSentimentOff(userId: string | null | undefined): boolean {
   try {
-    const held = sessionStorage.getItem(KEY) === "off";
+    const raw = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
-    return held;
+    if (!raw || !userId) return false;
+    const held = JSON.parse(raw) as { userId?: unknown; at?: unknown };
+    return held.userId === userId && typeof held.at === "number" && Date.now() - held.at >= 0 && Date.now() - held.at <= HELD_SENTIMENT_MAX_AGE_MS;
   } catch {
     return false;
   }
 }
 
+/** Sign-out, a workspace switch, or "on" chosen: nothing is held. */
 export function clearHeldSentiment(): void {
   try {
     sessionStorage.removeItem(KEY);

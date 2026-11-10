@@ -82,7 +82,7 @@ test("STORY-045 95(a) + STORY-195 AC6 + AC4: generating state, discovery fields 
   await expect(page.getByText(/Step 5 of 5/)).toBeVisible({ timeout: 60_000 });
 
   // Discovery fields appear as they are written: the brand name before the pass has finished.
-  const discovery = page.getByRole("status", { name: "Discovery progress" });
+  const discovery = page.getByRole("status").filter({ hasText: /Still reading your site/ });
   await expect(page.getByText(/from Organization schema/)).toBeVisible({ timeout: 30_000 });
   await expect(discovery).toContainText(/Still reading your site/);
 

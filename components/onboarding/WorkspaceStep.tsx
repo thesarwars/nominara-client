@@ -88,7 +88,7 @@ export function WorkspaceStep() {
     await fetch(`/api/auth/switch/${ws.data.id}`, { method: "POST" });
     // An "off" chosen on the persona step (before this workspace existed) is written for this member now that it does, and before any checkout redirect.
     const notes: string[] = [];
-    if (takeHeldSentimentOff()) {
+    if (takeHeldSentimentOff(me.data?.user.user_id)) {
       const a = await updateSentimentAlerts(ws.data.id, false);
       if (!a.ok) notes.push("Your sentiment alerts choice was not saved. You can turn them off in Settings › Preferences.");
     }
