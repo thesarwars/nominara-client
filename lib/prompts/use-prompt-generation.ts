@@ -52,6 +52,9 @@ export function usePromptGeneration(ws: string | null, opts: { pollMs?: number; 
   const startedAt = useRef(0);
   const last = useRef<{ projectId: string; start: Start } | null>(null);
   const mounted = useRef(true);
+  /** Which request may still write. `start` and `reset` each move it on, so an older 202 that lands late is discarded (as ProjectStep's `fpSeq` does). */
+  const seq = useRef(0);
+  const inFlight = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -76,13 +79,17 @@ export function usePromptGeneration(ws: string | null, opts: { pollMs?: number; 
   }, [target, ceilingMs, epoch]);
 
   const start = useCallback(async (projectId: string, request: Start) => {
+    if (inFlight.current) return;
+    const mine = ++seq.current;
+    inFlight.current = true;
     last.current = { projectId, start: request };
     setTarget(null);
     setSlow(false);
     setStartError(null);
     setStarting(true);
     const r = await request();
-    if (!mounted.current) return;
+    if (!mounted.current || mine !== seq.current) return;
+    inFlight.current = false;
     setStarting(false);
     if (!r.ok) return setStartError(r.error.message);
     startedAt.current = Date.now();
@@ -92,6 +99,8 @@ export function usePromptGeneration(ws: string | null, opts: { pollMs?: number; 
 
   /** Forgets the pass (a dialog closing): nothing is polled for a screen that is no longer asking. */
   const reset = useCallback(() => {
+    seq.current++;
+    inFlight.current = false;
     setTarget(null);
     setStarting(false);
     setStartError(null);
