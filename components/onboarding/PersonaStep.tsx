@@ -122,8 +122,7 @@ export function PersonaStep() {
         </div>
 
         <div className="rounded-lg border border-line bg-surface p-4">
-          <SentimentAlertsField checked={sentiment} onChange={setSentiment} disabled={busy} />
-          <p className="mt-2 pl-7 text-xs/inherit text-muted">{activeWs ? "This applies to your current workspace." : "This applies to the workspace you create next."}</p>
+          <SentimentAlertsField checked={sentiment} onChange={setSentiment} disabled={busy} note={activeWs ? "This applies to your current workspace." : "This applies to the workspace you create next."} />
         </div>
 
         <FormError>{error}</FormError>
