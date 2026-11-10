@@ -90,12 +90,24 @@ function tick() {
       pct,
       eta_ms: run.eta_ms,
     });
-    if (pct >= 100) complete(r);
+    if (pct >= 100) (r.degrade ? failCompletely : complete)(r);
   }
   if (!active && ticker) {
     clearInterval(ticker);
     ticker = null;
   }
+}
+
+/** A run whose every engine was degraded: `failed`, nothing captured, nothing charged (STORY-195 AC4's first run). */
+function failCompletely(r: DemoRun) {
+  const run = r.run;
+  r.settled = true;
+  run.status = "failed";
+  run.captured = 0;
+  run.pct = 0;
+  run.finished_at = new Date().toISOString();
+  run.eta_ms = null;
+  emit(r.workspaceId, "run.failed", { run_id: run.run_id, project_id: run.project_id, error_code: "engine_unavailable", failed_engines: run.engine_keys });
 }
 
 function complete(r: DemoRun) {
@@ -152,7 +164,7 @@ function firstProfile(p: DemoProject, n: number): NonNullable<DemoProject["profi
   };
 }
 
-function newRun(p: DemoProject, trigger: Run["trigger"], reservation: number, delayMs: number, durationMs: number): DemoRun {
+function newRun(p: DemoProject, trigger: Run["trigger"], reservation: number, delayMs: number, durationMs: number, extra: Pick<DemoRun, "degrade" | "retryOf"> = {}): DemoRun {
   const s = state();
   const ws = s.workspaces.get(p.workspaceId)!;
   const engines = PLAN_ENGINES[ws.plan];
@@ -166,6 +178,7 @@ function newRun(p: DemoProject, trigger: Run["trigger"], reservation: number, de
     durationMs,
     reservation,
     settled: false,
+    ...extra,
     run: {
       run_id: crypto.randomUUID(),
       project_id: p.id,
@@ -563,7 +576,7 @@ const coreRoutes: Route[] = [
       };
       s.projects.set(id, p);
       // The first results run: included, 0 credits, starts once discovery has proposed prompts.
-      newRun(p, "scheduled", 0, 8000, 36000);
+      newRun(p, "scheduled", 0, 8000, 36000, host.startsWith("degraded.") ? { degrade: true } : {});
       const supplied = (Object.keys(b) as (keyof CreateProjectBody)[]).filter((k) => k !== "root_url");
       return json(
         { project_id: id, root_url: b.root_url, root_domain: host, status: "initializing", discovery_status: "running", prompts_cap: p.promptsCap, fields_supplied: supplied as CreateProjectResult["fields_supplied"], poll: { discovery: `/v1/projects/${id}/discovery`, expected_ms: 8000 } } satisfies CreateProjectResult,
@@ -737,6 +750,26 @@ const coreRoutes: Route[] = [
       ledger(ws.id, { entry_type: "reserve", action_code: "manual_scan", credits: -est.credits, project_id: p.id, reference_type: "run" });
       const r = newRun(p, "manual", est.credits, 6000, 20000);
       return json(runPublic(r), 202, walletHeaders(ws.id));
+    },
+  ],
+  // STORY-195 AC4 (decision 96b): the free retry of a project's FIRST run, once, when it failed completely. Refusals are 409 conflict with details.reason, in the API's order.
+  [
+    "POST",
+    /^\/v1\/projects\/([^/]+)\/runs\/retry$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      if (!ctx.req.headers.get("idempotency-key")) return problem(400, "validation_failed", "Idempotency-Key is required.");
+      const runs = [...state().runs.values()].filter((r) => r.run.project_id === p.id).sort((a, b) => a.queuedAt - b.queuedAt);
+      const first = runs[0];
+      const refuse = (reason: string, message: string) => problem(409, "conflict", message, { reason });
+      if (!first) return refuse("no_first_run", "this project has no first run to retry");
+      if (runs.some((r) => r.retryOf === first.run.run_id)) return refuse("retry_already_used", "the free retry of this project's first run has already been used");
+      if (!first.settled) return refuse("run_in_progress", "this project's first run has not finished");
+      if (first.run.status !== "failed") return refuse("not_all_degraded", "this project's first run did not end with every engine degraded");
+      if (runs.length > 1) return refuse("run_since_first_run", "this project has run since its first run");
+      const r = newRun(p, "scheduled", 0, 2000, 10000, { retryOf: first.run.run_id });
+      return json(runPublic(r), 202);
     },
   ],
   [

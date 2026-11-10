@@ -21,6 +21,15 @@ export async function triggerDeepScan(projectId: string, confirmedCredits: numbe
   );
 }
 
+/**
+ * POST /v1/projects/{id}/runs/retry (STORY-195 AC4, decision 96b): the one FREE retry of a project's first run, when it failed completely. No price, no
+ * confirmed-credits header; the Idempotency-Key makes a double click one retry. 409s carry `details.reason` (see lib/onboarding/free-retry.ts).
+ */
+export async function retryFirstRun(projectId: string): Promise<ApiResult<Run>> {
+  const c = await client();
+  return settle(c.POST("/v1/projects/{id}/runs/retry", { ...params({ id: projectId }), body: {}, headers: { "Idempotency-Key": idempotencyKey("run-retry") } }));
+}
+
 export async function getRun(runId: string): Promise<ApiResult<Run>> {
   return settle((await client()).GET("/v1/runs/{id}", params({ id: runId })));
 }

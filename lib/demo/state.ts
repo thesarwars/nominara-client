@@ -98,6 +98,10 @@ export interface DemoRun {
   durationMs: number;
   reservation: number;
   settled: boolean;
+  /** Demo fixture: this run ends `failed` with every engine degraded (a project whose domain starts with `degraded.`), so the free retry can be seen. */
+  degrade?: boolean;
+  /** The failed first run this run is the free retry of (STORY-195 AC4). */
+  retryOf?: string;
 }
 
 /** One demo prompt-generation pass. `result` is built at request time; `prompts` reach the project when `readyAt` passes. */

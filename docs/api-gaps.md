@@ -58,8 +58,9 @@ The demo backend implements them; against a real API the affected panel shows it
 5. **Pre-creation fingerprint: resolved (STORY-195, decision 87).** `POST /v1/projects/fingerprint` is
    served by the typed client; the UI shows its category, platform and verticals as suggestions the
    operator accepts, and `status: "unavailable"` or an empty reading never blocks creation.
-6. **No free retry for an all-degraded first run.** Step 5 must offer a retry; the only run
-   trigger is the paid deep scan. The retry button currently re-checks status.
+6. **Free retry of an all-degraded first run: resolved (STORY-195 AC4, decisions 96b).** `POST /projects/{id}/runs/retry` is
+   served by the typed client; step 5 offers "Try again — free" and words every 409 reason (`no_first_run`,
+   `run_since_first_run`, `not_all_degraded`, `failure_not_degradation`, `retry_already_used`, `run_in_progress`).
 7. **`cadence_runs_per_cycle` reports only the full-set cadence.** FR-CRD-17 wants the real split
    (e.g. "daily on the priority subset; weekly full"). The engine table renders the field as is.
 8. **No scoring-version boundaries in the growth-map payload.** ui-ux §7 asks for a

@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
 import { unwrap } from "@/lib/api/errors";
 import { confirmDiscovery, getDiscovery } from "@/lib/api/projects";
+import { retryFirstRun } from "@/lib/api/tracking";
+import { RETRY_WAIT_MS, retryRefusal } from "@/lib/onboarding/free-retry";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
-import { useLiveRunForProject } from "@/lib/realtime/live-runs";
+import { setLiveRun, useLiveRunForProject } from "@/lib/realtime/live-runs";
 import { STEPS } from "@/components/onboarding/Frame";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -34,6 +36,7 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.discovery(ws, projectId) }),
   });
   const cats = useBusinessCategories();
+  const retry = useFreeRetry(ws, projectId);
   const allDegraded = run?.state === "failed" && (run.failed_engines?.length ?? 0) >= engineCount;
   const d = discovery.data;
 
@@ -48,9 +51,26 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
       {allDegraded ? (
         <div className="mt-2 space-y-3 text-ui text-fg-2">
           <p>All {engineCount} engines failed to answer ({run!.failed_engines!.map((e) => engineLabel(e)).join(", ")}). This is an upstream outage, not a problem with your project, and nothing was charged.</p>
-          <Button onClick={() => discovery.refetch()}>
-            <Icon name="refresh" size={14} /> Retry
-          </Button>
+          {retry.state.kind !== "gone" && (
+            <>
+              <p>
+                Trying again is free, once, and nothing is charged.
+              </p>
+              <Button onClick={retry.run} disabled={retry.state.kind === "busy" || retry.state.kind === "wait"}>
+                <Icon name="refresh" size={14} /> Try again — free
+              </Button>
+            </>
+          )}
+          {retry.state.kind === "wait" && (
+            <p role="status" className="text-ui text-fg-2">
+              {retry.state.words}
+            </p>
+          )}
+          {(retry.state.kind === "gone" || retry.state.kind === "error") && (
+            <p role="alert" className="text-ui text-critical">
+              {retry.state.kind === "gone" ? retry.state.words : retry.state.message}
+            </p>
+          )}
         </div>
       ) : (
         <div className="mt-3 space-y-4">
@@ -101,6 +121,35 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
       )}
     </section>
   );
+}
+
+type RetryState = { kind: "idle" } | { kind: "busy" } | { kind: "wait"; words: string } | { kind: "gone"; words: string } | { kind: "error"; message: string };
+
+/**
+ * The free retry of a first run that failed completely (STORY-195 AC4, decision 96b). The API decides whether it applies: a refusal that can never
+ * clear hides the control and says why; `run_in_progress` disables it for a moment; anything else shows the server's own words and leaves it available.
+ * An accepted retry puts the new run's progress where the failure was, so the panel is never empty.
+ */
+function useFreeRetry(ws: string, projectId: string) {
+  const qc = useQueryClient();
+  const [state, setState] = useState<RetryState>({ kind: "idle" });
+  useEffect(() => {
+    if (state.kind !== "wait") return;
+    const t = setTimeout(() => setState({ kind: "idle" }), RETRY_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [state]);
+  const run = async () => {
+    setState({ kind: "busy" });
+    const r = await retryFirstRun(projectId);
+    if (r.ok) {
+      const x = r.data;
+      setLiveRun(qc, ws, { run_id: x.run_id, project_id: projectId, planned: x.planned, captured: x.captured, pct: x.pct, eta_seconds: x.eta_ms == null ? null : Math.round(x.eta_ms / 1000), state: "running" });
+      return setState({ kind: "idle" });
+    }
+    const refusal = retryRefusal(r.error);
+    setState(refusal ? { kind: refusal.kind, words: refusal.words } : { kind: "error", message: r.error.message });
+  };
+  return { state, run };
 }
 
 const TOUR = [
