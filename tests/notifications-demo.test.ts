@@ -31,7 +31,7 @@ describe("STORY-068 · demo notifications", () => {
     const all = await call("POST", `/v1/workspaces/${DEMO_WORKSPACE_ID}/notifications/read-all`, cookie);
     expect(all.json.data.unread_count).toBe(0);
     const prefs = await call("PATCH", `/v1/workspaces/${DEMO_WORKSPACE_ID}/notification-preferences`, cookie, { digest_cadence: "daily" });
-    expect(prefs.json.data).toEqual({ digest_cadence: "daily", is_default: false });
+    expect(prefs.json.data).toEqual({ digest_cadence: "daily", is_default: false, sentiment_alerts: true });
   });
 
   it("another workspace's inbox is a 404", async () => {
