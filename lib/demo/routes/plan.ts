@@ -153,7 +153,7 @@ export function toServed(t: Task, ws: DemoWorkspace | null): ServedTask {
     evidence: null,
     measured_impact: null,
     patch: null,
-    playbook_slug: null,
+    playbook_slug: t.playbook_slug,
     created_at: t.created_at,
     updated_at: t.completed_at ?? t.created_at,
   };
