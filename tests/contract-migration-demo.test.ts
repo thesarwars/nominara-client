@@ -85,7 +85,7 @@ describe("NEW-A-1 demo conformance: served shapes", () => {
     const pid = list.data.find((p: { slug: string }) => p.slug === "hubspot-crm").id;
     const tasks = (await call(c, "GET", `/v1/projects/${pid}/tasks`)).json;
     expect(tasks.pagination).toMatchObject({ has_more: false });
-    expect(keys(tasks.data[0])).toEqual(["affected_url", "assignee_id", "completed_at", "created_at", "description", "dismissed_reason", "due_at", "effort", "goal_id", "id", "impact_score", "kind", "origin", "priority", "project_id", "resurface_at", "review", "rule_code", "seeding", "severity", "short_ref", "source", "status", "title", "updated_at"]);
+    expect(keys(tasks.data[0])).toEqual(["affected_url", "assignee_id", "completed_at", "created_at", "description", "dismissed_reason", "due_at", "effort", "evidence", "goal_id", "id", "impact_score", "kind", "measured_impact", "origin", "patch", "playbook_slug", "priority", "project_id", "resurface_at", "review", "rule_code", "seeding", "severity", "short_ref", "source", "status", "title", "updated_at"]);
     const open = tasks.data.find((t: { status: string }) => t.status === "todo");
     const patched = await call(c, "PATCH", `/v1/tasks/${open.id}`, { status: "in_progress", due_at: "2026-12-01" });
     expect(patched.json.data.status).toBe("in_progress");

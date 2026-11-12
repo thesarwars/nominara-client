@@ -32,13 +32,21 @@ vi.mock("@/lib/api/workspaces", async (orig) => ({ ...(await orig<object>()), li
 vi.mock("@/lib/api/projects", async (orig) => ({ ...(await orig<object>()), getTopics: async () => ({ ok: true, data: [], wallet: null }) }));
 
 import { PlanSection } from "@/components/plan/PlanSection";
-import { taskFromServed } from "@/lib/api/task-model";
+import { evidenceHref, taskFromServed } from "@/lib/api/task-model";
 import type { ServedTask } from "@/lib/api/contract";
 
 const served = (over: Partial<ServedTask> = {}): ServedTask => ({
   id: "t1", short_ref: "T-1", project_id: "p1", goal_id: null, title: "Allow GPTBot", description: "", kind: "technical", origin: "auto", status: "todo", severity: "high", source: "aux", rule_code: "AUX-R-001",
-  priority: 1, impact_score: 50, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over,
+  priority: 1, impact_score: 50, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, evidence: null, measured_impact: null, patch: null, playbook_slug: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over,
 });
+const SERVED_PATCH: NonNullable<ServedTask["patch"]> = {
+  patch_id: "00000000-0000-4000-8000-000000000001", finding_id: "f1", project_id: "00000000-0000-4000-8000-000000000002", rule_code: "AUX-R-001", kind: "robots", target_url: "https://acme.test/robots.txt", content_before_hash: "abc123",
+  content_after: "User-agent: GPTBot\nAllow: /", unified_diff: null, jsonld_blocks: null, reversal: null, preconditions: [{ kind: "file_hash", value: "abc123" }], explanation: "Lets GPTBot crawl.", derivation: null,
+  requires_human_review: false, review_reason: null, risk_flags: [], page_matches: null, earlier_patch_ids: [], free: true, credits_charged: 0, created_at: "2026-09-01T00:00:00Z",
+};
+const IMPACT: NonNullable<ServedTask["measured_impact"]> = {
+  visibility_before: 40, visibility_after_14d: 46.4, delta: 6.4, window_days: 14, confidence: "medium", method: "before_after", scoring_version: "v1", caveat: "Observational; concurrent changes are not controlled for.", n_before: 60, n_after: 62, other_milestones_nearby: 0,
+};
 const goal = (over: Record<string, unknown> = {}) => ({
   id: "g1", project_id: "p1", title: "Reach 60", kind: "engine_score", target: { metric: "visibility_score", target_value: 60 }, baseline: { value: 40, cells: 120, at: "2026-09-01T00:00:00Z" }, current: { value: 48, cells: 140, at: "2026-10-01T00:00:00Z" },
   progress_pct: 40, sample_state: "sufficient", status: "active", target_date: null, achieved_at: null, tasks_done: 1, tasks_total: 3, created_at: "2026-09-01T00:00:00Z", ...over,
@@ -199,5 +207,67 @@ describe("STORY-094 Action Plan", () => {
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "done" } });
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "open" } });
     expect(String(nav.replace.mock.calls[nav.replace.mock.calls.length - 1]![0])).not.toMatch(/status=/);
+  });
+
+  it("STORY-094-AC10: the served evidence record decides the link: finding by id, source gap by domain id, geo analysis by slug, displacement to its screen", () => {
+    const href = (evidence: ServedTask["evidence"], over: Partial<ServedTask> = {}) => evidenceHref(taskFromServed(served({ evidence, ...over })), "/p/acme");
+    expect(href({ kind: "finding", id: "f-9" }, { rule_code: "AUX-R-001" })).toBe("/p/acme/aux?finding=f-9");
+    expect(href({ kind: "source_gap", id: "d-3" }, { source: "source", rule_code: null })).toBe("/p/acme/sources?domain=d-3");
+    expect(href({ kind: "geo_analysis", id: "alignment" }, { source: "content" })).toBe("/p/acme/geo?analysis=alignment");
+    expect(href({ kind: "displacement", id: "x-1" }, { source: "displacement" })).toBe("/p/acme/competitors");
+    expect(href(null, { origin: "manual", rule_code: null })).toBeNull();
+  });
+
+  it("STORY-094-AC10: the plan row's source link goes to the source-gap record the task names", async () => {
+    data.tasks = [taskFromServed(served({ source: "source", rule_code: null, evidence: { kind: "source_gap", id: "d-3" } }))];
+    wrap();
+    await screen.findByText("Allow GPTBot");
+    expect(screen.getByRole("link", { name: "Source gap" }).getAttribute("href")).toBe("/p/acme/sources?domain=d-3");
+  });
+
+  it("STORY-094-AC15: a served measured impact shows delta, confidence and the observational caveat; a delta of 0 is shown as 0; null shows no delta", async () => {
+    expect(taskFromServed(served({ measured_impact: null })).measured).toBeNull();
+    expect(taskFromServed(served({ measured_impact: { ...IMPACT, delta: 0 } })).measured).toEqual({ delta: 0, confidence: "medium", window_days: 14, caveat: IMPACT.caveat });
+    nav.search = "status=done";
+    data.tasks = [taskFromServed(served({ status: "done", completed_at: "2026-10-01T00:00:00Z", measured_impact: { ...IMPACT, delta: 0 } }))];
+    wrap();
+    const row = (await screen.findByText("Allow GPTBot")).closest("li")!;
+    expect(row.textContent).toMatch(/0 visibility over 14 d/);
+    expect(row.textContent).not.toMatch(/\+0/);
+    expect(row.textContent).toMatch(/medium confidence/);
+    expect(within(row).getByText("observational").getAttribute("title")).toMatch(/Observational; concurrent changes are not controlled for/);
+  });
+
+  it("STORY-094-AC16: a served patch is offered on an open task and opens the copy-ready block with its precondition hash", async () => {
+    nav.search = "task=t1";
+    data.tasks = [taskFromServed(served({ patch: SERVED_PATCH }))];
+    wrap();
+    expect(await screen.findByRole("button", { name: /copy patch/i })).toBeTruthy();
+    expect(screen.getAllByText(/abc123/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/User-agent: GPTBot/)).toBeTruthy();
+  });
+
+  it("STORY-094-AC16: no served patch means no Copy patch control", async () => {
+    data.tasks = [taskFromServed(served())];
+    wrap();
+    await screen.findByText("Allow GPTBot");
+    expect(screen.queryByRole("button", { name: /copy patch/i })).toBeNull();
+  });
+
+  it("STORY-094-AC16: a served playbook slug links to that playbook on the plan row and in the drawer; none, no link", async () => {
+    data.tasks = [taskFromServed(served({ kind: "authority", playbook_slug: "reddit-seeding" }))];
+    wrap();
+    await screen.findByText("Allow GPTBot");
+    expect(screen.getByRole("link", { name: "Playbook" }).getAttribute("href")).toBe("/p/acme/sources?playbook=reddit-seeding");
+    cleanup();
+    nav.search = "task=t1";
+    wrap();
+    expect((await screen.findByRole("link", { name: /Playbook — reddit-seeding/ })).getAttribute("href")).toBe("/p/acme/sources?playbook=reddit-seeding");
+    cleanup();
+    nav.search = "";
+    data.tasks = [taskFromServed(served())];
+    wrap();
+    await screen.findByText("Allow GPTBot");
+    expect(screen.queryByRole("link", { name: /playbook/i })).toBeNull();
   });
 });

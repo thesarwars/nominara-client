@@ -91,7 +91,9 @@ export function AuxSection() {
   const base = `/p/${slug}`;
 
   useEffect(() => {
-    if (focus && findings.data) document.getElementById(`finding-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!focus || !findings.data) return;
+    const el = [...document.querySelectorAll<HTMLElement>("[data-finding-id]")].find((n) => n.dataset.findingId === focus) ?? document.getElementById(`finding-${focus}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [focus, findings.data]);
 
   const refresh = () => {
@@ -300,7 +302,7 @@ export function AuxSection() {
               {open.map((f) => {
                 const showPatch = patchOpen.includes(f.finding_id);
                 return (
-                  <li key={f.finding_id} id={`finding-${f.rule_code}`} className={cx("scroll-mt-24 space-y-2 px-3 py-3", focus === f.rule_code && "bg-primary-soft/40")}>
+                  <li key={f.finding_id} id={`finding-${f.rule_code}`} data-finding-id={f.finding_id} className={cx("scroll-mt-24 space-y-2 px-3 py-3", (focus === f.finding_id || focus === f.rule_code) && "bg-primary-soft/40")}>
                     <div className="flex flex-wrap items-start gap-2">
                       <Badge tone={SEV_TONE[f.severity]}>
                         <Icon name={SEV_ICON[f.severity]} size={11} />

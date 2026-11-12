@@ -44,7 +44,7 @@ export const DEMO_CHECK_MS = 2500;
 const MAX_URL = 2048;
 const INTERNAL_SUFFIXES = [".local", ".localhost", ".internal", ".lan", ".home", ".corp"];
 
-const isSeeding = (t: Task) => t.playbook_domain !== null;
+const isSeeding = (t: Task) => t.playbook_slug !== null;
 
 type UrlCheck = { ok: true; url: string } | { ok: false; reason: "credentials" | "unsafe" };
 
@@ -75,7 +75,7 @@ function settleReviews(p: object): void {
   for (const t of tasksOf(p as Parameters<typeof tasksOf>[0])) {
     if (t.status !== "in_review" || t.review?.state !== "pending" || Date.now() - Date.parse(t.review.submitted_at) < DEMO_CHECK_MS) continue;
     const host = new URL(t.review.url).hostname.replace(/^www\./, "");
-    const domain = t.playbook_domain!.replace(/^www\./, "");
+    const domain = t.playbook_slug!.replace(/^www\./, "");
     const onDomain = host === domain || host.endsWith(`.${domain}`);
     // A search or listing page on the right site repeats the brand from its address, so it proves nothing (the API's echo rule).
     const u = new URL(t.review.url);
@@ -150,6 +150,10 @@ export function toServed(t: Task, ws: DemoWorkspace | null): ServedTask {
     affected_url: null,
     seeding: isSeeding(t),
     review: t.review,
+    evidence: null,
+    measured_impact: null,
+    patch: null,
+    playbook_slug: t.playbook_slug,
     created_at: t.created_at,
     updated_at: t.completed_at ?? t.created_at,
   };
@@ -226,7 +230,7 @@ export const planRoutes: Route[] = [
         measured: null,
         dismissed: null,
         patch: null,
-        playbook_domain: null,
+        playbook_slug: null,
         seeding: false,
       };
       list.push(t);

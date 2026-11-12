@@ -1,12 +1,14 @@
 import type { ServedTask, ServedTaskEvent } from "./contract";
 import type { MemberRow, Task, TaskEvent } from "./pending";
+import { patchView } from "./patch-view";
 import { failureCopy } from "./task-review";
 
 /**
  * The UI's Task / TaskEvent models, built from the rows GET /v1/projects/{id}/tasks and
  * /v1/tasks/{id}/events serve. A field the contract does not carry is ABSENT (null / empty), never
- * invented: there is no measured impact, copy-ready patch, playbook domain or engine list on the
- * served task row, so the Plan screen shows none until the API serves them.
+ * invented. Evidence, measured impact (null = not measured; a delta of 0 is a real measurement), the
+ * copy-ready patch and the playbook slug are served on the row (STORY-194 AC6); the engine list is not,
+ * so the Plan screen shows none.
  */
 const SOURCE_LABEL: Record<ServedTask["source"], string> = {
   aux: "AUX finding",
@@ -16,13 +18,21 @@ const SOURCE_LABEL: Record<ServedTask["source"], string> = {
 };
 
 /**
- * Where an auto task's evidence lives (FR-AP-UI-02). The served row carries the rule code and the kind of source,
- * not a record id, so only an AUX task resolves to its own record (the finding the rule raised, anchored on the AUX
- * screen); a source-gap or displacement task opens the screen that holds its record. A manual task, or a source with
- * no screen, has no evidence link: none is invented.
+ * Where an auto task's evidence lives (FR-AP-UI-02). The served row names its evidence record (`evidence: {kind, id}`):
+ * a finding anchors on the AUX screen by finding id, a source gap opens /sources?domain=<id>, a geo analysis opens its
+ * tab, a displacement its screen. Only a row that names no evidence falls back to the rule code / source kind. A manual
+ * task, or a source with no screen, has no evidence link: none is invented.
  */
 export function evidenceHref(t: Task, base: string): string | null {
   if (t.source.href) return t.source.href;
+  const ev = t.evidence;
+  if (ev) {
+    const id = encodeURIComponent(ev.id);
+    if (ev.kind === "finding") return `${base}/aux?finding=${id}`;
+    if (ev.kind === "source_gap") return `${base}/sources?domain=${id}`;
+    if (ev.kind === "geo_analysis") return `${base}/geo?analysis=${id}`;
+    return `${base}/competitors`;
+  }
   if (t.source.type === "aux") return t.rule_code ? `${base}/aux?finding=${encodeURIComponent(t.rule_code)}` : null;
   if (t.source.type === "source") return `${base}/sources`;
   if (t.source.type === "displacement") return `${base}/competitors`;
@@ -51,10 +61,11 @@ export function taskFromServed(t: ServedTask): Task {
     completed_at: t.completed_at,
     seeding: t.seeding,
     review: t.review,
-    measured: null,
+    measured: t.measured_impact ? { delta: t.measured_impact.delta, confidence: t.measured_impact.confidence, window_days: t.measured_impact.window_days, caveat: t.measured_impact.caveat } : null,
     dismissed: t.dismissed_reason ? { reason: t.dismissed_reason, resurfaces_at: t.resurface_at } : null,
-    patch: null,
-    playbook_domain: null,
+    patch: t.patch ? patchView(t.patch) : null,
+    playbook_slug: t.playbook_slug,
+    evidence: t.evidence,
   };
 }
 

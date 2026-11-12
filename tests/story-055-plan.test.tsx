@@ -39,7 +39,7 @@ import type { ServedTask } from "@/lib/api/contract";
 
 const served = (over: Partial<ServedTask> = {}): ServedTask => ({
   id: "t1", short_ref: "T-1", project_id: "p1", goal_id: null, title: "Get cited on reddit.com", description: "", kind: "authority", origin: "auto", status: "todo", severity: "high", source: "source", rule_code: null,
-  priority: 1, impact_score: 50, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over,
+  priority: 1, impact_score: 50, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, evidence: null, measured_impact: null, patch: null, playbook_slug: null, created_at: "2026-09-01T00:00:00Z", updated_at: "2026-09-01T00:00:00Z", ...over,
 });
 const pendingReview = { state: "pending", url: "https://reddit.com/r/x/1", submitted_at: "2026-10-30T00:00:00Z", reason: null } as const;
 const failedReview = { state: "unverified", url: "https://reddit.com/r/x/1", submitted_at: "2026-10-30T00:00:00Z", reason: "no_mention" } as const;
