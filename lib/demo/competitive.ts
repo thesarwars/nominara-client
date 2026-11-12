@@ -6,6 +6,9 @@ import { cellFor, promptsOf, uuidFrom } from "./prompts";
 import { DAY, hash, isoDay, rng } from "./random";
 import type { DemoProject } from "./state";
 
+/** The engines whose captures carry per-element references, so a gap entry can be located in the passage (STORY-057 AC3). */
+export const PASSAGE_SCOPED: readonly ("google_aio" | "google_ai_mode")[] = ["google_aio", "google_ai_mode"];
+
 const COUNT: Record<string, number> = { "hubspot-crm": 7, "zendesk-service-hub": 4, "stripe-payments": 2 };
 
 export function displacementsOf(p: DemoProject & { dismissedDisplacements?: string[] }, plan: Tier, includeDismissed = false): Displacement[] {
@@ -40,8 +43,8 @@ export function displacementsOf(p: DemoProject & { dismissedDisplacements?: stri
           ...(comps[2] ? [{ label: comps[2], rank: 3, prominence: 0.44, position_class: "ranked" }] : []),
         ],
         citation_gap: [
-          { url: "g2.com/categories/crm", held_by: comps.slice(0, 2), note: "you have no G2 profile" },
-          { url: "reddit.com/r/sales/comments/1abcd", held_by: comps.slice(0, 1), note: "you are not mentioned in the thread" },
+          { url: "g2.com/categories/crm", held_by: comps.slice(0, 2), note: "you have no G2 profile", ...((PASSAGE_SCOPED as readonly string[]).includes(e) ? { scope: "passage" as const } : {}) },
+          { url: "reddit.com/r/sales/comments/1abcd", held_by: comps.slice(0, 1), note: "you are not mentioned in the thread", ...((PASSAGE_SCOPED as readonly string[]).includes(e) ? { scope: "outside_passage" as const } : {}) },
         ],
         concept_gap: [
           { phrase: "SOC 2 Type II", corpus_doc_ratio: 0.72, absent_from: "/products/crm" },

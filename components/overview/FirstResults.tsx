@@ -120,6 +120,30 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
               ))}
             </ul>
           )}
+          {d && d.competitors_proposed.length > 0 && (
+            <div>
+              <h3 className="text-2xs font-semibold tracking-wide text-muted uppercase">Proposed competitors</h3>
+              <ul className="mt-1 grid gap-1.5 text-ui sm:grid-cols-3">
+                {d.competitors_proposed.map((c) => (
+                  <li key={c.name} className="rounded-md border border-line px-3 py-2">
+                    <span className="text-fg">{c.name}</span> <span className="text-2xs text-muted">{Math.round(c.confidence * 100)}%</span>
+                    <span className="mt-0.5 block text-2xs text-muted">
+                      {c.basis_url && comparisonPage(c.basis_url) ? (
+                        <>
+                          found on{" "}
+                          <a href={c.basis_url} target="_blank" rel="noreferrer noopener" className="text-primary-ink hover:underline">
+                            {comparisonPage(c.basis_url)}
+                          </a>
+                        </>
+                      ) : (
+                        `from ${c.basis}`
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {confirm.isError && (
             <p role="alert" className="text-ui text-critical">
               {confirm.error instanceof Error && confirm.error.message ? confirm.error.message : "Couldn’t save that confirmation."}
@@ -134,6 +158,16 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
       )}
     </section>
   );
+}
+
+/** The comparison page a proposal was found on, as `host/path`. Anything that is not an http(s) address is not shown as a page. */
+function comparisonPage(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? `${u.host}${u.pathname === "/" ? "" : u.pathname}` : null;
+  } catch {
+    return null;
+  }
 }
 
 type RetryState = { kind: "idle" } | { kind: "busy" } | { kind: "wait"; words: string } | { kind: "gone"; words: string } | { kind: "error"; message: string };

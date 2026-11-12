@@ -50,7 +50,7 @@ function discoveryOf(p: NonNullable<ReturnType<typeof projectOf>>): Discovery {
     discovery_status: p.discoveryStatus,
     duration_ms: done ? 7800 : null,
     fields,
-    competitors_proposed: done ? [{ name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
+    competitors_proposed: done ? [{ name: "Comparison-page rival", confidence: 0.55, basis: "own comparison page", basis_url: `https://${p.rootDomain}/compare` }, { name: "Category peer", confidence: 0.7, basis: "category peers" }] : [],
     prompts_generated: [],
     prompts_free_remaining: 0,
     credits_charged: 0,

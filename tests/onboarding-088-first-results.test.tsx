@@ -117,4 +117,33 @@ describe("STORY-088 first results", () => {
     await u.click(within(item).getByRole("button", { name: /save category/i }));
     expect(await within(item).findByRole("alert")).toHaveTextContent(/category was not accepted: unknown business category/i);
   });
+
+  it("STORY-190 / scenario 17: a proposed competitor found on a comparison page says which page; one without a page names only its basis", async () => {
+    vi.mocked(projects.getDiscovery).mockResolvedValue(ok(discovery({
+      discovery_status: "completed",
+      competitors_proposed: [
+        { name: "Rival One", confidence: 0.6, basis: "own comparison page", basis_url: "https://acme.test/compare/rival-one" },
+        { name: "Category Peer", confidence: 0.7, basis: "category peers" },
+      ],
+    })));
+    mount();
+    const found = (await screen.findByText("Rival One")).closest("li")!;
+    const link = within(found).getByRole("link", { name: /acme\.test\/compare\/rival-one/ });
+    expect(found.textContent).toMatch(/found on acme\.test\/compare\/rival-one/);
+    expect(link).toHaveAttribute("href", "https://acme.test/compare/rival-one");
+    const peer = screen.getByText("Category Peer").closest("li")!;
+    expect(peer.textContent).not.toMatch(/found on/i);
+    expect(within(peer).queryByRole("link")).toBeNull();
+  });
+
+  it("STORY-190: a basis_url that is not an http(s) address is never made a link", async () => {
+    vi.mocked(projects.getDiscovery).mockResolvedValue(ok(discovery({
+      discovery_status: "completed",
+      competitors_proposed: [{ name: "Odd", confidence: 0.6, basis: "own comparison page", basis_url: "javascript:alert(1)" }],
+    })));
+    mount();
+    const li = (await screen.findByText("Odd")).closest("li")!;
+    expect(within(li).queryByRole("link")).toBeNull();
+    expect(li.textContent).not.toMatch(/javascript/);
+  });
 });
