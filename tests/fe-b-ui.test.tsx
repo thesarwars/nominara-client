@@ -78,7 +78,7 @@ const displacement: Displacement = {
   takers: [{ entity_label: "Rival", entity_id: null, is_tracked: true, position: 1, prominence: 0.9, position_class: "recommendation", citations: [] }],
   citation_gap: [{ url: "https://g2.com/x", domain: "g2.com", source_class: "review_marketplace", held_by: ["Rival"], brand_present: false }],
   concept_gap: [{ concept: "SOC 2", prevalence: 0.7, evidence_url: "https://acme.test/security" }],
-  impact_score: 80, recovered_at: null, dismissed_at: null, task_id: null, recovery_task_count: 3, data_source: "live",
+  impact_score: 80, recovered_at: null, dismissed_at: null, task_id: null, recovery_task_count: 3, passage_scoped_engines: [], data_source: "live",
 };
 
 describe("FE-B displacement card on the served shape", () => {

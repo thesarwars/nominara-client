@@ -54,6 +54,10 @@ export const METRIC_COPY = {
   },
   concept_gap_corpus:
     "of the cited-passage corpus (the passages the engines cited in measured answers)",
+  citation_scope_passage: "cited in the passage naming the competitor",
+  citation_scope_outside_passage: "cited elsewhere in the answer",
+  passage_precision_note:
+    "On {engines}, sources are labelled by where they're cited; the gap still covers the whole answer.",
   milestone_caveat: "Observational; concurrent changes are not controlled for.",
   projected_gain_caveat: "A modeled estimate of embedding proximity, not a ranking guarantee.",
   anti_filler: "Nominara returns phrases, structures and schema — never generated prose. You write the text.",
@@ -113,6 +117,9 @@ export const RUN_COPY = {
 export type MetricKey = Exclude<
   keyof typeof METRIC_COPY,
   | "milestone_caveat"
+  | "citation_scope_passage"
+  | "citation_scope_outside_passage"
+  | "passage_precision_note"
   | "concept_gap_corpus"
   | "projected_gain_caveat"
   | "anti_filler"

@@ -40,8 +40,11 @@ test("STORY-195 AC2 + AC5: a reserved slug is warned about, the edited slug is u
   await page.goto("/settings/preferences");
   const saved = page.getByRole("checkbox", { name: /sentiment alerts/i });
   await expect(saved).not.toBeChecked({ timeout: 30_000 });
+  // The checkbox flips optimistically; reload only after the user's own write has landed, or the reload aborts it.
+  const written = page.waitForResponse((r) => r.request().method() === "POST" && /,\s*true\]$/.test(r.request().postData() ?? ""));
   await saved.check();
   await expect(saved).toBeChecked();
+  await written;
   await page.reload();
   await expect(page.getByRole("checkbox", { name: /sentiment alerts/i })).toBeChecked();
 });

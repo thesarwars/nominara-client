@@ -10,6 +10,7 @@ import type { AuxAuditExtras, AuxFindingExtras, Patch } from "@/lib/api/pending"
 import type { DemoAuxAudit, DemoAuxFinding, DemoDisplacement } from "./models";
 import type { DemoProject } from "./state";
 import { ruleCategory } from "./aux";
+import { PASSAGE_SCOPED } from "./competitive";
 
 const AUX_CATEGORIES = ["crawler_access", "structured_data", "context_fitness", "render_mode", "entity_clarity", "freshness"] as const;
 
@@ -55,9 +56,10 @@ export function toWireDisplacement(d: DemoDisplacement, p: DemoProject, opts: { 
     })),
     citation_gap: d.citation_gap.map((g) => {
       const domain = g.url.split("/")[0]!;
-      return { url: `https://${g.url}`, domain, source_class: sourceClass(domain), held_by: g.held_by, brand_present: false };
+      return { url: `https://${g.url}`, domain, source_class: sourceClass(domain), held_by: g.held_by, brand_present: false, ...(g.scope ? { scope: g.scope } : {}) };
     }),
     concept_gap: d.concept_gap.map((c) => ({ concept: c.phrase, prevalence: c.corpus_doc_ratio, evidence_url: `https://${p.rootDomain}${c.absent_from}` })),
+    passage_scoped_engines: [...PASSAGE_SCOPED],
     impact_score: d.impact_score,
     recovered_at: d.recovered_at,
     dismissed_at: opts.dismissedAt ?? null,

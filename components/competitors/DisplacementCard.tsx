@@ -12,6 +12,10 @@ import { cx } from "@/components/ui/cx";
 
 const CLASS: Record<string, string> = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" };
 
+function listNames(names: string[]) {
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 function pos(rank: number | null, positionClass: string | null) {
   return rank === null ? "absent" : `rank ${rank}${positionClass ? ` (${CLASS[positionClass] ?? positionClass})` : ""}`;
 }
@@ -85,9 +89,14 @@ export function DisplacementCard({
                   {g.domain} <Icon name="external" size={11} />
                 </a>
                 <span className="block text-xs/inherit text-muted">held by {g.held_by.join(", ")}</span>
+                {g.scope === "passage" && <span className="block text-xs/inherit text-muted">{METRIC_COPY.citation_scope_passage}</span>}
+                {g.scope === "outside_passage" && <span className="block text-xs/inherit text-muted">{METRIC_COPY.citation_scope_outside_passage}</span>}
               </li>
             ))}
           </ul>
+          {(d.passage_scoped_engines as readonly string[]).includes(d.engine_key) && (
+            <p className="mt-2 text-xs/inherit text-muted">{METRIC_COPY.passage_precision_note.replace("{engines}", listNames(d.passage_scoped_engines.map((e) => engineLabel(e))))}</p>
+          )}
         </section>
         <section>
           <h4 className="mb-1 text-2xs font-semibold tracking-wide text-muted uppercase">Concepts their sources cover, your page omits</h4>

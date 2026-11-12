@@ -19,7 +19,7 @@ export interface DemoDisplacement {
   before: { rank: number | null; position_class: string | null };
   after: { rank: number | null; position_class: string | null };
   takers: { label: string; rank: number | null; prominence: number; position_class: string }[];
-  citation_gap: { url: string; held_by: string[]; note: string }[];
+  citation_gap: { url: string; held_by: string[]; note: string; scope?: "passage" | "outside_passage" | "answer" }[];
   concept_gap: { phrase: string; corpus_doc_ratio: number; absent_from: string }[];
   recovery_task_count: number;
   before_result_id: string;
