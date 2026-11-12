@@ -170,7 +170,10 @@ export interface Task {
   measured: { delta: number; confidence: "low" | "medium" | "high"; window_days: number; caveat: string } | null;
   dismissed: { reason: string; resurfaces_at: string | null } | null;
   patch: Patch | null;
-  playbook_domain: string | null;
+  /** The playbook an authority task carries (the slug the sources playbook is opened by); null on every other task. */
+  playbook_slug: string | null;
+  /** The evidence record the task came from, as served: its kind and bare id. Null = none (a manual task). */
+  evidence?: { kind: "finding" | "displacement" | "geo_analysis" | "source_gap"; id: string } | null;
 }
 
 /** AUX Health (page-inventory §10, aux-and-geo-analysis §2–§5). */

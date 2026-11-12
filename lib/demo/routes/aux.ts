@@ -164,7 +164,7 @@ export const auxRoutes: Route[] = [
         measured: null,
         dismissed: null,
         patch: f.patch,
-        playbook_domain: null,
+        playbook_slug: null,
         seeding: false,
       };
       list.unshift(t);

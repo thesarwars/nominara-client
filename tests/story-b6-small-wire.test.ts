@@ -47,12 +47,21 @@ describe("batch 6 small wire", () => {
   it("STORY-B6-FINDING-TASK: create-task is a typed POST with an Idempotency-Key, and the served task is mapped to the view model", async () => {
     data = {
       id: "t1", short_ref: "ACM-1", project_id: "p1", goal_id: null, title: "Fix robots", description: "", kind: "technical", origin: "auto", status: "todo", severity: "high", source: "aux", rule_code: "AX-1",
-      priority: 0, impact_score: 5, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, created_at: "x", updated_at: "x",
+      priority: 0, impact_score: 5, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, evidence: null, measured_impact: null, patch: null, playbook_slug: null, created_at: "x", updated_at: "x",
     };
     const r = await aux.createFindingTask("f1");
     expect(calls[0]).toMatchObject({ method: "POST", path: "/v1/aux-findings/{id}/create-task", init: { params: { path: { id: "f1" } }, body: {} } });
     expect(calls[0]!.init!.headers!["Idempotency-Key"]).toMatch(/^finding-task-/);
     expect(r).toMatchObject({ ok: true, data: { task_id: "t1", title: "Fix robots", effort: "S" } });
     expect(pendingCalls).toEqual([]);
+  });
+
+  it("STORY-094-AC10: a finding that already has a task is not a conflict: the existing task comes back as a success, not a 409", async () => {
+    data = {
+      id: "t-existing", short_ref: "ACM-7", project_id: "p1", goal_id: null, title: "Fix robots", description: "", kind: "technical", origin: "auto", status: "in_progress", severity: "high", source: "aux", rule_code: "AX-1",
+      priority: 0, impact_score: 5, effort: "s", assignee_id: null, due_at: null, dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, seeding: false, review: null, evidence: { kind: "finding", id: "f1" }, measured_impact: null, patch: null, playbook_slug: null, created_at: "x", updated_at: "x",
+    };
+    const r = await aux.createFindingTask("f1");
+    expect(r).toMatchObject({ ok: true, data: { task_id: "t-existing", status: "in_progress", evidence: { kind: "finding", id: "f1" } } });
   });
 });

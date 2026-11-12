@@ -50,7 +50,7 @@ export function tasksOf(p: WithPlan): Task[] {
     measured: null,
     dismissed: null,
     patch: PATCHES[a.rule_code]?.(p) ?? null,
-    playbook_domain: a.kind === "authority" ? (a.title.match(/[a-z0-9-]+\.(com|org|io)/)?.[0] ?? "reddit.com") : null,
+    playbook_slug: a.kind === "authority" ? (a.title.match(/[a-z0-9-]+\.(com|org|io)/)?.[0] ?? "reddit.com") : null,
     seeding: a.kind === "authority",
   }));
   if (p.profile) {
@@ -76,7 +76,7 @@ export function tasksOf(p: WithPlan): Task[] {
       measured: p.slug === "hubspot-crm" ? { delta: 6.4, confidence: "medium", window_days: 14, caveat: METRIC_COPY.milestone_caveat } : null,
       dismissed: null,
       patch: null,
-      playbook_domain: null,
+      playbook_slug: null,
       seeding: false,
     });
     tasks.push({
@@ -101,7 +101,7 @@ export function tasksOf(p: WithPlan): Task[] {
       measured: null,
       dismissed: { reason: "Pages are evergreen legal copy; freshness does not apply.", resurfaces_at: new Date(now + 140 * DAY).toISOString() },
       patch: null,
-      playbook_domain: null,
+      playbook_slug: null,
       seeding: false,
     });
   }
@@ -148,14 +148,14 @@ export function goalsOf(p: WithPlan): Goal[] {
 export function toActionItem(p: DemoProject, t: Task, plan: Tier): ActionItem {
   const displacement = t.source.type === "displacement" ? displacementsOf(p, plan, true)[0] : undefined;
   const finding = t.patch || t.rule_code === "AUX-R-001" ? findingsOf(p).find((f) => f.rule_code === t.rule_code) : undefined;
-  const primary: ActionItem["primary_action"] = t.playbook_domain
-    ? { kind: "open_playbook", target: `seed-${t.playbook_domain.replace(/\./g, "-")}` }
+  const primary: ActionItem["primary_action"] = t.playbook_slug
+    ? { kind: "open_playbook", target: `seed-${t.playbook_slug.replace(/\./g, "-")}` }
     : displacement
       ? { kind: "diagnose", target: displacement.event_id }
       : finding
         ? { kind: "copy_patch", target: finding.finding_id }
         : { kind: "open_task", target: t.task_id };
-  const source: ActionItem["source"] = (t.rule_code ?? "").startsWith("AUX") ? "aux" : t.source.type === "displacement" ? "displacement" : t.playbook_domain ? "source" : "content";
+  const source: ActionItem["source"] = (t.rule_code ?? "").startsWith("AUX") ? "aux" : t.source.type === "displacement" ? "displacement" : t.playbook_slug ? "source" : "content";
   return {
     id: t.task_id,
     short_ref: t.short_ref,

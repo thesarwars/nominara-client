@@ -20,7 +20,7 @@ export async function updateFinding(findingId: string, body: { status: "acknowle
   return settle((await client()).PATCH("/v1/aux-findings/{id}", { ...params({ id: findingId }), body: wire }));
 }
 
-/** POST /v1/aux-findings/{id}/create-task (task:create). Idempotent on the key; a finding that already has a task is a 409 `conflict`. */
+/** POST /v1/aux-findings/{id}/create-task (task:create). Idempotent on the key. A finding that already has an open task is NOT a conflict: the API answers with that existing task (the same one the generator made), so a promote click never duplicates and never fails. */
 export async function createFindingTask(findingId: string): Promise<ApiResult<Task>> {
   const r = await settle<ServedTask>((await client()).POST("/v1/aux-findings/{id}/create-task", { ...params({ id: findingId }), body: {}, headers: { "Idempotency-Key": idempotencyKey("finding-task") } }));
   return r.ok ? { ...r, data: taskFromServed(r.data) } : r;

@@ -32,7 +32,7 @@ import { parseCommand } from "@/lib/api/tools";
 const meta = { request_id: "r", scoring_version: "v1", computed_at: "2026-10-08T00:00:00Z" };
 const served = (over: Record<string, unknown> = {}) => ({
   id: "t1", short_ref: "ACM-1", project_id: "p1", goal_id: null, title: "Fix robots", description: "", kind: "technical", origin: "auto", status: "todo", severity: null, source: "aux", rule_code: "AUX-R-001",
-  priority: 1, impact_score: 70, effort: "xs", assignee_id: "u1", due_at: "2026-11-01T00:00:00.000Z", dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", ...over,
+  priority: 1, impact_score: 70, effort: "xs", assignee_id: "u1", due_at: "2026-11-01T00:00:00.000Z", dismissed_reason: null, resurface_at: null, completed_at: null, affected_url: null, evidence: null, measured_impact: null, patch: null, playbook_slug: null, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", ...over,
 });
 beforeEach(() => {
   calls.length = 0;
@@ -126,10 +126,10 @@ describe("NEW-A-1 tasks: the typed client, and the served row mapped without inv
     expect(t.effort).toBe("XS");
     expect(t.assignee).toBe("u1");
     expect(t.due_date).toBe("2026-11-01");
-    // The contract carries none of these: they are absent, not zero or empty-looking.
+    // The row served none of these (null = not measured / none): absent, not zero or empty-looking.
     expect(t.measured).toBeNull();
     expect(t.patch).toBeNull();
-    expect(t.playbook_domain).toBeNull();
+    expect(t.playbook_slug).toBeNull();
     expect(t.source).toEqual({ type: "aux", label: expect.any(String), href: null });
   });
   it("NEW-A-1: createTask posts {title, kind?, goal_id?} with an Idempotency-Key", async () => {

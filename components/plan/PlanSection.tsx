@@ -320,8 +320,8 @@ export function PlanSection() {
                         <Icon name="copy" size={12} /> Copy patch
                       </Button>
                     )}
-                    {t.playbook_domain && OPEN.includes(t.status) && (
-                      <Link href={`${base}/sources?playbook=${t.playbook_domain}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
+                    {t.playbook_slug && OPEN.includes(t.status) && (
+                      <Link href={`${base}/sources?playbook=${t.playbook_slug}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
                         Playbook
                       </Link>
                     )}

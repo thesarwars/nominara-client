@@ -152,9 +152,9 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, askU
               <PatchBlock patch={t.patch} />
             </section>
           )}
-          {t.playbook_domain && (
-            <Link href={`${base}/sources?playbook=${t.playbook_domain}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 font-medium text-fg-2 hover:bg-surface-2">
-              Playbook — {t.playbook_domain} <Icon name="arrowRight" size={12} />
+          {t.playbook_slug && (
+            <Link href={`${base}/sources?playbook=${t.playbook_slug}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 font-medium text-fg-2 hover:bg-surface-2">
+              Playbook — {t.playbook_slug} <Icon name="arrowRight" size={12} />
             </Link>
           )}
 
