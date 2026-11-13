@@ -538,3 +538,20 @@ export const REPORT_PREVIEW_COPY = {
   failed: (label: string) => `${label} could not be loaded. Nothing is shown for it rather than an empty figure.`,
   noPreview: (label: string) => `${label} is not previewed here.`,
 } as const;
+
+/**
+ * STORY-091 AC13: Search Console queries offered as prompt candidates. The figures are Google's own impressions and clicks for a classic search query: they say nothing
+ * about how often an answer engine was asked, and no estimated AI prompt volume is shown anywhere (nobody can measure it).
+ */
+export const GSC_CANDIDATES_COPY = {
+  heading: "Real Google queries",
+  intro: "Queries people typed into Google, from your Search Console. They are candidates for prompts, labelled “real Google query”, never estimated AI prompt volume.",
+  measure: "Impressions and clicks are Google Search figures: they are not how often an AI assistant was asked.",
+  addedPrompt: "Added as a manual prompt.",
+  alreadyPrompt: "Already a prompt.",
+  noSlot: "No free prompt slot: archive a prompt, add a project or upgrade first.",
+  noPermission: "You do not have permission to add prompts.",
+  empty: "No queries to offer yet. Search Console reports with a lag, and a new connection needs its first sync.",
+  notConnected: "Search Console is not connected for this project.",
+  access: { unauthorized: "Search Console access was refused. Reconnect to see new queries.", revoked: "Search Console access was revoked. Reconnect to see new queries." },
+} as const;

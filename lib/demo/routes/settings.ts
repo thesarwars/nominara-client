@@ -1,7 +1,7 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
 import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, MySession, RetentionExport, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain } from "@/lib/api/pending";
-import { connect, connectionView, correlationOf, disconnect, findConnection, gscOf, propertyMatches, queueSync } from "../gsc";
+import { connect, connectionView, correlationOf, disconnect, findConnection, gscOf, promptCandidatesOf, propertyMatches, queueSync } from "../gsc";
 import { APP_URL, describeUserAgent, json, jsonPage, problem, projectOf, sessionCookie, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
@@ -1046,6 +1046,14 @@ export const settingsRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       return p ? json(correlationOf(p, ctx.url.searchParams.get("timeframe") ?? "30d")) : problem(404, "not_found", "Project not found.");
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/gsc\/prompt-candidates$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      return p ? json(promptCandidatesOf(p, ctx.url.searchParams.get("timeframe") ?? "30d")) : problem(404, "not_found", "Project not found.");
     },
   ],
   // white-label

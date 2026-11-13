@@ -15,7 +15,7 @@ import { fmtInt, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
 import { useCan } from "@/lib/permissions/useCan";
-import { ent, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
+import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useDegradedEngines, useDisabledEngines } from "@/components/project/useDegradedEngines";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
 import { inputCls } from "@/components/onboarding/Frame";
@@ -29,6 +29,7 @@ import { Select } from "@/components/ui/Select";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { GenerateDialog } from "./GenerateDialog";
+import { GscCandidates } from "./GscCandidates";
 import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
 import { ReactivateDialog } from "./ReactivateDialog";
 import { DataSourceTag } from "@/components/metrics";
@@ -58,7 +59,7 @@ export function PromptsSection() {
   const pathname = usePathname();
   const search = useSearchParams();
   const qc = useQueryClient();
-  const { slug, project, ws, ents, wallet } = useProject();
+  const { slug, project, ws, wallet } = useProject();
   const { filters, set: setFilters } = useProjectFilters(slug);
   const sink = useWalletSink(ws);
   const pid = project?.id ?? "";
@@ -124,7 +125,6 @@ export function PromptsSection() {
   const slots = Math.max(0, cap - activeCount);
   const atCap = summary !== undefined && slots === 0;
   const archived = (prompts.data?.prompts ?? []).filter((x) => x.status === "archived");
-  const gsc = ent(ents.data, "integrations.gsc");
   const gscPlan = minPlanFor("integrations.gsc", (v) => v === true);
 
   const invalidate = () => {
@@ -451,17 +451,16 @@ export function PromptsSection() {
         )}
       </section>
 
-      <section className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line-strong bg-surface px-4 py-3 text-ui">
-        <Icon name="search" size={15} className="text-muted" />
-        <span className="flex-1 text-fg-2">Real Google queries from Search Console appear here as candidates, labelled “real Google query” — never as estimated AI prompt volume.</span>
-        {gsc === true ? (
-          <Link href="/settings/integrations" className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline">
-            Connect Search Console <Icon name="arrowRight" size={12} />
-          </Link>
-        ) : (
-          <span className="text-xs/inherit text-muted">Requires the {gscPlan ? PLAN_NAME[gscPlan] : "Growth"} plan</span>
-        )}
-      </section>
+      <GscCandidates
+        ws={ws}
+        projectId={pid}
+        timeframe={mq.timeframe}
+        canWrite={write.allowed}
+        slots={slots}
+        existing={(prompts.data?.prompts ?? []).map((x) => x.text)}
+        onAdded={invalidate}
+        unlockPlan={gscPlan ? PLAN_NAME[gscPlan] : undefined}
+      />
 
       <GenerateDialog
         open={generating}

@@ -189,6 +189,31 @@ describe("STORY-091 matrix", () => {
     expect(shown).toEqual(["“absent on gemini only”"]);
   });
 
+  it("STORY-091 s4 (AC5): the topic filter narrows the matrix to that cluster's prompts and the stability filter to the unstable ones; the stability choice is reproduced by a fresh mount from the URL, and the topic selection by the per-project filter store", async () => {
+    const list = { prompts: [item("a", { cluster_id: "t1", stability_score: 0.9 }), item("b", { cluster_id: "t2", stability_score: 0.2 }), item("c", { cluster_id: "t1", stability_score: 0.3 }), item("d")], summary: { active: 4, paused: 0, archived: 0, cap: 10 } };
+    setup({ list, topics: [{ topic_id: "t1", label: "CRM basics", prompt_count: 2 }, { topic_id: "t2", label: "Pricing", prompt_count: 1 }] });
+    mount();
+    await screen.findByRole("table", { name: "Prompt matrix" });
+    const user = userEvent.setup();
+    const shown = () => screen.getAllByText(/^“/).map((e) => e.textContent);
+    expect(shown()).toHaveLength(5);
+    await user.click(screen.getByRole("button", { name: /^CRM basics/ }));
+    expect(shown()).toEqual(["“present on both”", "“cached answer”"]);
+    await user.selectOptions(screen.getByLabelText("Stability"), "unstable");
+    expect(nav.url.searchParams.get("stability")).toBe("unstable");
+    expect(shown()).toEqual(["“cached answer”"]);
+    const url = nav.url.href;
+    cleanup();
+    nav.url = new URL(url);
+    mount();
+    await screen.findByRole("table", { name: "Prompt matrix" });
+    expect((screen.getByLabelText("Stability") as HTMLSelectElement).value).toBe("unstable");
+    expect(shown()).toEqual(["“cached answer”"]);
+    // The filter store outlives the component: clear the topic so no later test inherits it.
+    await user.click(screen.getByRole("button", { name: /^CRM basics/ }));
+    expect(screen.getByRole("button", { name: /^CRM basics/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("STORY-091 s4: the three filters the payload cannot serve are named on screen, not hidden", async () => {
     setup();
     mount();

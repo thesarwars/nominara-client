@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { parseSetCookie } from "@/lib/session/refresh";
-import type { ApiResult, GscConnection, GscProjectConnection, GscCorrelation, GscOauthStart, GscSync } from "./contract";
+import type { ApiResult, GscConnection, GscProjectConnection, GscCorrelation, GscOauthStart, GscPromptCandidates, GscSync } from "./contract";
 import { client, params, settle } from "./transport";
 
 const OAUTH_BINDING_COOKIE = "__Host-nominara-oauth-binding";
@@ -47,4 +47,9 @@ export async function syncGsc(connectionId: string): Promise<ApiResult<GscSync>>
 
 export async function getGscCorrelation(projectId: string, timeframe: string): Promise<ApiResult<GscCorrelation>> {
   return settle((await client()).GET("/v1/projects/{id}/gsc/correlation", params({ id: projectId }, { timeframe })));
+}
+
+/** Real Search Console queries as prompt candidates (project:read, 0 credits). Classic report only: the API labels each "real Google query" and carries no volume estimate. */
+export async function getGscPromptCandidates(projectId: string, timeframe: string): Promise<ApiResult<GscPromptCandidates>> {
+  return settle((await client()).GET("/v1/projects/{id}/gsc/prompt-candidates", params({ id: projectId }, { timeframe })));
 }

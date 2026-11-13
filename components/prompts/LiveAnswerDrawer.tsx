@@ -20,6 +20,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { HighlightedText } from "./HighlightedText";
+import { ReparseDiffView } from "./ReparseDiffView";
 import { HIGHLIGHTS_WITHHELD_COPY, HIGHLIGHTS_WITHHELD_FLAG, RAW_EXPIRED_COPY, UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
 
 
@@ -175,11 +176,7 @@ export function LiveAnswerDrawer({
               <Icon name="alert" size={13} className="mt-0.5" /> {reparse.error instanceof ApiError && reparse.error.problem.code === "forbidden" ? "Only a workspace owner or admin can re-parse a stored answer." : reparse.error.message}
             </p>
           )}
-          {diff && (
-            <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
-              Re-parsed from the stored capture with scoring {diff.scoring_version}: {diff.changed ? "the result changed — see the values above." : "no change."}
-            </p>
-          )}
+          {diff && <ReparseDiffView diff={diff} />}
 
           <section aria-labelledby="ans-h">
             <h3 id="ans-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
