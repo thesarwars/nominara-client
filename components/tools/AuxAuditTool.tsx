@@ -145,7 +145,7 @@ export function AuxAuditTool({ pollMs = 2000 }: { pollMs?: number }) {
         <div className="flex flex-wrap items-end gap-3">
           <label className="block min-w-64 flex-1 text-ui">
             <span className="mb-1 block text-fg-2">URL</span>
-            <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com/pricing" className="h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
+            <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com/pricing" className="h-9 w-full rounded-md border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
           </label>
           <label className="block w-36 text-ui">
             <span className="mb-1 block text-fg-2">Pages to audit</span>

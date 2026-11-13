@@ -325,8 +325,8 @@ export function BillingSettings() {
               </option>
             ))}
           </Select>
-          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="From" className="h-7 rounded-md border border-line px-2 text-xs/inherit" />
-          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} aria-label="To" className="h-7 rounded-md border border-line px-2 text-xs/inherit" />
+          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="From" className="h-7 rounded-md border border-line-input px-2 text-xs/inherit" />
+          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} aria-label="To" className="h-7 rounded-md border border-line-input px-2 text-xs/inherit" />
         </div>
         <table className="w-full text-ui">
           <thead className="border-b border-line text-left text-2xs text-muted">

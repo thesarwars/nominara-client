@@ -88,7 +88,7 @@ export function Portal({ secret }: { secret: string }) {
           </p>
           <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Code</span>
-            <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required className="h-9 w-full rounded-md border border-line px-3 tnum tracking-widest focus:border-primary focus:outline-none" />
+            <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required className="h-9 w-full rounded-md border border-line-input px-3 tnum tracking-widest focus:border-primary focus:outline-none" />
           </label>
           {error && (
             <p role="alert" className="text-ui text-critical">
@@ -126,12 +126,12 @@ export function Portal({ secret }: { secret: string }) {
           {needEmail && (
             <label className="block text-ui">
               <span className="mb-1 block text-fg-2">Work email</span>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" className="h-9 w-full rounded-md border border-line px-3 focus:border-primary focus:outline-none" />
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" className="h-9 w-full rounded-md border border-line-input px-3 focus:border-primary focus:outline-none" />
             </label>
           )}
           <label className="block text-ui">
             <span className="mb-1 block text-fg-2">Password</span>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className="h-9 w-full rounded-md border border-line px-3 focus:border-primary focus:outline-none" />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className="h-9 w-full rounded-md border border-line-input px-3 focus:border-primary focus:outline-none" />
           </label>
           {error && (
             <p role="alert" className="text-ui text-critical">

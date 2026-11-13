@@ -370,7 +370,7 @@ export function PlanSection() {
           <label htmlFor="nt-title" className="block text-fg-2">
             What needs doing?
           </label>
-          <input id="nt-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} className="h-9 w-full rounded-md border border-line px-2.5 focus:border-primary focus:outline-none" />
+          <input id="nt-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} className="h-9 w-full rounded-md border border-line-input px-2.5 focus:border-primary focus:outline-none" />
           <div className="flex justify-end gap-2">
             <Button onClick={() => setNewTask(false)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={!title.trim() || addTask.isPending}>
@@ -390,7 +390,7 @@ export function PlanSection() {
         >
           <label className="block">
             <span className="mb-1 block text-fg-2">Goal</span>
-            <input value={goalForm.title} onChange={(e) => setGoalForm({ ...goalForm, title: e.target.value })} required maxLength={160} placeholder="Be recommended for…" className="h-9 w-full rounded-md border border-line px-2.5 focus:border-primary focus:outline-none" />
+            <input value={goalForm.title} onChange={(e) => setGoalForm({ ...goalForm, title: e.target.value })} required maxLength={160} placeholder="Be recommended for…" className="h-9 w-full rounded-md border border-line-input px-2.5 focus:border-primary focus:outline-none" />
           </label>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block">
@@ -406,11 +406,11 @@ export function PlanSection() {
             </label>
             <label className="block">
               <span className="mb-1 block text-fg-2">Target visibility</span>
-              <input type="number" min={1} max={100} value={goalForm.target} onChange={(e) => setGoalForm({ ...goalForm, target: e.target.value })} required className="h-8 w-full rounded-md border border-line px-2.5 focus:border-primary focus:outline-none" />
+              <input type="number" min={1} max={100} value={goalForm.target} onChange={(e) => setGoalForm({ ...goalForm, target: e.target.value })} required className="h-8 w-full rounded-md border border-line-input px-2.5 focus:border-primary focus:outline-none" />
             </label>
             <label className="block">
               <span className="mb-1 block text-fg-2">By (optional)</span>
-              <input type="date" value={goalForm.target_date} onChange={(e) => setGoalForm({ ...goalForm, target_date: e.target.value })} className="h-8 w-full rounded-md border border-line px-2.5 focus:border-primary focus:outline-none" />
+              <input type="date" value={goalForm.target_date} onChange={(e) => setGoalForm({ ...goalForm, target_date: e.target.value })} className="h-8 w-full rounded-md border border-line-input px-2.5 focus:border-primary focus:outline-none" />
             </label>
           </div>
           <div className="flex justify-end gap-2">

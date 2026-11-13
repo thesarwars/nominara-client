@@ -215,7 +215,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, askU
               <label htmlFor="dismiss-reason" className="block text-fg-2">
                 Why dismiss it? It leaves the open count, stays audited, and comes back for review in 180 days.
               </label>
-              <textarea id="dismiss-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} className="h-20 w-full rounded-md border border-line p-2 focus:border-primary focus:outline-none" />
+              <textarea id="dismiss-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} className="h-20 w-full rounded-md border border-line-input p-2 focus:border-primary focus:outline-none" />
               <div className="flex gap-2">
                 <Button size="sm" type="submit" variant="primary" disabled={!reason.trim() || patch.isPending}>
                   Dismiss
@@ -239,7 +239,7 @@ export function TaskDrawer({ task, goals, members, ws, projectId, base, tz, askU
               <label htmlFor="task-comment" className="sr-only">
                 Comment
               </label>
-              <input id="task-comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={4000} placeholder="Add a comment" className="h-8 min-w-0 flex-1 rounded-md border border-line px-2.5 focus:border-primary focus:outline-none" />
+              <input id="task-comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={4000} placeholder="Add a comment" className="h-8 min-w-0 flex-1 rounded-md border border-line-input px-2.5 focus:border-primary focus:outline-none" />
               <Button size="sm" type="submit" disabled={!comment.trim() || post.isPending}>
                 Comment
               </Button>

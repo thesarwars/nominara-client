@@ -155,7 +155,7 @@ export function GscProjectRow({ project, ws, tz, email }: { project: RowProject;
     >
       <label className="block text-xs/inherit text-muted">
         Search Console property
-        <input value={value} onChange={(e) => setProperty(e.target.value)} aria-invalid={!!invalid} className="mt-1 block h-8 w-full rounded-md border border-line bg-surface px-2 font-mono text-ui text-fg" />
+        <input value={value} onChange={(e) => setProperty(e.target.value)} aria-invalid={!!invalid} className="mt-1 block h-8 w-full rounded-md border border-line-input bg-surface px-2 font-mono text-ui text-fg" />
       </label>
       {invalid && <p className="text-xs/inherit text-critical">{invalid}</p>}
       <p className="text-xs/inherit text-muted">{GSC_COPY.readOnly}</p>

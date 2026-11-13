@@ -201,7 +201,7 @@ export function WhitelabelSettings() {
                   <label key={c.key} className="block">
                     <span className="mb-1 block text-fg-2">{c.label}</span>
                     <span className="flex items-center gap-2">
-                      <input type="color" value={theme[c.key] ?? PICKER_FALLBACK[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className="size-8 cursor-pointer rounded border border-line" aria-label={`${c.label} colour`} />
+                      <input type="color" value={theme[c.key] ?? PICKER_FALLBACK[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className="size-8 cursor-pointer rounded border border-line-input" aria-label={`${c.label} colour`} />
                       <input value={theme[c.key] ?? ""} placeholder="Default" onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className={`${field} font-mono`} aria-label={`${c.label} hex`} />
                     </span>
                   </label>

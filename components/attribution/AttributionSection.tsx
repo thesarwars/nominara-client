@@ -193,7 +193,7 @@ export function AttributionSection() {
                 <p className="text-ui text-fg">Add one line to your site, or connect Google Search Console.</p>
                 <label className="block text-xs/inherit text-muted">
                   Site origin the beacon may be sent from
-                  <input aria-label="Site origin" value={originValue} onChange={(e) => setOrigin(e.target.value)} aria-invalid={!!originInvalid} className="mt-1 block h-8 w-full rounded-md border border-line bg-surface px-2 font-mono text-ui text-fg" />
+                  <input aria-label="Site origin" value={originValue} onChange={(e) => setOrigin(e.target.value)} aria-invalid={!!originInvalid} className="mt-1 block h-8 w-full rounded-md border border-line-input bg-surface px-2 font-mono text-ui text-fg" />
                 </label>
                 {originInvalid && <p className="text-xs/inherit text-critical">{originInvalid}</p>}
                 <div className="flex flex-wrap items-center gap-2">

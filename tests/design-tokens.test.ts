@@ -55,20 +55,20 @@ describe("STORY-087 scenario 3 / Baseline AC2: every text token the app uses rea
   });
 });
 
-/**
- * Found by the batch 15 recount, and NOT fixed here: they are global tokens (changing one re-colours every screen and moves every pixel baseline), so they
- * need owner sign-off and a full e2e. `it.fails` records each as a known defect that passes the suite today and turns RED the day the token is fixed, so the
- * marker cannot outlive the defect. They assert the real thresholds; none was relaxed.
- */
-describe("STORY-087 Baseline AC2: KNOWN DEFECTS in the global tokens (owner sign-off needed)", () => {
-  it.fails("KNOWN DEFECT: muted text on the surface-2 tint is 4.34:1, under 4.5:1 (14 components put text-muted on bg-surface-2)", () => {
-    expect(ratio("--n-muted", "--n-surface-2")).toBeGreaterThanOrEqual(4.5);
+/** Owner decision 106b: three global tokens failed WCAG AA and were darkened (hue kept). Each asserts the real threshold. */
+describe("STORY-087 Baseline AC2: muted, subtle and the field border meet WCAG AA", () => {
+  it.each(["--n-surface", "--n-canvas", "--n-surface-2"])("NFR-UI-01: muted text is at least 4.5:1 on %s", (bg) => {
+    expect(ratio("--n-muted", bg)).toBeGreaterThanOrEqual(4.5);
   });
-  it.fails("KNOWN DEFECT: text-subtle is 2.56:1 on the surface; it is used for live text (matrix 'waiting' cell, notification times, input placeholders), not only disabled controls", () => {
-    expect(ratio("--n-subtle", "--n-surface")).toBeGreaterThanOrEqual(4.5);
+  it.each(["--n-surface", "--n-canvas", "--n-surface-2"])("NFR-UI-01: subtle text (waiting cell, notification times, placeholders) is at least 4.5:1 on %s", (bg) => {
+    expect(ratio("--n-subtle", bg)).toBeGreaterThanOrEqual(4.5);
   });
-  it.fails("KNOWN DEFECT: the field border (--n-line, used by inputCls) is under 3:1 against the surface, so an input's boundary fails WCAG 1.4.11", () => {
-    expect(ratio("--n-line", "--n-surface")).toBeGreaterThanOrEqual(3);
+  it.each(["--n-surface", "--n-canvas"])("NFR-UI-01 / WCAG 1.4.11: the field border (--n-line-input) is at least 3:1 on %s", (bg) => {
+    expect(ratio("--n-line-input", bg)).toBeGreaterThanOrEqual(3);
+  });
+  it("NFR-UI-01: inputCls uses the field-border token, and the decorative divider token (--n-line) is unchanged", () => {
+    expect(readFileSync(join(ROOT, "components/onboarding/Frame.tsx"), "utf8")).toMatch(/inputCls =\s*"[^"]*border-line-input/);
+    expect(tok["--n-line"]).toBe("#e2e8f0");
   });
 });
 
