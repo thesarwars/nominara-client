@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { unwrap } from "@/lib/api/errors";
 import { executeCommand } from "@/lib/api/command";
 import { parseCommand } from "@/lib/api/tools";
@@ -15,6 +15,7 @@ import { fmtCredits } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { entNumber } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
+import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
@@ -41,6 +42,8 @@ interface Confirm {
   price: number;
   /** Set when the server recomputed the price after the operator saw the old one: the confirmation is shown again with the new figure. */
   changedFrom?: number;
+  /** Set when the wallet could not cover the price (402): the confirm step becomes the purchase step, in place (STORY-089 Modal AC). */
+  shortfall?: Shortfall;
 }
 
 /**
@@ -131,6 +134,12 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
   const [stored] = useState<CommandAction[]>(() => readRecent(storeKey));
   const confirmBtn = useRef<HTMLButtonElement>(null);
   const confirmPanel = useRef<HTMLDivElement>(null);
+  const shortfallPanel = useRef<HTMLDivElement>(null);
+  // The purchase step is a re-presentation: it takes focus the way the confirm step does, so the reason nothing ran is where the operator is looking.
+  const hasShortfall = !!confirm?.shortfall;
+  useEffect(() => {
+    if (hasShortfall) shortfallPanel.current?.focus();
+  }, [hasShortfall]);
 
   const deepScanPrice = entNumber(ents.data, "deep_scan.credits");
   const atLimit = projectsMax !== null && (projects.data?.length ?? 0) >= projectsMax;
@@ -227,6 +236,15 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
       const recomputed = Number(r.error.details?.recomputed);
       if (Number.isFinite(recomputed)) return reopen({ ...c, price: recomputed, changedFrom: c.price });
     }
+    // An empty wallet is a purchase step, never a dead end. Rendered only from figures the server sent: an absent `available` is not zero.
+    if (r.error.code === "insufficient_credits") {
+      const d = r.error.details ?? {};
+      const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+      const required = num(d.required);
+      const available = num(d.available);
+      const packs = Array.isArray(d.packs) ? d.packs.filter((p): p is Shortfall["packs"][number] => !!p && typeof p === "object" && typeof p.key === "string" && num(p.credits) !== null && typeof p.price_usd === "string") : [];
+      if (required !== null && available !== null && required > available && packs.length > 0) return reopen({ ...c, shortfall: { required, available, packs } });
+    }
     push({ title: "Nothing was run", body: r.error.message, tone: "critical" });
   };
 
@@ -244,6 +262,7 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (confirm?.shortfall) return; // the purchase step has links to follow: Enter must reach them
     if (confirm) {
       // Enter on the confirm step does nothing unless it is aimed at the Confirm button itself (FR-CMD-04).
       if (e.key === "Enter" && e.target !== confirmBtn.current) e.preventDefault();
@@ -276,7 +295,14 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
         <Dialog.Content className="fixed top-[12vh] left-1/2 z-50 w-[calc(100vw-32px)] max-w-xl -translate-x-1/2 overflow-hidden rounded-lg border border-line bg-surface shadow-pop" onKeyDown={onKeyDown}>
           <Dialog.Title className="sr-only">Command bar</Dialog.Title>
           <Dialog.Description className="sr-only">Ask or command. Arrow keys to move, Enter to choose, Option+Enter to open in a new tab.</Dialog.Description>
-          {confirm?.action.mutating ? (
+          {confirm?.shortfall ? (
+            <div ref={shortfallPanel} data-testid="shortfall-panel" tabIndex={-1} className="space-y-3 p-4 text-ui outline-none">
+              <p role="alert" className="font-semibold text-fg">
+                Not run: {confirm.action.label}. Your wallet cannot cover it.
+              </p>
+              <ShortfallPanel shortfall={confirm.shortfall} onClose={() => onOpenChange(false)} />
+            </div>
+          ) : confirm?.action.mutating ? (
             <div ref={confirmPanel} tabIndex={-1} className="space-y-3 p-4 text-ui outline-none">
               <p className="font-semibold text-fg">Confirm: {confirm.action.label}</p>
               {confirm.changedFrom !== undefined && (

@@ -426,3 +426,72 @@ describe("STORY-085 · a screen is sent only the prefill it reads", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/tools/competitor-finder?project_id=${P1}`));
   });
 });
+
+describe("STORY-089 scenario 22 · Modal AC: a wallet that cannot cover the price turns the confirmation into a purchase step in place", () => {
+  const short = (details: Record<string, unknown>) => ({ ok: false, status: 402, error: { code: "insufficient_credits", message: "Not enough credits", request_id: "", details }, wallet: null }) as never;
+  const reach = async () => {
+    const user = userEvent.setup();
+    const { input } = bar();
+    await user.type(input, "run deep scan on hubspot");
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("button", { name: /Confirm — 500 credits/ }));
+    return user;
+  };
+
+  it("402 re-presents the bar with the shortfall, the packs and the tracking-continues reminder; no generic toast", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500, available: 120, packs: [{ key: "starter_vault", credits: 1000, price_usd: "15" }] }));
+    await reach();
+    expect(await screen.findByText(/short by/i)).toBeInTheDocument();
+    expect(screen.getByText(/scheduled tracking is unaffected/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /buy/i })).toHaveAttribute("href", "/settings/billing?pack=starter_vault");
+    expect(useToasts.getState().toasts).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /Confirm —/ })).toBeNull();
+  });
+
+  it("Enter on the Buy link is not swallowed by the confirm step's accept guard", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500, available: 120, packs: [{ key: "starter_vault", credits: 1000, price_usd: "15" }] }));
+    await reach();
+    const buy = await screen.findByRole("link", { name: /buy/i });
+    const notPrevented = fireEvent.keyDown(buy, { key: "Enter" });
+    expect(notPrevented).toBe(true);
+  });
+
+  const pack = { key: "starter_vault", credits: 1000, price_usd: "15" };
+  const malformed: [string, Record<string, unknown>][] = [
+    ["required missing", { available: 120, packs: [pack] }],
+    ["available missing", { required: 500, packs: [pack] }],
+    ["required empty string", { required: "", available: 120, packs: [pack] }],
+    ["available empty string", { required: 500, available: "", packs: [pack] }],
+    ["required not above available", { required: 120, available: 120, packs: [pack] }],
+    ["available above required", { required: 100, available: 120, packs: [pack] }],
+    ["no packs", { required: 500, available: 120, packs: [] }],
+    ["packs not an array", { required: 500, available: 120, packs: "x" }],
+    ["pack key not a string", { required: 500, available: 120, packs: [{ ...pack, key: 7 }] }],
+    ["pack credits not finite", { required: 500, available: 120, packs: [{ ...pack, credits: "1000" }] }],
+    ["pack credits NaN", { required: 500, available: 120, packs: [{ ...pack, credits: Number.NaN }] }],
+    ["pack price not a string", { required: 500, available: 120, packs: [{ ...pack, price_usd: 15 }] }],
+  ];
+  for (const [name, details] of malformed) {
+    it(`a 402 with ${name} does not invent a purchase step: it says nothing was run`, async () => {
+      vi.mocked(command.executeCommand).mockResolvedValueOnce(short(details));
+      await reach();
+      await waitFor(() => expect(useToasts.getState().toasts[0]).toMatchObject({ title: "Nothing was run" }));
+      expect(screen.queryByText(/short by/i)).toBeNull();
+    });
+  }
+
+  it("a malformed pack is dropped and a valid one kept", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500, available: 120, packs: [{ ...pack, key: 7 }, pack] }));
+    await reach();
+    expect(await screen.findAllByRole("link", { name: /buy/i })).toHaveLength(1);
+  });
+
+  it("the purchase step takes focus and is announced: the operator never has to hunt for why nothing ran", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500, available: 120, packs: [pack] }));
+    await reach();
+    await screen.findByText(/short by/i);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/Run deep scan now/);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("shortfall-panel")));
+  });
+});

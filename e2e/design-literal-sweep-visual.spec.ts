@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { signInDemo } from "./helpers";
+import { assertFreshServer } from "./server-freshness";
 import { AUTHED_ROUTES, PORTAL_ROUTES, PUBLIC_ROUTES } from "./a11y-routes";
 
 /**
@@ -119,6 +120,11 @@ const shot = { fullPage: true, animations: "disabled", caret: "hide", maxDiffPix
 
 test.describe("STORY-087b: the literal sweep changes no rendered pixel", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+  // STORY-196 AC3: a server started from other code, or with a clock that is not the baseline day, is refused with the reason, not compared.
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructured fixtures argument before testInfo
+  test.beforeAll(async ({}, testInfo) => {
+    await assertFreshServer(testInfo.project.use.baseURL ?? "http://localhost:3000");
+  });
   test.beforeEach(async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-10-26T12:00:00Z"));
     await pinVolatileText(page, PINNED_SPARKLINE_TAIL);

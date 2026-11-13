@@ -110,6 +110,19 @@ describe("STORY-068 · the notification inbox", () => {
     expect(notificationHref({ path: "//evil.example", query: {} }), "never an off-site link").toBeNull();
   });
 
+  it("STORY-089 Bar AC5: a completed manual run's server notification (kind run.completed) renders with its title, body and a link to the run, and is marked read on open", async () => {
+    const RUN = "0190a000-0000-7000-8000-0000000000bb";
+    inbox = { notifications: [note({ id: "n9", kind: "run.completed", severity: "info", title: "Your scan is ready", body: "4 answers captured live, 2 already fresh.", deep_link: { path: `/p/${PID}/overview`, query: { run: RUN } } })], unread_count: 1 };
+    bell();
+    await userEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }));
+    const panel = await screen.findByRole("dialog");
+    const link = within(panel).getByRole("link", { name: /Your scan is ready/ });
+    expect(link).toHaveAttribute("href", `/p/${PID}/overview?run=${RUN}`);
+    expect(within(panel).getByText("4 answers captured live, 2 already fresh.")).toBeInTheDocument();
+    await userEvent.click(link);
+    expect(markNotificationRead).toHaveBeenCalledWith("w1", "n9");
+  });
+
   it("STORY-068 AC8: mark all read marks the caller's inbox on the server", async () => {
     inbox = { notifications: [note(), note({ id: "n2" })], unread_count: 2 };
     bell();

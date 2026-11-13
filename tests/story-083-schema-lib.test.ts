@@ -61,7 +61,8 @@ describe("STORY-083 Schema Builder lib", () => {
 
   it("STORY-083 scenario 7 (AC7): malformed markup is a parse finding that names the line and column, never a throw", () => {
     const f = check('{\n  "@type": "Product",\n  "name": }');
-    expect(f).toHaveLength(1);
+    // The engine reads a paste with no parseable block as a page with no entity, so AUX-R-010 follows the parse finding (the drift corpus, decision 85c).
+    expect(f.map((x) => x.rule_code)).toEqual(["AUX-R-008", "AUX-R-010"]);
     expect(f[0]!.rule_code).toBe("AUX-R-008");
     expect(f[0]!.position).toEqual({ line: 3, column: expect.any(Number) });
     expect(f[0]!.position!.column).toBeGreaterThanOrEqual(1);
@@ -88,7 +89,7 @@ describe("STORY-083 Schema Builder lib", () => {
     expect(f.map((x) => x.rule_code)).toContain("AUX-R-018");
     expect(f.map((x) => x.rule_code)).not.toContain("AUX-R-008");
     const broken = check('<p>hi</p>\n<script type="application/ld+json">\n{\n  "name": }\n</script>');
-    expect(broken).toHaveLength(1);
+    expect(broken.map((x) => x.rule_code)).toEqual(["AUX-R-008", "AUX-R-010"]);
     expect(broken[0]!.rule_code).toBe("AUX-R-008");
     expect(broken[0]!.position!.line).toBe(4);
   });
@@ -146,8 +147,9 @@ describe("STORY-083 decision 85(c): @graph is read the way the audit reads it", 
     expect(codes(wrap([{ "@type": "Organization", name: "A" }, { name: "typeless" }]))).toContain("AUX-R-009");
   });
 
-  it("an unknown type inside @graph is flagged (AUX-R-016), and two differently named Organizations across the graph are flagged (AUX-R-018)", () => {
-    expect(codes(wrap([{ "@type": "Organization", name: "A" }, { "@type": "Gizmo" }]))).toContain("AUX-R-016");
+  it("a malformed type name inside @graph is flagged (AUX-R-016; the engine holds no class list, so a well-formed unfamiliar name is not), and two differently named Organizations across the graph are flagged (AUX-R-018)", () => {
+    expect(codes(wrap([{ "@type": "Organization", name: "A" }, { "@type": "not a type!" }]))).toContain("AUX-R-016");
+    expect(codes(wrap([{ "@type": "Organization", name: "A" }, { "@type": "Gizmo" }]))).not.toContain("AUX-R-016");
     expect(codes(wrap([{ "@type": "Organization", name: "A" }, { "@type": "Organization", name: "B" }]))).toContain("AUX-R-018");
   });
 });

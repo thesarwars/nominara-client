@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, ApiToolRun, SchemaBuilderUrlAccepted, ComparableRuns, CompareRunsResult, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, SchemaBuilderBody, SchemaBuilderSaved, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate } from "./contract";
+import type { ApiResult, ApiToolRun, SchemaBuilderUrlAccepted, ComparableRuns, CompareRunsResult, AuxAuditToolAccepted, AuxAuditToolEstimate, CompetitorFinderAccepted, ApiToolRunDetail, CommandParse, ConvertToolRunBody, ConvertToolRunResult, SchemaBuilderBody, SchemaBuilderSaved, PromptResearchAccepted, PromptResearchDiscover, PromptResearchEstimate, PromptResearchKeep, VisibilityScanEstimate, ToolCatalog } from "./contract";
 import type { ToolRun, ToolRunDetail } from "./pending";
 import { toolRunDetailView, toolRunView } from "./tool-runs";
 import { client, idempotencyKey, params, settle } from "./transport";
@@ -13,6 +13,11 @@ const confirmed = (key: string, credits: number) => ({ "Idempotency-Key": key, "
 
 function mapData<A, B>(r: ApiResult<A>, f: (a: A) => B): ApiResult<B> {
   return r.ok ? { ...r, data: f(r.data) } : r;
+}
+
+/** The tool catalog for the caller's plan (FR-DASH-08): which tools are enabled, and for a disabled one the plan that unlocks it. Free; no audit row. */
+export async function listTools(): Promise<ApiResult<ToolCatalog>> {
+  return settle((await client()).GET("/v1/tools"));
 }
 
 /** The shared timeline (FR-TL-06). Reading is 0 credits, always. */
