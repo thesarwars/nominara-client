@@ -12,14 +12,6 @@ import { useDeepScan } from "@/components/cost/useDeepScan";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
-/** The deep scans of the billing cycle: `limit` null = no limit, `remaining` null = no limit. A contract field still pending; declared here so the panel is built for it. */
-export interface DeepScanQuota {
-  limit: number | null;
-  used: number;
-  remaining: number | null;
-  resets_at: string;
-}
-
 /**
  * Schedule and the manual deep scan (FR-OVW-07/08): the next scheduled runs marked "included,
  * 0 credits", and ONE "Run deep scan now" control carrying the flat price in its label. Short of
@@ -32,7 +24,6 @@ export function SchedulePanel({
   price,
   available,
   prioritySubset,
-  quota,
   timeZone,
 }: {
   ws: string;
@@ -41,11 +32,6 @@ export function SchedulePanel({
   price: number | null;
   available: number | null;
   prioritySubset: number | null;
-  /**
-   * The deep scans left this cycle (STORY-090 AC19). PENDING in the contract (lib/api/availability `pendingContract.deepScanQuota`), so Overview passes none today;
-   * `limit: null` is an unlimited plan, never zero. Wallet divided by price is not a quota and is only stated when no quota is served.
-   */
-  quota?: DeepScanQuota | null;
   timeZone: string;
 }) {
   const scan = useDeepScan(ws, project.id, project.name);
@@ -105,15 +91,7 @@ export function SchedulePanel({
             ) : (
               <span className="tnum text-xs/inherit text-muted">
                 {available === null ? "—" : fmtInt(available)} available
-                {quota ? (
-                  <>
-                    {" · "}
-                    {quota.limit === null ? "No limit on deep scans this cycle" : `${quota.remaining === null ? "—" : fmtInt(quota.remaining)} of ${fmtInt(quota.limit)} deep scans left this cycle`}
-                    <span title={fmtUtc(quota.resets_at)}> · resets {fmtDateTime(quota.resets_at, timeZone).split(",")[0]}</span>
-                  </>
-                ) : (
-                  affordable !== null && <> · {fmtInt(affordable)} more this cycle</>
-                )}
+                {affordable !== null && <> · {fmtInt(affordable)} more this cycle</>}
               </span>
             )}
             {scan.blocked && (

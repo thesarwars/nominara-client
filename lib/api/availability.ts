@@ -12,10 +12,3 @@ export const routeServed = {
 } as const satisfies Record<string, boolean>;
 
 export const NOT_AVAILABLE_REASON = "not_available_yet";
-
-/**
- * STORY-090 (batch 15): contract fields the Overview waits for. `true` = still pending. The custom range and the per-project engine health landed with the batch15/api
- * re-pin and are wired. What remains is the deep-scan quota (owner decision 106c: the screen keeps the credit-based "N more this cycle", so none is wanted and the
- * flag is deleted with its panel prop in the commit that removes it).
- */
-export const pendingContract = { deepScanQuota: true } as const;

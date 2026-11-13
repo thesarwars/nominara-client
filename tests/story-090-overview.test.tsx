@@ -217,8 +217,8 @@ describe("STORY-090 scenarios 9 and 10 · Top Three Levers", () => {
 });
 
 describe("STORY-090 scenarios 15, 16 and 17 · schedule header and the deep-scan control", () => {
-  const panel = (over: { price?: number | null; available?: number | null; sc?: Scorecards; quota?: unknown } = {}) =>
-    render(wrap(<SchedulePanel ws="w1" project={{ id: "p1", name: "Acme", prompts_active: 5 }} sc={over.sc ?? cards({}, [entry("gemini"), entry("chatgpt", { next_run_at: "2026-10-03T10:00:00Z" })])} price={over.price === undefined ? 100 : over.price} available={over.available === undefined ? 500 : over.available} quota={over.quota as never} prioritySubset={null} timeZone="UTC" />));
+  const panel = (over: { price?: number | null; available?: number | null; sc?: Scorecards } = {}) =>
+    render(wrap(<SchedulePanel ws="w1" project={{ id: "p1", name: "Acme", prompts_active: 5 }} sc={over.sc ?? cards({}, [entry("gemini"), entry("chatgpt", { next_run_at: "2026-10-03T10:00:00Z" })])} price={over.price === undefined ? 100 : over.price} available={over.available === undefined ? 500 : over.available} prioritySubset={null} timeZone="UTC" />));
   it("scenario 15: each next scheduled run is marked included, 0 credits", () => {
     panel();
     expect(screen.getAllByText("included, 0 credits")).toHaveLength(2);
@@ -246,23 +246,12 @@ describe("STORY-090 scenarios 15, 16 and 17 · schedule header and the deep-scan
     expect(screen.getByRole("link", { name: /Top up/ })).toHaveAttribute("href", "/settings/billing");
     expect(screen.getByText(METRIC_COPY.scheduled_tracking_continues)).toBeInTheDocument();
   });
-  // STORY-090 AC19: the deep scans left THIS CYCLE, as a quota. Wallet divided by price is not a quota, so while no quota is served the panel keeps the reference
-  // wording (pendingContract.deepScanQuota); once one is served it is stated as served, with the reset, and an unlimited plan is said to be unlimited.
-  it("AC19: a served quota states what is left this cycle and when it resets, beside the balance", () => {
-    panel({ quota: { limit: 3, used: 1, remaining: 2, resets_at: "2026-11-01T00:00:00Z" } });
+  // STORY-090 AC19 (owner decision 106c): the credit-based "N more this cycle" stays; no quota line exists to be half-shown.
+  it("AC19 (106c): the balance line is the credit-based 'N more this cycle', and no quota wording appears anywhere in the panel", () => {
+    panel();
     const t = document.getElementById("scan-schedule")!.textContent!;
-    expect(t).toMatch(/2 of 3 deep scans left this cycle/);
-    expect(t).toMatch(/resets Nov 01/);
-    expect(t).toMatch(/500 available/);
-    expect(t).not.toMatch(/more this cycle/);
-  });
-  it("AC19: none left is said as none, a zero that is a measurement; an unlimited plan says there is no limit; neither disables a control the server decides", () => {
-    panel({ quota: { limit: 3, used: 3, remaining: 0, resets_at: "2026-11-01T00:00:00Z" } });
-    expect(document.getElementById("scan-schedule")!.textContent).toMatch(/0 of 3 deep scans left this cycle/);
-    expect(screen.getByRole("button", { name: /Run deep scan now/ })).toBeEnabled();
-    cleanup();
-    panel({ quota: { limit: null, used: 4, remaining: null, resets_at: "2026-11-01T00:00:00Z" } });
-    expect(document.getElementById("scan-schedule")!.textContent).toMatch(/No limit on deep scans this cycle/);
+    expect(t).toMatch(/500 available · 5 more this cycle/);
+    expect(t).not.toMatch(/deep scans left|No limit on deep scans|resets /);
   });
   it("the copy compares the deep scan with a scheduled run", () => {
     panel();
