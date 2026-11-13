@@ -90,7 +90,7 @@ function engineScore(p: DemoProject, e: string): number {
 export function cellFor(p: DemoProject, prompt: DemoPrompt, engine: string, timeframe: string): MatrixCell {
   const base = { engine_key: engine, error_code: null, last_success_at: null, cache_layer: null, cache_age_ms: null, data_source: null } as const;
   if (!p.profile || !p.lastRunAt)
-    return { ...base, result_id: null, status: "pending", captured_at: null, brand_present: null, brand_rank_position: null, sov: null, sentiment_label: null };
+    return { ...base, result_id: null, status: "pending", captured_at: null, brand_present: null, brand_rank_position: null, sov: null, sentiment_label: null, position_class: null, flags: null };
   const r = rng(hash(`${prompt.id}|${engine}|${timeframe}`));
   const fail = r() < (engine === "gemini" ? 0.07 : 0.025);
   const capturedAt = p.lastRunAt - Math.floor(r() * 6) * 3_600_000;
@@ -106,6 +106,8 @@ export function cellFor(p: DemoProject, prompt: DemoPrompt, engine: string, time
       brand_rank_position: null,
       sov: null,
       sentiment_label: null,
+      position_class: null,
+      flags: null,
     };
   const s = engineScore(p, engine) / 100;
   const present = r() < clamp(s * 1.08 - (prompt.stability_score !== null && prompt.stability_score < 0.5 ? 0.15 : 0), 0.05, 0.98);
@@ -128,6 +130,9 @@ export function cellFor(p: DemoProject, prompt: DemoPrompt, engine: string, time
     brand_rank_position: rank,
     sov,
     sentiment_label: sentiment,
+    // STORY-091 AC5: where the brand sits in the answer (null where it is not named: never a default class) and the parse's flags (`[]` = a capture with none).
+    position_class: present ? (rank === 1 ? "recommendation" : rank! <= 3 ? "ranked" : "neutral_list") : null,
+    flags: [],
   };
 }
 

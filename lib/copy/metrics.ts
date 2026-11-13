@@ -555,3 +555,9 @@ export const GSC_CANDIDATES_COPY = {
   notConnected: "Search Console is not connected for this project.",
   access: { unauthorized: "Search Console access was refused. Reconnect to see new queries.", revoked: "Search Console access was revoked. Reconnect to see new queries." },
 } as const;
+
+/** STORY-091 AC5: where the brand sits in an answer (the contract's `position_class`), in plain words. One source for the matrix cell, its filter and the drawer. */
+export const POSITION_CLASS_WORD = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" } as const;
+export const POSITION_CLASSES = ["recommendation", "ranked", "neutral_list", "also_consider", "caveat"] as const;
+/** The parse flag that tells an engine's refusal from any other absence (STORY-091): a measured absence, said in its own words. */
+export const REFUSED_FLAG = "engine_refused_to_answer";

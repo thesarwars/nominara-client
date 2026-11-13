@@ -33,7 +33,7 @@ import { GscCandidates } from "./GscCandidates";
 import { LiveAnswerDrawer } from "./LiveAnswerDrawer";
 import { ReactivateDialog } from "./ReactivateDialog";
 import { DataSourceTag } from "@/components/metrics";
-import { UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
+import { POSITION_CLASS_WORD, POSITION_CLASSES, UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
 import { MatrixCell, MatrixLegend } from "./MatrixCell";
 
 const UNSTABLE = UNSTABLE_STABILITY_BELOW;
@@ -90,6 +90,7 @@ export function PromptsSection() {
   const sent = search.get("sentiment") ?? "";
   const intent = search.get("intent") ?? "";
   const stab = search.get("stability") ?? "";
+  const position = search.get("position") ?? "";
   const sort = search.get("sort") ?? "worst";
   const setParam = (k: string, v: string) => {
     const q = new URLSearchParams(search.toString());
@@ -110,6 +111,8 @@ export function PromptsSection() {
       if (pres === "absent" && (r.cells.some((c) => c.brand_present) || !r.cells.some((c) => c.brand_present === false))) return false;
       if (sent && !r.cells.some((c) => c.sentiment_label === sent)) return false;
       if (intent && r.intent_archetype !== intent) return false;
+      // Where the brand sits in an answer: some engine places it that way. A cell with no placement (null) matches nothing.
+      if (position && !r.cells.some((c) => c.position_class === position)) return false;
       if (stab === "unstable" && !((meta?.stability_score ?? 1) < UNSTABLE)) return false;
       if (stab === "stable" && (meta?.stability_score ?? 0) < UNSTABLE) return false;
       return true;
@@ -117,7 +120,7 @@ export function PromptsSection() {
     return [...list].sort((a, b) =>
       sort === "alpha" ? a.text.localeCompare(b.text) : sort === "priority" ? Number(b.is_priority) - Number(a.is_priority) : sort === "best" ? (rowPresence(b) ?? -1) - (rowPresence(a) ?? -1) : (rowPresence(a) ?? 2) - (rowPresence(b) ?? 2),
     );
-  }, [matrix.data, byId, filters.topics, pres, sent, intent, stab, sort]);
+  }, [matrix.data, byId, filters.topics, pres, sent, intent, position, stab, sort]);
 
   const summary = prompts.data?.summary;
   const cap = summary?.cap ?? project?.prompts_cap ?? 0;
@@ -297,11 +300,14 @@ export function PromptsSection() {
             <option value="neutral">Neutral somewhere</option>
             <option value="negative">Negative somewhere</option>
           </Select>
-          <span title="The matrix payload does not carry the position class yet (docs/api-gaps.md)">
-            <Select aria-label="Position class" disabled>
-              <option>Position class</option>
-            </Select>
-          </span>
+          <Select aria-label="Position class" value={position} onChange={(e) => setParam("position", e.target.value)}>
+            <option value="">Position class</option>
+            {POSITION_CLASSES.map((c) => (
+              <option key={c} value={c}>
+                {POSITION_CLASS_WORD[c][0]!.toUpperCase() + POSITION_CLASS_WORD[c].slice(1)}
+              </option>
+            ))}
+          </Select>
           <Select aria-label="Intent" value={intent} onChange={(e) => setParam("intent", e.target.value)}>
             <option value="">Intent: all</option>
             {[...new Set((matrix.data?.prompts ?? []).map((r) => r.intent_archetype))].sort().map((a) => (

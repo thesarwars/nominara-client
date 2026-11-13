@@ -142,18 +142,60 @@ describe("STORY-091 matrix", () => {
     expect(within(rowOf("cached answer")).getByText("1.00")).toBeTruthy();
   });
 
-  it("STORY-091 s2: a parsed refusal (brand_present false, engine_refused_to_answer) counts in the denominator as an absence, and is not 'not measured'", async () => {
-    // The matrix cell carries no flags (the refusal flag lives on the result document), so the cell reads as an absence: measured, not mentioned.
+  it("STORY-091 s2 (AC5, flags): a parsed refusal is told from any other absence by the cell's own flags: it reads 'refused to answer', not 'not mentioned' or 'not measured', and still counts in the row's denominator", async () => {
     const refused = { ...absent, flags: ["engine_refused_to_answer"] };
-    const m = { ...MATRIX, prompts: [row("r", "one refused one present", [cell("gemini", refused), cell("chatgpt")])] };
+    const m = { ...MATRIX, prompts: [row("r", "one refused one present", [cell("gemini", refused), cell("chatgpt", { flags: [] })]), row("q", "plain absence", [cell("gemini", { ...absent, flags: [] }), cell("chatgpt")])] };
     setup({ matrix: m });
     mount();
     await screen.findByRole("table", { name: "Prompt matrix" });
     const refusedCell = within(rowOf("one refused one present")).getAllByRole("button")[0]!;
-    expect(refusedCell.getAttribute("aria-label")).toMatch(/not mentioned/i);
-    expect(refusedCell.getAttribute("aria-label")).not.toMatch(/not measured/i);
-    // 1 present of 2 measured = 0.50, not 1/1
+    expect(refusedCell.getAttribute("aria-label")).toMatch(/engine refused to answer/i);
+    expect(refusedCell.getAttribute("aria-label")).not.toMatch(/not mentioned|not measured/i);
+    expect(refusedCell.textContent).toMatch(/refused/);
+    // 1 present of 2 measured = 0.50, not 1/1: a refusal is a measured absence
     expect(within(rowOf("one refused one present")).getByText("0.50")).toBeTruthy();
+    // An absence with no refusal flag still reads as not mentioned.
+    const plain = within(rowOf("plain absence")).getAllByRole("button")[0]!;
+    expect(plain.getAttribute("aria-label")).toMatch(/not mentioned/i);
+  });
+
+  it("STORY-091 s4 (AC5): each cell says where the brand sits in the answer (position class), for a screen reader and on hover; a cell with none says nothing of it", async () => {
+    const m = { ...MATRIX, prompts: [row("p", "placed", [cell("gemini", { position_class: "recommendation" }), cell("chatgpt", { position_class: null })])] };
+    setup({ matrix: m });
+    mount();
+    await screen.findByRole("table", { name: "Prompt matrix" });
+    const [a, b] = within(rowOf("placed")).getAllByRole("button");
+    expect(a!.getAttribute("aria-label")).toMatch(/placed as a recommendation clause/i);
+    expect(b!.getAttribute("aria-label")).not.toMatch(/placed as/i);
+  });
+
+  it("STORY-091 s4 (AC5): the position-class filter narrows the matrix to prompts where the brand is placed that way on some engine, is written to the URL, and a fresh mount reproduces it", async () => {
+    const m = {
+      ...MATRIX,
+      prompts: [
+        row("a", "recommended on gemini", [cell("gemini", { position_class: "recommendation" }), cell("chatgpt", { position_class: "ranked" })]),
+        row("b", "only ranked", [cell("gemini", { position_class: "ranked" }), cell("chatgpt", { position_class: "ranked" })]),
+        row("c", "no placement", [cell("gemini", absent), cell("chatgpt", failed)]),
+      ],
+    };
+    setup({ matrix: m });
+    const first = mount();
+    await screen.findByRole("table", { name: "Prompt matrix" });
+    const select = screen.getByLabelText("Position class") as HTMLSelectElement;
+    expect(select.disabled).toBe(false);
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Position class", "Recommendation clause", "Ranked", "Neutral list", "Also consider", "Caveat"]);
+    await userEvent.setup().selectOptions(select, "recommendation");
+    expect(nav.url.searchParams.get("position")).toBe("recommendation");
+    const shown = () => screen.getAllByText(/^“/).map((e) => e.textContent);
+    expect(shown()).toEqual(["“recommended on gemini”"]);
+    const url = nav.url.href;
+    first.unmount();
+    localStorage.clear();
+    nav.url = new URL(url);
+    mount();
+    await screen.findByRole("table", { name: "Prompt matrix" });
+    expect((screen.getByLabelText("Position class") as HTMLSelectElement).value).toBe("recommendation");
+    expect(shown()).toEqual(["“recommended on gemini”"]);
   });
 
   it("STORY-091 s4: every filter and the sort are written to the URL, and a fresh mount from that URL reproduces the view", async () => {
@@ -212,13 +254,6 @@ describe("STORY-091 matrix", () => {
     // The filter store outlives the component: clear the topic so no later test inherits it.
     await user.click(screen.getByRole("button", { name: /^CRM basics/ }));
     expect(screen.getByRole("button", { name: /^CRM basics/ })).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("STORY-091 s4: the three filters the payload cannot serve are named on screen, not hidden", async () => {
-    setup();
-    mount();
-    await screen.findByRole("table", { name: "Prompt matrix" });
-    expect((screen.getByLabelText("Position class") as HTMLSelectElement).disabled).toBe(true);
   });
 
   it("STORY-091 s10: at the cap the header counts active against cap plus archived, and three paths are offered, not a bare refusal", async () => {
