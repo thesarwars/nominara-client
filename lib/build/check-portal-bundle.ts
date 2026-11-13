@@ -119,8 +119,8 @@ export function scanPortalSources(root: string): CheckResult {
   return { files: [...parent.keys()], problems };
 }
 
-/** Route keys the portal build may contain (Next app-paths manifest). Anything else is a product route that has leaked in. */
-const PORTAL_ROUTES = [/^\/(\(portal\)\/)?r\/\[token\]\/page$/, /^\/api\/auth\/portal-session\/route$/, /^\/api\/auth\/portal-telemetry\/route$/, /^\/_not-found\/page$/, /^\/_global-error\/page$/];
+/** Route keys the portal build may contain (Next app-paths manifest). Anything else is a product route that has leaked in. `/robots.txt` is the static GET that tells crawlers to stay out (STORY-098). */
+const PORTAL_ROUTES = [/^\/(\(portal\)\/)?r\/\[token\]\/page$/, /^\/api\/auth\/portal-session\/route$/, /^\/api\/auth\/portal-telemetry\/route$/, /^\/robots\.txt\/route$/, /^\/_not-found\/page$/, /^\/_global-error\/page$/];
 
 export function scanPortalBundle(dir: string): CheckResult {
   const problems: string[] = [];

@@ -75,10 +75,13 @@ describe("STORY-099 scenario 2: the shipped bundle holds no non-read client meth
     expect(scanPortalBundle(lib).problems).toEqual([]);
   });
   it("STORY-099 scenario 18: a product route in the build manifest fails; the portal's own routes pass", () => {
-    const ok = tree({ "server/app-paths-manifest.json": JSON.stringify({ "/r/[token]/page": "x", "/api/auth/portal-session/route": "x", "/api/auth/portal-telemetry/route": "x", "/_not-found/page": "x" }) });
+    const ok = tree({ "server/app-paths-manifest.json": JSON.stringify({ "/r/[token]/page": "x", "/api/auth/portal-session/route": "x", "/api/auth/portal-telemetry/route": "x", "/robots.txt/route": "x", "/_not-found/page": "x" }) });
     expect(scanPortalBundle(ok).problems).toEqual([]);
     const bad = tree({ "server/app-paths-manifest.json": JSON.stringify({ "/r/[token]/page": "x", "/(dashboard)/p/[slug]/page": "x" }) });
     expect(scanPortalBundle(bad).problems.join("\n")).toContain("/(dashboard)/p/[slug]/page");
+    // Only the exact robots route is admitted: a sibling under it, or a mutating look-alike, is still a leaked route.
+    const near = tree({ "server/app-paths-manifest.json": JSON.stringify({ "/r/[token]/page": "x", "/robots.txt/other/route": "x" }) });
+    expect(scanPortalBundle(near).problems.join("\n")).toContain("/robots.txt/other/route");
   });
   it("STORY-099 scenario 2: an empty bundle directory is a failure (a check that scans nothing reports success forever)", () => {
     expect(scanPortalBundle(tree({ "x.txt": "" })).problems.join("\n")).toMatch(/no portal bundle|nothing to scan/i);
