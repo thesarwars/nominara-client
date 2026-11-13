@@ -276,7 +276,8 @@ export function AttributionSection() {
                 </div>
               )}
               <p className="text-xs/inherit text-muted">Correlation only: these figures move together with visibility; they do not show that one moved the other.</p>
-              <SectionExport projectId={pid} timeframe={tf} ws={ws} />
+              {/* Nothing to export until the report is computed and lists a page. */}
+              {r.computed_at && rows.length > 0 && <SectionExport projectId={pid} timeframe={tf} ws={ws} />}
             </MeasuredFloor>
           ) : null}
         </div>
