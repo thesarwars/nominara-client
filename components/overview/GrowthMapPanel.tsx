@@ -68,7 +68,7 @@ export function GrowthMapPanel({
   footer: ExportFooter | null;
   fileName: string;
   /** STORY-066 — the Growth Map's own window: the contract's six timeframes, granularity chosen by the server. */
-  timeframe: GrowthMapTimeframe;
+  timeframe: GrowthMapTimeframe | "custom";
   onTimeframe: (timeframe: GrowthMapTimeframe) => void;
 }) {
   const hourly = gm?.granularity === "hour";

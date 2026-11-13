@@ -104,3 +104,22 @@ describe("NEW-A-14 AC3 (frontend half): the analytics wrappers never send topics
     }
   });
 });
+
+describe("STORY-090 AC9: a custom range travels as from and to, only with a custom timeframe", () => {
+  it("STORY-090 AC9: scorecards and growth-map carry from and to for timeframe=custom", async () => {
+    const q = { timeframe: "custom", engines: "", from: "2026-09-01", to: "2026-10-01" };
+    await analytics.getScorecards("p1", q);
+    await analytics.getGrowthMap("p1", q);
+    for (const c of calls) expect(c.init!.params!.query).toMatchObject({ timeframe: "custom", from: "2026-09-01", to: "2026-10-01" });
+  });
+
+  it("STORY-090 AC9: a preset timeframe never sends dates, even if the caller's query still holds some", async () => {
+    const q = { timeframe: "30d", engines: "", from: "2026-09-01", to: "2026-10-01" };
+    await analytics.getScorecards("p1", q);
+    await analytics.getGrowthMap("p1", q);
+    for (const c of calls) {
+      expect(Object.keys(c.init!.params!.query ?? {})).not.toContain("from");
+      expect(Object.keys(c.init!.params!.query ?? {})).not.toContain("to");
+    }
+  });
+});

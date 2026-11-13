@@ -11,8 +11,9 @@ import { SECTIONS } from "@/lib/command/grammar";
 import { engineLabel } from "@/lib/engines";
 import { minPlanFor, PLAN_NAME, type Tier } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
+import { pendingContract } from "@/lib/api/availability";
 import { ent } from "@/lib/session";
-import type { Timeframe } from "@/lib/stores/useFilterStore";
+import { filtersToQuery, type Timeframe } from "@/lib/stores/useFilterStore";
 import { Icon } from "@/components/ui/Icon";
 import { Pop } from "@/components/ui/Overlay";
 import { ErrorState, Skeleton } from "@/components/ui/States";
@@ -20,6 +21,7 @@ import { cx } from "@/components/ui/cx";
 import { pauseLabel, pausedByDowngrade } from "@/lib/billing/plan-change";
 import { ENGINE_AVAILABILITY_LABEL, engineAvailabilityPipLabel } from "@/lib/copy/engine-status";
 import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
+import { CustomRangePicker } from "./CustomRangePicker";
 import { useDegradedEngines } from "./useDegradedEngines";
 import { useProject, useProjectFilters } from "./useProject";
 
@@ -31,6 +33,9 @@ const SECTION_GATE: Partial<Record<string, { key: string; ok: (v: unknown) => bo
   attribution: { key: "integrations.gsc", ok: (v) => v === true },
   reports: { key: "share_links.enabled", ok: (v) => v !== false && v !== null && v !== undefined },
 };
+
+/** The plan's rollup retention as the picker needs it: a number of days, "unlimited", or null while it is not known (never assumed). */
+const retentionOf = (v: unknown): number | "unlimited" | null => (typeof v === "number" ? v : v === "unlimited" ? "unlimited" : null);
 
 export function ProjectChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -55,8 +60,11 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
       </div>
     );
 
-  const degradedHere = Object.keys(availability.degraded);
-  const delayedHere = Object.keys(availability.delayed);
+  // The engine status read is global. Until a per-project health read exists (pendingContract.projectEngineHealth), the pip narrows it to the engines this
+  // project can run (the plan's set); while that set is not known nothing is filtered, so a warning is never hidden on a guess.
+  const runs = planEngines.data?.length ? new Set(planEngines.data) : null;
+  const degradedHere = Object.keys(availability.degraded).filter((e) => !runs || runs.has(e));
+  const delayedHere = Object.keys(availability.delayed).filter((e) => !runs || runs.has(e));
   const status: { label: string; tone: string } =
     project.discovery_status === "running" || project.discovery_status === "pending"
       ? { label: "discovering", tone: "bg-info" }
@@ -68,7 +76,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
             ? { label: engineAvailabilityPipLabel("delayed", delayedHere.map((e) => engineLabel(e))), tone: "bg-warn" }
             : { label: "tracking", tone: "bg-positive" };
   const runId = search.get("run");
-  const qs = new URLSearchParams({ tf: filters.timeframe, ...(filters.engines.length ? { engines: filters.engines.join(",") } : {}), ...(filters.topics.length ? { topics: filters.topics.join(",") } : {}) });
+  const qs = filtersToQuery(filters);
 
   return (
     <div className="flex flex-col">
@@ -134,7 +142,10 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
         engineOptions={planEngines.data}
         degraded={availability.degraded}
         delayed={availability.delayed}
-        retentionDays={typeof ent(ents.data, "retention.rollups_days") === "number" ? (ent(ents.data, "retention.rollups_days") as number) : null}
+        retentionDays={retentionOf(ent(ents.data, "retention.rollups_days"))}
+        customRange={!pendingContract.customRange}
+        from={filters.from}
+        to={filters.to}
         onChange={set}
       />
       {children}
@@ -158,6 +169,10 @@ export function FilterBar({
   degraded,
   delayed = {},
   retentionDays,
+  customRange = false,
+  from = "",
+  to = "",
+  today = new Date().toISOString().slice(0, 10),
   onChange,
 }: {
   timeframe: Timeframe;
@@ -166,8 +181,14 @@ export function FilterBar({
   degraded: Record<string, string>;
   /** EC-06 stage 4: the breaker is open while the catalog still says `active` (useDegradedEngines). */
   delayed?: Record<string, string>;
-  retentionDays: number | null;
-  onChange: (p: { timeframe?: Timeframe; engines?: string[] }) => void;
+  retentionDays: number | "unlimited" | null;
+  /** STORY-090 AC8/AC9: true only where the API accepts a date range (lib/api/availability `pendingContract`). Until then the item stays disabled and says so. */
+  customRange?: boolean;
+  from?: string;
+  to?: string;
+  /** The workspace's current day, `YYYY-MM-DD`: the latest selectable date, and the anchor of the retention window. */
+  today?: string;
+  onChange: (p: { timeframe?: Timeframe; engines?: string[]; from?: string; to?: string }) => void;
 }) {
   const allEngines = engineOptions?.length ? engineOptions : ["perplexity", "google_aio", "chatgpt", "google_ai_mode", "gemini", "claude"];
   const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2";
@@ -187,14 +208,14 @@ export function FilterBar({
             {TIMEFRAMES.map((t) => (
               <Menu.Item
                 key={t.key}
-                disabled={!t.supported}
+                disabled={t.key === "custom" ? !customRange : !t.supported}
                 onSelect={() => onChange({ timeframe: t.key })}
                 className="flex cursor-pointer flex-col rounded-md px-2 py-1.5 text-ui text-fg outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-subtle data-[highlighted]:bg-surface-2"
               >
                 {t.label}
-                {!t.supported && (
+                {(t.key === "custom" ? !customRange : !t.supported) && (
                   <span className="text-2xs text-muted">
-                    {t.key === "custom" ? `Not available yet. Will be limited to your plan’s ${retentionDays ?? "—"}-day retention.` : "Not available yet — the API serves 7, 30 and 90 days."}
+                    {t.key === "custom" ? `Not available yet. Will be limited to your plan’s ${retentionDays ?? "—"}${typeof retentionDays === "number" ? "-day" : ""} retention.` : "Not available yet — the API serves 7, 30 and 90 days."}
                   </span>
                 )}
               </Menu.Item>
@@ -202,6 +223,10 @@ export function FilterBar({
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>
+
+      {customRange && timeframe === "custom" && (
+        <CustomRangePicker key={`${from}|${to}`} from={from} to={to} retentionDays={retentionDays} today={today} onApply={(r) => onChange({ timeframe: "custom", from: r.from, to: r.to })} />
+      )}
 
       <Menu.Root>
         <Menu.Trigger className={btn}>

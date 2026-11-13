@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { getGeoDigest, getGrowthMap, getScorecards } from "@/lib/api/analytics";
 import { GROWTH_MAP_TIMEFRAMES, type GrowthMapTimeframe } from "@/lib/api/contract";
+import { pendingContract } from "@/lib/api/availability";
 import { unwrap } from "@/lib/api/errors";
 import { getRenderingQuality } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
@@ -36,7 +37,9 @@ export function Overview() {
   const sink = useWalletSink(ws);
   const [tour, setTour] = useState(false);
   const pid = project?.id ?? "";
-  const q = { timeframe: filters.timeframe, engines: filters.engines.join(",") };
+  // STORY-090 AC9: a custom range reaches the queries only where the API accepts one (pendingContract); a preset never carries dates.
+  const customRange = !pendingContract.customRange && filters.timeframe === "custom" && !!filters.from && !!filters.to;
+  const q = { timeframe: filters.timeframe, engines: filters.engines.join(","), ...(customRange ? { from: filters.from, to: filters.to } : {}) };
   const enabled = !!ws && !!project;
   const tz = useWorkspaceTimezone();
 
@@ -45,8 +48,9 @@ export function Overview() {
   // picks another and resets when the shared filter changes.
   const [gmPick, setGmPick] = useState<{ base: string; tf: GrowthMapTimeframe } | null>(null);
   const shared = (GROWTH_MAP_TIMEFRAMES as readonly string[]).includes(filters.timeframe) ? (filters.timeframe as GrowthMapTimeframe) : "90d";
-  const gmTimeframe: GrowthMapTimeframe = gmPick !== null && gmPick.base === filters.timeframe ? gmPick.tf : shared;
-  const gq = { timeframe: gmTimeframe, engines: q.engines };
+  // A custom range is the Growth Map's window too (never the "90d" fallback, which would draw a different window under the same filter); its own pick still wins.
+  const gmTimeframe: GrowthMapTimeframe | "custom" = gmPick !== null && gmPick.base === filters.timeframe ? gmPick.tf : customRange ? "custom" : shared;
+  const gq = gmTimeframe === "custom" ? { timeframe: "custom", engines: q.engines, from: filters.from, to: filters.to } : { timeframe: gmTimeframe, engines: q.engines };
 
   const sc = useQuery({ queryKey: qk.scorecards(ws ?? "", pid, q), queryFn: async () => unwrap(await getScorecards(pid, q), sink), enabled, staleTime: STALE.scorecards, placeholderData: (p) => p });
   const gm = useQuery({

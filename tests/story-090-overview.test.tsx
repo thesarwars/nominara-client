@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 const ok = <T,>(data: T) => ({ ok: true as const, status: 200, data, wallet: null });
 let projectRow: Record<string, unknown> = {};
+let summaryEngines: { engine_key: string }[] = [];
 vi.mock("@/lib/api/session", () => ({
   getMe: vi.fn(async () => ok({ active_workspace_id: "w1", timezone: "UTC", persona: null, user: { name: "Ada", email: "a@x.test" } })),
   getEntitlements: vi.fn(async () => ok({ entitlements: {} })),
@@ -26,7 +27,7 @@ vi.mock("@/lib/api/session", () => ({
   listWorkspaces: vi.fn(async () => ok([{ workspace_id: "w1", name: "Acme", plan_key: "growth", relationship: "owner", role: "owner" }])),
 }));
 vi.mock("@/lib/api/projects", () => ({ listProjects: vi.fn(async () => ok([projectRow])) }));
-vi.mock("@/lib/api/workspaces", () => ({ getWorkspaceSummary: vi.fn(async () => ok({ engines: [] })), getActionItems: vi.fn(async () => ok({ items: [], next: null })) }));
+vi.mock("@/lib/api/workspaces", () => ({ getWorkspaceSummary: vi.fn(async () => ok({ engines: summaryEngines })), getActionItems: vi.fn(async () => ok({ items: [], next: null })) }));
 vi.mock("@/lib/api/engines", () => ({ getEngineStatus: vi.fn(async () => ok({ generated_at: "2026-10-01T00:00:00Z", engines: [] })) }));
 vi.mock("@/lib/api/tracking", () => ({ estimateRun: vi.fn(), triggerDeepScan: vi.fn(), undoRun: vi.fn(), cancelRun: vi.fn(), getRun: vi.fn() }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
@@ -142,6 +143,29 @@ describe("STORY-090 scenario 6 · the status pip", () => {
     await waitFor(async () => expect((await pip()).textContent).toMatch(/degraded — Gemini/));
     expect((await pip()).getAttribute("href")).toMatch(/\/p\/alpha\/overview.*#scan-schedule$/);
   });
+  // Per-project health from the contract we have (STORY-090 AC7): the engine status read is global, so a degraded engine this project does not run must not
+  // colour this project's pip. The project's own failures (a per-project health read) are pending: lib/api/availability pendingContract.projectEngineHealth.
+  it("AC7: an engine that is degraded but not in this project's engine set does not make the pip say degraded, and one that is in the set does", async () => {
+    summaryEngines = [{ engine_key: "gemini" }, { engine_key: "chatgpt" }];
+    projectRow = row({});
+    render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
+    await pip();
+    act(() => useLiveStore.setState({ degradedEngines: { claude: { since: "2026-10-01T00:00:00Z", observedAt: 1 } } as never }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await pip()).textContent).toBe("tracking");
+    act(() => useLiveStore.setState({ degradedEngines: { claude: { since: "2026-10-01T00:00:00Z", observedAt: 1 }, chatgpt: { since: "2026-10-01T00:00:00Z", observedAt: 2 } } as never }));
+    await waitFor(async () => expect((await pip()).textContent).toMatch(/degraded — ChatGPT/));
+    expect((await pip()).textContent).not.toMatch(/Claude/);
+    summaryEngines = [];
+  });
+  it("AC7 (control): while the project's engine set is not known, a degraded engine is still shown, never hidden", async () => {
+    summaryEngines = [];
+    projectRow = row({});
+    render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
+    await pip();
+    act(() => useLiveStore.setState({ degradedEngines: { claude: { since: "2026-10-01T00:00:00Z", observedAt: 1 } } as never }));
+    await waitFor(async () => expect((await pip()).textContent).toMatch(/degraded — Claude/));
+  });
 });
 
 describe("STORY-090 scenarios 9 and 10 · Top Three Levers", () => {
@@ -167,8 +191,8 @@ describe("STORY-090 scenarios 9 and 10 · Top Three Levers", () => {
 });
 
 describe("STORY-090 scenarios 15, 16 and 17 · schedule header and the deep-scan control", () => {
-  const panel = (over: { price?: number | null; available?: number | null; sc?: Scorecards } = {}) =>
-    render(wrap(<SchedulePanel ws="w1" project={{ id: "p1", name: "Acme", prompts_active: 5 }} sc={over.sc ?? cards({}, [entry("gemini"), entry("chatgpt", { next_run_at: "2026-10-03T10:00:00Z" })])} price={over.price === undefined ? 100 : over.price} available={over.available === undefined ? 500 : over.available} prioritySubset={null} timeZone="UTC" />));
+  const panel = (over: { price?: number | null; available?: number | null; sc?: Scorecards; quota?: unknown } = {}) =>
+    render(wrap(<SchedulePanel ws="w1" project={{ id: "p1", name: "Acme", prompts_active: 5 }} sc={over.sc ?? cards({}, [entry("gemini"), entry("chatgpt", { next_run_at: "2026-10-03T10:00:00Z" })])} price={over.price === undefined ? 100 : over.price} available={over.available === undefined ? 500 : over.available} quota={over.quota as never} prioritySubset={null} timeZone="UTC" />));
   it("scenario 15: each next scheduled run is marked included, 0 credits", () => {
     panel();
     expect(screen.getAllByText("included, 0 credits")).toHaveLength(2);
@@ -195,6 +219,24 @@ describe("STORY-090 scenarios 15, 16 and 17 · schedule header and the deep-scan
     expect(screen.getByText(/Short by 40 credits/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Top up/ })).toHaveAttribute("href", "/settings/billing");
     expect(screen.getByText(METRIC_COPY.scheduled_tracking_continues)).toBeInTheDocument();
+  });
+  // STORY-090 AC19: the deep scans left THIS CYCLE, as a quota. Wallet divided by price is not a quota, so while no quota is served the panel keeps the reference
+  // wording (pendingContract.deepScanQuota); once one is served it is stated as served, with the reset, and an unlimited plan is said to be unlimited.
+  it("AC19: a served quota states what is left this cycle and when it resets, beside the balance", () => {
+    panel({ quota: { limit: 3, used: 1, remaining: 2, resets_at: "2026-11-01T00:00:00Z" } });
+    const t = document.getElementById("scan-schedule")!.textContent!;
+    expect(t).toMatch(/2 of 3 deep scans left this cycle/);
+    expect(t).toMatch(/resets Nov 01/);
+    expect(t).toMatch(/500 available/);
+    expect(t).not.toMatch(/more this cycle/);
+  });
+  it("AC19: none left is said as none, a zero that is a measurement; an unlimited plan says there is no limit; neither disables a control the server decides", () => {
+    panel({ quota: { limit: 3, used: 3, remaining: 0, resets_at: "2026-11-01T00:00:00Z" } });
+    expect(document.getElementById("scan-schedule")!.textContent).toMatch(/0 of 3 deep scans left this cycle/);
+    expect(screen.getByRole("button", { name: /Run deep scan now/ })).toBeEnabled();
+    cleanup();
+    panel({ quota: { limit: null, used: 4, remaining: null, resets_at: "2026-11-01T00:00:00Z" } });
+    expect(document.getElementById("scan-schedule")!.textContent).toMatch(/No limit on deep scans this cycle/);
   });
   it("the copy compares the deep scan with a scheduled run", () => {
     panel();
