@@ -28,6 +28,7 @@ export const qk = {
   projects: (ws: string) => ["ws", ws, "projects"] as const,
   /** STORY-085 AC3: the command bar's bounded entity index. Fetched once per session; see lib/command/entity-index.ts for what invalidates it. */
   commandEntities: (ws: string) => ["ws", ws, "command-entities"] as const,
+  toolCatalog: (ws: string) => ["ws", ws, "tool-catalog"] as const,
   toolRuns: (ws: string, f?: object) => (f ? (["ws", ws, "tool-runs", f] as const) : (["ws", ws, "tool-runs"] as const)),
   toolRun: (ws: string, id: string) => ["ws", ws, "tool-run", id] as const,
   /** A stored comparison read back from its two runs (free). */
@@ -93,6 +94,7 @@ export const STALE = {
   publicPlans: 300_000, // STORY-103: GET /v1/public/plans is `Cache-Control: public, max-age=300`
   businessCategories: 3_600_000, // STORY-189: a fixed taxonomy, the same for everyone; it changes only with a release
   benchmark: 300_000, // STORY-176: category aggregates move at the nightly update; a category change invalidates the key. A builder's choice, not a figure in ui-ux §2.
+  toolCatalog: 300_000, // STORY-095: what a plan includes changes only with a plan change, which resets the cache; a builder's choice, not a figure in ui-ux §2
   tasks: 0, // the task list is kept current by realtime event invalidation, never by age
   wallet: Infinity, // kept current by response headers and realtime events, never polled (NFR-UI-09)
   engineStatus: 30_000, // STORY-031: the API's own `Cache-Control: private, max-age=30`; engine.degraded re-reads it sooner

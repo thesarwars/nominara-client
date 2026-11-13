@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { ToolsStrip } from "./ToolsStrip";
+import { useToolCatalog } from "./useToolCatalog";
 
 /**
  * /tools — the launcher and the shared history timeline. On a zero-project plan this IS the home
@@ -27,6 +28,7 @@ import { ToolsStrip } from "./ToolsStrip";
 export function ToolsHome() {
   const { ws, wallet, ents, zeroProjectTier } = useShell();
   const workspaceTz = useWorkspaceTimezone();
+  const catalog = useToolCatalog(ws);
   const sink = useWalletSink(ws);
   const qc = useQueryClient();
   const [toolKey, setToolKey] = useState("");
@@ -44,7 +46,7 @@ export function ToolsHome() {
         <h1 className="text-xl font-semibold tracking-tight text-fg">Tools</h1>
         <DemoDataBadge data={runs.data} listed={["GET", "/v1/tools/runs"]} />
       </div>
-      <ToolsStrip variant="launcher" available={wallet.data?.available ?? null} ents={ents.data} />
+      <ToolsStrip variant="launcher" available={wallet.data?.available ?? null} ents={ents.data} catalog={catalog} />
       <div className={zeroProjectTier ? "grid gap-4 lg:grid-cols-[1fr_360px]" : "grid gap-4"}>
         <Card title="History" subtitle="Every tool run you’ve made, in one timeline. Reopening one is always free." icon="calendar">
           <div className="mb-3 flex flex-wrap items-center gap-2">

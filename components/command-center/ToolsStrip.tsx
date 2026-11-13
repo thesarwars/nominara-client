@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Entitlements } from "@/lib/api/contract";
+import type { Entitlements, ToolCatalogEntry } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { priceLabel, TOOL_GROUPS, TOOL_SCHEDULE, type ToolPrice } from "@/lib/credits/schedule";
 import { fmtInt } from "@/lib/format";
@@ -24,9 +24,11 @@ export function toolGate(t: ToolPrice, ents: Entitlements | undefined, unlock: U
  * The six tools with their cost ON the tile — including those that cost nothing, which say "free",
  * never blank (FR-DASH-08). Tools never touch scheduled tracking (FR-CRD-23).
  */
-export function ToolsStrip({ available, ents, tools = TOOL_SCHEDULE, unlockPlan = lowestPlanGranting, variant = "strip" }: { available: number | null; ents?: Entitlements; tools?: readonly ToolPrice[]; unlockPlan?: Unlock; variant?: "strip" | "launcher" }) {
+export function ToolsStrip({ available, ents, catalog, tools = TOOL_SCHEDULE, unlockPlan = lowestPlanGranting, variant = "strip" }: { available: number | null; ents?: Entitlements; catalog?: readonly ToolCatalogEntry[]; tools?: readonly ToolPrice[]; unlockPlan?: Unlock; variant?: "strip" | "launcher" }) {
   const tile = (t: ToolPrice) => {
-    const gate = toolGate(t, ents, unlockPlan);
+    // The served catalog is the authority when it has read: `enabled: false` is the server's word, and it names the plan itself. Until it has (or if its read failed) the entitlement path above stands: an unread catalog is not a refusal.
+    const served = catalog?.find((c) => c.tool_key === t.key);
+    const gate: { disabled: false } | { disabled: true; plan: Tier | null; named?: string } = served ? (served.enabled ? { disabled: false } : { disabled: true, plan: null, named: served.unlocked_by_plan?.display_name }) : toolGate(t, ents, unlockPlan);
     const body = (
       <>
         <span className="text-ui font-medium text-fg">{t.name}</span>
@@ -44,7 +46,7 @@ export function ToolsStrip({ available, ents, tools = TOOL_SCHEDULE, unlockPlan 
         {gate.disabled ? (
           <div aria-disabled="true" className="flex h-full flex-col gap-1 rounded-md border border-dashed border-line bg-surface-2 p-3 text-subtle">
             {body}
-            <span className="text-2xs text-muted">{gate.plan ? `Requires the ${PLAN_NAME[gate.plan]} plan` : "Not available on your plan"}</span>
+            <span className="text-2xs text-muted">{"named" in gate && gate.named ? `Requires the ${gate.named} plan` : gate.plan ? `Requires the ${PLAN_NAME[gate.plan]} plan` : "Not available on your plan"}</span>
           </div>
         ) : (
           <Link href={t.href} className="flex h-full flex-col gap-1 rounded-md border border-line p-3 hover:border-line-strong hover:bg-surface-2">

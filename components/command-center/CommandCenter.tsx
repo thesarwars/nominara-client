@@ -19,6 +19,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { ActionItems } from "./ActionItems";
 import { useActionItems } from "./useActionItems";
 import { HealthStrip } from "./HealthStrip";
+import { useToolCatalog } from "./useToolCatalog";
 import { MatrixToolbar, NewProjectTile, ProjectGrid, ProjectTable, sortRows, type MatrixControls } from "./ProjectMatrix";
 import { scanRefetchInterval } from "./ScanStatus";
 import { ToolsStrip } from "./ToolsStrip";
@@ -35,6 +36,7 @@ export function CommandCenter() {
   const params = useSearchParams();
   const { me, ws, ents, wallet, zeroProjectTier, projectsMax, tier } = useShell();
   const sink = useWalletSink(ws);
+  const catalog = useToolCatalog(ws);
   const store = useWorkspaceStore();
 
   const c: MatrixControls = {
@@ -142,7 +144,7 @@ export function CommandCenter() {
       </section>
 
       <ActionItems items={items.items} loading={items.loading || tier === "unknown"} error={items.error} onRetry={items.retry} hasMore={items.hasMore} limit={6} />
-      <ToolsStrip available={wallet.data?.available ?? null} ents={ents.data} />
+      <ToolsStrip available={wallet.data?.available ?? null} ents={ents.data} catalog={catalog} />
     </div>
   );
 }
