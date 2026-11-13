@@ -5,6 +5,7 @@ import { fmtDate, fmtUtc } from "@/lib/format";
 import { useCan } from "@/lib/permissions/useCan";
 import { Icon } from "@/components/ui/Icon";
 import { Section } from "./SettingsShell";
+import { RetentionExportPanel } from "./RetentionExportPanel";
 import { RetentionPurgeList } from "./RetentionPurgeList";
 
 /**
@@ -24,7 +25,12 @@ export function RetentionSection({ ws, raw, rollups, purgeNotBefore, tz }: { ws:
             <Icon name="alert" size={14} className="mt-0.5 shrink-0" />
             <span title={fmtUtc(purgeNotBefore)}>{RETENTION_PURGE_COPY.pending(fmtDate(purgeNotBefore, tz))}</span>
           </p>
-          {canSee.allowed ? <RetentionPurgeList ws={ws} tz={tz} /> : canSee.pending ? null : <p className="text-ui text-muted">{RETENTION_PURGE_COPY.noList}</p>}
+          {canSee.allowed ? (
+            <>
+              <RetentionPurgeList ws={ws} tz={tz} />
+              <RetentionExportPanel ws={ws} tz={tz} />
+            </>
+          ) : canSee.pending ? null : <p className="text-ui text-muted">{RETENTION_PURGE_COPY.noList}</p>}
         </div>
       )}
     </Section>

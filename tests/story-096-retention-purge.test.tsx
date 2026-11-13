@@ -11,6 +11,7 @@ vi.mock("@/lib/permissions/useCan", async () => {
   return { useCan: (p: Parameters<typeof evaluate>[2]) => evaluate(role.value, null, p, undefined) };
 });
 vi.mock("@/lib/api/settings", () => ({ getRetentionPurge: vi.fn() }));
+vi.mock("@/components/settings/RetentionExportPanel", () => ({ RetentionExportPanel: () => null })); // STORY-185 owns it: tests/story-185-export-panel.test.tsx
 import * as settings from "@/lib/api/settings";
 import { RetentionSection } from "@/components/settings/RetentionSection";
 

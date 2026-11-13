@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeSaved, AgencyThemeBody, ThemeAssetUploaded, ThemeAssetUploadBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, MySession, RetentionPurge, WorkspaceDeleted, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeSaved, AgencyThemeBody, ThemeAssetUploaded, ThemeAssetUploadBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, MySession, RetentionExport, RetentionExportState, RetentionPurge, WorkspaceDeleted, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -136,6 +136,20 @@ export async function listInvoices(): Promise<ApiResult<Invoice[]>> {
 /** STORY-096 AC3: what a PENDING retention shortening will purge, per project (the notice email's content). All null when no deferral is in force. owner/admin (billing:read). */
 export async function getRetentionPurge(): Promise<ApiResult<RetentionPurge>> {
   return settle((await client()).GET("/v1/billing/retention-purge"));
+}
+
+/** STORY-185: `available` only while a retention-shortening deferral is pending; `export` is the workspace's latest (or null). owner/admin (billing:read). */
+export async function getRetentionExport(): Promise<ApiResult<RetentionExportState>> {
+  return settle((await client()).GET("/v1/billing/retention-export"));
+}
+
+/**
+ * STORY-185 (decision 100(c), (j)): builds ONE zip for the workspace, a folder per project. 202; always a background job; 0 credits.
+ * Fresh step-up (401 step_up_required, details.methods). 409/422 precondition_unmet when no purge is pending. A ready, unexpired export for
+ * the same scope is answered as it is; a superseded or failed one is not reused.
+ */
+export async function requestRetentionExport(): Promise<ApiResult<RetentionExport>> {
+  return settle((await client()).POST("/v1/billing/retention-export", { body: {} }));
 }
 
 export async function listAddons(): Promise<ApiResult<Addon[]>> {

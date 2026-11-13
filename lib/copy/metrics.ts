@@ -456,3 +456,32 @@ export const RETENTION_PURGE_COPY = {
     attribution: { title: "Attribution data", unit: (n: number) => (n === 1 ? "day of attribution data" : "days of attribution data") },
   },
 } as const;
+
+/**
+ * STORY-185 (owner decisions 100(c), 100(j)): the retention export. One zip, a folder per project, free (0 credits), valid until the deferral ends
+ * (at most 14 days); the file is deleted when the link expires. A superseded export is NOT complete: the window changed after it was built.
+ */
+export const RETENTION_EXPORT_COPY = {
+  title: "Export before the purge",
+  intro: "Download everything that will be purged: one zip with a folder per project (raw answers, daily rollups, attribution). We email the requester when it is ready.",
+  free: "Free · 0 credits",
+  request: "Request export",
+  requestAgain: "Request a new export",
+  unavailable: "An export is available only while a retention purge is pending.",
+  preparing: "We’re building your export. This page updates by itself, and we email the requester when it is ready.",
+  ready: (until: string) => `Ready. The download link is valid until ${until}, then the file is deleted.`,
+  download: "Download export",
+  incomplete: "This export does not cover everything that will be purged: some raw answers could not be read. Request a new one to try again.",
+  expired: (at: string) => `This export expired on ${at} and its file was deleted. Request a new one while the purge is still pending.`,
+  superseded: "Your retention window changed after this export was built, so it no longer covers what will be purged. Request a new one; this file is not offered for download.",
+  failed: {
+    zip_limit: "Your data is too large to export as one file. Contact support and we will export it in parts.",
+    deferral_ended: "The purge date passed before the export finished, so it was not built.",
+    other: "The export could not be built. Nothing was charged. Request a new one.",
+  },
+  stepUpFailed: "We couldn’t confirm it’s you. Try again.",
+  requestFailed: "We couldn’t request the export. Nothing was started; try again.",
+  notAvailableNow: "There is no pending purge to export for any more.",
+  status: { requested: "Requested", building: "Building", ready: "Ready", failed: "Failed", expired: "Expired", superseded: "Out of date" },
+  coverage: { raw: "raw answers", rollups: "rollup days", attribution: "attribution days", unreadable: (n: number) => `${n} could not be read` },
+} as const;

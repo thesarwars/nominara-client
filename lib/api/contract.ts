@@ -122,6 +122,9 @@ export type ResultDocument = DataOf<paths["/v1/results/{id}"]["get"]>;
 /** STORY-096 AC3: GET /billing/retention-purge. Raw counts are captures; rollup and attribution counts are DAYS; `from_days: null` is "no limit". */
 export type RetentionPurge = DataOf<paths["/v1/billing/retention-purge"]["get"]>;
 export type RetentionPurgeSection = NonNullable<RetentionPurge["raw"]>;
+/** STORY-185: GET/POST /billing/retention-export. `status` is requested | building | ready | failed | expired | superseded. */
+export type RetentionExportState = DataOf<paths["/v1/billing/retention-export"]["get"]>;
+export type RetentionExport = NonNullable<RetentionExportState["export"]>;
 export type Subscription = DataOf<paths["/v1/billing/subscription"]["get"]>;
 /** STORY-068 — the caller's inbox (api-specification.md "Notifications"). */
 export type NotificationList = DataOf<paths["/v1/workspaces/{id}/notifications"]["get"]>;
