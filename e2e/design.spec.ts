@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { AUTHED_ROUTES, PUBLIC_ROUTES } from "./a11y-routes";
 import { signInDemo } from "./helpers";
 
 /** STORY-087: tokens are runtime custom properties, fonts are self-hosted, density persists. */
@@ -63,6 +64,36 @@ test.describe("STORY-087 scenario 4 / Tokens AC4: fonts are self-hosted", () => 
     expect(fonts.length, "the self-hosted font file was requested").toBeGreaterThan(0);
     expect(fonts.filter((u) => !u.startsWith(origin))).toEqual([]);
     expect(foreign, "no third-party origin is contacted").toEqual([]);
+  });
+});
+
+test.describe("STORY-087 scenario 4 / Tokens AC4 (batch 15): no route contacts a third-party origin", () => {
+  // The sign-in test above is one page. The portal CSP forbids third-party origins, so the claim is about every route the axe pass visits: nothing a page requests
+  // (a font, a script, an image, a fetch) leaves the app's own origin, and a font is requested and served from it.
+  test("STORY-087 scenario 4: every public and signed-in route requests only its own origin (data: and blob: aside), and the fonts it loads are its own", async ({ page }) => {
+    test.setTimeout(600_000);
+    const origin = new URL(process.env.E2E_BASE_URL ?? "http://localhost:3000").origin;
+    const foreign: string[] = [];
+    const fonts: string[] = [];
+    let route = "";
+    page.on("request", (r) => {
+      const u = r.url();
+      if (r.resourceType() === "font" || /\.(woff2?|ttf|otf)(\?|$)/.test(u)) fonts.push(u);
+      if (!u.startsWith(origin) && !u.startsWith("data:") && !u.startsWith("blob:")) foreign.push(`${route} -> ${u}`);
+    });
+    const visit = async (path: string) => {
+      route = path;
+      // Not `networkidle`: some signed-in routes hold a live connection open for ever, which is not "idle" and not a reason to fail. Load, then let late requests land.
+      await page.goto(path, { waitUntil: "load" });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(1_000);
+    };
+    for (const path of PUBLIC_ROUTES) await visit(path);
+    await signInDemo(page);
+    for (const path of AUTHED_ROUTES) await visit(path);
+    expect(fonts.length, "a self-hosted font file was requested").toBeGreaterThan(0);
+    expect(fonts.filter((u) => !u.startsWith(origin))).toEqual([]);
+    expect(foreign, "no route contacts a third-party origin").toEqual([]);
   });
 });
 

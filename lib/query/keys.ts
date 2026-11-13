@@ -58,6 +58,8 @@ export const qk = {
   liveRuns: (ws: string) => ["ws", ws, "live-runs"] as const,
   /** STORY-031: GET /v1/engines/status. The body is global, but the key is workspace-scoped like every other, so a switch re-reads it. */
   engineStatus: (ws: string) => ["ws", ws, "engine-status"] as const,
+  /** STORY-090: GET /v1/projects/{id}/engine-health; the prefix without an id is every project's, for the engine.degraded invalidation. */
+  engineHealth: (ws: string, id?: string) => (id ? (["ws", ws, "engine-health", id] as const) : (["ws", ws, "engine-health"] as const)),
   run: (ws: string, runId: string) => ["ws", ws, "run", runId] as const,
   /** Decision 95a: one prompt-generation pass, polled until it settles. Never cached past the screen that asked for it. */
   promptGeneration: (ws: string, id: string, generationId: string) => ["ws", ws, "project", id, "prompt-generation", generationId] as const,
@@ -82,6 +84,7 @@ export const qk = {
   attribution: (ws: string, id: string, tf: string) => ["ws", ws, "project", id, "attribution", tf] as const,
   gscConnection: (ws: string, id: string) => ["ws", ws, "project", id, "gsc", "connection"] as const,
   gscCorrelation: (ws: string, id: string, tf: string) => ["ws", ws, "project", id, "gsc", tf] as const,
+  gscCandidates: (ws: string, id: string, tf: string) => ["ws", ws, "project", id, "gsc", "candidates", tf] as const,
 };
 
 /** staleTime per surface (ui-ux §2). */

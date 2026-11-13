@@ -473,13 +473,6 @@ export interface ToolRunDetail extends ToolRun {
   noResult?: boolean;
 }
 
-/** Pending on GET /billing/wallet: the shared daily counter for capture-backed tools (FR-SCAN-01j). */
-export interface DailyLookups {
-  used: number;
-  limit: number;
-  resets_at: string;
-}
-
 export interface CustomDomain {
   id: string;
   hostname: string;

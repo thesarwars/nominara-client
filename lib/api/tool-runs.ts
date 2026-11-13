@@ -76,7 +76,7 @@ export function toolRunDetailView(d: ApiToolRunDetail): ToolRunDetail {
     engines: d.engines_succeeded,
     engines_failed: d.engines_failed,
     error_code: d.error_code,
-    // Only `sample_statement` is the snapshot's own; the other two notes are composed by the API when the run is read (presentation).
+    // STORY-095 AC9: all three notes are the snapshot's own: the API stores `not_tracked_note` and `did_not_check` with the run and serves them in `presentation` (a run stored before that reads the build's wording).
     notes: [d.presentation.not_tracked_note, d.presentation.did_not_check, snapshot?.sample_statement].filter((n): n is string => !!n),
     expires_at: d.expires_at,
     converted_project_id: d.converted_project_id,

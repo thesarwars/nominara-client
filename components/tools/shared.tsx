@@ -70,6 +70,12 @@ export function Excerpt({ text }: { text: string }) {
  * The in-place remedy for a refused run: insufficient credits shows the split and both packs; the
  * daily cap says when it resets and that buying credits will not lift it (FR-SCAN-01i/j).
  */
+/** The daily lookup meter as one line (STORY-095 AC12): its own limit, apart from credits, shared, with when it resets; a plan with no cap says so (null is not 0). */
+export function dailyLine(m: { used: number; cap: number | null; resetsAt: string | null }, tz: string): string {
+  if (m.cap === null) return `Daily scans: ${fmtInt(m.used)} today, no daily cap on your plan`;
+  return `Daily scans: ${fmtInt(m.used)} of ${fmtInt(m.cap)} today, shared by every capture-backed tool${m.resetsAt ? `; resets ${fmtDateTime(m.resetsAt, tz).split(",")[0]}` : ""}; buying credits does not lift it`;
+}
+
 export function Refusal({ problem, tz, counters }: { problem: Problem; tz: string; counters?: { available: number | null; daily?: { used: number; limit: number } } }) {
   const d = (problem.details ?? {}) as { required?: number; available?: number; packs?: { key: string; credits: number; price_usd: string }[]; resets_at?: string; recomputed?: number; used?: number; limit?: number };
   if (problem.code === "insufficient_credits")

@@ -9,6 +9,7 @@ import { unwrap } from "@/lib/api/errors";
 import { getRenderingQuality } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
 import { minPlanFor } from "@/lib/plans/snapshot";
+import { analyticsQuery } from "@/lib/query/analytics-query";
 import { qk, STALE } from "@/lib/query/keys";
 import { ent, entNumber, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
@@ -36,7 +37,8 @@ export function Overview() {
   const sink = useWalletSink(ws);
   const [tour, setTour] = useState(false);
   const pid = project?.id ?? "";
-  const q = { timeframe: filters.timeframe, engines: filters.engines.join(",") };
+  const customRange = filters.timeframe === "custom" && !!filters.from && !!filters.to;
+  const q = analyticsQuery(filters);
   const enabled = !!ws && !!project;
   const tz = useWorkspaceTimezone();
 
@@ -45,8 +47,9 @@ export function Overview() {
   // picks another and resets when the shared filter changes.
   const [gmPick, setGmPick] = useState<{ base: string; tf: GrowthMapTimeframe } | null>(null);
   const shared = (GROWTH_MAP_TIMEFRAMES as readonly string[]).includes(filters.timeframe) ? (filters.timeframe as GrowthMapTimeframe) : "90d";
-  const gmTimeframe: GrowthMapTimeframe = gmPick !== null && gmPick.base === filters.timeframe ? gmPick.tf : shared;
-  const gq = { timeframe: gmTimeframe, engines: q.engines };
+  // A custom range is the Growth Map's window too (never the "90d" fallback, which would draw a different window under the same filter); its own pick still wins.
+  const gmTimeframe: GrowthMapTimeframe | "custom" = gmPick !== null && gmPick.base === filters.timeframe ? gmPick.tf : customRange ? "custom" : shared;
+  const gq = gmTimeframe === "custom" ? { timeframe: "custom", engines: q.engines, from: filters.from, to: filters.to } : { timeframe: gmTimeframe, engines: q.engines };
 
   const sc = useQuery({ queryKey: qk.scorecards(ws ?? "", pid, q), queryFn: async () => unwrap(await getScorecards(pid, q), sink), enabled, staleTime: STALE.scorecards, placeholderData: (p) => p });
   const gm = useQuery({

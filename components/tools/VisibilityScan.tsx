@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import type { Problem } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
-import type { DailyLookups, ScanAggregate, ScanEngineResult, ToolRunDetail } from "@/lib/api/pending";
+import type { ScanAggregate, ScanEngineResult, ToolRunDetail } from "@/lib/api/pending";
 import { estimateVisibilityScan, getToolRun } from "@/lib/api/tools";
 import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { useProjectPrefill, useSeeded } from "@/lib/command/prefill";
@@ -16,12 +16,13 @@ import { entNumber, useWorkspaceTimezone } from "@/lib/session";
 import { aggregateView, failedEngineView, scanEngineView, type WireScanCompleted, type WireScanEngine } from "@/lib/tools/scan-wire";
 import { streamTool } from "@/lib/tools/sse";
 import { METRIC_COPY } from "@/lib/copy/metrics";
+import { useDailyMeter } from "@/components/command-center/useToolCatalog";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { Aggregate, EngineRow, RunResult, ScanMoney } from "./RunResult";
-import { NotTracked, Refusal, ToolHeader } from "./shared";
+import { dailyLine, NotTracked, Refusal, ToolHeader } from "./shared";
 
 const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none";
 
@@ -53,7 +54,7 @@ export function VisibilityScan() {
   const engines = est.data?.engines ?? [];
   const noEngine = est.isSuccess && engines.length === 0;
   const available = wallet.data?.available ?? est.data?.wallet.available ?? null;
-  const daily = (wallet.data as { daily_lookups?: DailyLookups | null } | undefined)?.daily_lookups ?? null;
+  const daily = useDailyMeter(ws);
   const dailyMax = entNumber(ents.data, "credits.lookups_per_day_max");
   const short = available !== null && available < price;
   const ready = est.isSuccess && !noEngine;
@@ -149,7 +150,7 @@ export function VisibilityScan() {
           </Button>
           <span className="text-xs/inherit text-muted">
             Credits: {available !== null ? `${fmtInt(available)} available this cycle` : "balance unavailable"}
-            {daily ? ` · Daily scans: ${daily.used} of ${daily.limit}, shared by every capture-backed tool` : dailyMax !== null && ` · Daily scans: up to ${fmtInt(dailyMax)} per day, shared by every capture-backed tool; buying credits does not lift it`} · {METRIC_COPY.scheduled_tracking_continues}
+            {daily ? ` · ${dailyLine(daily, tz)}` : dailyMax !== null && ` · Daily scans: up to ${fmtInt(dailyMax)} per day, shared by every capture-backed tool; buying credits does not lift it`} · {METRIC_COPY.scheduled_tracking_continues}
           </span>
         </div>
         {short && (
@@ -163,7 +164,7 @@ export function VisibilityScan() {
         )}
       </form>
 
-      {problem && <Refusal problem={problem} tz={tz} counters={{ available, daily: daily ?? undefined }} />}
+      {problem && <Refusal problem={problem} tz={tz} counters={{ available, daily: daily && daily.cap !== null ? { used: daily.used, limit: daily.cap } : undefined }} />}
 
       {done && !done.noResult ? (
         <RunResult run={done} tz={tz} />

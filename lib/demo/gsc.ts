@@ -1,5 +1,5 @@
 /** DEMO ONLY. Search Console per project (STORY-115): classic report only; AI-surface impressions are unknown (null), never 0 (decision 84). */
-import type { GscConnection, GscCorrelation } from "@/lib/api/contract";
+import type { GscConnection, GscCorrelation, GscPromptCandidates } from "@/lib/api/contract";
 import { attributionOf } from "./attribution";
 import { DAY, hash, isoDay } from "./random";
 import { state, type DemoProject } from "./state";
@@ -102,3 +102,19 @@ export function correlationOf(p: DemoProject, timeframe: string): GscCorrelation
 
 const INDEPENDENCE = "Three independent measurements: how often answers cite a page, what Google reports for its own surfaces, and the visits our beacon counted. None of them answers the outcome question alone.";
 const CORRELATION = "These figures can move together or apart. Viewing them side by side does not show that one moved the other.";
+
+/** The classic report's queries as prompt candidates (STORY-115 AC11): the same measured queries the correlation lists, offered with the API's label and no volume estimate. */
+export function promptCandidatesOf(p: DemoProject, timeframe: string): GscPromptCandidates {
+  const c = correlationOf(p, timeframe);
+  return {
+    connected: c.connected,
+    health_status: c.health_status,
+    window_days: c.window_days,
+    window_start: c.window_start,
+    window_end: c.window_end,
+    frontier: c.frontier,
+    frontier_note: c.frontier_note,
+    limits_note: "Only queries Google reports to Search Console; anonymised queries are not included.",
+    candidates: c.connected ? (c.search_queries ?? []).map((q) => ({ text: q.query, source: "gsc_query" as const, report: "classic" as const, label: "real Google query" as const, impressions: q.impressions, clicks: q.clicks })) : [],
+  };
+}

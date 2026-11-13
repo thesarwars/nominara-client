@@ -90,7 +90,8 @@ export function SchedulePanel({
               </span>
             ) : (
               <span className="tnum text-xs/inherit text-muted">
-                {available === null ? "—" : fmtInt(available)} available{affordable !== null && <> · {fmtInt(affordable)} more this cycle</>}
+                {available === null ? "—" : fmtInt(available)} available
+                {affordable !== null && <> · {fmtInt(affordable)} more this cycle</>}
               </span>
             )}
             {scan.blocked && (

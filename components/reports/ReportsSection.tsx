@@ -28,7 +28,7 @@ import { Select } from "@/components/ui/Select";
 import { exportFailureBody, openDownload } from "./exportDownload";
 import { RecentExports, type RecentExport } from "./RecentExports";
 import { DeliveryStatusLine, scheduleRefetchInterval } from "./DeliveryStatus";
-import { ReportPreview, SECTION_LABEL } from "./ReportPreview";
+import { ReportPreview, SECTION_LABEL, type SectionLoad } from "./ReportPreview";
 
 const SECTIONS: ReportSection[] = ["overview", "growth_map", "matrix", "competitors", "sources", "tasks", "aux"];
 const TABS: { key: PortalTab; label: string }[] = [
@@ -39,6 +39,8 @@ const TABS: { key: PortalTab; label: string }[] = [
   { key: "tasks", label: "Action plan" },
 ];
 const CADENCE_LABEL: Record<ScheduledReport["cadence"], string> = { weekly: "Weekly", biweekly: "Every two weeks", monthly: "Monthly", quarterly: "Quarterly" };
+/** What the preview needs to know of a read: still loading, or failed (with the retry). Settled data, empty or not, is the preview's own business. */
+const loadOf = (q: { isLoading: boolean; isError: boolean; refetch: () => unknown }): SectionLoad | undefined => (q.isLoading ? "loading" : q.isError ? { failed: () => void q.refetch() } : undefined);
 const input = "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
 
 /**
@@ -199,6 +201,7 @@ export function ReportsSection() {
           sources={sources.data}
           audit={audit.data?.[0]}
           competitors={(panel.data?.rows ?? []).filter((r) => r.tracked && !r.is_brand).map((r) => r.label)}
+          load={{ overview: loadOf(sc), matrix: loadOf(sc), growth_map: loadOf(gm), tasks: loadOf(tasks), sources: loadOf(sources), aux: loadOf(audit), competitors: loadOf(panel) }}
           tz={tz}
         />
       </div>

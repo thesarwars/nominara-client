@@ -74,6 +74,26 @@ describe("STORY-096 scenario 10: the wallet", () => {
 });
 
 describe("STORY-096 scenario 11: the consumption schedule is the shared constant, verbatim", () => {
+  it("STORY-095 AC12: the wallet's daily meter is read in the served shape: 'N of M' with a cap, 'no daily cap' with cap null (never 'of 0'), and nothing when the wallet sends none", async () => {
+    const withDaily = (daily: unknown) => {
+      const w = wallet();
+      shell.value = { ...(shell.value as object), wallet: { ...w, data: { ...(w.data as object), daily_lookups: daily } } };
+    };
+    withDaily({ used: 7, cap: 20 });
+    const first = mount();
+    expect(await screen.findByText(/Tool runs today: 7 of 20 — a separate daily limit, not lifted by buying credits/)).toBeTruthy();
+    first.unmount();
+    withDaily({ used: 4, cap: null });
+    const second = mount();
+    expect(await screen.findByText(/Tool runs today: 4, no daily cap on your plan — a separate daily limit/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/of 0\b|undefined/);
+    second.unmount();
+    withDaily(undefined);
+    mount();
+    await screen.findByText(/Scheduled scans always cost 0 credits/);
+    expect(document.body.textContent).not.toMatch(/Tool runs today/);
+  });
+
   it("scenario 11: every tool row carries its name and every part's price exactly as priceLabel renders it", async () => {
     s.getLedger.mockResolvedValue(page([], null));
     mount();

@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 const ok = <T,>(data: T) => ({ ok: true as const, status: 200, data, wallet: null });
 let projectRow: Record<string, unknown> = {};
+let summaryEngines: { engine_key: string }[] = [];
 vi.mock("@/lib/api/session", () => ({
   getMe: vi.fn(async () => ok({ active_workspace_id: "w1", timezone: "UTC", persona: null, user: { name: "Ada", email: "a@x.test" } })),
   getEntitlements: vi.fn(async () => ok({ entitlements: {} })),
@@ -26,8 +27,12 @@ vi.mock("@/lib/api/session", () => ({
   listWorkspaces: vi.fn(async () => ok([{ workspace_id: "w1", name: "Acme", plan_key: "growth", relationship: "owner", role: "owner" }])),
 }));
 vi.mock("@/lib/api/projects", () => ({ listProjects: vi.fn(async () => ok([projectRow])) }));
-vi.mock("@/lib/api/workspaces", () => ({ getWorkspaceSummary: vi.fn(async () => ok({ engines: [] })), getActionItems: vi.fn(async () => ok({ items: [], next: null })) }));
-vi.mock("@/lib/api/engines", () => ({ getEngineStatus: vi.fn(async () => ok({ generated_at: "2026-10-01T00:00:00Z", engines: [] })) }));
+vi.mock("@/lib/api/workspaces", () => ({ getWorkspaceSummary: vi.fn(async () => ok({ engines: summaryEngines })), getActionItems: vi.fn(async () => ok({ items: [], next: null })) }));
+let projectHealth: { engine_key: string; state: string; since: string | null }[] | null = null;
+vi.mock("@/lib/api/engines", () => ({
+  getEngineStatus: vi.fn(async () => ok({ generated_at: "2026-10-01T00:00:00Z", engines: [] })),
+  getProjectEngineHealth: vi.fn(async () => (projectHealth ? ok(projectHealth) : { ok: false as const, status: 503, error: { code: "degraded", message: "down", request_id: "" }, wallet: null })),
+}));
 vi.mock("@/lib/api/tracking", () => ({ estimateRun: vi.fn(), triggerDeepScan: vi.fn(), undoRun: vi.fn(), cancelRun: vi.fn(), getRun: vi.fn() }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 
@@ -115,6 +120,7 @@ describe("STORY-090 scenario 6 · the status pip", () => {
   const row = (over: Record<string, unknown>) => ({ id: "alpha", slug: "alpha", name: "Alpha", status: "active", discovery_status: "done", root_domain: "alpha.com", ...over });
   const pip = async () => (await screen.findByTitle("Run detail")) as HTMLAnchorElement;
   beforeEach(() => {
+    projectHealth = null;
     path = "/p/alpha/overview";
     localStorage.clear();
     useLiveStore.getState().reset();
@@ -141,6 +147,50 @@ describe("STORY-090 scenario 6 · the status pip", () => {
     act(() => useLiveStore.setState({ degradedEngines: { gemini: { since: "2026-10-01T00:00:00Z", observedAt: 1 } } as never }));
     await waitFor(async () => expect((await pip()).textContent).toMatch(/degraded — Gemini/));
     expect((await pip()).getAttribute("href")).toMatch(/\/p\/alpha\/overview.*#scan-schedule$/);
+  });
+  // Per-project health from the contract we have (STORY-090 AC7): the engine status read is global, so a degraded engine this project does not run must not
+  // colour this project's pip. The project's own failures (a per-project health read) are pending: lib/api/availability pendingContract.projectEngineHealth.
+  it("AC7: an engine that is degraded but not in this project's engine set does not make the pip say degraded, and one that is in the set does", async () => {
+    summaryEngines = [{ engine_key: "gemini" }, { engine_key: "chatgpt" }];
+    projectRow = row({});
+    render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
+    await pip();
+    act(() => useLiveStore.setState({ degradedEngines: { claude: { since: "2026-10-01T00:00:00Z", observedAt: 1 } } as never }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await pip()).textContent).toBe("tracking");
+    act(() => useLiveStore.setState({ degradedEngines: { claude: { since: "2026-10-01T00:00:00Z", observedAt: 1 }, chatgpt: { since: "2026-10-01T00:00:00Z", observedAt: 2 } } as never }));
+    await waitFor(async () => expect((await pip()).textContent).toMatch(/degraded — ChatGPT/));
+    expect((await pip()).textContent).not.toMatch(/Claude/);
+    summaryEngines = [];
+  });
+  // STORY-090 AC7/AC8 on the served read (GET /v1/projects/{id}/engine-health): the project's OWN health, with the state and since, replaces the narrowed global read.
+  it("AC7: the pip reads the project's engine health: unavailable and degraded engines are named by their own word, healthy ones are not", async () => {
+    projectHealth = [{ engine_key: "gemini", state: "healthy", since: null }, { engine_key: "chatgpt", state: "unavailable", since: "2026-10-01T00:00:00Z" }, { engine_key: "claude", state: "degraded", since: "2026-10-01T00:00:00Z" }];
+    projectRow = row({});
+    render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
+    await waitFor(async () => expect((await pip()).textContent).toBe("unavailable — ChatGPT"));
+    expect((await pip()).getAttribute("title")).toBe("Run detail");
+  });
+  it("AC7: only degraded engines -> 'degraded — X'; all healthy -> tracking, even if the global status read names an engine", async () => {
+    projectHealth = [{ engine_key: "gemini", state: "degraded", since: "2026-10-01T00:00:00Z" }];
+    projectRow = row({});
+    const { unmount } = render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
+    await waitFor(async () => expect((await pip()).textContent).toBe("degraded — Gemini"));
+    unmount();
+    projectHealth = [{ engine_key: "gemini", state: "healthy", since: null }];
+    render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
+    await pip();
+    act(() => useLiveStore.setState({ degradedEngines: { claude: { since: "2026-10-01T00:00:00Z", observedAt: 1 } } as never }));
+    await new Promise((r) => setTimeout(r, 80));
+    expect((await pip()).textContent).toBe("tracking");
+  });
+  it("AC7 (control): while the project's engine set is not known, a degraded engine is still shown, never hidden", async () => {
+    summaryEngines = [];
+    projectRow = row({});
+    render(wrap(<ProjectChrome><p>c</p></ProjectChrome>));
+    await pip();
+    act(() => useLiveStore.setState({ degradedEngines: { claude: { since: "2026-10-01T00:00:00Z", observedAt: 1 } } as never }));
+    await waitFor(async () => expect((await pip()).textContent).toMatch(/degraded — Claude/));
   });
 });
 
@@ -195,6 +245,13 @@ describe("STORY-090 scenarios 15, 16 and 17 · schedule header and the deep-scan
     expect(screen.getByText(/Short by 40 credits/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Top up/ })).toHaveAttribute("href", "/settings/billing");
     expect(screen.getByText(METRIC_COPY.scheduled_tracking_continues)).toBeInTheDocument();
+  });
+  // STORY-090 AC19 (owner decision 106c): the credit-based "N more this cycle" stays; no quota line exists to be half-shown.
+  it("AC19 (106c): the balance line is the credit-based 'N more this cycle', and no quota wording appears anywhere in the panel", () => {
+    panel();
+    const t = document.getElementById("scan-schedule")!.textContent!;
+    expect(t).toMatch(/500 available · 5 more this cycle/);
+    expect(t).not.toMatch(/deep scans left|No limit on deep scans|resets /);
   });
   it("the copy compares the deep scan with a scheduled run", () => {
     panel();

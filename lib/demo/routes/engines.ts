@@ -1,7 +1,8 @@
 /** DEMO ONLY. STORY-031 AC11 — GET /v1/engines/status: every engine active with a closed breaker (the demo has no vendor outages). */
 import type { EngineStatus, ProjectEngines, ProjectEnginesRead } from "@/lib/api/contract";
 import { ENGINE_KEYS, ENGINE_LABEL, type EngineKey } from "@/lib/engines";
-import { json, problem, projectOf, type Route } from "../http";
+import { json, jsonPage, problem, projectOf, workspaceOf, type Route } from "../http";
+import { PLAN_ENGINES } from "../plans";
 
 /** Per-project overrides, in memory (the real route keeps overrides only; an engine with none shows the defaults: enabled, weight 1, one sample). */
 const overrides = new Map<string, Map<string, { enabled: boolean; weight: number; sample_count: number }>>();
@@ -29,6 +30,19 @@ export const engineRoutes: Route[] = [
         generated_at: new Date().toISOString(),
       };
       return json(body, 200, { "cache-control": "private, max-age=30" });
+    },
+  ],
+  [
+    "GET",
+    /^\/v1\/projects\/([^/]+)\/engine-health$/,
+    (ctx, m) => {
+      const p = projectOf(ctx, m[1]!);
+      if (!p) return problem(404, "not_found", "Project not found.");
+      const mine = overrides.get(p.id);
+      // The demo has no vendor outages (see /v1/engines/status): every engine the project has enabled is healthy.
+      // A cursor-envelope list sorted by key, as the API pages it.
+      const keys = PLAN_ENGINES[workspaceOf(ctx)!.plan].filter((k) => mine?.get(k)?.enabled !== false).sort();
+      return jsonPage(keys.map((engine_key) => ({ engine_key, state: "healthy" as const, since: null })), ctx.url);
     },
   ],
   [

@@ -65,7 +65,9 @@ type GrowthMapQuery = NonNullable<paths["/v1/projects/{id}/growth-map"]["get"]["
  * query parameter, generated from the API's zod enum). The granularity is never sent — the server auto-selects it
  * (24h → hour, ≤90d → day, >90d → week) and a mismatched one is a 400.
  */
-export type GrowthMapTimeframe = NonNullable<GrowthMapQuery["timeframe"]>;
+export type GrowthMapTimeframe = Exclude<NonNullable<GrowthMapQuery["timeframe"]>, "custom">;
+/** STORY-090: the contract also publishes `custom` (with `from` and `to`); it is a range the filter bar owns, not one of the Growth Map's own preset buttons. */
+export type GrowthMapQueryTimeframe = GrowthMapTimeframe | "custom";
 /** Every published timeframe exactly once, in the switch's order: a timeframe added or dropped upstream fails `satisfies`. */
 const TIMEFRAME_ORDER = { "24h": 0, "7d": 1, "30d": 2, "90d": 3, "180d": 4, "365d": 5 } as const satisfies Record<GrowthMapTimeframe, number>;
 export const GROWTH_MAP_TIMEFRAMES: readonly GrowthMapTimeframe[] = (Object.keys(TIMEFRAME_ORDER) as GrowthMapTimeframe[]).sort(
@@ -82,6 +84,8 @@ export type ApiToolRunDetail = DataOf<paths["/v1/tools/runs/{id}"]["get"]>;
 /** GET /v1/tools (STORY-078 AC23): the catalog for the caller's plan; a tool the plan lacks is a descriptor with `enabled: false`, never a missing entry. */
 export type ToolCatalog = DataOf<paths["/v1/tools"]["get"]>;
 export type ToolCatalogEntry = ToolCatalog["tools"][number];
+/** STORY-095 AC12: the shared daily lookup meter, `{ used, cap }` (`cap` null = the plan sets none, not 0), served with the catalog and the wallet and usage reads. */
+export type DailyLookups = NonNullable<ToolCatalog["daily_lookups"]>;
 export type VisibilityScanEstimate = DataOf<paths["/v1/tools/visibility-scan/estimate"]["get"]>;
 /** STORY-080 — Prompt Research: Discover (free, stores nothing), Keep (charged per prompt kept), Run (accepted, answered by the worker). */
 export type PromptResearchDiscover = DataOf<paths["/v1/tools/prompt-research/discover"]["post"]>;
@@ -165,6 +169,8 @@ export type GscHealth = GscConnection["health_status"];
 export type GscOauthStart = DataOf<paths["/v1/integrations/gsc/oauth/start"]["post"]>;
 export type GscSync = DataOf<paths["/v1/integrations/gsc/{id}/sync"]["post"]>;
 export type GscCorrelation = DataOf<paths["/v1/projects/{id}/gsc/correlation"]["get"]>;
+/** STORY-115 AC11 (classic half): the project's Search Console queries offered as prompt candidates, labelled as real Google queries. */
+export type GscPromptCandidates = DataOf<paths["/v1/projects/{id}/gsc/prompt-candidates"]["get"]>;
 /** STORY-192: the alignment session. Open answers 202 `pending`; the read and the draft edit return one payload; the patch is the AUX patch wire shape. */
 /** STORY-192: the pages, topics and earlier sessions a project can open an alignment on. */
 export type GeoAlignmentTargets = DataOf<paths["/v1/geo/alignment/targets"]["get"]>;
@@ -354,3 +360,5 @@ export type RenderingAttribute = RenderingQuality["blended"]["attributes"][numbe
 /** STORY-031 AC7/AC11 — GET /v1/engines/status: per-engine catalog status + live breaker state (global data, any member). */
 export type EngineStatus = DataOf<paths["/v1/engines/status"]["get"]>;
 export type EngineStatusEntry = EngineStatus["engines"][number];
+/** STORY-090 AC7/AC8: the project's own engine health, `{engine_key, state: healthy|degraded|unavailable, since}[]`. */
+export type ProjectEngineHealth = DataOf<paths["/v1/projects/{id}/engine-health"]["get"]>;

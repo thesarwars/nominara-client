@@ -138,7 +138,13 @@ export function projectOf(ctx: Ctx, id: string): DemoProject | null {
 }
 
 export function filters(url: URL) {
-  return { timeframe: url.searchParams.get("timeframe") ?? "30d", engines: parseList(url.searchParams.get("engines")), topics: parseList(url.searchParams.get("topics")) };
+  return {
+    timeframe: url.searchParams.get("timeframe") ?? "30d",
+    engines: parseList(url.searchParams.get("engines")),
+    topics: parseList(url.searchParams.get("topics")),
+    ...(url.searchParams.get("from") ? { from: url.searchParams.get("from")! } : {}),
+    ...(url.searchParams.get("to") ? { to: url.searchParams.get("to")! } : {}),
+  };
 }
 
 

@@ -505,3 +505,59 @@ export const RAW_EXPIRED_COPY = {
   unavailable: "Not available: the answer text expired under your plan’s retention.",
   characters: "answer text expired",
 } as const;
+
+/**
+ * STORY-095 AC23: the full audit fetches each page raw and rendered. The difference between the two counts is shown as a labelled figure, so a reader sees
+ * how much only rendering reached instead of one verdict. It compares fetch counts, which is all the stored result carries: it names no page and says nothing about content.
+ */
+export const AUX_RAW_VS_RENDERED_COPY = {
+  label: "Raw versus rendered fetch",
+  raw: "Raw fetch",
+  rendered: "Rendered fetch",
+  difference: "Difference",
+  same: "Rendering reached the same pages as the raw fetch.",
+  more: (n: number) => `Rendering reached ${n} more ${n === 1 ? "page" : "pages"} than the raw fetch.`,
+  fewer: (n: number) => `Rendering reached ${n} fewer ${n === 1 ? "page" : "pages"} than the raw fetch.`,
+} as const;
+
+/**
+ * The report preview's states for a SELECTED section (NFR-UI-05). "No data" is absence, never a zero: the empty state shows no figure of its own, and it names the one
+ * thing the operator can do about it (the section is a checkbox). A failed read is a different statement from "no data", so it has its own line and a retry.
+ */
+export const REPORT_PREVIEW_COPY = {
+  unselect: "Untick it to leave it out of the export.",
+  empty: {
+    overview: "No data: nothing has been measured for this window yet.",
+    growth_map: "No data: there is no trend for this window yet.",
+    matrix: "No data: no prompt has been answered in this window yet.",
+    sources: "No data: no domain was cited in this window.",
+    tasks: "No data: there are no open tasks to list.",
+    aux: "No data: this project has no AUX audit yet.",
+    competitors: "No data: there are no tracked competitors.",
+  },
+  failed: (label: string) => `${label} could not be loaded. Nothing is shown for it rather than an empty figure.`,
+  noPreview: (label: string) => `${label} is not previewed here.`,
+} as const;
+
+/**
+ * STORY-091 AC13: Search Console queries offered as prompt candidates. The figures are Google's own impressions and clicks for a classic search query: they say nothing
+ * about how often an answer engine was asked, and no estimated AI prompt volume is shown anywhere (nobody can measure it).
+ */
+export const GSC_CANDIDATES_COPY = {
+  heading: "Real Google queries",
+  intro: "Queries people typed into Google, from your Search Console. They are candidates for prompts, labelled “real Google query”, never estimated AI prompt volume.",
+  measure: "Impressions and clicks are Google Search figures: they are not how often an AI assistant was asked.",
+  addedPrompt: "Added as a manual prompt.",
+  alreadyPrompt: "Already a prompt.",
+  noSlot: "No free prompt slot: archive a prompt, add a project or upgrade first.",
+  noPermission: "You do not have permission to add prompts.",
+  empty: "No queries to offer yet. Search Console reports with a lag, and a new connection needs its first sync.",
+  notConnected: "Search Console is not connected for this project.",
+  access: { unauthorized: "Search Console access was refused. Reconnect to see new queries.", revoked: "Search Console access was revoked. Reconnect to see new queries." },
+} as const;
+
+/** STORY-091 AC5: where the brand sits in an answer (the contract's `position_class`), in plain words. One source for the matrix cell, its filter and the drawer. */
+export const POSITION_CLASS_WORD = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" } as const;
+export const POSITION_CLASSES = ["recommendation", "ranked", "neutral_list", "also_consider", "caveat"] as const;
+/** The parse flag that tells an engine's refusal from any other absence (STORY-091): a measured absence, said in its own words. */
+export const REFUSED_FLAG = "engine_refused_to_answer";

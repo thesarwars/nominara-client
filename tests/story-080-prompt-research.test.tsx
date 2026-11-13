@@ -181,6 +181,29 @@ describe("STORY-080 client: Keep", () => {
   });
 });
 
+describe("STORY-095 AC21 (scenario 19): kept prompts leave the screen as text", () => {
+  it("STORY-095 scenario 19 (FR-TL-01h): the export is a prompts.txt of exactly the kept prompts, one per line, and exporting charges and keeps nothing", async () => {
+    t.keepPrompts.mockResolvedValue(ok({ tool_run_id: "22222222-2222-4222-8222-222222222222", kept_count: 2, credits_per_prompt: 1, credits_charged: 2, prompts: ["Prompt 0?", "Prompt 2?"], convert_endpoint: "/v1/tools/runs/22222222-2222-4222-8222-222222222222/convert", not_tracked: true, did_not_check: DNC }));
+    await discover();
+    expect(screen.queryByRole("button", { name: /Export kept prompts/ })).toBeNull();
+    pick(0);
+    pick(2);
+    await waitFor(() => expect(keepBtn()).toBeEnabled());
+    fireEvent.click(keepBtn());
+    await waitFor(() => expect(t.keepPrompts).toHaveBeenCalledTimes(1));
+    const clicked: { href: string; download: string }[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push({ href: this.href, download: this.download });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Export kept prompts/ }));
+    click.mockRestore();
+    expect(clicked).toHaveLength(1);
+    expect(clicked[0]!.download).toBe("prompts.txt");
+    expect(decodeURIComponent(clicked[0]!.href.replace(/^data:text\/plain;charset=utf-8,/, ""))).toBe("Prompt 0?\nPrompt 2?");
+    expect(t.keepPrompts).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("STORY-080 client: Run — estimate, cap, progress", () => {
   it("STORY-080 scenario 7 (FR-TL-01c): every selection change recomputes the estimate; the control is disabled while it does, then restates the total", async () => {
     await discover();

@@ -1,4 +1,5 @@
 import type { MatrixCell as Cell } from "@/lib/api/contract";
+import { POSITION_CLASS_WORD, REFUSED_FLAG } from "@/lib/copy/metrics";
 import { DASH, fmtDateTime } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
@@ -38,19 +39,24 @@ export function MatrixCell({ cell, timeZone, onOpen, engineDisabled = false }: {
   // Absence is not zero: a null figure is "not measured" and is drawn as a dash, never as 0 or "not mentioned".
   const sov = cell.sov === null ? null : `${Math.round(cell.sov * 100)}%`;
   const age_ = cached && cell.cache_age_ms !== null ? `, cached ${age(cell.cache_age_ms)}` : cached ? ", cached" : "";
+  // STORY-091 AC5: the parse's own flags tell a refusal from any other absence, and `position_class` says where the brand sits (null: nothing places it, so nothing is said).
+  const refused = cell.brand_present === false && !!cell.flags?.includes(REFUSED_FLAG);
+  const placed = cell.brand_present && cell.position_class ? `, placed as a ${POSITION_CLASS_WORD[cell.position_class]}` : "";
   const label =
     cell.brand_present === null
       ? `Not measured${age_}. Open the answer.${demo}`
       : cell.brand_present
-        ? `Rank ${cell.brand_rank_position ?? "not stated"}, share of voice ${sov ?? "not measured"}, ${cell.sentiment_label ?? "sentiment not measured"}${age_}. Open the answer.${demo}`
-        : `Not mentioned${age_}. Open the answer.${demo}`;
+        ? `Rank ${cell.brand_rank_position ?? "not stated"}, share of voice ${sov ?? "not measured"}, ${cell.sentiment_label ?? "sentiment not measured"}${placed}${age_}. Open the answer.${demo}`
+        : refused
+          ? `Engine refused to answer${age_}. Open the answer.${demo}`
+          : `Not mentioned${age_}. Open the answer.${demo}`;
   const s = cell.sentiment_label && cell.sentiment_label !== "absent" ? SENT[cell.sentiment_label] : null;
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={label}
-      title={cell.captured_at ? `Captured ${fmtDateTime(cell.captured_at, timeZone)}` : undefined}
+      title={[cell.captured_at ? `Captured ${fmtDateTime(cell.captured_at, timeZone)}` : null, placed ? `Placed as a ${POSITION_CLASS_WORD[cell.position_class!]}` : null].filter(Boolean).join(" · ") || undefined}
       className="tnum inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs/inherit hover:bg-surface-2"
     >
       {cell.brand_present ? (
@@ -59,6 +65,8 @@ export function MatrixCell({ cell, timeZone, onOpen, engineDisabled = false }: {
           <span className="text-fg-2">{sov ?? DASH}</span>
           {s && <Icon name={s.glyph} size={8} className={s.cls} />}
         </>
+      ) : refused ? (
+        <span className="text-2xs text-muted">refused</span>
       ) : (
         <span className="w-6 text-center text-subtle">—</span>
       )}

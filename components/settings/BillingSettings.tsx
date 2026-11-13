@@ -3,7 +3,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LedgerEntry, Wallet } from "@/lib/api/contract";
-import type { DailyLookups } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { listMembers } from "@/lib/api/workspaces";
 import { DailyCaps } from "./DailyCaps";
@@ -101,7 +100,7 @@ export function BillingSettings() {
   const canTopup = useCan("billing:write");
   const w = wallet.data;
   const topup = w?.auto_topup;
-  const daily = (w as { daily_lookups?: DailyLookups | null } | undefined)?.daily_lookups ?? null;
+  const daily = w?.daily_lookups ?? null;
   const deep = entNumber(ents.data, "deep_scan.credits");
   const keepRate = entNumber(ents.data, "prompts.credits_per_generated");
   const freePrompts = entNumber(ents.data, "prompts.free_at_creation");
@@ -177,7 +176,7 @@ export function BillingSettings() {
         <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs/inherit text-fg-2">
           {daily && (
             <span>
-              Tool runs today: {daily.used} of {daily.limit} — a separate daily limit, not lifted by buying credits
+              Tool runs today: {daily.cap === null ? `${daily.used}, no daily cap on your plan` : `${daily.used} of ${daily.cap}`} — a separate daily limit, not lifted by buying credits
             </span>
           )}
           {usage.data && <span>PDF exports this cycle: {usage.data.pdf_exports.used}{usage.data.pdf_exports.cap !== null ? ` of ${usage.data.pdf_exports.cap}` : " (unlimited)"}</span>}

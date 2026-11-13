@@ -41,6 +41,37 @@ describe("STORY-087 scenario 3 / Tokens AC3: the palette is at the documented co
   });
 });
 
+describe("STORY-087 scenario 3 / Baseline AC2: every text token the app uses reads at 4.5:1 where it is used", () => {
+  const surfaces = ["--n-surface", "--n-canvas"];
+  const cases: [string, string][] = [];
+  for (const fg of ["--n-primary-ink", "--n-accent", "--n-ok", "--n-warn", "--n-critical", "--n-info", "--n-positive", "--n-negative", "--n-neutral"]) for (const bg of surfaces) cases.push([fg, bg]);
+  for (const fg of ["--n-primary-ink", "--n-accent"]) cases.push([fg, fg === "--n-primary-ink" ? "--n-primary-soft" : "--n-accent-soft"]);
+  it.each(cases)("NFR-UI-01: %s text on %s is at least 4.5:1", (fg, bg) => {
+    expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it("NFR-UI-01: the primary fill is at least 3:1 against the surface it sits on (a UI component, not text)", () => {
+    expect(ratio("--n-primary", "--n-surface")).toBeGreaterThanOrEqual(3);
+    expect(ratio("--n-primary", "--n-canvas")).toBeGreaterThanOrEqual(3);
+  });
+});
+
+/**
+ * Found by the batch 15 recount, and NOT fixed here: they are global tokens (changing one re-colours every screen and moves every pixel baseline), so they
+ * need owner sign-off and a full e2e. `it.fails` records each as a known defect that passes the suite today and turns RED the day the token is fixed, so the
+ * marker cannot outlive the defect. They assert the real thresholds; none was relaxed.
+ */
+describe("STORY-087 Baseline AC2: KNOWN DEFECTS in the global tokens (owner sign-off needed)", () => {
+  it.fails("KNOWN DEFECT: muted text on the surface-2 tint is 4.34:1, under 4.5:1 (14 components put text-muted on bg-surface-2)", () => {
+    expect(ratio("--n-muted", "--n-surface-2")).toBeGreaterThanOrEqual(4.5);
+  });
+  it.fails("KNOWN DEFECT: text-subtle is 2.56:1 on the surface; it is used for live text (matrix 'waiting' cell, notification times, input placeholders), not only disabled controls", () => {
+    expect(ratio("--n-subtle", "--n-surface")).toBeGreaterThanOrEqual(4.5);
+  });
+  it.fails("KNOWN DEFECT: the field border (--n-line, used by inputCls) is under 3:1 against the surface, so an input's boundary fails WCAG 1.4.11", () => {
+    expect(ratio("--n-line", "--n-surface")).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("STORY-087 scenario 15 / Charts AC3: the categorical ramp", () => {
   const slots = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `--n-ramp-${i}`);
   const pairs = slots.flatMap((a, i) => slots.slice(i + 1).map((b) => [a, b] as const));

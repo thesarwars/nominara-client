@@ -191,7 +191,7 @@ const EXPECTED: Record<RealtimeEventName, readonly (readonly unknown[])[]> = {
   "credits.threshold": [qk.wallet(W)],
   "credits.depleted": [qk.wallet(W)],
   "report.ready": [],
-  "engine.degraded": [qk.engineStatus(W)], // STORY-031: the per-engine status read (first paint) is re-read on the push
+  "engine.degraded": [qk.engineStatus(W), qk.engineHealth(W)], // STORY-090: and the per-project engine health reads (the engine-health prefix only) // STORY-031: the per-engine status read (first paint) is re-read on the push
   "server.draining": [],
   resync: [qk.ws(W), qk.project(W, P)], // scope "socket": workspace-level (predicate-narrowed) + each joined project room
   error: [],
