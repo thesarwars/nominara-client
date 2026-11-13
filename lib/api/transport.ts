@@ -15,7 +15,7 @@ import { DATA_SOURCE } from "@/lib/env";
 import { NOT_AVAILABLE_REASON } from "./availability";
 import { isSafeRawUrl } from "./safe-url";
 import { DEMO_SOURCE_HEADER, isDemoServed } from "./demo-served";
-import { FORWARDED_FOR_HEADER, relayableChain, relayForwardedFor } from "./forwarded-for";
+import { FORWARDED_FOR_HEADER, relayableChain, relayableUserAgent, relayForwardedFor, USER_AGENT_HEADER } from "./forwarded-for";
 import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
 
 export { DATA_SOURCE };
@@ -46,11 +46,22 @@ export async function arrivedForwardedFor(): Promise<string | null> {
   }
 }
 
+/** The browser's User-Agent that arrived with the current request (STORY-096 AC4), or null. */
+export async function arrivedUserAgent(): Promise<string | null> {
+  try {
+    return relayableUserAgent((await requestHeaders()).get(USER_AGENT_HEADER));
+  } catch {
+    return null;
+  }
+}
+
 export async function forwardedHeaders(): Promise<Record<string, string>> {
   const jar = await cookies();
   const headers: Record<string, string> = {};
   const chain = await arrivedForwardedFor();
   if (chain) headers[FORWARDED_FOR_HEADER] = chain;
+  const agent = await arrivedUserAgent();
+  if (agent) headers[USER_AGENT_HEADER] = agent;
   const cookie = jar
     .getAll()
     .map((c) => `${c.name}=${c.value}`)
@@ -84,7 +95,7 @@ export async function upstreamWithRefresh(req: Request): Promise<Response> {
   const jar = await cookies();
   const refresh = jar.get(REFRESH_COOKIE)?.value;
   if (!refresh) return res;
-  const result = await refreshSession(refresh, relayForwardedFor(upstream, await arrivedForwardedFor()), upstreamUrl("/v1/auth/refresh"));
+  const result = await refreshSession(refresh, relayForwardedFor(upstream, await arrivedForwardedFor(), await arrivedUserAgent()), upstreamUrl("/v1/auth/refresh"));
   if (!result.ok) return res;
   for (const c of result.cookies) {
     try {

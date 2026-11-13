@@ -7,7 +7,7 @@
  */
 import { cookies } from "next/headers";
 import { REFRESH_COOKIE, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
-import { FORWARDED_FOR_HEADER, relayForwardedFor, relayableChain } from "@/lib/api/forwarded-for";
+import { FORWARDED_FOR_HEADER, relayForwardedFor, relayableChain, relayableUserAgent, USER_AGENT_HEADER } from "@/lib/api/forwarded-for";
 import { forwardedHeaders, upstream, upstreamUrl } from "@/lib/api/transport";
 import { EXPORT_NOT_SAVED } from "@/components/reports/exportDownload";
 
@@ -23,7 +23,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   const url = upstreamUrl(`/v1/exports/${encodeURIComponent(id)}/download`);
   const headers = new Headers(await forwardedHeaders());
-  const relayed = relayForwardedFor(upstream, relayableChain(headers.get(FORWARDED_FOR_HEADER)));
+  const relayed = relayForwardedFor(upstream, relayableChain(headers.get(FORWARDED_FOR_HEADER)), relayableUserAgent(headers.get(USER_AGENT_HEADER)));
   const send = (h: Headers) => relayed(new Request(url, { method: "GET", headers: h, redirect: "manual" }));
 
   let res = await send(headers);
