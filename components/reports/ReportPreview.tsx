@@ -6,9 +6,9 @@ import type { AuxAudit } from "@/lib/api/contract";
 import type { Task } from "@/lib/api/pending";
 import type { AgencyTheme, MethodologyFooter, ReportSection, SourceIndex } from "@/lib/api/contract";
 import { MethodologyFooterView } from "./MethodologyFooterView";
-import { BLEND_WITHHELD_COPY } from "@/lib/copy/metrics";
+import { BLEND_WITHHELD_COPY, REPORT_LOW_CONFIDENCE_COPY } from "@/lib/copy/metrics";
 import { DASH, fmtPct, fmtScore } from "@/lib/format";
-import { BlendedInline, blendOfScorecards } from "@/components/metrics";
+import { BlendedInline, blendOfScorecards, ConfidenceTag } from "@/components/metrics";
 import { Skeleton } from "@/components/ui/States";
 import { portalLogoSrc } from "@/lib/theme/assets";
 
@@ -21,6 +21,16 @@ function H({ children }: { children: string }) {
     <h3 className="mb-1.5 text-2xs font-semibold tracking-wide uppercase" style={{ color: "var(--rp-primary)" }}>
       {children}
     </h3>
+  );
+}
+
+/** The confidence behind a figure, always stated; below 30 answers it also says the figure carries no trend and that the export says so too. */
+function LowConfidence({ confidence, n }: { confidence: "low" | "medium" | "high"; n: number }) {
+  return (
+    <p className="mt-0.5 text-2xs" data-confidence={confidence}>
+      <ConfidenceTag confidence={confidence} n={n} />
+      {confidence === "low" && <span className="ml-2 opacity-80">{REPORT_LOW_CONFIDENCE_COPY}</span>}
+    </p>
   );
 }
 
@@ -86,6 +96,7 @@ export function ReportPreview({
                 })()}{" "}
                 <span className="opacity-70">blended Visibility Score</span>
               </p>
+              <LowConfidence confidence={sc.blended.confidence} n={sc.blended.measured_cells} />
             </section>
           ) : (
             <Skeleton className="h-12 w-full" />
@@ -107,6 +118,7 @@ export function ReportPreview({
             <p className="opacity-80">
               {sc.blended.metrics.cells_total} answers across {sc.engines.length} engines · presence {fmtPct(sc.blended.metrics.presence_rate)} · full table in the export
             </p>
+            <LowConfidence confidence={sc.blended.confidence} n={sc.blended.measured_cells} />
           </section>
         )}
 

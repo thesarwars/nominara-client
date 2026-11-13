@@ -99,6 +99,12 @@ export const BLEND_WITHHELD_COPY = {
 } as const;
 export type BlendWithheldReason = keyof typeof BLEND_WITHHELD_COPY;
 
+/**
+ * STORY-100: what the report preview says about a figure measured on too few answers. The export carries the same treatment
+ * (the API stamps it into the artifact), so the preview must not look more certain than the file will.
+ */
+export const REPORT_LOW_CONFIDENCE_COPY = "Measured on fewer than 30 answers: shown without a trend, and the export carries the same note.";
+
 export const RUN_COPY = {
   not_capturable:
     "Nothing capturable is in scope: this project has no active prompt on an engine that can capture right now. Nothing was reserved or charged.",
