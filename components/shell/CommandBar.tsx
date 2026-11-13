@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { unwrap } from "@/lib/api/errors";
 import { executeCommand } from "@/lib/api/command";
 import { parseCommand } from "@/lib/api/tools";
@@ -134,6 +134,12 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
   const [stored] = useState<CommandAction[]>(() => readRecent(storeKey));
   const confirmBtn = useRef<HTMLButtonElement>(null);
   const confirmPanel = useRef<HTMLDivElement>(null);
+  const shortfallPanel = useRef<HTMLDivElement>(null);
+  // The purchase step is a re-presentation: it takes focus the way the confirm step does, so the reason nothing ran is where the operator is looking.
+  const hasShortfall = !!confirm?.shortfall;
+  useEffect(() => {
+    if (hasShortfall) shortfallPanel.current?.focus();
+  }, [hasShortfall]);
 
   const deepScanPrice = entNumber(ents.data, "deep_scan.credits");
   const atLimit = projectsMax !== null && (projects.data?.length ?? 0) >= projectsMax;
@@ -233,11 +239,11 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
     // An empty wallet is a purchase step, never a dead end. Rendered only from figures the server sent: an absent `available` is not zero.
     if (r.error.code === "insufficient_credits") {
       const d = r.error.details ?? {};
-      const required = Number(d.required);
-      const available = Number(d.available);
-      if (d.required != null && d.available != null && Number.isFinite(required) && Number.isFinite(available) && Array.isArray(d.packs)) {
-        return reopen({ ...c, shortfall: { required, available, packs: d.packs as Shortfall["packs"] } });
-      }
+      const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+      const required = num(d.required);
+      const available = num(d.available);
+      const packs = Array.isArray(d.packs) ? d.packs.filter((p): p is Shortfall["packs"][number] => !!p && typeof p === "object" && typeof p.key === "string" && num(p.credits) !== null && typeof p.price_usd === "string") : [];
+      if (required !== null && available !== null && required > available && packs.length > 0) return reopen({ ...c, shortfall: { required, available, packs } });
     }
     push({ title: "Nothing was run", body: r.error.message, tone: "critical" });
   };
@@ -290,8 +296,10 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
           <Dialog.Title className="sr-only">Command bar</Dialog.Title>
           <Dialog.Description className="sr-only">Ask or command. Arrow keys to move, Enter to choose, Option+Enter to open in a new tab.</Dialog.Description>
           {confirm?.shortfall ? (
-            <div ref={confirmPanel} tabIndex={-1} className="space-y-3 p-4 text-ui outline-none">
-              <p className="font-semibold text-fg">Not run: {confirm.action.label}</p>
+            <div ref={shortfallPanel} data-testid="shortfall-panel" tabIndex={-1} className="space-y-3 p-4 text-ui outline-none">
+              <p role="alert" className="font-semibold text-fg">
+                Not run: {confirm.action.label}. Your wallet cannot cover it.
+              </p>
               <ShortfallPanel shortfall={confirm.shortfall} onClose={() => onOpenChange(false)} />
             </div>
           ) : confirm?.action.mutating ? (

@@ -456,10 +456,42 @@ describe("STORY-089 scenario 22 · Modal AC: a wallet that cannot cover the pric
     expect(notPrevented).toBe(true);
   });
 
-  it("a 402 without the figures does not invent them: it says nothing was run", async () => {
-    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500 }));
+  const pack = { key: "starter_vault", credits: 1000, price_usd: "15" };
+  const malformed: [string, Record<string, unknown>][] = [
+    ["required missing", { available: 120, packs: [pack] }],
+    ["available missing", { required: 500, packs: [pack] }],
+    ["required empty string", { required: "", available: 120, packs: [pack] }],
+    ["available empty string", { required: 500, available: "", packs: [pack] }],
+    ["required not above available", { required: 120, available: 120, packs: [pack] }],
+    ["available above required", { required: 100, available: 120, packs: [pack] }],
+    ["no packs", { required: 500, available: 120, packs: [] }],
+    ["packs not an array", { required: 500, available: 120, packs: "x" }],
+    ["pack key not a string", { required: 500, available: 120, packs: [{ ...pack, key: 7 }] }],
+    ["pack credits not finite", { required: 500, available: 120, packs: [{ ...pack, credits: "1000" }] }],
+    ["pack credits NaN", { required: 500, available: 120, packs: [{ ...pack, credits: Number.NaN }] }],
+    ["pack price not a string", { required: 500, available: 120, packs: [{ ...pack, price_usd: 15 }] }],
+  ];
+  for (const [name, details] of malformed) {
+    it(`a 402 with ${name} does not invent a purchase step: it says nothing was run`, async () => {
+      vi.mocked(command.executeCommand).mockResolvedValueOnce(short(details));
+      await reach();
+      await waitFor(() => expect(useToasts.getState().toasts[0]).toMatchObject({ title: "Nothing was run" }));
+      expect(screen.queryByText(/short by/i)).toBeNull();
+    });
+  }
+
+  it("a malformed pack is dropped and a valid one kept", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500, available: 120, packs: [{ ...pack, key: 7 }, pack] }));
     await reach();
-    await waitFor(() => expect(useToasts.getState().toasts[0]).toMatchObject({ title: "Nothing was run" }));
-    expect(screen.queryByText(/short by/i)).toBeNull();
+    expect(await screen.findAllByRole("link", { name: /buy/i })).toHaveLength(1);
+  });
+
+  it("the purchase step takes focus and is announced: the operator never has to hunt for why nothing ran", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500, available: 120, packs: [pack] }));
+    await reach();
+    await screen.findByText(/short by/i);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/Run deep scan now/);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("shortfall-panel")));
   });
 });
