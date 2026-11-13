@@ -79,6 +79,9 @@ export const GROWTH_MAP_TIMEFRAMES: readonly GrowthMapTimeframe[] = (Object.keys
 type ListItem<T> = T extends readonly (infer E)[] ? E : T;
 export type ApiToolRun = ListItem<DataOf<paths["/v1/tools/runs"]["get"]>>;
 export type ApiToolRunDetail = DataOf<paths["/v1/tools/runs/{id}"]["get"]>;
+/** GET /v1/tools (STORY-078 AC23): the catalog for the caller's plan; a tool the plan lacks is a descriptor with `enabled: false`, never a missing entry. */
+export type ToolCatalog = DataOf<paths["/v1/tools"]["get"]>;
+export type ToolCatalogEntry = ToolCatalog["tools"][number];
 export type VisibilityScanEstimate = DataOf<paths["/v1/tools/visibility-scan/estimate"]["get"]>;
 /** STORY-080 — Prompt Research: Discover (free, stores nothing), Keep (charged per prompt kept), Run (accepted, answered by the worker). */
 export type PromptResearchDiscover = DataOf<paths["/v1/tools/prompt-research/discover"]["post"]>;

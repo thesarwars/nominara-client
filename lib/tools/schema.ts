@@ -270,8 +270,50 @@ export function check(paste: string): SchemaFinding[] {
       broken.push(finding("AUX-R-008", "critical", `Not valid JSON at line ${where.line}, column ${where.column}: ${(e as Error).message}`, null, where));
     }
   }
-  if (parsed.length === 0) return broken;
+  // The engine reads a paste that holds no parseable block as a page with no entity, so it raises AUX-R-010 beside AUX-R-008 (the drift corpus).
+  if (parsed.length === 0) return [...broken, noPrimary([])];
   return [...broken, ...rules(parsed.flatMap((p) => (Array.isArray(p) ? p : [p])))];
+}
+
+const noPrimary = (_types: string[]) => finding("AUX-R-010", "high", `None of ${PRIMARY.join(", ")}.`);
+
+/** The engine's AUX-R-016 (src/lib/aux/rules/structured-data.ts), one finding at most: a @context that is not schema.org, a @type that is not shaped like a class name, or a deprecated property. It holds no class list, so an unfamiliar but well-formed type is not a finding. */
+const SCHEMA_HOSTS = ["schema.org"];
+const DEPRECATED_PROPERTIES = ["subEvents"];
+const CLASS_NAME = /^[A-Z][A-Za-z0-9]*$/;
+const hostOf = (s: string): string | null => {
+  try {
+    return new URL(s).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+};
+function vocabularyHit(tops: Record<string, unknown>[], blocks: Record<string, unknown>[]): { detail: string; field: string } | null {
+  for (const b of tops) {
+    for (const c of Array.isArray(b["@context"]) ? b["@context"] : [b["@context"]]) {
+      const s = typeof c === "string" ? c : c && typeof c === "object" && typeof (c as Record<string, unknown>)["@vocab"] === "string" ? ((c as Record<string, unknown>)["@vocab"] as string) : undefined;
+      const host = s === undefined ? null : hostOf(s);
+      if (s !== undefined && (host === null || !SCHEMA_HOSTS.includes(host))) return { detail: `@context “${s}” is not schema.org.`, field: "@context" };
+    }
+  }
+  const seen = new Set<object>();
+  const walk = (v: unknown): { detail: string; field: string } | null => {
+    if (Array.isArray(v)) return v.map(walk).find(Boolean) ?? null;
+    if (!v || typeof v !== "object" || seen.has(v)) return null;
+    seen.add(v);
+    const node = v as Record<string, unknown>;
+    for (const raw of (Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]]).filter((t): t is string => typeof t === "string" && t.trim() !== "")) {
+      if (!CLASS_NAME.test(raw.trim().replace(/^(?:https?:\/\/(?:www\.)?schema\.org\/|schema:)/i, ""))) return { detail: `@type “${raw}” is not a schema.org class name.`, field: "@type" };
+    }
+    for (const key of Object.keys(node)) if (DEPRECATED_PROPERTIES.includes(key)) return { detail: `“${key}” is deprecated in ${VOCAB_VERSION}.`, field: key };
+    for (const [key, child] of Object.entries(node)) if (key !== "@context" && key !== "@graph") { const hit = walk(child); if (hit) return hit; }
+    return null;
+  };
+  for (const b of blocks) {
+    const hit = walk(b);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 function rules(all: unknown[]): SchemaFinding[] {
@@ -291,7 +333,6 @@ function rules(all: unknown[]): SchemaFinding[] {
   const types = blocks.map((b) => String(b["@type"] ?? ""));
   for (const b of blocks) {
     const t = String(b["@type"] ?? "");
-    if (t && !Object.keys(ENTITY_TYPES).includes(t) && !["Offer", "AggregateRating", "WebPage", "BreadcrumbList", "Question", "Answer"].includes(t)) out.push(finding("AUX-R-016", "medium", `@type “${t}” is not in ${VOCAB_VERSION}.`, "@type"));
     if (t === "Organization") {
       const missing = ["name", "url", "logo", "sameAs", "description"].filter((k) => !b[k]);
       if (missing.length >= 2) out.push(finding("AUX-R-011", "medium", `Missing ${missing.join(", ")}.`, "sameAs"));
@@ -304,7 +345,9 @@ function rules(all: unknown[]): SchemaFinding[] {
       if (rating && !rating.reviewCount && !rating.ratingCount) out.push(finding("AUX-R-015", "medium", "aggregateRating has no reviewCount.", "aggregateRating.reviewCount"));
     }
   }
-  if (!types.some((t) => PRIMARY.includes(t))) out.push(finding("AUX-R-010", "high", `None of ${PRIMARY.join(", ")}.`));
+  if (!types.some((t) => PRIMARY.includes(t))) out.push(noPrimary(types));
+  const vocabulary = vocabularyHit(tops, blocks);
+  if (vocabulary) out.push(finding("AUX-R-016", "medium", vocabulary.detail, vocabulary.field));
   const seen = new Map<string, string>();
   for (const b of blocks) {
     const t = String(b["@type"] ?? "");

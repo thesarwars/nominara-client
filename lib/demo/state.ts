@@ -3,6 +3,7 @@
  * on globalThis so hot reloads do not reset it. Restart `pnpm dev` to reset the demo.
  */
 import "./clock";
+import { loadedStamp } from "./stamp";
 import type { Severity, ToolRun, ToolRunDetail } from "@/lib/api/pending";
 import type { Lever, Persona } from "@/lib/api/contract";
 import type { Run } from "@/lib/api/contract";
@@ -152,6 +153,7 @@ const g = globalThis as typeof globalThis & { __nominaraDemo?: DemoState };
 
 export function state(): DemoState {
   if (!g.__nominaraDemo) {
+    loadedStamp(); // what this state is built from, for the pixel spec to compare (STORY-196)
     g.__nominaraDemo = {
       users: new Map(),
       sessions: new Map(),
