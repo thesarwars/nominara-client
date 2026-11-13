@@ -1,3 +1,4 @@
+import { customRangeDays } from "@/lib/filters/custom-range";
 /**
  * DEMO ONLY. Derives every analytics payload from a project's Profile, applying the same rules
  * the API applies: deltas are null below n=30, unmeasured values are null, gaps are null points.
@@ -22,6 +23,9 @@ export interface Filters {
   timeframe: string;
   engines: string[];
   topics: string[];
+  /** The custom range (STORY-090): both, with `timeframe: "custom"`. */
+  from?: string;
+  to?: string;
 }
 
 export function parseList(v: string | null): string[] {
@@ -98,18 +102,21 @@ const DEMO_BLEND_NONE: Scorecards["blend"] = { policy: "all_measured_engines", l
 const seriesSource = (points: { visibility_score: number | null }[]): "demo" | null => (points.some((x) => x.visibility_score !== null) ? "demo" : null);
 
 export function scorecards(p: DemoProject, plan: Tier, f: Filters, timezone: string, now = Date.now()): Scorecards {
-  const days = TF_DAYS[f.timeframe] ?? 30;
+  const custom = f.timeframe === "custom" && f.from !== undefined && f.to !== undefined;
+  const days = custom ? customRangeDays(f.from!, f.to!) : (TF_DAYS[f.timeframe] ?? 30);
   const engines = enabledEngines(plan, f.engines);
-  const window = { from: isoDay(now - (days - 1) * DAY), to: isoDay(now), timezone };
+  const window = custom ? { from: f.from!, to: f.to!, timezone } : { from: isoDay(now - (days - 1) * DAY), to: isoDay(now), timezone };
+  // A custom range borrows the sample size and delta scale of the preset nearest its length (the demo's figures are fabricated either way).
+  const near = custom ? (days <= 7 ? "7d" : days <= 30 ? "30d" : "90d") : f.timeframe;
   const prof = p.profile;
   if (!prof) {
     const list = engines.map((e) => ({ ...emptyEntry(e, ENGINE_LABEL[e as EngineKey], cadenceRuns(plan, e)), next_run_at: nextRun(now, cadenceRuns(plan, e)) }));
     return { project_id: p.id, timeframe: f.timeframe as Scorecards["timeframe"], window, engines: list, blended: emptyEntry("all", null, null), blend: DEMO_BLEND_NONE };
   }
-  const tf = TF_N[f.timeframe] ?? 1;
-  const dm = TF_DELTA[f.timeframe] ?? 1;
+  const tf = TF_N[near] ?? 1;
+  const dm = TF_DELTA[near] ?? 1;
   const tfac = topicFactor(p, f.topics);
-  const r = rng(hash(`${p.id}|${f.timeframe}|${f.topics.join()}`));
+  const r = rng(hash(`${p.id}|${f.timeframe}${custom ? `|${f.from}|${f.to}` : ""}|${f.topics.join()}`));
   const nTotal = Math.round(prof.n * tf * tfac);
   const nEach = Math.max(1, Math.round(nTotal / PLAN_ENGINES[plan].length));
   const topicShift = f.topics.length ? (r() - 0.5) * 8 : 0;
@@ -203,6 +210,12 @@ const HOUR = 3_600_000;
  */
 export function growthMap(p: DemoProject, plan: Tier, f: Filters, timezone: string, now = Date.now()): GrowthMap {
   if (f.timeframe === "24h") return hourlyGrowthMap(p, plan, f, timezone, now);
+  if (f.timeframe === "custom" && f.from !== undefined && f.to !== undefined) {
+    // The window as asked: it ENDS at `to`, `days` long, by the day (week above 90 days, as the API's §13 rule for a custom range).
+    const days = customRangeDays(f.from, f.to);
+    const daily = dailyGrowthMap(p, plan, { ...f, timeframe: "7d" }, timezone, Date.parse(`${f.to}T12:00:00Z`), days);
+    return days > 90 ? weeklyGrowthMap(daily) : daily;
+  }
   const longDays = LONG_DAYS[f.timeframe];
   if (longDays === undefined) return dailyGrowthMap(p, plan, f, timezone, now);
   // The daily curve ends at the latest (7d) score, so a week and the 7d chart plot the same days identically.

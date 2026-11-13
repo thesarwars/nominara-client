@@ -358,3 +358,5 @@ export type RenderingAttribute = RenderingQuality["blended"]["attributes"][numbe
 /** STORY-031 AC7/AC11 — GET /v1/engines/status: per-engine catalog status + live breaker state (global data, any member). */
 export type EngineStatus = DataOf<paths["/v1/engines/status"]["get"]>;
 export type EngineStatusEntry = EngineStatus["engines"][number];
+/** STORY-090 AC7/AC8: the project's own engine health, `{engine_key, state: healthy|degraded|unavailable, since}[]`. */
+export type ProjectEngineHealth = DataOf<paths["/v1/projects/{id}/engine-health"]["get"]>;

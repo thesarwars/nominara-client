@@ -11,6 +11,7 @@ import type { RenderingQuality } from "@/lib/api/contract";
 import type { Fingerprint } from "@/lib/api/contract";
 import type { Me, Persona, WorkspaceSummaryWire } from "@/lib/api/contract";
 import { slugify } from "@/lib/format";
+import { customRangeDays, isDay } from "@/lib/filters/custom-range";
 import { ESCALATION, requiresConfirmation } from "@/lib/credits/escalation";
 import { GROWTH_MAP_GRANULARITY, growthMap, scorecards, summaryRow, topicWire } from "./data";
 import { tasksOf, toActionItem } from "./tasks";
@@ -711,6 +712,8 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       const ws = workspaceOf(ctx)!;
+      const refused = p ? rangeRefusal(ctx.url, ws.plan) : null;
+      if (refused) return refused;
       return p ? json(scorecards(p, ws.plan, filters(ctx.url), ws.timezone)) : problem(404, "not_found", "Project not found.");
     },
   ],
@@ -721,6 +724,8 @@ const coreRoutes: Route[] = [
       const p = projectOf(ctx, m[1]!);
       const ws = workspaceOf(ctx)!;
       const timeframe = ctx.url.searchParams.get("timeframe") ?? "90d";
+      const refused = p ? rangeRefusal(ctx.url, ws.plan) : null;
+      if (refused) return refused;
       // STORY-066 — as the API: granularity is auto-selected, and one the timeframe does not select is refused.
       const granularity = ctx.url.searchParams.get("granularity");
       const served = Object.hasOwn(GROWTH_MAP_GRANULARITY, timeframe) ? GROWTH_MAP_GRANULARITY[timeframe as keyof typeof GROWTH_MAP_GRANULARITY] : undefined;
@@ -877,6 +882,32 @@ export function demoSession(cookieHeader: string | null): { workspaceId: string 
   const sid = (cookieHeader ?? "").match(new RegExp(`${SESSION}=([^;]+)`))?.[1];
   const s = sid ? state().sessions.get(sid) : undefined;
   return s ? { workspaceId: s.workspaceId } : null;
+}
+
+/**
+ * STORY-090 AC9: the API's judgement of `timeframe=custom&from&to` (contracts/analytics/custom-range.schema.ts and src/lib/analytics/custom-range.ts): a 400 with ONE issue
+ * naming the field and the boundary, never a trimmed range. A preset with dates, a missing date and an inverted range are refused before the plan's bounds are asked.
+ */
+function rangeRefusal(url: URL, plan: Tier) {
+  const timeframe = url.searchParams.get("timeframe") ?? "30d";
+  const from = url.searchParams.get("from");
+  const to = url.searchParams.get("to");
+  const issue = (field: string, message: string) => problem(400, "validation_failed", message, { issues: [{ path: [field], message }] });
+  if (timeframe !== "custom") return from !== null ? issue("from", "from is only valid with timeframe=custom") : to !== null ? issue("to", "to is only valid with timeframe=custom") : null;
+  if (from === null) return issue("from", "from is required when timeframe is custom");
+  if (to === null) return issue("to", "to is required when timeframe is custom");
+  if (!isDay(from)) return issue("from", "from must be a date (YYYY-MM-DD)");
+  if (!isDay(to)) return issue("to", "to must be a date (YYYY-MM-DD)");
+  if (from > to) return issue("from", "from must not be after to");
+  const today = new Date().toISOString().slice(0, 10);
+  if (to > today) return issue("to", `to cannot be after today (${today})`);
+  const days = planValue(plan, "retention.rollups_days");
+  if (typeof days === "number") {
+    const earliest = new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+    if (from < earliest) return issue("from", `from is before your plan's retention: the earliest day available is ${earliest} (${days} days)`);
+  }
+  if (customRangeDays(from, to) > 366) return issue("to", "a custom range covers at most 366 days");
+  return null;
 }
 
 export const DEMO_SESSION_COOKIE = SESSION;

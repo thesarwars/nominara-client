@@ -26,6 +26,7 @@ vi.mock("@/lib/api/transport", async (orig) => {
 });
 
 import * as analytics from "@/lib/api/analytics";
+import * as engines from "@/lib/api/engines";
 import * as projects from "@/lib/api/projects";
 import * as settings from "@/lib/api/settings";
 import * as tasks from "@/lib/api/tasks";
@@ -121,5 +122,13 @@ describe("STORY-090 AC9: a custom range travels as from and to, only with a cust
       expect(Object.keys(c.init!.params!.query ?? {})).not.toContain("from");
       expect(Object.keys(c.init!.params!.query ?? {})).not.toContain("to");
     }
+  });
+});
+
+describe("STORY-090 AC7: per-project engine health is a typed GET", () => {
+  it("STORY-090 AC7: getProjectEngineHealth is GET /v1/projects/{id}/engine-health", async () => {
+    await engines.getProjectEngineHealth("p1");
+    expect(calls[0]).toMatchObject({ method: "GET", path: "/v1/projects/{id}/engine-health", init: { params: { path: { id: "p1" } } } });
+    expect(pendingCalls).toEqual([]);
   });
 });

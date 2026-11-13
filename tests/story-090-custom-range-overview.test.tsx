@@ -5,11 +5,10 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * STORY-090 AC8/AC9 on the real Overview and project chrome: once the API accepts a range (pendingContract.customRange false, mocked here), choosing Custom,
+ * STORY-090 AC8/AC9 on the real Overview and project chrome (the API accepts a range since the batch15/api re-pin): choosing Custom,
  * applying two dates inside the retention window is ONE refetch of each filter-dependent payload carrying the dates, the address carries them, and a reload
  * from that address reproduces the same view. The router mock is a real in-memory URL.
  */
-vi.mock("@/lib/api/availability", async (orig) => ({ ...(await orig<object>()), pendingContract: { customRange: false, projectEngineHealth: true, deepScanQuota: true } }));
 const nav = vi.hoisted(() => {
   const subs = new Set<() => void>();
   const state = { url: new URL("http://app.test/p/hubspot-crm/overview"), replace: null as unknown as ReturnType<typeof vi.fn> };
@@ -123,5 +122,22 @@ describe("STORY-090 AC9: the custom range end to end", () => {
     expect(nav.state.url.searchParams.has("from")).toBe(false);
     expect(nav.state.url.searchParams.has("to")).toBe(false);
     expect(vi.mocked(analytics.getScorecards).mock.calls.at(-1)![1]).not.toHaveProperty("from");
+  });
+
+  it("AC9: when the API refuses a range with a 400, its reason is shown next to the field it names, and the dates typed are kept (never clamped)", async () => {
+    const reason = "from is before your plan's retention: the earliest day available is 2025-09-27 (395 days)";
+    vi.mocked(analytics.getScorecards).mockImplementation(async (_p: string, q: { timeframe: string; from?: string }) =>
+      q.timeframe === "custom" ? ({ ok: false, status: 400, error: { code: "validation_failed", message: reason, request_id: "r", details: { issues: [{ path: ["from"], message: reason }] } }, wallet: null } as never) : ({ ok: true, status: 200, data: { marker: `sc-${q.timeframe}`, engines: [], blended: { measured_cells: 1 } }, wallet: null } as never),
+    );
+    const from = day(40);
+    const to = day(10);
+    goto(`/p/hubspot-crm/overview?tf=custom&from=${from}&to=${to}`);
+    render(<ProjectChrome><Overview /></ProjectChrome>, { wrapper: wrap() });
+    const picker = await screen.findByRole("group", { name: "Custom range" });
+    const fromInput = within(picker).getByLabelText("From") as HTMLInputElement;
+    await waitFor(() => expect(fromInput).toHaveAttribute("aria-invalid", "true"));
+    expect(fromInput).toHaveAccessibleDescription(/the earliest day available is 2025-09-27/);
+    expect(fromInput.value).toBe(from);
+    expect(within(picker).getByLabelText("To")).not.toHaveAttribute("aria-invalid", "true");
   });
 });

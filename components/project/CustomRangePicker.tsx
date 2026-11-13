@@ -10,14 +10,16 @@ const field = "h-8 rounded-md border bg-surface px-2 text-xs/inherit text-fg foc
  * The custom range (STORY-090 AC9): two dates bounded by plan retention. A date outside the bounds is explained beside its field and cannot be applied; it is
  * never clamped, so what is on screen is always what was typed. The same rule (lib/filters/custom-range) bounds the inputs and judges the value.
  */
-export function CustomRangePicker({ from, to, retentionDays, today, onApply }: { from: string; to: string; retentionDays: number | "unlimited" | null; today: string; onApply: (r: DateRange) => void }) {
+export function CustomRangePicker({ from, to, retentionDays, today, onApply, serverProblems }: { from: string; to: string; retentionDays: number | "unlimited" | null; today: string; onApply: (r: DateRange) => void; serverProblems?: { from?: string; to?: string; range?: string } }) {
   const id = useId();
   const [draft, setDraft] = useState<DateRange>({ from, to });
   const bounds = rangeBounds(retentionDays, today);
   const problems = validateRange(draft, bounds);
   // A field that is still empty is not yet an error worth shouting; every other problem is shown the moment it exists.
   const shown = problems.filter((p) => p.code !== "missing");
-  const of = (f: "from" | "to") => shown.find((p) => p.field === f || (p.field === "range" && f === "to"));
+  // The API's own refusal of the dates now applied (a 400 naming the field) is shown beside that field, kept until the dates change; the local rule goes first.
+  const applied = draft.from === from && draft.to === to;
+  const of = (f: "from" | "to") => shown.find((p) => p.field === f || (p.field === "range" && f === "to")) ?? (applied && serverProblems?.[f] ? { field: f, message: serverProblems[f]! } : applied && f === "to" && serverProblems?.range ? { field: "range" as const, message: serverProblems.range } : undefined);
   const note =
     retentionDays === null
       ? "Your plan’s retention limit is not loaded yet, so a range cannot be checked."

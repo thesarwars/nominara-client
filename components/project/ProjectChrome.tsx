@@ -1,18 +1,19 @@
 "use client";
 
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
-import { unwrap } from "@/lib/api/errors";
+import { ApiError, unwrap } from "@/lib/api/errors";
+import { rangeToday, serverRangeProblems } from "@/lib/filters/custom-range";
+import { analyticsQuery } from "@/lib/query/analytics-query";
 import { getWorkspaceSummary } from "@/lib/api/workspaces";
 import { SECTIONS } from "@/lib/command/grammar";
 import { engineLabel } from "@/lib/engines";
 import { minPlanFor, PLAN_NAME, type Tier } from "@/lib/plans/snapshot";
-import { qk } from "@/lib/query/keys";
-import { pendingContract } from "@/lib/api/availability";
-import { ent } from "@/lib/session";
+import { qk, STALE } from "@/lib/query/keys";
+import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { filtersToQuery, type Timeframe } from "@/lib/stores/useFilterStore";
 import { Icon } from "@/components/ui/Icon";
 import { Pop } from "@/components/ui/Overlay";
@@ -23,6 +24,7 @@ import { ENGINE_AVAILABILITY_LABEL, engineAvailabilityPipLabel } from "@/lib/cop
 import { PLAN_CHANGE_COPY } from "@/lib/copy/metrics";
 import { CustomRangePicker } from "./CustomRangePicker";
 import { useDegradedEngines } from "./useDegradedEngines";
+import { useProjectEngineHealth } from "./useProjectEngineHealth";
 import { useProject, useProjectFilters } from "./useProject";
 
 /**
@@ -43,6 +45,13 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
   const { slug, project, loading, ents, projects, ws } = useProject();
   const { filters, set } = useProjectFilters(slug);
   const availability = useDegradedEngines(ws);
+  // STORY-090 AC7/AC8: the project's own engine health (null until read, or when the read fails: then the narrowed global read below stands).
+  const health = useProjectEngineHealth(ws, project?.id);
+  const tz = useWorkspaceTimezone();
+  // The Overview asks the scorecards; if the API refuses a custom range (400 with the reason and the field), the reason is read from that same cache entry and shown
+  // beside the field. No request of its own: skipToken observes, it never fetches.
+  const scorecards = useQuery({ queryKey: qk.scorecards(ws ?? "", project?.id ?? "", analyticsQuery(filters)), queryFn: skipToken, staleTime: STALE.scorecards });
+  const rangeProblems = filters.timeframe === "custom" && scorecards.error instanceof ApiError && scorecards.error.status === 400 ? serverRangeProblems(scorecards.error.problem.details) : undefined;
   // The plan's engine set (filter options) — the default Command Center summary, shared from cache.
   const planEngines = useQuery({
     queryKey: qk.summary(ws ?? ""),
@@ -60,16 +69,19 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
       </div>
     );
 
-  // The engine status read is global. Until a per-project health read exists (pendingContract.projectEngineHealth), the pip narrows it to the engines this
-  // project can run (the plan's set); while that set is not known nothing is filtered, so a warning is never hidden on a guess.
+  // The project's own health (GET /v1/projects/{id}/engine-health) is the authority when it has been read. Until then (or if the read fails) the global engine
+  // status is narrowed to the engines this project can run (the plan's set); while that set is not known nothing is filtered, so a warning is never hidden on a guess.
   const runs = planEngines.data?.length ? new Set(planEngines.data) : null;
-  const degradedHere = Object.keys(availability.degraded).filter((e) => !runs || runs.has(e));
-  const delayedHere = Object.keys(availability.delayed).filter((e) => !runs || runs.has(e));
+  const unavailableHere = health ? Object.keys(health.unavailable) : [];
+  const degradedHere = health ? Object.keys(health.degraded) : Object.keys(availability.degraded).filter((e) => !runs || runs.has(e));
+  const delayedHere = health ? [] : Object.keys(availability.delayed).filter((e) => !runs || runs.has(e));
   const status: { label: string; tone: string } =
     project.discovery_status === "running" || project.discovery_status === "pending"
       ? { label: "discovering", tone: "bg-info" }
       : project.status === "paused"
         ? { label: pauseLabel(project) ?? PLAN_CHANGE_COPY.pausedByPersonLabel, tone: "bg-subtle" }
+        : unavailableHere.length
+          ? { label: engineAvailabilityPipLabel("unavailable", unavailableHere.map((e) => engineLabel(e))), tone: "bg-critical" }
         : degradedHere.length
           ? { label: engineAvailabilityPipLabel("degraded", degradedHere.map((e) => engineLabel(e))), tone: "bg-warn" }
           : delayedHere.length
@@ -140,10 +152,13 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
         timeframe={filters.timeframe}
         engines={filters.engines}
         engineOptions={planEngines.data}
-        degraded={availability.degraded}
-        delayed={availability.delayed}
+        degraded={health ? Object.fromEntries(Object.entries(health.degraded).map(([k, v]) => [k, v ?? ""])) : availability.degraded}
+        delayed={health ? {} : availability.delayed}
+        unavailable={health ? health.unavailable : {}}
         retentionDays={retentionOf(ent(ents.data, "retention.rollups_days"))}
-        customRange={!pendingContract.customRange}
+        customRange
+        today={rangeToday(tz)}
+        serverProblems={rangeProblems}
         from={filters.from}
         to={filters.to}
         onChange={set}
@@ -168,6 +183,8 @@ export function FilterBar({
   engineOptions,
   degraded,
   delayed = {},
+  unavailable = {},
+  serverProblems,
   retentionDays,
   customRange = false,
   from = "",
@@ -181,6 +198,10 @@ export function FilterBar({
   degraded: Record<string, string>;
   /** EC-06 stage 4: the breaker is open while the catalog still says `active` (useDegradedEngines). */
   delayed?: Record<string, string>;
+  /** STORY-090: engines the project's health read calls unavailable (the breaker is open, or the catalog disabled them), engine key -> since or null. */
+  unavailable?: Record<string, string | null>;
+  /** The API's 400 reasons for the range last applied, by the field each names (shown beside that field). */
+  serverProblems?: { from?: string; to?: string; range?: string };
   retentionDays: number | "unlimited" | null;
   /** STORY-090 AC8/AC9: true only where the API accepts a date range (lib/api/availability `pendingContract`). Until then the item stays disabled and says so. */
   customRange?: boolean;
@@ -225,7 +246,7 @@ export function FilterBar({
       </Menu.Root>
 
       {customRange && timeframe === "custom" && (
-        <CustomRangePicker key={`${from}|${to}`} from={from} to={to} retentionDays={retentionDays} today={today} onApply={(r) => onChange({ timeframe: "custom", from: r.from, to: r.to })} />
+        <CustomRangePicker key={`${from}|${to}`} from={from} to={to} retentionDays={retentionDays} today={today} serverProblems={serverProblems} onApply={(r) => onChange({ timeframe: "custom", from: r.from, to: r.to })} />
       )}
 
       <Menu.Root>
@@ -248,9 +269,10 @@ export function FilterBar({
                   </Menu.ItemIndicator>
                 </span>
                 <span className="flex-1">{engineLabel(e)}</span>
-                <span className={cx("inline-flex items-center gap-1 text-2xs", degraded[e] || delayed[e] ? "text-warn" : "text-ok")}>
-                  <Icon name={degraded[e] || delayed[e] ? "alert" : "check"} size={11} />
-                  {ENGINE_AVAILABILITY_LABEL[degraded[e] ? "degraded" : delayed[e] ? "delayed" : "healthy"]}
+                <span className={cx("inline-flex items-center gap-1 text-2xs", e in unavailable ? "text-critical" : e in degraded || e in delayed ? "text-warn" : "text-ok")}>
+                  <Icon name={e in unavailable || e in degraded || e in delayed ? "alert" : "check"} size={11} />
+                  {ENGINE_AVAILABILITY_LABEL[e in unavailable ? "unavailable" : e in degraded ? "degraded" : e in delayed ? "delayed" : "healthy"]}
+                  {e in unavailable && unavailable[e] && <span className="sr-only"> since {unavailable[e]}</span>}
                 </span>
               </Menu.CheckboxItem>
             ))}

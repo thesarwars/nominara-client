@@ -5,11 +5,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { getGeoDigest, getGrowthMap, getScorecards } from "@/lib/api/analytics";
 import { GROWTH_MAP_TIMEFRAMES, type GrowthMapTimeframe } from "@/lib/api/contract";
-import { pendingContract } from "@/lib/api/availability";
 import { unwrap } from "@/lib/api/errors";
 import { getRenderingQuality } from "@/lib/api/projects";
 import { engineLabel } from "@/lib/engines";
 import { minPlanFor } from "@/lib/plans/snapshot";
+import { analyticsQuery } from "@/lib/query/analytics-query";
 import { qk, STALE } from "@/lib/query/keys";
 import { ent, entNumber, useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
@@ -37,9 +37,8 @@ export function Overview() {
   const sink = useWalletSink(ws);
   const [tour, setTour] = useState(false);
   const pid = project?.id ?? "";
-  // STORY-090 AC9: a custom range reaches the queries only where the API accepts one (pendingContract); a preset never carries dates.
-  const customRange = !pendingContract.customRange && filters.timeframe === "custom" && !!filters.from && !!filters.to;
-  const q = { timeframe: filters.timeframe, engines: filters.engines.join(","), ...(customRange ? { from: filters.from, to: filters.to } : {}) };
+  const customRange = filters.timeframe === "custom" && !!filters.from && !!filters.to;
+  const q = analyticsQuery(filters);
   const enabled = !!ws && !!project;
   const tz = useWorkspaceTimezone();
 

@@ -14,12 +14,8 @@ export const routeServed = {
 export const NOT_AVAILABLE_REASON = "not_available_yet";
 
 /**
- * STORY-090 (batch 15): contract fields the Overview needs that nominara-api does not serve yet. `true` = still pending. They are NOT routes, so they are not in
- * `routeServed` (whose invariant is "no unserved route"); each is a field or a query parameter the screen is built for and holds back until the contract has it.
- * `tests/story-090-pending-contract.test.ts` fails when the generated client starts to carry the field, so a flag cannot outlive the thing it waits for.
- *  - customRange: `from` and `to` (YYYY-MM-DD) on the scorecards and the Growth Map, bounded server-side by `retention.rollups_days` (400 with a reason). The query
- *    schemas are `.strict()` today, so sending them is a 400.
- *  - projectEngineHealth: a per-project engine health read, `GET /v1/projects/{id}/engine-health` -> `{ engine_key, state, since }[]`.
- *  - deepScanQuota: the deep scans left this cycle: `{ limit: number | null, used: number, remaining: number | null, resets_at }`.
+ * STORY-090 (batch 15): contract fields the Overview waits for. `true` = still pending. The custom range and the per-project engine health landed with the batch15/api
+ * re-pin and are wired. What remains is the deep-scan quota (owner decision 106c: the screen keeps the credit-based "N more this cycle", so none is wanted and the
+ * flag is deleted with its panel prop in the commit that removes it).
  */
-export const pendingContract = { customRange: true, projectEngineHealth: true, deepScanQuota: true } as const;
+export const pendingContract = { deepScanQuota: true } as const;

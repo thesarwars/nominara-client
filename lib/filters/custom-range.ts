@@ -47,3 +47,38 @@ export function validateRange(r: DateRange, b: RangeBounds): RangeProblem[] {
   if (r.from > r.to && !out.length) out.push({ field: "range", code: "inverted", message: "The start is after the end." });
   return out;
 }
+
+/**
+ * The latest selectable day, as the API judges it: the LATER of the workspace-local day and the UTC day (its retention sweep deletes by the UTC date, so west of UTC
+ * the local day can lag it). The API is the authority; this only keeps the picker's bounds from disagreeing with it.
+ */
+export function rangeToday(timeZone: string, now: Date = new Date()): string {
+  let local = now.toISOString().slice(0, 10);
+  try {
+    const p = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    if (isDay(p)) local = p;
+  } catch {
+    // an unknown zone name: the UTC day stands
+  }
+  const utc = now.toISOString().slice(0, 10);
+  return local > utc ? local : utc;
+}
+
+/** The API's 400 for a refused range names the field in `details.issues[].path`; this reads those reasons by field. Anything else is not a range problem. */
+export function serverRangeProblems(details: unknown): { from?: string; to?: string; range?: string } {
+  const out: { from?: string; to?: string; range?: string } = {};
+  const issues = (details as { issues?: { path?: unknown[]; message?: unknown }[] } | undefined)?.issues;
+  if (!Array.isArray(issues)) return out;
+  for (const i of issues) {
+    const field = i.path?.[0];
+    if (typeof i.message !== "string") continue;
+    if (field === "from" || field === "to") out[field] ??= i.message;
+    else out.range ??= i.message;
+  }
+  return out;
+}
+
+/** Inclusive number of days in `from … to`. */
+export function customRangeDays(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY) + 1;
+}
