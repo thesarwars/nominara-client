@@ -85,12 +85,6 @@ export function signIn(userId: string, ua: string | null = null): string {
   const sid = crypto.randomUUID();
   const first = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === userId));
   const now = Date.now();
-  // The demo user's first sign-in finds two other devices already signed in, so the sessions list has something to revoke.
-  if (s.users.get(userId)?.email === "demo@nominara.test" && ![...s.sessions.values()].some((x) => x.userId === userId)) {
-    const ago = (days: number) => now - days * 86_400_000;
-    s.sessions.set(crypto.randomUUID(), { id: crypto.randomUUID(), userId, workspaceId: null, createdAt: ago(9), lastActiveAt: ago(3), ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:130.0) Gecko/20100101 Firefox/130.0" });
-    s.sessions.set(crypto.randomUUID(), { id: crypto.randomUUID(), userId, workspaceId: null, createdAt: ago(3), lastActiveAt: ago(1), ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" });
-  }
   s.sessions.set(sid, { id: crypto.randomUUID(), userId, workspaceId: first?.id ?? null, strongAt: now, createdAt: now, lastActiveAt: now, ua });
   return sid;
 }

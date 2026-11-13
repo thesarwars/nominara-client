@@ -124,7 +124,7 @@ export type DemoEvent = { event: string; data: Record<string, unknown> };
 
 export interface DemoState {
   users: Map<string, DemoUser>;
-  sessions: Map<string, { userId: string; workspaceId: string | null; /** ms epoch of the last strong authentication (step-up window). */ strongAt?: number; /** STORY-096: ms epoch of sign-in, of the last sign-in or refresh, and the raw User-Agent (never returned). */ id?: string; createdAt?: number; lastActiveAt?: number; ua?: string | null }>;
+  sessions: Map<string, { userId: string; workspaceId: string | null; /** ms epoch of the last strong authentication (step-up window). */ strongAt?: number; /** STORY-096: ms epoch of sign-in, of the last sign-in or refresh, and the raw User-Agent (never returned). */ /** A fixture device, listed always; a login session is listed only while it is the caller's current one. */ seeded?: boolean; id?: string; createdAt?: number; lastActiveAt?: number; ua?: string | null }>;
   workspaces: Map<string, DemoWorkspace>;
   wallets: Map<string, DemoWallet>;
   projects: Map<string, DemoProject>;

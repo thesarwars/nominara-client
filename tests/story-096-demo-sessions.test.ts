@@ -49,4 +49,23 @@ describe("STORY-096: demo /v1/me/sessions", () => {
     expect(r.res.headers.get("set-cookie")).toMatch(/Max-Age=0|Expires=/i);
     expect((await call("GET", "/v1/me/sessions", mine)).res.status).toBe(401);
   });
+
+  it("STORY-096 AC4-demo-stable: the list is the seeded devices plus this one session; signing in again never grows it", async () => {
+    const first = await signIn(CHROME_MAC);
+    const a = (await call("GET", "/v1/me/sessions", first)).json.data as Array<{ id: string; current: boolean }>;
+    await signIn(CHROME_MAC);
+    await signIn(CHROME_MAC);
+    const last = await signIn(CHROME_MAC);
+    const b = (await call("GET", "/v1/me/sessions", last)).json.data as Array<{ id: string; current: boolean; browser: string | null }>;
+    expect(b).toHaveLength(a.length);
+    expect(b.filter((r) => r.current)).toHaveLength(1);
+    expect(a.filter((r) => !r.current).map((r) => r.id)).toEqual(b.filter((r) => !r.current).map((r) => r.id)); // the same seeded rows
+  });
+
+  it("STORY-096 AC4-demo-stable: every seeded user has a stable set; Northwind has its own one device", async () => {
+    const r = await demoFetch(new Request("http://demo.nominara.internal/v1/auth/otp/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "northwind@nominara.test", code: "12345678" }) }));
+    const nw = r.headers.get("set-cookie")!.split(";")[0]!;
+    const rows = (await call("GET", "/v1/me/sessions", nw)).json.data as Array<{ current: boolean }>;
+    expect(rows).toHaveLength(2);
+  });
 });

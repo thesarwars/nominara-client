@@ -670,7 +670,7 @@ export const settingsRoutes: Route[] = [
     /^\/v1\/me\/sessions$/,
     (ctx) => {
       if (!ctx.userId || !ctx.sid) return problem(401, "unauthenticated", "Sign in to continue.");
-      const mine = [...state().sessions.entries()].filter(([, x]) => x.userId === ctx.userId);
+      const mine = [...state().sessions.entries()].filter(([sid, x]) => x.userId === ctx.userId && (x.seeded || sid === ctx.sid)); // fixtures plus this one; other logins are not listed
       const rows: MySession[] = mine
         .map(([sid, x]) => ({ id: x.id ?? sid, ...describeUserAgent(x.ua), created_at: new Date(x.createdAt ?? 0).toISOString(), last_active_at: new Date(x.lastActiveAt ?? x.createdAt ?? 0).toISOString(), current: sid === ctx.sid }))
         .sort((a, b) => b.created_at.localeCompare(a.created_at));

@@ -186,6 +186,12 @@ export function seed(s: DemoState) {
     invitations: [],
     retentionDeferral: { notBefore: new Date(Math.ceil((now + 19 * DAY) / DAY) * DAY).toISOString(), fromPlan: "business" },
   });
+  // STORY-096: a stable set of other devices per user, so the sessions list (and its screenshot) is the same however often anyone signs in.
+  const device = (key: string, userId: string, days: [number, number], ua: string) =>
+    s.sessions.set(`seed-${key}`, { id: `00000000-0000-4000-8000-${key.padStart(12, "0")}`, userId, workspaceId: null, seeded: true, createdAt: now - days[0] * DAY, lastActiveAt: now - days[1] * DAY, ua });
+  device("1", "u-demo", [9, 3], "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:130.0) Gecko/20100101 Firefox/130.0");
+  device("2", "u-demo", [3, 1], "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
+  device("3", "u-nw", [20, 6], "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
   s.wallets.set(PURGE_WORKSPACE_ID, { included: 300, purchased: 0, reserved: 0, cycleEnd: cycleEnd(now) });
   s.wallets.set(DEMO_WORKSPACE_ID, { included: 380, purchased: 1082, reserved: 0, cycleEnd: cycleEnd(now) });
 
