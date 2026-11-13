@@ -24,12 +24,13 @@ function H({ children }: { children: string }) {
   );
 }
 
-/** The confidence behind a figure, always stated; below 30 answers it also says the figure carries no trend and that the export says so too. */
+/** Below 30 answers the figure says so, with its n, and that it carries no trend and the export says so too. At medium or high confidence nothing is added. */
 function LowConfidence({ confidence, n }: { confidence: "low" | "medium" | "high"; n: number }) {
+  if (confidence !== "low") return null;
   return (
-    <p className="mt-0.5 text-2xs" data-confidence={confidence}>
+    <p className="mt-0.5 text-2xs" data-confidence="low">
       <ConfidenceTag confidence={confidence} n={n} />
-      {confidence === "low" && <span className="ml-2 opacity-80">{REPORT_LOW_CONFIDENCE_COPY}</span>}
+      <span className="ml-2 opacity-80">{REPORT_LOW_CONFIDENCE_COPY}</span>
     </p>
   );
 }
