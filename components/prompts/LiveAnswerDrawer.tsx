@@ -20,7 +20,7 @@ import { Drawer } from "@/components/ui/Drawer";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { HighlightedText } from "./HighlightedText";
-import { HIGHLIGHTS_WITHHELD_COPY, HIGHLIGHTS_WITHHELD_FLAG, UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
+import { HIGHLIGHTS_WITHHELD_COPY, HIGHLIGHTS_WITHHELD_FLAG, RAW_EXPIRED_COPY, UNSTABLE_PROMPT_COPY, UNSTABLE_STABILITY_BELOW } from "@/lib/copy/metrics";
 
 
 const CLASS_WORD: Record<string, string> = { recommendation: "recommendation clause", ranked: "ranked", neutral_list: "neutral list", also_consider: "also consider", caveat: "caveat" };
@@ -95,6 +95,9 @@ export function LiveAnswerDrawer({
   const cached = d && d.cache.layer !== "live";
   // The API withholds highlights it cannot vouch for (stale normalizer): show the text whole, never marks from offsets that may not fit.
   const withheld = !!d && d.flags.includes(HIGHLIGHTS_WITHHELD_FLAG);
+  // STORY-077 R2: past the plan's raw retention the API keeps the facts and a short excerpt but not the text. `char_count` 0 then means "not available".
+  // An API that does not send the flag is read as not expired.
+  const expired = d?.raw_expired === true;
 
   return (
     <Drawer
@@ -111,12 +114,17 @@ export function LiveAnswerDrawer({
       footer={
         d && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={raw} disabled={rawBusy}>
+            <Button size="sm" onClick={raw} disabled={rawBusy || expired} aria-describedby={expired ? "raw-expired-why" : undefined}>
               <Icon name="download" size={13} /> Raw — free
             </Button>
-            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending}>
+            <Button size="sm" onClick={() => reparse.mutate()} disabled={reparse.isPending || expired} aria-describedby={expired ? "raw-expired-why" : undefined}>
               <Icon name="refresh" size={13} /> Re-parse — free
             </Button>
+            {expired && (
+              <span id="raw-expired-why" className="text-2xs text-muted">
+                {RAW_EXPIRED_COPY.unavailable}
+              </span>
+            )}
             {displacement && (
               <Link href={`/p/${projectSlug}/competitors?displacement=${displacement.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-ui font-medium text-fg hover:bg-surface-2">
                 <Icon name="flag" size={13} /> Diagnose displacement — free
@@ -177,10 +185,26 @@ export function LiveAnswerDrawer({
             <h3 id="ans-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
               Verbatim answer
             </h3>
-            <div className="rounded-lg border border-line bg-canvas p-4">
-              <HighlightedText text={d.raw_response.text} highlights={withheld ? [] : d.highlight_map} />
-            </div>
-            {withheld && (
+            {expired ? (
+              <>
+                <p role="note" className="mb-2 flex items-start gap-1.5 rounded-md border border-line bg-surface-2 px-3 py-2 text-ui text-fg-2">
+                  <Icon name="clock" size={13} className="mt-0.5 shrink-0" />
+                  <span>{RAW_EXPIRED_COPY.note}</span>
+                </p>
+                <div className="rounded-lg border border-line bg-canvas p-4">
+                  <p className="mb-1 text-2xs text-muted">{RAW_EXPIRED_COPY.excerptLabel}</p>
+                  {d.raw_response.excerpt ? <HighlightedText text={d.raw_response.excerpt} highlights={[]} /> : <p className="text-ui text-muted">{RAW_EXPIRED_COPY.noExcerpt}</p>}
+                </div>
+                <p role="note" className="mt-2 text-xs/inherit text-muted">
+                  {RAW_EXPIRED_COPY.noHighlights}
+                </p>
+              </>
+            ) : (
+              <div className="rounded-lg border border-line bg-canvas p-4">
+                <HighlightedText text={d.raw_response.text} highlights={withheld ? [] : d.highlight_map} />
+              </div>
+            )}
+            {withheld && !expired && (
               <p role="note" className="mt-2 text-xs/inherit text-muted">
                 {HIGHLIGHTS_WITHHELD_COPY}
               </p>
@@ -246,7 +270,7 @@ export function LiveAnswerDrawer({
             </section>
           )}
           <p className="text-xs/inherit text-muted">
-            {engineLabel(d.engine.key, d.engine.display_name)} · adapter {d.engine.adapter_version} · scoring {d.metrics.scoring_version} · {d.capture.response_chars.toLocaleString("en-US")} characters
+            {engineLabel(d.engine.key, d.engine.display_name)} · adapter {d.engine.adapter_version} · scoring {d.metrics.scoring_version} · {expired ? RAW_EXPIRED_COPY.characters : `${d.capture.response_chars.toLocaleString("en-US")} characters`}
           </p>
         </div>
       ) : null}

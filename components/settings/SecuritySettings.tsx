@@ -3,8 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { listOauthLinks, listPasskeys, renamePasskey, revokeOtherSessions, revokePasskey, unlinkOauth } from "@/lib/api/settings";
-import { fmtDate } from "@/lib/format";
+import { listMySessions, listOauthLinks, listPasskeys, renamePasskey, revokeMySession, revokeOtherSessions, revokePasskey, unlinkOauth } from "@/lib/api/settings";
+import { fmtDate, fmtDateTime, fmtUtc } from "@/lib/format";
+import type { MySession } from "@/lib/api/contract";
+import { ErrorState, Skeleton } from "@/components/ui/States";
 import { useToasts } from "@/components/feedback/toast";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -16,6 +18,10 @@ import { StepUpDialog } from "./StepUpDialog";
 import { useWorkspaceTimezone } from "@/lib/session";
 
 const noopSubscribe = () => () => {};
+
+const DEVICE: Record<string, string> = { desktop: "Desktop", mobile: "Mobile", tablet: "Tablet" };
+/** "Chrome on macOS", or "Unknown device" when the user agent was absent or not recognised. Never an IP: the API sends none. */
+const sessionTitle = (x: MySession) => (x.browser && x.os ? `${x.browser} on ${x.os}` : (x.browser ?? x.os ?? "Unknown device"));
 
 const PROVIDER: Record<string, string> = { google: "Google", github: "GitHub", microsoft: "Microsoft" };
 
@@ -82,6 +88,27 @@ export function SecuritySettings() {
     onError: (e: Error) => setRenaming((r) => (r ? { ...r, error: e instanceof ApiError && e.status === 403 ? "That passkey isn’t on your account any more. Refresh and try again." : "We couldn’t rename it. Try again." } : r)),
   });
   const unlink = useMutation({ mutationFn: async (p: "google" | "github" | "microsoft") => unwrap(await unlinkOauth(p)), onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "oauth"] }), onError: err });
+  const sessions = useQuery({ queryKey: ["me", "sessions"], queryFn: async () => unwrap(await listMySessions()) });
+  const [confirmOne, setConfirmOne] = useState<MySession | null>(null);
+  /** STORY-096 AC7: one session. Fresh step-up (the dialog, then the same call once). Ending the CURRENT session is a logout: on to sign-in. */
+  const revokeOne = useMutation({
+    mutationFn: async (v: { session: MySession; retried?: boolean }) => unwrap(await revokeMySession(v.session.id)),
+    onSuccess: (_r, v) => {
+      // The session is gone server-side but this browser still holds its cookies: clear them through the app's logout (it answers 200 for a dead session), then sign in.
+      if (v.session.current) return void fetch("/api/auth/logout", { method: "POST" }).finally(() => window.location.assign("/sign-in"));
+      push({ title: "Session signed out" });
+      return qc.invalidateQueries({ queryKey: ["me", "sessions"] });
+    },
+    onError: (e: Error, v) => {
+      if (e instanceof ApiError && e.problem.code === "step_up_required") {
+        if (!v.retried) return setStepUp({ methods: stepUpMethods(e.problem), then: () => revokeOne.mutate({ session: v.session, retried: true }) });
+        return setSessionsNote({ text: "We couldn’t confirm it’s you. Try again.", tone: "error" });
+      }
+      if (e instanceof ApiError && e.problem.code === "unauthenticated") return window.location.assign("/sign-in");
+      if (e instanceof ApiError && e.status === 404) return qc.invalidateQueries({ queryKey: ["me", "sessions"] }); // already gone: the refreshed list is the answer
+      setSessionsNote({ text: "We couldn’t sign out that session. Nothing was changed; try again.", tone: "error" });
+    },
+  });
   const [confirmOthers, setConfirmOthers] = useState(false);
   const [sessionsNote, setSessionsNote] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   /** Signs out every other session (STORY-018). Needs a fresh step-up: the dialog, then the same call once. A dead session goes to sign-in, not to step-up. */
@@ -89,6 +116,7 @@ export function SecuritySettings() {
     mutationFn: async (_v: { retried?: boolean }) => unwrap(await revokeOtherSessions()),
     onSuccess: (r) => {
       const n = r.revoked_count;
+      void qc.invalidateQueries({ queryKey: ["me", "sessions"] });
       setSessionsNote({ text: n > 0 ? `Signed out ${n} other ${n === 1 ? "session" : "sessions"}. This browser stays signed in.` : "No other sessions were signed in.", tone: "ok" });
     },
     onError: (e: Error, v) => {
@@ -216,7 +244,34 @@ export function SecuritySettings() {
         </ul>
       </Section>
       <Section title="Sessions" subtitle="Where you are signed in">
-        <p className="text-ui text-fg-2">Sign out every other browser and device signed in as you. This session stays signed in.</p>
+        {sessions.isPending ? (
+          <div aria-hidden className="space-y-2">
+            {[0, 1].map((i) => (
+              <Skeleton key={i} className="h-11 w-full" />
+            ))}
+          </div>
+        ) : sessions.isError ? (
+          <ErrorState message="We couldn’t load your sessions." onRetry={() => void sessions.refetch()} />
+        ) : sessions.data.length === 0 ? (
+          <p className="text-ui text-muted">No signed-in sessions were found.</p>
+        ) : (
+          <ul aria-label="Your sessions" className="divide-y divide-line rounded-md border border-line text-ui">
+            {sessions.data.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+                <span className="font-medium text-fg">{sessionTitle(x)}</span>
+                {x.device_type && <span className="text-xs/inherit text-muted">{DEVICE[x.device_type]}</span>}
+                {x.current && <span className="rounded-sm border border-line px-1.5 text-xs/inherit text-fg-2">This session</span>}
+                <span className="text-xs/inherit text-muted">
+                  <span title={fmtUtc(x.created_at)}>signed in {fmtDateTime(x.created_at, tz)}</span> · <span title={fmtUtc(x.last_active_at)}>last active {fmtDateTime(x.last_active_at, tz)}</span>
+                </span>
+                <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs/inherit text-critical" disabled={revokeOne.isPending} aria-label={`Sign out ${sessionTitle(x)}${x.current ? " (this session)" : ""}`} onClick={() => { setSessionsNote(null); setConfirmOne(x); }}>
+                  Sign out
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-ui text-fg-2">Sign out every other browser and device signed in as you. This session stays signed in.</p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <Button
             size="sm"
@@ -234,6 +289,29 @@ export function SecuritySettings() {
             </span>
           )}
         </div>
+        <Modal
+          open={!!confirmOne}
+          onOpenChange={(o) => !o && setConfirmOne(null)}
+          title={confirmOne?.current ? "Sign out this browser?" : "Sign out this session?"}
+          description={confirmOne ? sessionTitle(confirmOne) : undefined}
+        >
+          <div className="space-y-3 text-ui">
+            <p className="text-fg-2">{confirmOne?.current ? "This is the session you are using. Signing it out signs you out here, and you will go to the sign-in page. We may ask you to confirm it’s you first." : "That browser or device will be signed out. We may ask you to confirm it’s you first."}</p>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setConfirmOne(null)}>Cancel</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const session = confirmOne!;
+                  setConfirmOne(null);
+                  revokeOne.mutate({ session });
+                }}
+              >
+                {confirmOne?.current ? "Sign out and go to sign-in" : "Sign out session"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
         <Modal open={confirmOthers} onOpenChange={setConfirmOthers} title="Sign out other sessions?" description="Every other browser and device signed in as you will be signed out.">
           <div className="space-y-3 text-ui">
             <p className="text-fg-2">This browser stays signed in. We may ask you to confirm it’s you first.</p>

@@ -7,6 +7,9 @@ import { DAY, hash } from "./random";
 
 export const DEMO_EMAIL = "demo@nominara.test";
 export const DEMO_WORKSPACE_ID = "0c9a6f1e-2b7d-4c1a-9e55-3f1d2a7b8c01";
+/** STORY-096 AC3 / STORY-185: a second tenant (its own owner) that moved from Business to Starter and has a retention purge pending. */
+export const PURGE_EMAIL = "northwind@nominara.test";
+export const PURGE_WORKSPACE_ID = "5d2b7e90-3c4a-4f18-b6a1-9e0c7d1a2b02";
 
 function cycleEnd(now: number): string {
   const d = new Date(now);
@@ -169,6 +172,27 @@ export function seed(s: DemoState) {
     ],
     invitations: [],
   });
+  s.users.set("u-nw", { id: "u-nw", email: PURGE_EMAIL, name: "Jo Lindqvist", persona: { org_type: "in_house", volume: "2_5", focus: "mixed", skipped: false } });
+  s.workspaces.set(PURGE_WORKSPACE_ID, {
+    id: PURGE_WORKSPACE_ID,
+    name: "Northwind Labs",
+    slug: "northwind-labs",
+    orgType: "in_house",
+    region: "us-east-1",
+    timezone: "UTC",
+    plan: "starter",
+    createdAt: now - 500 * DAY,
+    members: [{ userId: "u-nw", role: "owner" }],
+    invitations: [],
+    retentionDeferral: { notBefore: new Date(Math.ceil((now + 19 * DAY) / DAY) * DAY).toISOString(), fromPlan: "business" },
+  });
+  // STORY-096: a stable set of other devices per user, so the sessions list (and its screenshot) is the same however often anyone signs in.
+  const device = (key: string, userId: string, days: [number, number], ua: string) =>
+    s.sessions.set(`seed-${key}`, { id: `00000000-0000-4000-8000-${key.padStart(12, "0")}`, userId, workspaceId: null, seeded: true, createdAt: now - days[0] * DAY, lastActiveAt: now - days[1] * DAY, ua });
+  device("1", "u-demo", [9, 3], "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:130.0) Gecko/20100101 Firefox/130.0");
+  device("2", "u-demo", [3, 1], "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1");
+  device("3", "u-nw", [20, 6], "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36");
+  s.wallets.set(PURGE_WORKSPACE_ID, { included: 300, purchased: 0, reserved: 0, cycleEnd: cycleEnd(now) });
   s.wallets.set(DEMO_WORKSPACE_ID, { included: 380, purchased: 1082, reserved: 0, cycleEnd: cycleEnd(now) });
 
   const projects = [
@@ -240,6 +264,13 @@ export function seed(s: DemoState) {
     ),
   ];
   for (const p of projects) s.projects.set(p.id, p);
+  for (const p of [
+    project({ id: "7a1e4c33-9b2d-4e5f-8a60-2c3d4e5f6a71", slug: "northwind-analytics", name: "Northwind Analytics", rootDomain: "northwind-analytics.example", categorySlug: "payments", profile: stripe, workspaceId: PURGE_WORKSPACE_ID, promptsActive: 30, promptsCap: 30, competitors: [{ name: "Adyen", base: 70, drift: 0 }] }, now),
+    project({ id: "8b2f5d44-0c3e-4f60-9b71-3d4e5f6a7b82", slug: "northwind-docs", name: "Northwind Docs", rootDomain: "docs.northwind-labs.example", categorySlug: "help_desk", profile: zendesk, workspaceId: PURGE_WORKSPACE_ID, promptsActive: 20, promptsCap: 30, competitors: [{ name: "Freshdesk", base: 60, drift: 0 }] }, now),
+    // A project nobody has re-run for 410 days: its newest capture is older than Business's 395-day raw window, so its answers show the STORY-077 R2 expired state.
+    project({ id: "9c3a6e55-1d4f-4a71-8c82-4e5f6a7b8c93", slug: "northwind-archive", name: "Northwind Archive", rootDomain: "archive.northwind-labs.example", categorySlug: "help_desk", profile: zendesk, workspaceId: PURGE_WORKSPACE_ID, promptsActive: 10, promptsCap: 30, lastRunAt: now - 410 * DAY, competitors: [{ name: "Freshdesk", base: 55, drift: 0 }] }, now),
+  ])
+    s.projects.set(p.id, p);
 
   s.toolRuns.set(DEMO_WORKSPACE_ID, [
     { tool_run_id: "tr-1", tool_key: "visibility_scan", title: "Visibility Scan — Intercom · “best help desk for startups”", status: "completed", credits_charged: 10, created_at: new Date(now - 2 * DAY).toISOString(), pinned: true },

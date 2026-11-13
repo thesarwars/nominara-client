@@ -80,12 +80,22 @@ export function walletHeaders(wsId: string | null): Record<string, string> {
   };
 }
 
-export function signIn(userId: string): string {
+export function signIn(userId: string, ua: string | null = null): string {
   const s = state();
   const sid = crypto.randomUUID();
   const first = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === userId));
-  s.sessions.set(sid, { userId, workspaceId: first?.id ?? null, strongAt: Date.now() });
+  const now = Date.now();
+  s.sessions.set(sid, { id: crypto.randomUUID(), userId, workspaceId: first?.id ?? null, strongAt: now, createdAt: now, lastActiveAt: now, ua });
   return sid;
+}
+
+/** STORY-096: browser, OS and device class from a User-Agent, null where absent or not recognised. The header itself is never served. */
+export function describeUserAgent(ua: string | null | undefined): { browser: string | null; os: string | null; device_type: "desktop" | "mobile" | "tablet" | null } {
+  if (!ua) return { browser: null, os: null, device_type: null };
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : null;
+  const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : null;
+  const device_type = /iPad|Tablet/.test(ua) ? "tablet" : /iPhone|Mobile/.test(ua) ? "mobile" : browser || os ? "desktop" : null;
+  return { browser, os, device_type };
 }
 
 export function userByEmail(email: string, create: boolean): string | null {

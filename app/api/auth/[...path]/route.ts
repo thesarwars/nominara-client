@@ -13,7 +13,7 @@
  */
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, REFRESH_COOKIE, expiredCookie, mergeCookieHeader, refreshSession } from "@/lib/session/refresh";
-import { FORWARDED_FOR_HEADER, relayForwardedFor, relayableChain } from "@/lib/api/forwarded-for";
+import { FORWARDED_FOR_HEADER, relayForwardedFor, relayableChain, relayableUserAgent, USER_AGENT_HEADER } from "@/lib/api/forwarded-for";
 import { isCodeStep } from "@/lib/api/portal-relay";
 import { DATA_SOURCE, forwardedHeaders, upstream, upstreamUrl } from "@/lib/api/transport";
 
@@ -48,7 +48,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
   // Refresh is single-flight: a rotated-away token replayed by a second caller would revoke the session.
   const refreshToken = target === "/v1/auth/refresh" ? (await cookies()).get(REFRESH_COOKIE)?.value : undefined;
   if (refreshToken) {
-    const r = await refreshSession(refreshToken, relayForwardedFor(upstream, relayableChain(headers.get(FORWARDED_FOR_HEADER))), url);
+    const r = await refreshSession(refreshToken, relayForwardedFor(upstream, relayableChain(headers.get(FORWARDED_FOR_HEADER)), relayableUserAgent(headers.get(USER_AGENT_HEADER))), url);
     const o = new Headers({ "content-type": "application/json" });
     if (!r.ok) return new Response("{}", { status: r.status, headers: o });
     for (const c of r.cookies) o.append("set-cookie", c.raw);
@@ -59,7 +59,7 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
   if (DATA_SOURCE === "api" && needsSession(target) && res.status === 401) {
     const refresh = (await cookies()).get(REFRESH_COOKIE)?.value;
     if (refresh) {
-      const r = await refreshSession(refresh, relayForwardedFor(upstream, relayableChain(headers.get(FORWARDED_FOR_HEADER))), upstreamUrl("/v1/auth/refresh"));
+      const r = await refreshSession(refresh, relayForwardedFor(upstream, relayableChain(headers.get(FORWARDED_FOR_HEADER)), relayableUserAgent(headers.get(USER_AGENT_HEADER))), upstreamUrl("/v1/auth/refresh"));
       // Refresh unreachable or degraded: that is a failure to report, not proof the session is gone.
       if (!r.ok && r.status !== 401) return new Response("{}", { status: r.status, headers: { "content-type": "application/json" } });
       if (r.ok) {

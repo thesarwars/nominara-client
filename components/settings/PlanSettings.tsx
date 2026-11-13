@@ -19,6 +19,7 @@ import { usePackReturnRefresh } from "@/lib/billing/use-pack-return-refresh";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { fmtInt, fmtUtc } from "@/lib/format";
 import { useCan } from "@/lib/permissions/useCan";
+import { freshnessFor } from "@/lib/plans/freshness";
 import { publicValue, publishedRows } from "@/lib/plans/public";
 import { PLAN_NAME, TIERS, type EntitlementValue, type Tier } from "@/lib/plans/snapshot";
 import { qk, STALE } from "@/lib/query/keys";
@@ -316,6 +317,18 @@ export function PlanSettings() {
                   ))}
                 </tr>
               ))}
+              {published.data &&
+                published.data.engines.map((e) => (
+                  <tr key={e.engine_key} data-freshness-row={e.engine_key}>
+                    <td className="py-1.5 pr-3 text-fg-2">{e.display_name} freshness</td>
+                    <td className="bg-primary-soft/30 px-3 py-1.5 font-medium text-fg" title={freshnessFor(e, current).detail ?? undefined}>{freshnessFor(e, current).label}</td>
+                    {TIERS.map((t) => (
+                      <td key={t} className={cx("px-3 py-1.5", t === current ? "font-medium text-fg" : "text-fg-2")} title={freshnessFor(e, t).detail ?? undefined}>
+                        {freshnessFor(e, t).label}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
               <tr>
                 <td />
                 <td className="bg-primary-soft/30" />

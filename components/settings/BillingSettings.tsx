@@ -6,6 +6,7 @@ import type { LedgerEntry, Wallet } from "@/lib/api/contract";
 import type { DailyLookups } from "@/lib/api/pending";
 import { unwrap } from "@/lib/api/errors";
 import { listMembers } from "@/lib/api/workspaces";
+import { DailyCaps } from "./DailyCaps";
 import { getLedger, getUsage, listCreditPacks, listInvoices, setAutoTopup } from "@/lib/api/settings";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { qk } from "@/lib/query/keys";
@@ -182,6 +183,7 @@ export function BillingSettings() {
           {usage.data && <span>PDF exports this cycle: {usage.data.pdf_exports.used}{usage.data.pdf_exports.cap !== null ? ` of ${usage.data.pdf_exports.cap}` : " (unlimited)"}</span>}
           <span>{METRIC_COPY.scheduled_tracking_continues} Scheduled scans always cost 0 credits.</span>
         </div>
+        {usage.data && <DailyCaps usage={usage.data} timeZone={tz} />}
       </Section>
 
       <CreditPacks ws={ws} rolloverMonths={entNumber(ents.data, "credits.rollover_purchased_months")} />

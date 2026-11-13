@@ -79,6 +79,8 @@ export const commandRoutes: Route[] = [
     (ctx) => {
       const query = (ctx.body as { query?: unknown } | null)?.query;
       if (typeof query !== "string" || !query.trim()) return problem(400, "validation_failed", "Type something to parse.", { issues: [{ path: ["query"], message: "Required" }] });
+      const nlpKey = `${ctx.workspaceId}|${new Date().toISOString().slice(0, 10)}`;
+      state().dailyNlpParses.set(nlpKey, (state().dailyNlpParses.get(nlpKey) ?? 0) + 1);
       const matches = matchIntents(cleanInput(query));
       const top = matches[0];
       const tied = top ? matches.filter((m: Match) => m.confidence === top.confidence) : [];

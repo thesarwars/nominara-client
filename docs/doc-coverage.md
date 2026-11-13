@@ -88,7 +88,7 @@ Source: page-inventory.md §1–§5, ui-ux-guidelines.md, plans-and-entitlements
 | FR-PA-03a active/cap and archived count; Generate priced on the control, rejected prompts not charged; Add manually free; three paths at the cap | ✓ | activation price from `prompts.credits_per_generated` (see api-gaps #3) |
 | FR-PA-04b Search Console candidates labelled "real Google query"; no estimated AI volume | ◐ | connection card only — the GSC sync is post-launch |
 | FR-PA-05a losing cell → displacement marker linking to the diagnosis | ✓ | pending `GET /projects/{id}/displacements` |
-| FR-PA-06 verbatim response, highlights only from the stored offset map, no engine HTML | ✓ | tested with adversarial text |
+| FR-PA-06 verbatim response, highlights only from the stored offset map, no engine HTML | ✓ | tested with adversarial text; past retention (`raw_expired`, STORY-077 R2) the drawer and the side-by-side show the kept excerpt and the retention note, no highlights, and Raw / Re-parse are disabled with the reason |
 | FR-PA-07 unstable prompts explain that the engine varies | ✓ | stability < 0.60 |
 | FR-PA-08 Raw ⤓ and Re-parse, both 0 credits | ✓ | `GET /results/{id}/raw` (302, `redirect: manual`), `POST /results/{id}/reparse` (contract) |
 | Filters: presence, sentiment, intent, stability, topic, sort — mirrored to the URL | ✓ | position class ◐: the matrix cell has no position class yet (api-gaps) |
@@ -199,10 +199,10 @@ Source: page-inventory.md §1–§5, ui-ux-guidelines.md, plans-and-entitlements
 | Screen / ID | Status | Notes |
 |---|---|---|
 | Workspace — FR-SET-01 region read-only; deletion one-way with typed confirmation (30-day grace) | ✓ | step-up is server-side; scoring weights shown, editable on Enterprise only |
-| Team & Access — FR-SET-02 roles, project scoping on invite, seats; FR-SET-03 ownership transfer with pre-flight checklist; API keys (secret once); SSO/SCIM gate | ✓ | active sessions list not built (no endpoint in the registry) |
+| Team & Access — FR-SET-02 roles, project scoping on invite, seats; FR-SET-03 ownership transfer with pre-flight checklist; API keys (secret once); SSO/SCIM gate | ✓ | active sessions list in Settings › Security (STORY-096 AC4/AC7): `GET /me/sessions`, single revoke with step-up retry; revoking the current session goes to sign-in |
 | Your sign-in — passkeys and linked accounts | ✓ | contract endpoints `/me/passkeys`, `/me/oauth` |
 | Trust & Access — FR-SET-04 support grants, audit log with filters and export (gated), security events | ✓ | |
-| Billing & Usage — FR-SET-05 wallet with expiry, daily and tier counters, verbatim schedule, ledger with filters and CSV, spend by project, invoices, packs, auto top-up (off, capped) | ✓ | ledger uses the contract endpoint |
+| Billing & Usage — FR-SET-05 wallet with expiry, daily and tier counters, verbatim schedule, ledger with filters and CSV, spend by project, invoices, packs, auto top-up (off, capped) | ✓ | ledger uses the contract endpoint; daily caps are meters from `GET /billing/usage` (hidden when `cap` is null); pending retention purge list in Settings › Workspace (STORY-096 AC3); the full export before the purge (STORY-185: request with step-up, building/ready/failed/expired/superseded, download through `/api/retention-export/{id}/download`) |
 | Plan & Add-ons — FR-SET-07 resolved values from `/billing/entitlements` beside the tier snapshot; add-ons (extra project carries its prompt slots) | ✓ | deferred keys and the fair-use ceiling never render; custom domains (launch + 30 d) hidden |
 | Integrations — FR-SET-06 Search Console read-only with health and data frontier; beacon per project; gated tiers disabled | ✓ | |
 | White-label — theme editor, server-side contrast check, live preview using the portal's own frame, share-link manager with access log, scheduled reports | ✓ | asset upload is a URL field until `/agency/theme/assets` exists |

@@ -161,7 +161,11 @@ export function locateResult(p: DemoProject, resultId: string): { prompt: DemoPr
 const REASONS = ["its pipeline workflows are intuitive and quick to adopt", "reporting is flexible without needing an analyst", "it scales cleanly as the team grows", "pricing is transparent at every tier"];
 const CAVEATS = ["setup takes longer than expected", "advanced reporting sits on a higher tier", "support response times vary"];
 
-export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: string, timeframe: string, override?: { present: boolean; rank: number; resultId: string; capturedAt: string }): ResultDocument {
+/**
+ * STORY-077 R2: `rawWindowDays` is the workspace's raw-capture retention in force (a number of days; null = no limit). A capture older than it is
+ * `raw_expired`: the facts stay, the text is gone (`""`, `char_count` 0 = "not available"), the excerpt is kept, and there is nothing to highlight.
+ */
+export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: string, timeframe: string, override?: { present: boolean; rank: number; resultId: string; capturedAt: string }, rawWindowDays: number | null = null): ResultDocument {
   const base = cellFor(p, prompt, engine, timeframe);
   const cell = override ? { ...base, result_id: override.resultId, brand_present: override.present, brand_rank_position: override.rank, sentiment_label: "positive" as const, sov: 0.31, captured_at: override.capturedAt, cache_layer: "live" as const } : base;
   const r = rng(hash(`doc|${prompt.id}|${engine}`));
@@ -240,6 +244,8 @@ export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: strin
     text_fragment: null,
   }));
   const owned = citations.filter((c) => c.is_owned).length;
+  const capturedAtMs = Date.parse(cell.captured_at ?? "") || Date.now();
+  const rawExpired = rawWindowDays !== null && Date.now() - capturedAtMs > rawWindowDays * DAY;
   return {
     schema: "answer_capture.v3",
     result_id: cell.result_id ?? uuidFrom("none"),
@@ -252,7 +258,7 @@ export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: strin
       sample_index: 0,
       latency_ms: 2000 + Math.floor(r() * 7000),
       response_tokens_est: Math.round(text.length / 4),
-      response_chars: text.length,
+      response_chars: rawExpired ? 0 : text.length,
       truncated: false,
       content_hash: `sha256:${hash(text).toString(16)}`,
       normalizer_version: "n1",
@@ -261,8 +267,9 @@ export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: strin
       error_code: null,
     },
     cache: { layer: cell.cache_layer ?? "live", hit: cell.cache_layer !== "live", source_result_id: null },
-    raw_response: { format: "markdown", char_count: text.length, text, normalized_text_offsets: true },
-    entities,
+    raw_response: rawExpired ? { format: "markdown", char_count: 0, text: "", normalized_text_offsets: false, excerpt: text.slice(0, 160).trimEnd() + "…" } : { format: "markdown", char_count: text.length, text, normalized_text_offsets: true },
+    raw_expired: rawExpired,
+    entities: rawExpired ? entities.map((e) => ({ ...e, occurrences: [], sentiment: { ...e.sentiment, evidence_char_start: null, evidence_char_end: null } })) : entities,
     citations,
     metrics: {
       scoring_version: "v1",
@@ -275,7 +282,7 @@ export function resultDocument(p: DemoProject, prompt: DemoPrompt, engine: strin
       sentiment_label: cell.sentiment_label,
       sentiment_score: cell.brand_present ? (brand.sentiment === "positive" ? 0.72 : brand.sentiment === "negative" ? -0.55 : 0.05) : null,
     },
-    highlight_map: highlights,
+    highlight_map: rawExpired ? [] : highlights,
     // The API stores a refused/empty answer as brand_present=false with this flag; one in nine demo absences mimics it (flag only, so the matrix is unchanged).
     flags: cell.brand_present ? [] : hash(`refuse|${prompt.id}|${engine}`) % 9 === 0 ? ["engine_refused_to_answer"] : ["brand_absent"],
   };

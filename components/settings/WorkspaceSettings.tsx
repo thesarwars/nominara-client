@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
 import { deleteWorkspace, updateWorkspace } from "@/lib/api/settings";
-import { RETENTION_COPY, WORKSPACE_DELETE_COPY } from "@/lib/copy/metrics";
+import { WORKSPACE_DELETE_COPY } from "@/lib/copy/metrics";
 import { fmtDate } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { ent, useWorkspaceDetail } from "@/lib/session";
@@ -13,6 +13,7 @@ import { useCan } from "@/lib/permissions/useCan";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Overlay";
+import { RetentionSection } from "./RetentionSection";
 import { StepUpDialog } from "./StepUpDialog";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { Select } from "@/components/ui/Select";
@@ -136,11 +137,7 @@ export function WorkspaceSettings() {
           </div>
         </form>
       </Section>
-      <Section title="Retention" subtitle="Set by your plan">
-        <p className="text-ui text-fg-2">
-          Raw answers are kept {typeof raw === "number" ? `${raw} days` : String(raw ?? "—")}; daily rollups {typeof rollups === "number" ? `${rollups} days` : String(rollups ?? "—").replace(/_/g, " ")}. {RETENTION_COPY.behaviour}
-        </p>
-      </Section>
+      <RetentionSection ws={ws ?? ""} raw={raw} rollups={rollups} purgeNotBefore={d.retention_purge_not_before} tz={d.timezone} />
       <Section title="Scoring weights" subtitle="Visibility Score composition">
         <ul className="grid gap-2 text-ui sm:grid-cols-4">
           {DEFAULT_WEIGHTS.map(([k, v]) => (

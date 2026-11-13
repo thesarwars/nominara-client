@@ -83,6 +83,8 @@ export interface DemoWorkspace {
   createdAt: number;
   members: { userId: string; role: "owner" | "admin" | "manager" | "analyst" | "viewer" }[];
   invitations: { id: string; email: string; role: string; status: "pending" }[];
+  /** STORY-096 AC3 / STORY-185: a retention-shortening deferral in force: nothing is purged before `notBefore`; `from` is the plan whose windows still apply until then. */
+  retentionDeferral?: { notBefore: string; fromPlan: Tier };
 }
 
 export interface DemoWallet {
@@ -122,7 +124,7 @@ export type DemoEvent = { event: string; data: Record<string, unknown> };
 
 export interface DemoState {
   users: Map<string, DemoUser>;
-  sessions: Map<string, { userId: string; workspaceId: string | null; /** ms epoch of the last strong authentication (step-up window). */ strongAt?: number }>;
+  sessions: Map<string, { userId: string; workspaceId: string | null; /** ms epoch of the last strong authentication (step-up window). */ strongAt?: number; /** STORY-096: ms epoch of sign-in, of the last sign-in or refresh, and the raw User-Agent (never returned). */ /** A fixture device, listed always; a login session is listed only while it is the caller's current one. */ seeded?: boolean; id?: string; createdAt?: number; lastActiveAt?: number; ua?: string | null }>;
   workspaces: Map<string, DemoWorkspace>;
   wallets: Map<string, DemoWallet>;
   projects: Map<string, DemoProject>;
@@ -132,6 +134,8 @@ export interface DemoState {
   toolDetails: Map<string, ToolRunDetail>;
   /** Capture-backed tool runs per workspace per UTC day (credits.lookups_per_day_max). */
   dailyLookups: Map<string, number>;
+  /** Command-bar parses per workspace per UTC day (credits.nlp_parses_per_day_max); counted, not enforced, in the demo. */
+  dailyNlpParses: Map<string, number>;
   /** Prompt generations (decision 95a): a pass is a background job; the demo settles it a moment after the request. Prompts are written when it settles. */
   generations: Map<string, DemoGeneration>;
   ledgers: Map<string, Record<string, unknown>[]>;
@@ -158,6 +162,7 @@ export function state(): DemoState {
       toolRuns: new Map(),
       toolDetails: new Map(),
       dailyLookups: new Map(),
+      dailyNlpParses: new Map(),
       generations: new Map(),
       ledgers: new Map(),
       listeners: new Map(),

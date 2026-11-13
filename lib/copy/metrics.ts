@@ -426,3 +426,75 @@ export const CATEGORY_COPY = {
   needsConfirmationWhy: "We were not sure enough of this category to apply it. Until you confirm it, this project has no category benchmark.",
   none: "No category yet",
 } as const;
+
+/**
+ * STORY-096 AC15 (owner decisions 100(e), 100(i)): the free tier's two daily action caps. They are quotas that reset at a fixed UTC time,
+ * not credits: buying credits does not lift them. A paid tier has no cap (`cap: null`), and then nothing is shown rather than "unlimited 0".
+ */
+export const DAILY_CAP_COPY = {
+  title: "Daily limits",
+  lookups: "Visibility lookups today",
+  nlpParses: "Command bar questions today",
+  notLifted: "Daily limits are separate from credits: buying credits does not lift them. Scheduled tracking is unaffected.",
+  resets: "Resets at",
+} as const;
+
+/**
+ * STORY-096 AC1/AC3 (owner decision 100(h)): the pending retention purge. Counts are as computed when the page loads, and the previous plan's
+ * windows apply until the date, so nothing here says data "was lost": nothing is purged before it.
+ */
+export const RETENTION_PURGE_COPY = {
+  pending: (date: string) => `Your retention is being shortened. Older data is kept until ${date}; after that it is purged.`,
+  noList: "Only owners and admins can see the per-project list of what will be purged.",
+  listTitle: "What will be purged",
+  asOf: "Counts are as of now and can change before that date.",
+  nothing: "Nothing is currently scheduled to be purged.",
+  unlimitedBefore: "no limit",
+  sections: {
+    raw: { title: "Raw answers", unit: (n: number) => (n === 1 ? "capture" : "captures") },
+    rollups: { title: "Daily rollups", unit: (n: number) => (n === 1 ? "day of rollups" : "days of rollups") },
+    attribution: { title: "Attribution data", unit: (n: number) => (n === 1 ? "day of attribution data" : "days of attribution data") },
+  },
+} as const;
+
+/**
+ * STORY-185 (owner decisions 100(c), 100(j)): the retention export. One zip, a folder per project, free (0 credits), valid until the deferral ends
+ * (at most 14 days); the file is deleted when the link expires. A superseded export is NOT complete: the window changed after it was built.
+ */
+export const RETENTION_EXPORT_COPY = {
+  title: "Export before the purge",
+  intro: "Download everything that will be purged: one zip with a folder per project (raw answers, daily rollups, attribution). We email the requester when it is ready.",
+  free: "Free · 0 credits",
+  request: "Request export",
+  requestAgain: "Request a new export",
+  unavailable: "An export is available only while a retention purge is pending.",
+  preparing: "We’re building your export. This page updates by itself, and we email the requester when it is ready.",
+  ready: (until: string) => `Ready. The download link is valid until ${until}, then the file is deleted.`,
+  download: "Download export",
+  incomplete: "This export does not cover everything that will be purged: some raw answers could not be read. Request a new one to try again.",
+  expired: (at: string) => `This export expired on ${at} and its file was deleted. Request a new one while the purge is still pending.`,
+  superseded: "Your retention window changed after this export was built, so it no longer covers what will be purged. Request a new one; this file is not offered for download.",
+  failed: {
+    zip_limit: "Your data is too large to export as one file. Contact support and we will export it in parts.",
+    deferral_ended: "The purge date passed before the export finished, so it was not built.",
+    other: "The export could not be built. Nothing was charged. Request a new one.",
+  },
+  stepUpFailed: "We couldn’t confirm it’s you. Try again.",
+  requestFailed: "We couldn’t request the export. Nothing was started; try again.",
+  notAvailableNow: "There is no pending purge to export for any more.",
+  status: { requested: "Requested", building: "Building", ready: "Ready", failed: "Failed", expired: "Expired", superseded: "Out of date" },
+  coverage: { raw: "raw answers", rollups: "rollup days", attribution: "attribution days", unreadable: (n: number) => `${n} could not be read` },
+} as const;
+
+/**
+ * STORY-077 R2 (owner decision 100(f)): past the plan's raw retention, `GET /results/{id}` answers 200 with the facts and a short excerpt but
+ * no answer text (`raw_expired: true`, `char_count` 0 meaning "not available", never "an empty answer"). The facts are kept; only the text is gone.
+ */
+export const RAW_EXPIRED_COPY = {
+  note: "The answer text expired under your plan’s retention. The mentions, citations and metrics below are kept; only the text is gone.",
+  excerptLabel: "Kept excerpt",
+  noExcerpt: "No excerpt was kept for this answer.",
+  noHighlights: "Highlights are not shown: they point into text that is no longer stored.",
+  unavailable: "Not available: the answer text expired under your plan’s retention.",
+  characters: "answer text expired",
+} as const;

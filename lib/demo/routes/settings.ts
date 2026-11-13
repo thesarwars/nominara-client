@@ -1,8 +1,8 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
+import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, MySession, RetentionExport, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain } from "@/lib/api/pending";
 import { connect, connectionView, correlationOf, disconnect, findConnection, gscOf, propertyMatches, queueSync } from "../gsc";
-import { json, jsonPage, problem, projectOf, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { APP_URL, describeUserAgent, json, jsonPage, problem, projectOf, sessionCookie, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
 import { demoAssetData, demoLogoData, themesOf, type WsExt } from "../reports";
@@ -22,6 +22,8 @@ type Ext = WsExt & {
   /** A plan change the demo has accepted and not yet applied (STORY-184): a scheduled downgrade, or an upgrade awaiting its (simulated) webhook. */
   planChange?: { direction: "upgrade" | "downgrade"; target: Tier; effectiveAt: string | null } | null;
   /** STORY-077 D2: the keep choice for the scheduled downgrade; cleared with it. */
+  /** STORY-185: the workspace's retention export; its status advances with time since the request (demo has no worker). */
+  retentionExport?: { id: string; requestedAt: number; notBefore: string } | null;
   keepChoice?: { project_ids: string[]; prompt_ids: string[]; chosen_at: string } | null;
 };
 
@@ -93,6 +95,77 @@ export function audit(ws: DemoWorkspace, ctx: Ctx, action: string, target: strin
   auditOf(ws as Ext).unshift(auditRow(ws.id, crypto.randomUUID(), new Date().toISOString(), actor, action, target, category, severity));
 }
 
+type PurgeSection = { from_days: number | null; to_days: number; cutoff: string; total: number; projects: { name: string; count: number; oldest: string; newest: string; projectId: string | null }[] };
+
+/** What a pending shortening purges, per project (STORY-096 AC3). Rollup and attribution rows are DAYS and share the rollup window; raw rows are captures (STORY-185 scope). */
+function purgeSections(ws: DemoWorkspace, d: NonNullable<DemoWorkspace["retentionDeferral"]>): { raw: PurgeSection | null; rollups: PurgeSection | null; attribution: PurgeSection | null } {
+  const projects = [...state().projects.values()].filter((p) => p.workspaceId === ws.id).sort((a, b) => a.name.localeCompare(b.name));
+  const win = (tier: Tier, key: string) => {
+    const v = planValue(tier, key);
+    return typeof v === "number" ? v : null; // "unlimited" and "not applicable" both read as no window
+  };
+  const section = (key: string, unit: "captures" | "days"): PurgeSection | null => {
+    const to = win(ws.plan, key);
+    const from = win(d.fromPlan, key);
+    if (to === null || (from !== null && from <= to)) return null; // not a shortened window
+    const cutoff = new Date(Date.parse(d.notBefore) - to * 86_400_000);
+    const at = (daysBefore: number) => new Date(cutoff.getTime() - daysBefore * 86_400_000).toISOString();
+    const rows: PurgeSection["projects"] = projects.map((p) => {
+      const h = p.seed % 1000;
+      const n = unit === "captures" ? 240 + h : 20 + (h % 90);
+      return { name: p.name, count: n, oldest: at(unit === "captures" ? 30 + (h % 300) : n), newest: at(1), projectId: p.id };
+    });
+    if (unit === "captures") rows.push({ name: "Retired blog (deleted project)", count: 85, oldest: at(280), newest: at(120), projectId: null });
+    return { from_days: from, to_days: to, cutoff: cutoff.toISOString(), total: rows.reduce((a, r) => a + r.count, 0), projects: rows };
+  };
+  return { raw: section("retention.raw_captures_days", "captures"), rollups: section("retention.rollups_days", "days"), attribution: section("retention.rollups_days", "days") };
+}
+
+/** Demo build time: requested, then building, then ready. A real export takes minutes; the demo takes seconds so the states can be seen. */
+const EXPORT_BUILDING_AFTER_MS = 1_500;
+const EXPORT_READY_AFTER_MS = 5_000;
+
+/** The export as GET /billing/retention-export serves it. A deferral that moved since the request makes it `superseded` (not complete). */
+function exportOf(ws: Ext): RetentionExport | null {
+  const x = ws.retentionExport;
+  if (!x) return null;
+  const d = pendingDeferral(ws);
+  const age = Date.now() - x.requestedAt;
+  const status: RetentionExport["status"] = !d && Date.parse(x.notBefore) <= Date.now() ? "expired" : d && d.notBefore !== x.notBefore ? "superseded" : age < EXPORT_BUILDING_AFTER_MS ? "requested" : age < EXPORT_READY_AFTER_MS ? "building" : "ready";
+  const ready = status === "ready";
+  const sections = d ? purgeSections(ws, d) : null;
+  const cov = (c: PurgeSection | null, id: string) => {
+    const r = c?.projects.find((p) => p.projectId === id);
+    return c && r ? { cutoff: c.cutoff, oldest: r.oldest, newest: r.newest, count: r.count } : null;
+  };
+  return {
+    id: x.id,
+    status,
+    requested_at: new Date(x.requestedAt).toISOString(),
+    expires_at: new Date(Math.min(Date.parse(x.notBefore), x.requestedAt + 14 * 86_400_000)).toISOString(),
+    ready_at: ready ? new Date(x.requestedAt + EXPORT_READY_AFTER_MS).toISOString() : null,
+    coverage: ready && sections
+      ? {
+          generated_at: new Date(x.requestedAt + EXPORT_READY_AFTER_MS).toISOString(),
+          purge_not_before: x.notBefore,
+          complete: true,
+          projects: [...state().projects.values()]
+            .filter((p) => p.workspaceId === ws.id)
+            .map((p) => ({
+              project_id: p.id,
+              name: p.name,
+              folder: `${p.slug}-${p.id.slice(0, 8)}`,
+              raw_answers: sections.raw?.projects.find((r) => r.projectId === p.id) ? { ...cov(sections.raw, p.id)!, unreadable: 0 } : null,
+              rollups: cov(sections.rollups, p.id),
+              attribution: cov(sections.attribution, p.id),
+            })),
+        }
+      : null,
+    download_url: ready ? `${APP_URL}/api/retention-export/${x.id}/download` : null,
+    error_code: null,
+  };
+}
+
 function detail(ws: Ext): WorkspaceDetail {
   return {
     id: ws.id,
@@ -107,7 +180,14 @@ function detail(ws: Ext): WorkspaceDetail {
     created_at: new Date(ws.createdAt).toISOString(),
     updated_at: new Date(ws.createdAt).toISOString(),
     deletion_scheduled_at: ws.deletionAt ?? null,
+    // STORY-096 AC3: null once the deferral has lapsed.
+    retention_purge_not_before: pendingDeferral(ws)?.notBefore ?? null,
   };
+}
+
+/** A deferral still in force: its date has not passed. */
+export function pendingDeferral(ws: DemoWorkspace): NonNullable<DemoWorkspace["retentionDeferral"]> | null {
+  return ws.retentionDeferral && Date.parse(ws.retentionDeferral.notBefore) > Date.now() ? ws.retentionDeferral : null;
 }
 
 function addonsOf(ws: Ext): DemoAddon[] {
@@ -584,6 +664,33 @@ export const settingsRoutes: Route[] = [
       return json({ revoked_count: revoked } satisfies RevokeOtherSessionsResult);
     },
   ],
+  // STORY-096 AC4: the caller's own live sessions, newest first. Browser, OS and device class only: never the raw header, never an IP.
+  [
+    "GET",
+    /^\/v1\/me\/sessions$/,
+    (ctx) => {
+      if (!ctx.userId || !ctx.sid) return problem(401, "unauthenticated", "Sign in to continue.");
+      const mine = [...state().sessions.entries()].filter(([sid, x]) => x.userId === ctx.userId && (x.seeded || sid === ctx.sid)); // fixtures plus this one; other logins are not listed
+      const rows: MySession[] = mine
+        .map(([sid, x]) => ({ id: x.id ?? sid, ...describeUserAgent(x.ua), created_at: new Date(x.createdAt ?? 0).toISOString(), last_active_at: new Date(x.lastActiveAt ?? x.createdAt ?? 0).toISOString(), current: sid === ctx.sid }))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return json(rows, 200, {}, { cursor_next: null, has_more: false, limit: 50 });
+    },
+  ],
+  // STORY-096 AC7: end ONE own session. Same fresh step-up as revoke-others, checked before the lookup. Not yours and unknown are one 404. Ending the current one is a logout.
+  [
+    "DELETE",
+    /^\/v1\/me\/sessions\/([^/]+)$/,
+    (ctx, m) => {
+      if (!ctx.userId || !ctx.sid) return problem(401, "unauthenticated", "Sign in to continue.");
+      const strongAt = state().sessions.get(ctx.sid)?.strongAt;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to sign out this session.", { methods: ["webauthn", "email_otp"] });
+      const hit = [...state().sessions.entries()].find(([sid, x]) => x.userId === ctx.userId && (x.id ?? sid) === m[1]);
+      if (!hit) return problem(404, "not_found", "No such session.");
+      state().sessions.delete(hit[0]);
+      return json(null, 200, hit[0] === ctx.sid ? { "set-cookie": sessionCookie(null) } : {});
+    },
+  ],
   [
     "GET",
     /^\/v1\/me\/passkeys$/,
@@ -695,8 +802,76 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx) as Ext;
       const cap = planValue(ws.plan, "exports.pdf_per_cycle");
       const now = new Date();
-      const body: BillingUsage = { period_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(), pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length };
+      const day = `${ws.id}|${now.toISOString().slice(0, 10)}`;
+      const lookupsCap = planValue(ws.plan, "credits.lookups_per_day_max");
+      const nlpCap = planValue(ws.plan, "credits.nlp_parses_per_day_max");
+      const body: BillingUsage = {
+        period_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(),
+        pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null },
+        share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length,
+        // STORY-096 AC15: the daily caps; `cap: null` is "no cap on this plan". They reset at the next UTC midnight.
+        daily_lookups: { used: state().dailyLookups.get(day) ?? 0, cap: typeof lookupsCap === "number" ? lookupsCap : null },
+        daily_nlp_parses: { used: state().dailyNlpParses.get(day) ?? 0, cap: typeof nlpCap === "number" ? nlpCap : null },
+        daily_resets_at: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString(),
+      };
       return json(body);
+    },
+  ],
+  // STORY-096 AC3 (decision 100(h)): what a PENDING shortening will purge, per project. owner/admin (billing:read). All null with no deferral in force.
+  [
+    "GET",
+    /^\/v1\/billing\/retention-purge$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx)!;
+      if (!canReadBilling(ws, ctx)) return problem(403, "forbidden", "Retention purge details need billing:read (owner or admin).");
+      const d = pendingDeferral(ws);
+      if (!d) return json({ purge_not_before: null, raw: null, rollups: null, attribution: null });
+      const strip = (x: PurgeSection | null) => (x ? { ...x, projects: x.projects.map(({ projectId: _p, ...rest }) => rest) } : null);
+      const { raw, rollups, attribution } = purgeSections(ws, d);
+      return json({ purge_not_before: d.notBefore, raw: strip(raw), rollups: strip(rollups), attribution: strip(attribution) });
+    },
+  ],
+  // STORY-185: the retention export. `available` only while a deferral is pending. owner/admin (billing:read to see, billing:write to request).
+  [
+    "GET",
+    /^\/v1\/billing\/retention-export$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!canReadBilling(ws, ctx)) return problem(403, "forbidden", "The retention export needs billing:read (owner or admin).");
+      const d = pendingDeferral(ws);
+      return json({ available: !!d, purge_not_before: d?.notBefore ?? null, export: exportOf(ws) });
+    },
+  ],
+  // 202; a fresh step-up like export:data; a ready export for the same deferral is answered as it is; superseded, expired and failed ones are replaced.
+  [
+    "POST",
+    /^\/v1\/billing\/retention-export$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (accessOf(ws.members.find((m) => m.userId === ctx.userId)?.role, "billing:write") !== "allow") return problem(403, "forbidden", "Requesting the retention export needs billing:write (owner or admin).");
+      const strongAt = ctx.sid ? state().sessions.get(ctx.sid)?.strongAt : undefined;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to export your data.", { methods: ["webauthn", "email_otp"] });
+      const d = pendingDeferral(ws);
+      if (!d) return problem(409, "precondition_unmet", "No retention purge is pending, so there is nothing to export.");
+      const cur = exportOf(ws);
+      if (cur && (cur.status === "requested" || cur.status === "building" || cur.status === "ready")) return json(cur, 202);
+      ws.retentionExport = { id: crypto.randomUUID(), requestedAt: Date.now(), notBefore: d.notBefore };
+      audit(ws, ctx, "billing.retention_export.requested", ws.name, "billing");
+      return json(exportOf(ws), 202);
+    },
+  ],
+  // The API answers 302 to a 15-minute presign. The demo has no object store, so it answers the bytes: the manifest, honestly named.
+  [
+    "GET",
+    /^\/v1\/billing\/retention-export\/([^/]+)\/download$/,
+    (ctx, m) => {
+      const ws = workspaceOf(ctx) as Ext;
+      if (!canReadBilling(ws, ctx)) return problem(403, "forbidden", "The retention export needs billing:read (owner or admin).");
+      const x = exportOf(ws);
+      if (!x || x.id !== m[1] || x.status === "expired") return problem(404, "not_found", "Export not found.");
+      if (x.status !== "ready") return problem(503, "degraded", "The export is not ready.");
+      const manifest = JSON.stringify({ note: "Demo manifest: the demo has no object store, so this is the coverage, not the data.", generated_at: x.ready_at, coverage: x.coverage }, null, 2);
+      return new Response(manifest, { status: 200, headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="retention-export-demo-manifest.json"' } });
     },
   ],
   [

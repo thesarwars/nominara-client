@@ -22,12 +22,24 @@ export function relayableChain(value: string | null | undefined): string | null 
   return v ? v : null;
 }
 
-/** Wraps a sender so every request it sends carries `chain`; a no-op when there is none. */
-export function relayForwardedFor(send: (req: Request) => Promise<Response>, chain: string | null): (req: Request) => Promise<Response> {
-  if (!chain) return send;
+/**
+ * STORY-096 AC4: the BROWSER's User-Agent travels the same way (relayed, never invented): the API parses it into the session's browser, OS and
+ * device. Without it the API would see this server's own agent for every caller.
+ */
+export const USER_AGENT_HEADER = "user-agent";
+
+export function relayableUserAgent(value: string | null | undefined): string | null {
+  const v = value?.trim();
+  return v ? v : null;
+}
+
+/** Wraps a sender so every request it sends carries `chain` and the browser's `userAgent`; each is a no-op when there is none. */
+export function relayForwardedFor(send: (req: Request) => Promise<Response>, chain: string | null, userAgent: string | null): (req: Request) => Promise<Response> {
+  if (!chain && !userAgent) return send;
   return (req) => {
     const headers = new Headers(req.headers);
-    headers.set(FORWARDED_FOR_HEADER, chain);
+    if (chain) headers.set(FORWARDED_FOR_HEADER, chain);
+    if (userAgent) headers.set(USER_AGENT_HEADER, userAgent);
     return send(new Request(req, { headers }));
   };
 }

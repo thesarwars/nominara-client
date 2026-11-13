@@ -11,6 +11,15 @@ import { locateResult, matrixFor, promptsOf, resultDocument, uuidFrom, type Demo
 import { hash } from "../random";
 import { state, type DemoGeneration } from "../state";
 
+/** STORY-077 R2: the raw-capture retention in force for this workspace, in days (null = no limit). A pending deferral keeps the PREVIOUS plan's window until its date. */
+function rawWindowOf(ctx: Ctx): number | null {
+  const ws = workspaceOf(ctx);
+  if (!ws) return null;
+  const tier = ws.retentionDeferral && Date.parse(ws.retentionDeferral.notBefore) > Date.now() ? ws.retentionDeferral.fromPlan : ws.plan;
+  const v = planValue(tier, "retention.raw_captures_days");
+  return typeof v === "number" ? v : null;
+}
+
 /** How long a demo generation takes to settle: long enough to show the generating state, short enough not to slow a journey. */
 const GENERATION_MS = 1800;
 
@@ -272,11 +281,11 @@ export const promptRoutes: Route[] = [
       for (const p of state().projects.values()) {
         if (p.workspaceId !== ctx.workspaceId) continue;
         const hit = locateResult(p, m[1]!);
-        if (hit) return json(resultDocument(p, hit.prompt, hit.engine, hit.timeframe));
+        if (hit) return json(resultDocument(p, hit.prompt, hit.engine, hit.timeframe, undefined, rawWindowOf(ctx)));
         const d = displacementsOf(p, state().workspaces.get(p.workspaceId)!.plan, true).find((x) => x.before_result_id === m[1]);
         if (d) {
           const prompt = promptsOf(p).find((x) => x.id === d.prompt_id)!;
-          return json(resultDocument(p, prompt, d.engine_key, "30d", { present: true, rank: d.before.rank ?? 2, resultId: d.before_result_id, capturedAt: d.previous_at }));
+          return json(resultDocument(p, prompt, d.engine_key, "30d", { present: true, rank: d.before.rank ?? 2, resultId: d.before_result_id, capturedAt: d.previous_at }, rawWindowOf(ctx)));
         }
       }
       return problem(404, "not_found", "Result not found.");
@@ -290,7 +299,8 @@ export const promptRoutes: Route[] = [
         if (p.workspaceId !== ctx.workspaceId) continue;
         const hit = locateResult(p, m[1]!);
         if (hit) {
-          const doc = resultDocument(p, hit.prompt, hit.engine, hit.timeframe);
+          const doc = resultDocument(p, hit.prompt, hit.engine, hit.timeframe, undefined, rawWindowOf(ctx));
+          if (doc.raw_expired) return problem(507, "retention_exceeded", "The answer text is past your plan’s retention."); // /raw stays 507 (STORY-077 R2)
           return json(null, 302, { location: `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(doc, null, 2))}` });
         }
       }
@@ -305,7 +315,8 @@ export const promptRoutes: Route[] = [
         if (p.workspaceId !== ctx.workspaceId) continue;
         const hit = locateResult(p, m[1]!);
         if (!hit) continue;
-        const doc = resultDocument(p, hit.prompt, hit.engine, hit.timeframe);
+        const doc = resultDocument(p, hit.prompt, hit.engine, hit.timeframe, undefined, rawWindowOf(ctx));
+        if (doc.raw_expired) return problem(507, "retention_exceeded", "The answer text is past your plan’s retention."); // /reparse stays 507 (STORY-077 R2)
         const d = doc.metrics;
         const snap: ReparseDiff["before"] = {
           normalizer_version: doc.capture.normalizer_version,
