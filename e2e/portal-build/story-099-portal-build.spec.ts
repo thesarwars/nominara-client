@@ -10,13 +10,14 @@ async function owner(method: string, path: string, cookie: string, body?: unknow
 }
 
 /** An entitled workspace's password link: brand hidden, logo stored, theme pinned. Seeded through the stub's HTTP face, as the owner would through the API. */
-async function entitledLink(): Promise<string> {
+async function entitledLink(hideBrand = true): Promise<string> {
   const signIn = await fetch(`${STUB}/v1/auth/otp/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "demo@nominara.test", code: "12345678" }) });
   const cookie = signIn.headers.get("set-cookie")!.split(";")[0]!;
   const themes = (await owner("GET", "/v1/agency/theme", cookie)).json.data as unknown as { theme_id: string; name: string }[];
-  const theme = themes.find((t) => t.name.startsWith("Apex default")) ?? themes[0]!;
+  // The control for the brand-removal scan: its own theme that keeps the platform brand, so the scan is shown to be able to find it.
+  const theme = hideBrand ? (themes.find((t) => t.name.startsWith("Apex default")) ?? themes[0]!) : ((await owner("PUT", "/v1/agency/theme", cookie, { name: "Brand kept" })).json.data as unknown as { theme_id: string });
   expect((await owner("POST", `/v1/themes/${theme.theme_id}/assets`, cookie, { slot: "logo_light", content_type: "image/png", data_base64: LOGO_B64 })).res.status).toBe(201);
-  expect((await owner("PUT", "/v1/agency/theme", cookie, { theme_id: theme.theme_id, hide_nominara_brand: true })).res.status).toBe(200);
+  expect((await owner("PUT", "/v1/agency/theme", cookie, { theme_id: theme.theme_id, hide_nominara_brand: hideBrand })).res.status).toBe(200);
   const hub = ((await owner("GET", "/v1/projects", cookie)).json.data as unknown as { id: string; slug: string }[]).find((p) => p.slug === "hubspot-crm")!;
   const minted = await owner("POST", "/v1/share-tokens", cookie, { label: "Portal build", theme_id: theme.theme_id, scope_project_ids: [hub.id], scope_tabs: ["overview", "growth_map", "matrix", "tasks"], password: "correct-horse" });
   expect(minted.res.status).toBe(201);
@@ -32,9 +33,20 @@ async function openReport(page: Page, path: string) {
 }
 
 let path = "";
+let keptBrandPath = "";
 test.beforeAll(async () => {
   path = await entitledLink();
+  keptBrandPath = await entitledLink(false);
 });
+
+/** Everything a reader could see or follow on the opened page: title, visible text, alt/aria/title attributes, every link and every resource reference. */
+async function brandSurface(page: Page): Promise<{ text: string; links: string[]; head: string }> {
+  return page.evaluate(() => ({
+    text: [document.title, document.body.innerText, ...[...document.querySelectorAll("[alt],[aria-label],[title]")].flatMap((e) => [e.getAttribute("alt"), e.getAttribute("aria-label"), e.getAttribute("title")])].filter(Boolean).join("\n"),
+    links: [...document.querySelectorAll("a[href],link[href],script[src],img[src],source[src]")].map((e) => (e.getAttribute("href") ?? e.getAttribute("src"))!),
+    head: [...document.head.querySelectorAll("meta,link")].map((e) => e.outerHTML).join("\n"),
+  }));
+}
 
 const directives = (csp: string): Record<string, string[]> => Object.fromEntries(csp.split(";").map((d) => d.trim()).filter(Boolean).map((d) => [d.split(" ")[0]!, d.split(" ").slice(1)]));
 
@@ -90,6 +102,23 @@ test.describe("STORY-099: the shipped .next-portal build, in a browser", () => {
     expect(requests.filter((r) => r.resourceType() === "image" && !r.url().startsWith("data:")).map((r) => r.url())).toEqual([]);
     // The browser never talks to the API host: reads are server actions on the portal's own origin.
     expect(requests.some((r) => r.url().includes(`:${process.env.PORTAL_E2E_STUB_PORT}`))).toBe(false);
+  });
+
+  test("STORY-097 AC4 / STORY-099 s7: with the brand removed, no platform name, link or asset appears in the portal's text, attributes, head or links", async ({ page }) => {
+    await openReport(page, path);
+    const base = new URL(page.url()).origin;
+    const surface = await brandSurface(page);
+    expect(surface.text).not.toMatch(/nominara/i);
+    expect(surface.head).not.toMatch(/nominara/i);
+    // Every link or resource the page holds is the portal's own origin, a relative path or a data: URL; none names the platform.
+    const foreign = surface.links.filter((l) => !l.startsWith("data:") && !l.startsWith("/") && new URL(l, base).origin !== base);
+    expect(foreign).toEqual([]);
+    expect(surface.links.filter((l) => /nominara/i.test(l))).toEqual([]);
+  });
+
+  test("STORY-097 AC4 (control): the same scan finds the platform brand on a portal whose theme keeps it, so the check above can fail", async ({ page }) => {
+    await openReport(page, keptBrandPath);
+    expect((await brandSurface(page)).text).toMatch(/Measured by Nominara/i);
   });
 
   test("STORY-098 AC robots: the portal host serves a robots.txt that disallows everything", async ({ request }) => {
