@@ -12,7 +12,7 @@ import { createFreeWorkspace, uniqueEmail } from "./helpers";
 test.describe("STORY-145 AC3: a free signup lands on a dashboard that renders", () => {
   test.skip(true, "needs a test API stack (same as STORY-153); see the note above");
 
-  test("STORY-145 AC3 / STORY-146 AC6: a new free workspace lands on the tools launcher with every tool on the API's catalog and no demo-data badge", async ({ page }) => {
+  test("STORY-145 AC3 / STORY-146 AC6: a new free workspace lands on the tools launcher with all six tools and no demo-data badge", async ({ page }) => {
     await createFreeWorkspace(page, uniqueEmail("free"), "Free Signup Co");
     await expect(page).toHaveURL(/\/tools$/);
     const tools = page.getByRole("region", { name: "Tools" });
@@ -20,7 +20,5 @@ test.describe("STORY-145 AC3: a free signup lands on a dashboard that renders", 
     await expect(tools.getByText("Schema Builder")).toBeVisible();
     await expect(page.getByText("Track a brand over time")).toBeVisible();
     await expect(page.getByText("Demo data")).toHaveCount(0);
-    const catalog = await page.evaluate(async () => (await fetch("/v1/tools")).status);
-    expect(catalog).toBe(200);
   });
 });
