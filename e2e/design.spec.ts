@@ -83,8 +83,10 @@ test.describe("STORY-087 scenario 4 / Tokens AC4 (batch 15): no route contacts a
     });
     const visit = async (path: string) => {
       route = path;
-      await page.goto(path);
-      await page.waitForLoadState("networkidle");
+      // Not `networkidle`: some signed-in routes hold a live connection open for ever, which is not "idle" and not a reason to fail. Load, then let late requests land.
+      await page.goto(path, { waitUntil: "load" });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(1_000);
     };
     for (const path of PUBLIC_ROUTES) await visit(path);
     await signInDemo(page);
