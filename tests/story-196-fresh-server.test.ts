@@ -2,9 +2,9 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { refusalFor, type DemoStamp } from "../e2e/server-freshness";
-import { workingTreeFingerprint } from "@/lib/demo/stamp";
+import { loadedStamp, workingTreeFingerprint } from "@/lib/demo/stamp";
 
 /**
  * STORY-196 AC3: the pixel spec refuses a server that was not started from this working tree, and says why. At STORY-088 round 2 six routes
@@ -45,5 +45,26 @@ describe("STORY-196 AC3: refusalFor names the reason a server cannot be trusted 
   });
   it("refuses a server that cannot say what it was started from (it predates this check, or is not a demo server)", () => {
     expect(refusalFor(null, want)).toMatch(/cannot say what it was started from/i);
+  });
+});
+
+describe("STORY-196 AC3: a server that cannot read lib/demo answers 503, never a 500, and never breaks the demo state", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("nominara.demo.stamp")];
+  });
+  it("loadedStamp returns null (and the demo state, which calls it, does not throw) when lib/demo is not on disk", () => {
+    vi.spyOn(process, "cwd").mockReturnValue(mkdtempSync(path.join(tmpdir(), "s196-empty-")));
+    expect(loadedStamp()).toBeNull();
+  });
+  it("the route says 503 with the reason when there is no stamp", async () => {
+    vi.spyOn(process, "cwd").mockReturnValue(mkdtempSync(path.join(tmpdir(), "s196-empty-")));
+    vi.resetModules();
+    vi.doMock("@/lib/api/transport", () => ({ DATA_SOURCE: "demo" }));
+    const { GET } = await import("@/app/api/demo/stamp/route");
+    const res = await GET();
+    expect(res.status).toBe(503);
+    expect(await res.text()).toMatch(/lib\/demo/);
+    vi.doUnmock("@/lib/api/transport");
   });
 });
