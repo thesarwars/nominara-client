@@ -72,7 +72,7 @@ export function storedScan(over: { status?: "completed" | "partial" | "failed" |
     diff_compare_run_id: null,
     converted_project_id: over.converted ?? null,
     converted_at: null,
-    presentation: { not_tracked: true, not_tracked_note: NOT_TRACKED, did_not_check: DID_NOT_CHECK, estimated_fields: ["sov_estimate", "citation_count", "sentiment_label", "brand_present"] },
+    presentation: { not_tracked: true, not_tracked_note: over.presentation?.not_tracked_note ?? NOT_TRACKED, did_not_check: over.presentation?.did_not_check ?? DID_NOT_CHECK, estimated_fields: ["sov_estimate", "citation_count", "sentiment_label", "brand_present"] },
     expired: null,
     result: over.settling || over.noResult ? null : { schema_version: 1, sample_statement: SAMPLE, one_sample_per_engine: true, engines, engine_failures: failures, competitors: ["Zoho"], deadline_reached: false },
     conversion: { state: "available", reason: null, credits: 0, prefill: { project_name: "Acme", root_url: "https://acme.test", prompts: ["best crm"], competitors: ["Zoho"] } },
