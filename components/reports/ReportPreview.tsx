@@ -12,7 +12,7 @@ import { BlendedInline, blendOfScorecards, ConfidenceTag } from "@/components/me
 import { Skeleton } from "@/components/ui/States";
 import { portalLogoSrc } from "@/lib/theme/assets";
 
-export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibility overview", growth_map: "Growth Map", matrix: "Prompt matrix", competitors: "Competitors", sources: "Sources", tasks: "Action plan", aux: "AUX health" };
+export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibility overview", growth_map: "Growth Map", matrix: "Prompt matrix", competitors: "Competitors", sources: "Sources", tasks: "Action plan", aux: "AUX health", attribution: "Attribution" };
 
 const letter = (i: number) => `Competitor ${String.fromCharCode(65 + i)}`;
 

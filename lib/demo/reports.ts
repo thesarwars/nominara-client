@@ -21,7 +21,7 @@ type WsExt = DemoWorkspace & {
   artifacts?: Map<string, { filename: string; mime: string; bytes: Uint8Array; link_revoked_at: string | null }>;
 };
 
-export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibility overview", growth_map: "Growth Map", matrix: "Prompt matrix", competitors: "Competitors", sources: "Sources", tasks: "Action plan", aux: "AUX health" };
+export const SECTION_LABEL: Record<ReportSection, string> = { overview: "Visibility overview", growth_map: "Growth Map", matrix: "Prompt matrix", competitors: "Competitors", sources: "Sources", tasks: "Action plan", aux: "AUX health", attribution: "Attribution" };
 
 /** Demo only: the bytes of an uploaded logo, by `${workspace}:${theme}`. The admin theme carries the API's path; the portal gets a data URL. */
 export const demoLogoData = new Map<string, string>();

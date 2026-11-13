@@ -1,6 +1,6 @@
 "use server";
 
-import type { ApiResult, AttributionConfigState, AttributionConfig, AttributionReport, ReportExport } from "./contract";
+import type { ApiResult, AttributionConfigState, AttributionConfig, AttributionReport, ReportExport, ReportExportBody } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
 
 /** `config: null` is the "nothing connected" state, not an error. */
@@ -18,13 +18,10 @@ export async function getAttribution(projectId: string, timeframe: string): Prom
 }
 
 /**
- * PENDING (STORY-116 AC19): the Attribution section's own export. The endpoint is the served `POST /v1/projects/{id}/reports/export`, but
- * its `sections` is a closed list with no attribution entry, so the typed body rejects `["attribution"]` and the body is cast. The answer is
- * the existing `ReportExport`, whose artifact the API stamps with the measured-floor caveat and the methodology footer (the interface
- * cannot, and does not, add them). Remove the cast when the contract gains the entry; until the API accepts it, the screen shows its
- * export-failed toast.
+ * STORY-116 AC19: the Attribution section's own export, the served `POST /v1/projects/{id}/reports/export` with the `attribution`
+ * section. The artifact carries the measured-floor caveat (METRIC_COPY.attribution_floor) and the methodology footer, stamped in by
+ * the API; the interface cannot, and does not, add them.
  */
-export async function exportAttributionSection(projectId: string, body: { format: "pdf" | "csv"; timeframe: string }): Promise<ApiResult<ReportExport>> {
-  const request = { ...body, sections: ["attribution"], hide_competitors: false, hide_costs: false } as never;
-  return settle((await client()).POST("/v1/projects/{id}/reports/export", { ...params({ id: projectId }), body: request, headers: { "Idempotency-Key": idempotencyKey("attribution-export") } }));
+export async function exportAttributionSection(projectId: string, body: { format: "pdf" | "csv"; timeframe: ReportExportBody["timeframe"] }): Promise<ApiResult<ReportExport>> {
+  return settle((await client()).POST("/v1/projects/{id}/reports/export", { ...params({ id: projectId }), body: { ...body, sections: ["attribution"], hide_competitors: false, hide_costs: false }, headers: { "Idempotency-Key": idempotencyKey("attribution-export") } }));
 }

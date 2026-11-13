@@ -17,7 +17,7 @@ import { exportFailureBody, openDownload } from "@/components/reports/exportDown
  * control and it is free (0 credits; a PDF counts toward the plan's export allowance, a CSV does not). A format the plan lacks is a
  * disabled control naming the plan that unlocks it. The artifact's caveat and methodology footer are stamped in by the API.
  */
-export function SectionExport({ projectId, timeframe, ws }: { projectId: string; timeframe: string; ws: string }) {
+export function SectionExport({ projectId, timeframe, ws }: { projectId: string; timeframe: "7d" | "30d" | "90d"; ws: string }) {
   const push = useToasts((s) => s.push);
   const ents = useEntitlements(ws);
   const pdfEnt = ent(ents.data, "exports.pdf_per_cycle");

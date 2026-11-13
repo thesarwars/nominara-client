@@ -83,7 +83,7 @@ export function AttributionSection() {
   const { filters } = useProjectFilters(slug);
   const pid = project?.id ?? "";
   const tz = useWorkspaceTimezone();
-  const tf = ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d";
+  const tf = (["7d", "30d", "90d"] as const).find((t) => t === filters.timeframe) ?? "30d";
   const can = useCan("workspace:update", { projectId: pid });
   const [origin, setOrigin] = useState<string | null>(null);
   const [originInvalid, setOriginInvalid] = useState<string | null>(null);
