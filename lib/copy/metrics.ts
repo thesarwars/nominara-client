@@ -485,3 +485,16 @@ export const RETENTION_EXPORT_COPY = {
   status: { requested: "Requested", building: "Building", ready: "Ready", failed: "Failed", expired: "Expired", superseded: "Out of date" },
   coverage: { raw: "raw answers", rollups: "rollup days", attribution: "attribution days", unreadable: (n: number) => `${n} could not be read` },
 } as const;
+
+/**
+ * STORY-077 R2 (owner decision 100(f)): past the plan's raw retention, `GET /results/{id}` answers 200 with the facts and a short excerpt but
+ * no answer text (`raw_expired: true`, `char_count` 0 meaning "not available", never "an empty answer"). The facts are kept; only the text is gone.
+ */
+export const RAW_EXPIRED_COPY = {
+  note: "The answer text expired under your plan’s retention. The mentions, citations and metrics below are kept; only the text is gone.",
+  excerptLabel: "Kept excerpt",
+  noExcerpt: "No excerpt was kept for this answer.",
+  noHighlights: "Highlights are not shown: they point into text that is no longer stored.",
+  unavailable: "Not available: the answer text expired under your plan’s retention.",
+  characters: "answer text expired",
+} as const;

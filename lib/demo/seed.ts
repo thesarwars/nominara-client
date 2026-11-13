@@ -261,6 +261,8 @@ export function seed(s: DemoState) {
   for (const p of [
     project({ id: "7a1e4c33-9b2d-4e5f-8a60-2c3d4e5f6a71", slug: "northwind-analytics", name: "Northwind Analytics", rootDomain: "northwind-analytics.example", categorySlug: "payments", profile: stripe, workspaceId: PURGE_WORKSPACE_ID, promptsActive: 30, promptsCap: 30, competitors: [{ name: "Adyen", base: 70, drift: 0 }] }, now),
     project({ id: "8b2f5d44-0c3e-4f60-9b71-3d4e5f6a7b82", slug: "northwind-docs", name: "Northwind Docs", rootDomain: "docs.northwind-labs.example", categorySlug: "help_desk", profile: zendesk, workspaceId: PURGE_WORKSPACE_ID, promptsActive: 20, promptsCap: 30, competitors: [{ name: "Freshdesk", base: 60, drift: 0 }] }, now),
+    // A project nobody has re-run for 410 days: its newest capture is older than Business's 395-day raw window, so its answers show the STORY-077 R2 expired state.
+    project({ id: "9c3a6e55-1d4f-4a71-8c82-4e5f6a7b8c93", slug: "northwind-archive", name: "Northwind Archive", rootDomain: "archive.northwind-labs.example", categorySlug: "help_desk", profile: zendesk, workspaceId: PURGE_WORKSPACE_ID, promptsActive: 10, promptsCap: 30, lastRunAt: now - 410 * DAY, competitors: [{ name: "Freshdesk", base: 55, drift: 0 }] }, now),
   ])
     s.projects.set(p.id, p);
 

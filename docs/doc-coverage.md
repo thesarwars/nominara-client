@@ -88,7 +88,7 @@ Source: page-inventory.md §1–§5, ui-ux-guidelines.md, plans-and-entitlements
 | FR-PA-03a active/cap and archived count; Generate priced on the control, rejected prompts not charged; Add manually free; three paths at the cap | ✓ | activation price from `prompts.credits_per_generated` (see api-gaps #3) |
 | FR-PA-04b Search Console candidates labelled "real Google query"; no estimated AI volume | ◐ | connection card only — the GSC sync is post-launch |
 | FR-PA-05a losing cell → displacement marker linking to the diagnosis | ✓ | pending `GET /projects/{id}/displacements` |
-| FR-PA-06 verbatim response, highlights only from the stored offset map, no engine HTML | ✓ | tested with adversarial text |
+| FR-PA-06 verbatim response, highlights only from the stored offset map, no engine HTML | ✓ | tested with adversarial text; past retention (`raw_expired`, STORY-077 R2) the drawer and the side-by-side show the kept excerpt and the retention note, no highlights, and Raw / Re-parse are disabled with the reason |
 | FR-PA-07 unstable prompts explain that the engine varies | ✓ | stability < 0.60 |
 | FR-PA-08 Raw ⤓ and Re-parse, both 0 credits | ✓ | `GET /results/{id}/raw` (302, `redirect: manual`), `POST /results/{id}/reparse` (contract) |
 | Filters: presence, sentiment, intent, stability, topic, sort — mirrored to the URL | ✓ | position class ◐: the matrix cell has no position class yet (api-gaps) |
