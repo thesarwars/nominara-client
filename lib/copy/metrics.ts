@@ -349,6 +349,7 @@ export const UNSTABLE_PROMPT_COPY = {
  */
 export const ATTRIBUTION_COPY = {
   floor: METRIC_COPY.attribution_floor,
+  exportCarries: "The export carries the measured-floor note and the methodology footer, stamped into the file when it is made.",
   threeSignals: "Three independent measurements, side by side: how often answers cite a page, the visits our beacon counted from AI engines, and what Google reports for its own surfaces. None of them answers alone whether visibility produced traffic.",
   substitution: "Citations rose while AI-referred sessions fell on this page. The two moved together; this is an observation, and other explanations cannot be ruled out.",
   impressions: "Search Console impressions are Google's figure for its own AI surfaces: impressions only, not visits, and not part of our citation or session counts.",

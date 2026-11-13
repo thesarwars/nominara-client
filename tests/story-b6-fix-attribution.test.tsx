@@ -35,7 +35,7 @@ beforeEach(() => {
   st.report = { window_days: 30, window_start: "2026-10-01", computed_at: "2026-10-30T03:00:00.000Z", gsc_connected: false, substitution_candidates: 0, measured_floor_note: "x", rows: [row] };
   st.mode = "ok";
   st.role = "owner";
-  st.ents = { "integrations.gsc": true };
+  st.ents = { "integrations.gsc": true, "exports.csv": true, "exports.pdf_per_cycle": 25 };
   st.corrCalls = 0;
   st.corrFail = null;
   st.configStatus = 200;
@@ -74,7 +74,7 @@ describe("STORY-116 review fix: a role that cannot set up tracking still reads t
 
 describe("STORY-115 review fix: Search Console beside our data is an entitlement gate on a plan without it", () => {
   it("STORY-115 AC X1: without integrations.gsc the correlation is not requested and a disabled control names the plan", async () => {
-    st.ents = { "integrations.gsc": false };
+    st.ents = { "integrations.gsc": false, "exports.csv": true, "exports.pdf_per_cycle": 25 }; // the section export is allowed, so the only gate on screen is Search Console
     mount();
     expect(await screen.findByText("/pricing")).toBeInTheDocument();
     expect(await screen.findByText(/requires the .* plan/i)).toBeInTheDocument();
