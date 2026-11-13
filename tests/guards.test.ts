@@ -35,9 +35,9 @@ describe("repository guards (ui-ux §5–§7, project-structure §3)", () => {
     expect(routes.every((r) => r.startsWith("auth/") || r.startsWith("demo/") || r === "stream/tools/[tool]/route.ts" || r === "exports/[id]/download/route.ts" || r === "retention-export/[id]/download/route.ts")).toBe(true);
   });
 
-  it("the portal build target compiles only the portal: its root layout, /r/{token}, the session mint and the telemetry beat", () => {
+  it("the portal build target compiles only the portal: its root layout, /r/{token}, the session mint, the telemetry beat and robots.txt", () => {
     const portalFiles = files("app").filter((f) => /\.portal\.tsx?$/.test(f)).sort();
-    expect(portalFiles).toEqual(["app/(portal)/r/[token]/page.portal.tsx", "app/api/auth/portal-session/route.portal.ts", "app/api/auth/portal-telemetry/route.portal.ts", "app/layout.portal.tsx"]);
+    expect(portalFiles).toEqual(["app/(portal)/r/[token]/page.portal.tsx", "app/api/auth/portal-session/route.portal.ts", "app/api/auth/portal-telemetry/route.portal.ts", "app/layout.portal.tsx", "app/robots.txt/route.portal.ts"]);
     const cfg = read("next.config.ts");
     expect(cfg).toMatch(/pageExtensions: portal \? \["portal\.tsx", "portal\.ts"\]/);
     expect(cfg).toMatch(/distDir: portal \? "\.next-portal"/);
