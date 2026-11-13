@@ -1,0 +1,49 @@
+// @vitest-environment node
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { refusalFor, type DemoStamp } from "../e2e/server-freshness";
+import { workingTreeFingerprint } from "@/lib/demo/stamp";
+
+/**
+ * STORY-196 AC3: the pixel spec refuses a server that was not started from this working tree, and says why. At STORY-088 round 2 six routes
+ * failed on a stale server and passed on a fresh one, because playwright.config.ts reuses whatever answers on the port.
+ */
+const PIN = "2026-10-27T12:00:00Z";
+const tree = (files: Record<string, string>) => {
+  const root = mkdtempSync(path.join(tmpdir(), "s196-"));
+  mkdirSync(path.join(root, "lib/demo/routes"), { recursive: true });
+  for (const [f, c] of Object.entries(files)) writeFileSync(path.join(root, "lib/demo", f), c);
+  return root;
+};
+
+describe("STORY-196 AC3: the working-tree fingerprint", () => {
+  it("is stable for the same demo sources and changes when any demo source changes, including a nested route file", () => {
+    const a = tree({ "seed.ts": "export const a = 1;", "routes/settings.ts": "export const b = 2;" });
+    const same = tree({ "seed.ts": "export const a = 1;", "routes/settings.ts": "export const b = 2;" });
+    const edited = tree({ "seed.ts": "export const a = 1;", "routes/settings.ts": "export const b = 3;" });
+    expect(workingTreeFingerprint(a)).toBe(workingTreeFingerprint(same));
+    expect(workingTreeFingerprint(a)).not.toBe(workingTreeFingerprint(edited));
+  });
+});
+
+describe("STORY-196 AC3: refusalFor names the reason a server cannot be trusted for pixels", () => {
+  const good: DemoStamp = { fingerprint: "abc", pinned_now: PIN };
+  const want = { fingerprint: "abc", pinnedNow: PIN };
+  it("accepts a server started from this tree with the clock pinned to the baseline day", () => {
+    expect(refusalFor(good, want)).toBeNull();
+  });
+  it("refuses a server whose demo code differs from the working tree, and says to restart it", () => {
+    const why = refusalFor({ ...good, fingerprint: "old" }, want)!;
+    expect(why).toMatch(/not started from this working tree/i);
+    expect(why).toMatch(/restart/i);
+  });
+  it("refuses a server whose clock is not pinned to the baseline day: a seeded date would follow the calendar", () => {
+    expect(refusalFor({ ...good, pinned_now: null }, want)).toMatch(/NOMINARA_DEMO_NOW/);
+    expect(refusalFor({ ...good, pinned_now: "2026-11-30T12:00:00Z" }, want)).toMatch(/NOMINARA_DEMO_NOW/);
+  });
+  it("refuses a server that cannot say what it was started from (it predates this check, or is not a demo server)", () => {
+    expect(refusalFor(null, want)).toMatch(/cannot say what it was started from/i);
+  });
+});
