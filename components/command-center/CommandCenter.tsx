@@ -95,7 +95,7 @@ export function CommandCenter() {
   return (
     <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       {ents.data && wallet.data ? (
-        <HealthStrip ws={ws!} userId={me.data?.user.user_id ?? null} ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
+        <HealthStrip ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
       ) : (
         <Skeleton className="h-14 w-full" />
       )}

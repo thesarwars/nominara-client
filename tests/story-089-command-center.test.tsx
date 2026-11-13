@@ -154,8 +154,8 @@ describe("STORY-089 scenarios 6-7: empty state and the zero-project plan", () =>
 });
 
 describe("STORY-089 Health · FR-DASH-05", () => {
-  const strip = (over: { w?: Partial<Wallet>; e?: Record<string, unknown>; userId?: string; ws?: string; projectsUsed?: number; promptsUsed?: number } = {}) => (
-    <HealthStrip ws={over.ws ?? "ws-1"} userId={over.userId ?? "u-1"} ents={ents(over.e)} wallet={wallet(over.w)} projectsUsed={over.projectsUsed ?? 2} promptsUsed={over.promptsUsed ?? 15} />
+  const strip = (over: { w?: Partial<Wallet>; e?: Record<string, unknown>; projectsUsed?: number; promptsUsed?: number } = {}) => (
+    <HealthStrip ents={ents(over.e)} wallet={wallet(over.w)} projectsUsed={over.projectsUsed ?? 2} promptsUsed={over.promptsUsed ?? 15} />
   );
 
   it("AC1: projects and prompts against their limits, the balance with its expiring-soon detail, and the plan name", () => {
@@ -174,26 +174,21 @@ describe("STORY-089 Health · FR-DASH-05", () => {
     expect(link).toHaveAttribute("href", "/settings/billing?addon=extra_project");
   });
 
-  it("scenario 9: crossing a threshold notifies ONCE per cycle, however often the page is reloaded", () => {
+  it("scenario 9: the once-per-cycle credit-threshold notice is the server's (STORY-068): the strip keeps no browser flag and notifies nothing itself", () => {
     const notify = vi.fn();
     useLiveStore.setState({ notify });
-    for (let i = 0; i < 5; i += 1) {
-      const { unmount } = render(strip({ w: { available: 150 } }));
+    localStorage.clear();
+    for (const available of [150, 50, 0]) {
+      const { unmount } = render(strip({ w: { available } }));
       unmount();
     }
-    expect(notify).toHaveBeenCalledTimes(1);
-    // A new cycle is a new crossing.
-    render(strip({ w: { available: 150, cycle_end: "2026-12-01T00:00:00Z" } }));
-    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).not.toHaveBeenCalled();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("nominara.threshold"))).toEqual([]);
   });
 
-  it("scenario 9 (interim key): the once-per-cycle flag is keyed by user, not only by browser and workspace", () => {
-    const notify = vi.fn();
-    useLiveStore.setState({ notify });
-    render(strip({ userId: "u-1", w: { available: 150 } }));
-    cleanup();
-    render(strip({ userId: "u-2", w: { available: 150 } }));
-    expect(notify).toHaveBeenCalledTimes(2);
+  it("scenario 9: the strip still shows the tone itself, colour plus the figure, with no notification needed", () => {
+    render(strip({ w: { available: 150 } }));
+    expect(screen.getByText("150 available")).toBeInTheDocument();
   });
 
   it("scenario 10: a depleted wallet states that scheduled tracking continues", () => {
