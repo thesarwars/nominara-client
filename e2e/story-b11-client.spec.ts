@@ -84,7 +84,16 @@ test("STORY-077 R2: an answer past retention opens with the note and the kept ex
   await expect(drawer.getByRole("button", { name: /Raw — free/ })).toBeDisabled();
   await expect(drawer.getByRole("button", { name: /Re-parse — free/ })).toBeDisabled();
   await expect(drawer.getByText(/Not available: the answer text expired/)).toBeVisible();
-  // The expired-answer section is what this story owns. The Drawer's own scroll container (scrollable-region-focusable) fails axe for every answer, live or expired: a follow-up on the shared Drawer, not this story.
-  const { violations } = await new AxeBuilder({ page }).include("section[aria-labelledby=ans-h]").withTags(AXE).analyze();
+  const { violations } = await new AxeBuilder({ page }).include("[role=dialog]").withTags(AXE).analyze();
+  expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
+});
+
+test("shared Drawer: a live answer drawer passes axe, including the scrollable region being keyboard focusable", async ({ page }) => {
+  await signInDemo(page);
+  await page.goto("/p/hubspot-crm/prompts");
+  await page.getByRole("button", { name: /Open the answer/ }).first().click({ timeout: 60_000 });
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByText("Verbatim answer")).toBeVisible({ timeout: 30_000 });
+  const { violations } = await new AxeBuilder({ page }).include("[role=dialog]").withTags(AXE).analyze();
   expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
 });

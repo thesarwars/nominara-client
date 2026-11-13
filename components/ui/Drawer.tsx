@@ -35,7 +35,10 @@ export function Drawer({ open, onOpenChange, title, subtitle, children, footer }
               <Icon name="x" size={16} />
             </Dialog.Close>
           </header>
-          <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          {/* Focusable so a keyboard user can scroll it when it holds nothing else focusable (axe scrollable-region-focusable). */}
+          <div role="region" aria-label={`${typeof title === "string" ? title : "Drawer"} content`} tabIndex={0} className="flex-1 overflow-y-auto px-5 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+            {children}
+          </div>
           {footer && <footer className="border-t border-line px-5 py-3">{footer}</footer>}
         </Dialog.Content>
       </Dialog.Portal>
