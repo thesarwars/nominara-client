@@ -94,7 +94,8 @@ export function SecuritySettings() {
   const revokeOne = useMutation({
     mutationFn: async (v: { session: MySession; retried?: boolean }) => unwrap(await revokeMySession(v.session.id)),
     onSuccess: (_r, v) => {
-      if (v.session.current) return window.location.assign("/sign-in");
+      // The session is gone server-side but this browser still holds its cookies: clear them through the app's logout (it answers 200 for a dead session), then sign in.
+      if (v.session.current) return void fetch("/api/auth/logout", { method: "POST" }).finally(() => window.location.assign("/sign-in"));
       push({ title: "Session signed out" });
       return qc.invalidateQueries({ queryKey: ["me", "sessions"] });
     },

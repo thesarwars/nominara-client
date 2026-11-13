@@ -112,6 +112,8 @@ describe("STORY-096 AC7: revoke one session", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Sign out and go to sign-in" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/sign-in"));
     expect(s.revokeMySession).toHaveBeenCalledWith("s-here");
+    // the browser's own cookies are cleared through the app's logout before it lands on sign-in
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
   });
 
   it("STORY-096 AC7: a 404 (already gone) refreshes the list instead of showing a dead error", async () => {
