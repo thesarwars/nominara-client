@@ -505,3 +505,17 @@ export const RAW_EXPIRED_COPY = {
   unavailable: "Not available: the answer text expired under your plan’s retention.",
   characters: "answer text expired",
 } as const;
+
+/**
+ * STORY-095 AC23: the full audit fetches each page raw and rendered. The difference between the two counts is shown as a labelled figure, so a reader sees
+ * how much only rendering reached instead of one verdict. It compares fetch counts, which is all the stored result carries: it names no page and says nothing about content.
+ */
+export const AUX_RAW_VS_RENDERED_COPY = {
+  label: "Raw versus rendered fetch",
+  raw: "Raw fetch",
+  rendered: "Rendered fetch",
+  difference: "Difference",
+  same: "Rendering reached the same pages as the raw fetch.",
+  more: (n: number) => `Rendering reached ${n} more ${n === 1 ? "page" : "pages"} than the raw fetch.`,
+  fewer: (n: number) => `Rendering reached ${n} fewer ${n === 1 ? "page" : "pages"} than the raw fetch.`,
+} as const;

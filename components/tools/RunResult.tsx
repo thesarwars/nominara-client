@@ -9,7 +9,7 @@ import { useShell } from "@/components/shell/useShell";
 import type { ScanAggregate, ScanEngineResult, ToolResult, ToolRunDetail } from "@/lib/api/pending";
 import { engineLabel } from "@/lib/engines";
 import { fmtDateTime, fmtPct } from "@/lib/format";
-import { METRIC_COPY } from "@/lib/copy/metrics";
+import { AUX_RAW_VS_RENDERED_COPY as RVR, METRIC_COPY } from "@/lib/copy/metrics";
 import { priceLabel } from "@/lib/credits/schedule";
 import { SentimentLabel } from "@/components/metrics";
 import { toolPatchView } from "@/lib/api/patch-view";
@@ -338,6 +338,27 @@ function SiteFilesAccess({ r, tz }: { r: AuxResult; tz: string }) {
   );
 }
 
+/** The raw-versus-rendered figure (STORY-095 AC23): both counts and the signed difference, labelled; the sign is a glyph and a word, never colour alone. */
+function RawVsRendered({ pages }: { pages: { requested: number; raw_fetched: number; rendered_fetched: number } }) {
+  const diff = pages.rendered_fetched - pages.raw_fetched;
+  const n = Math.abs(diff);
+  return (
+    <div role="group" aria-label={RVR.label} className="grid max-w-md grid-cols-3 gap-2">
+      {[
+        [RVR.raw, `${pages.raw_fetched} of ${plural(pages.requested, "page")}`],
+        [RVR.rendered, `${pages.rendered_fetched} of ${plural(pages.requested, "page")}`],
+        [RVR.difference, diff === 0 ? "0 pages" : `${diff > 0 ? "+" : "−"}${plural(n, "page")}`],
+      ].map(([k, v]) => (
+        <dl key={k} className="rounded-md border border-line px-3 py-2">
+          <dt className="text-2xs text-muted">{k}</dt>
+          <dd className="tnum text-ui font-medium text-fg">{v}</dd>
+        </dl>
+      ))}
+      <p className="col-span-3 text-xs/inherit text-fg-2">{diff === 0 ? RVR.same : diff > 0 ? RVR.more(n) : RVR.fewer(n)}</p>
+    </div>
+  );
+}
+
 /**
  * An AUX Audit tool run (FR-TL-03). Site-files mode is access in terms of AI agents; the full audit adds the score (labelled partial whenever any rule did
  * not run, with the excluded rules and their weight named), the findings (consequence first, patches included at 0 credits) and what could not be reached.
@@ -383,6 +404,7 @@ function AuxRun({ run, r, tz }: { run: ToolRunDetail; r: AuxResult; tz: string }
           <p className="tnum text-xs/inherit text-fg-2">
             Fetched {a.pages.raw_fetched} of {plural(a.pages.requested, "page")} raw and {a.pages.rendered_fetched} rendered · {a.pages.judged} judged
           </p>
+          <RawVsRendered pages={a.pages} />
           {a.pages.unreachable.length > 0 && (
             <div role="alert" className="space-y-1 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
               <p className="flex items-center gap-1.5 font-medium">

@@ -412,6 +412,26 @@ describe("STORY-082 client: the result", () => {
     expect(screen.getByText("partial")).toBeTruthy();
   });
 
+  it("STORY-095 AC23 (scenario 22, FR-TL-03h): raw versus rendered is a labelled figure, not a verdict alone: both counts, and the difference in plain words", () => {
+    const pages = { requested: 5, raw_fetched: 3, rendered_fetched: 5, judged: 5, unreachable: [] };
+    mount(<RunResult run={stored({ result: result({ audit: audit({ pages }) }) })} tz="UTC" />);
+    const fig = screen.getByRole("group", { name: "Raw versus rendered fetch" });
+    expect(within(fig).getByText("Raw fetch").nextElementSibling!.textContent).toBe("3 of 5 pages");
+    expect(within(fig).getByText("Rendered fetch").nextElementSibling!.textContent).toBe("5 of 5 pages");
+    expect(within(fig).getByText("Difference").nextElementSibling!.textContent).toMatch(/^\+2 pages/);
+    expect(fig.textContent).toMatch(/Rendering reached 2 more pages than the raw fetch/);
+  });
+
+  it("STORY-095 AC23 (control): equal counts read as no difference, and rendering reaching FEWER pages is said, not hidden or shown as a gain", () => {
+    mount(<RunResult run={stored({ result: result({ audit: audit({ pages: { requested: 2, raw_fetched: 2, rendered_fetched: 2, judged: 2, unreachable: [] } }) }) })} tz="UTC" />);
+    expect(screen.getByRole("group", { name: "Raw versus rendered fetch" }).textContent).toMatch(/Rendering reached the same pages as the raw fetch/);
+    cleanup();
+    mount(<RunResult run={stored({ result: result({ audit: audit({ pages: { requested: 4, raw_fetched: 4, rendered_fetched: 3, judged: 3, unreachable: [] } }) }) })} tz="UTC" />);
+    const fig = screen.getByRole("group", { name: "Raw versus rendered fetch" });
+    expect(fig.textContent).toMatch(/Rendering reached 1 fewer page than the raw fetch/);
+    expect(within(fig).getByText("Difference").nextElementSibling!.textContent).toMatch(/^−1 page/);
+  });
+
   it("STORY-082 (stored result is size-limited): findings left out are counted, never silent", () => {
     mount(<RunResult run={stored({ result: result({ audit: audit({ findings_total: 9, findings_omitted: 7 }) }) })} tz="UTC" />);
     expect(screen.getByText(/7 more findings are not shown here/)).toBeTruthy();

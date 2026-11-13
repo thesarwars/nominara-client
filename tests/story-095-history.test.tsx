@@ -94,6 +94,25 @@ describe("STORY-095 shared timeline", () => {
     vi.unstubAllGlobals();
   });
 
+  it("STORY-095 AC26 (FR-TL-06): one timeline for all six tools, filterable by tool, brand and pinned; each filter is sent to the list read, and a filtered-empty result says so", async () => {
+    listToolRuns.mockImplementation(async (f: { tool_key?: string; brand?: string; pinned?: boolean }) => ok(f.tool_key === "aux_audit" || f.brand === "Nope" ? [] : [row()]));
+    mount(<ToolsHome />);
+    await screen.findByText(/Visibility Scan — Acme/);
+    expect(listToolRuns).toHaveBeenLastCalledWith({ tool_key: undefined, brand: undefined, pinned: false });
+    // The tool filter offers every one of the six tools, not a subset.
+    const tool = screen.getByRole("combobox", { name: "Tool" });
+    expect(within(tool).getAllByRole("option").map((o) => (o as HTMLOptionElement).value).filter(Boolean)).toHaveLength(TOOL_SCHEDULE.length);
+    expect(TOOL_SCHEDULE).toHaveLength(6);
+    fireEvent.change(tool, { target: { value: "aux_audit" } });
+    await waitFor(() => expect(listToolRuns).toHaveBeenLastCalledWith({ tool_key: "aux_audit", brand: undefined, pinned: false }));
+    expect(await screen.findByText("Nothing matches")).toBeTruthy();
+    fireEvent.change(tool, { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Search by brand"), { target: { value: "  Acme " } });
+    await waitFor(() => expect(listToolRuns).toHaveBeenLastCalledWith({ tool_key: undefined, brand: "Acme", pinned: false }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Pinned" }));
+    await waitFor(() => expect(listToolRuns).toHaveBeenLastCalledWith({ tool_key: undefined, brand: "Acme", pinned: true }));
+  });
+
   it("STORY-095 scenario 29 (FR-TL-06): an expired run is a metrics-only row stating what was removed and when", async () => {
     listToolRuns.mockResolvedValue(ok([row({ tool_run_id: "old", status: "expired", expired: { removed_at: "2026-10-26T00:00:00.000Z", summary: "The stored answers were removed after 30 days. The headline figures remain." }, headline: { sov_estimate: 0.31, citation_count: 2, aux_score: null, entities_found: null, pages_scanned: null } })]));
     mount(<ToolsHome />);
