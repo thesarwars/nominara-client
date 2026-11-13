@@ -57,6 +57,16 @@ describe("STORY-089 Bar AC5: a finished run lands in the notification centre", (
     expect(notices()[0]!.title).toBe("Scan failed — HubSpot CRM");
   });
 
+  it("a count the server did not send is never shown: no captured clause without a numeric captured", () => {
+    mount([{ id: P1, slug: "hubspot-crm", name: "HubSpot CRM" }]);
+    act(() => emit({ event: "run.completed", data: { run_id: RUN, project_id: P1, status: "completed" } }));
+    act(() => emit({ event: "run.completed", data: { run_id: RUN, project_id: P1, status: "partial", captured: "4", failed: 2 } }));
+    const [second, first] = notices();
+    expect(first!.body ?? "").not.toMatch(/answers captured/);
+    expect(second!.body ?? "").not.toMatch(/answers captured/);
+    expect(second!.body).toContain("2 failed");
+  });
+
   it("a project the shell has not loaded yet still notifies, without a link it cannot build", () => {
     mount(undefined);
     act(() => emit({ event: "run.completed", data: completed("completed") }));

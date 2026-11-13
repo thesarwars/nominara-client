@@ -71,11 +71,12 @@ export function RealtimeBridge({ ws }: { ws: string }) {
           // The status is the run's own: a partial or failed run never reads "complete" (honesty). The link is built only when the
           // shell's project list names the project; a link that cannot be built is omitted, never guessed.
           const project = typeof d.project_id === "string" ? qc.getQueryData<ProjectList>(qk.projects(ws))?.find((p) => p.id === d.project_id) : undefined;
-          const failed = Number(d.failed ?? 0);
+          // A count appears only when the server sent a number: an absent one is not zero.
+          const clauses = [typeof d.captured === "number" ? `${d.captured} answers captured` : null, typeof d.failed === "number" && d.failed > 0 ? `${d.failed} failed` : null].filter((c): c is string => c !== null);
           const head = d.status === "failed" ? "Scan failed" : d.status === "partial" ? "Scan finished with gaps" : "Scan complete";
           live.notify({
             title: project ? `${head} — ${project.name}` : head,
-            body: `${d.captured ?? 0} answers captured${failed > 0 ? `, ${failed} failed` : ""}.`,
+            ...(clauses.length > 0 ? { body: `${clauses.join(", ")}.` } : {}),
             ...(project && typeof d.run_id === "string" ? { href: `/p/${project.slug}/overview?run=${d.run_id}` } : {}),
           });
         }
