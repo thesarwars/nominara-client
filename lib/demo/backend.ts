@@ -496,10 +496,10 @@ const coreRoutes: Route[] = [
         // The wallet carries the auto-top-up configuration (API NEW-D-6); PUT /billing/wallet/auto-topup changes it.
         auto_topup: autoTopupOf(workspaceOf(ctx)!),
       } satisfies Wallet;
-      // Pending field: the shared daily counter for capture-backed tools, where the plan sets one.
-      const daily_lookups =
-        typeof cap === "number" ? { used: state().dailyLookups.get(`${ctx.workspaceId}|${t.toISOString().slice(0, 10)}`) ?? 0, limit: cap, resets_at: new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1)).toISOString() } : null;
-      return json({ ...wallet, daily_lookups });
+      // STORY-095 AC12: the shared daily counter for capture-backed tools, in the served shape (`cap` null where the plan sets none, never 0).
+      const daily_lookups = { used: state().dailyLookups.get(`${ctx.workspaceId}|${t.toISOString().slice(0, 10)}`) ?? 0, cap: typeof cap === "number" ? cap : null };
+      const daily_resets_at = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1)).toISOString();
+      return json({ ...wallet, daily_lookups, daily_resets_at });
     },
   ],
   [

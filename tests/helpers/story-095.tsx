@@ -49,7 +49,7 @@ export const completedEvent = (over: Record<string, unknown> = {}) => ({
 });
 
 /** A stored scan as GET /v1/tools/runs/{id} returns it, mapped to the view the surfaces render. */
-export function storedScan(over: { status?: "completed" | "partial" | "failed" | "running"; settling?: boolean; noResult?: boolean; engines?: unknown[]; failures?: unknown[]; credits?: number; converted?: string | null } = {}): ToolRunDetail {
+export function storedScan(over: { status?: "completed" | "partial" | "failed" | "running"; settling?: boolean; noResult?: boolean; engines?: unknown[]; failures?: unknown[]; credits?: number; converted?: string | null; presentation?: { not_tracked_note: string; did_not_check: string } } = {}): ToolRunDetail {
   const engines = over.engines ?? [wireEngine("gemini")];
   const failures = over.failures ?? [];
   const detail = {

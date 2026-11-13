@@ -84,6 +84,8 @@ export type ApiToolRunDetail = DataOf<paths["/v1/tools/runs/{id}"]["get"]>;
 /** GET /v1/tools (STORY-078 AC23): the catalog for the caller's plan; a tool the plan lacks is a descriptor with `enabled: false`, never a missing entry. */
 export type ToolCatalog = DataOf<paths["/v1/tools"]["get"]>;
 export type ToolCatalogEntry = ToolCatalog["tools"][number];
+/** STORY-095 AC12: the shared daily lookup meter, `{ used, cap }` (`cap` null = the plan sets none, not 0), served with the catalog and the wallet and usage reads. */
+export type DailyLookups = NonNullable<ToolCatalog["daily_lookups"]>;
 export type VisibilityScanEstimate = DataOf<paths["/v1/tools/visibility-scan/estimate"]["get"]>;
 /** STORY-080 — Prompt Research: Discover (free, stores nothing), Keep (charged per prompt kept), Run (accepted, answered by the worker). */
 export type PromptResearchDiscover = DataOf<paths["/v1/tools/prompt-research/discover"]["post"]>;
