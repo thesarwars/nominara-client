@@ -426,3 +426,33 @@ export const CATEGORY_COPY = {
   needsConfirmationWhy: "We were not sure enough of this category to apply it. Until you confirm it, this project has no category benchmark.",
   none: "No category yet",
 } as const;
+
+/**
+ * STORY-096 AC15 (owner decisions 100(e), 100(i)): the free tier's two daily action caps. They are quotas that reset at a fixed UTC time,
+ * not credits: buying credits does not lift them. A paid tier has no cap (`cap: null`), and then nothing is shown rather than "unlimited 0".
+ */
+export const DAILY_CAP_COPY = {
+  title: "Daily limits",
+  lookups: "Visibility lookups today",
+  nlpParses: "Command bar questions today",
+  notLifted: "Daily limits are separate from credits: buying credits does not lift them. Scheduled tracking is unaffected.",
+  resets: "Resets at",
+} as const;
+
+/**
+ * STORY-096 AC1/AC3 (owner decision 100(h)): the pending retention purge. Counts are as computed when the page loads, and the previous plan's
+ * windows apply until the date, so nothing here says data "was lost": nothing is purged before it.
+ */
+export const RETENTION_PURGE_COPY = {
+  pending: (date: string) => `Your retention is being shortened. Older data is kept until ${date}; after that it is purged.`,
+  noList: "Only owners and admins can see the per-project list of what will be purged.",
+  listTitle: "What will be purged",
+  asOf: "Counts are as of now and can change before that date.",
+  nothing: "Nothing is currently scheduled to be purged.",
+  unlimitedBefore: "no limit",
+  sections: {
+    raw: { title: "Raw answers", unit: (n: number) => (n === 1 ? "capture" : "captures") },
+    rollups: { title: "Daily rollups", unit: (n: number) => (n === 1 ? "day of rollups" : "days of rollups") },
+    attribution: { title: "Attribution data", unit: (n: number) => (n === 1 ? "day of attribution data" : "days of attribution data") },
+  },
+} as const;

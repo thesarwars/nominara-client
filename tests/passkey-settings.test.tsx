@@ -15,7 +15,7 @@ vi.mock("@/lib/env", () => ({
     return env.demo ? "demo" : "api";
   },
 }));
-vi.mock("@/lib/api/settings", () => ({ listPasskeys: vi.fn(), renamePasskey: vi.fn(), revokePasskey: vi.fn(), listOauthLinks: vi.fn(), unlinkOauth: vi.fn() }));
+vi.mock("@/lib/api/settings", () => ({ listPasskeys: vi.fn(), renamePasskey: vi.fn(), revokePasskey: vi.fn(), listOauthLinks: vi.fn(), unlinkOauth: vi.fn(), listMySessions: vi.fn() }));
 vi.mock("@/components/shell/useShell", () => ({
   useShell: () => ({ me: { data: { timezone: "UTC", active_workspace_id: "w1", user: { email: "owner@example.com" } } }, ws: "w1" }),
 }));
@@ -47,6 +47,7 @@ beforeEach(() => {
   calls.length = 0;
   s.listPasskeys.mockResolvedValue(ok([pk()]));
   s.listOauthLinks.mockResolvedValue(ok([]));
+  s.listMySessions.mockResolvedValue(ok([]));
   create.mockResolvedValue({ toJSON: () => CRED });
   respond = (url) => (url.endsWith("/options") ? { status: 201, json: { data: OPTIONS } } : { status: 200, json: {} });
   enableWebAuthn();

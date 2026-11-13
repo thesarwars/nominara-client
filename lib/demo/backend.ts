@@ -245,7 +245,7 @@ const coreRoutes: Route[] = [
     (ctx) => {
       const b = ctx.body as { email?: string; code?: string };
       if (!b.email || !/^\d{8}$/.test(b.code ?? "")) return problem(400, "validation_failed", "Enter the 8-digit code from the email.", { issues: [{ path: ["code"], message: "must be exactly 8 digits" }] });
-      const sid = signIn(userByEmail(b.email, true)!);
+      const sid = signIn(userByEmail(b.email, true)!, ctx.req.headers.get("user-agent"));
       return json(null, 200, { "set-cookie": sessionCookie(sid) });
     },
     { auth: false },
@@ -266,7 +266,7 @@ const coreRoutes: Route[] = [
     /^\/v1\/auth\/passkey\/verify$/,
     (ctx) => {
       const email = ceremonies.get((ctx.body as { ceremony_id?: string }).ceremony_id ?? "") ?? null;
-      const sid = signIn(email ? userByEmail(email, true)! : userByEmail(DEMO_EMAIL, false)!);
+      const sid = signIn(email ? userByEmail(email, true)! : userByEmail(DEMO_EMAIL, false)!, ctx.req.headers.get("user-agent"));
       return json({ outcome: "signed_in" }, 200, { "set-cookie": sessionCookie(sid) });
     },
     { auth: false },
@@ -286,7 +286,7 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const signUp = ctx.url.searchParams.get("state") === "demo-sign_up";
       const userId = signUp ? userByEmail(`new.${m[1]}.${Date.now().toString(36)}@example.com`, true)! : userByEmail(DEMO_EMAIL, false)!;
-      return json({ outcome: "signed_in", user_status: "active" }, 200, { "set-cookie": sessionCookie(signIn(userId)) });
+      return json({ outcome: "signed_in", user_status: "active" }, 200, { "set-cookie": sessionCookie(signIn(userId, ctx.req.headers.get("user-agent"))) });
     },
     { auth: false },
   ],

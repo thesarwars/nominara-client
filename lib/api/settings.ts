@@ -1,6 +1,6 @@
 "use server";
 
-import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeSaved, AgencyThemeBody, ThemeAssetUploaded, ThemeAssetUploadBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, WorkspaceDeleted, WorkspaceDetail, WorkspaceUpdated } from "./contract";
+import type { Addon, AddonChange, DowngradeKeep, DowngradeKeepBody, PlanChangeCancelled, PlanChangePreview, PlanChangeResult, PlanQuote, Subscription, AuditEvent, AuditLogQuery, AddonKind, AgencyThemeSaved, AgencyThemeBody, ThemeAssetUploaded, ThemeAssetUploadBody, ApiKey, ApiResult, AutoTopup, AutoTopupBody, BillingUsage, Invoice, BillingPortalSession, CreatedApiKey, CreateApiKeyBody, CreditPack, CreditPackPurchase, Invitations, Ledger, LedgerQuery, MemberUpdated, OauthLinks, OwnershipTransfer, Passkeys, RevokeOtherSessionsResult, MySession, RetentionPurge, WorkspaceDeleted, WorkspaceDetail, WorkspaceUpdated } from "./contract";
 import type { CustomDomain } from "./pending";
 import { readAllPages } from "./paging";
 import { client, idempotencyKey, params, pending, settle } from "./transport";
@@ -82,6 +82,19 @@ export async function revokeOtherSessions(): Promise<ApiResult<RevokeOtherSessio
   return settle((await client()).POST("/v1/me/sessions/revoke-others"));
 }
 
+/** STORY-096 AC4: the caller's own live sessions across every workspace, newest first; every page is read. No step-up. */
+export async function listMySessions(): Promise<ApiResult<MySession[]>> {
+  return readAllPages<MySession>((cursor) => settle<MySession[]>(client().then((c) => c.GET("/v1/me/sessions", params({}, { cursor })))), "The session list did not end.");
+}
+
+/**
+ * STORY-096 AC7: ends ONE of the caller's own sessions. Fresh step-up (401 step_up_required, details.methods), checked before the
+ * lookup. A session that is not yours and an unknown id are the same 404. Ending the CURRENT session signs this browser out.
+ */
+export async function revokeMySession(id: string): Promise<ApiResult<null>> {
+  return settle((await client()).DELETE("/v1/me/sessions/{id}", params({ id })));
+}
+
 export async function listOauthLinks(): Promise<ApiResult<OauthLinks>> {
   return settle((await client()).GET("/v1/me/oauth"));
 }
@@ -118,6 +131,11 @@ export async function setAutoTopup(body: AutoTopupBody): Promise<ApiResult<AutoT
 /** Every page of the invoice list is read (cursor envelope), so an invoice is never silently dropped. */
 export async function listInvoices(): Promise<ApiResult<Invoice[]>> {
   return readAllPages<Invoice>((cursor) => settle<Invoice[]>(client().then((c) => c.GET("/v1/billing/invoices", params({}, { cursor })))), "The invoice list did not end.");
+}
+
+/** STORY-096 AC3: what a PENDING retention shortening will purge, per project (the notice email's content). All null when no deferral is in force. owner/admin (billing:read). */
+export async function getRetentionPurge(): Promise<ApiResult<RetentionPurge>> {
+  return settle((await client()).GET("/v1/billing/retention-purge"));
 }
 
 export async function listAddons(): Promise<ApiResult<Addon[]>> {

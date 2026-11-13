@@ -1,8 +1,8 @@
 /** DEMO ONLY. Settings: workspace, team, keys, audit log, billing, integrations, domains (api-specification §3). */
-import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
+import type { Addon, AddonChange, AddonKind, ApiKey, AuditEvent, AutoTopup, BillingUsage, DowngradeExcessItem, DowngradeKeep, Invoice, LedgerEntry, OwnershipTransfer, PlanChangePreview, MySession, RevokeOtherSessionsResult, Subscription, WorkspaceDetail } from "@/lib/api/contract";
 import type { CustomDomain } from "@/lib/api/pending";
 import { connect, connectionView, correlationOf, disconnect, findConnection, gscOf, propertyMatches, queueSync } from "../gsc";
-import { json, jsonPage, problem, projectOf, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
+import { describeUserAgent, json, jsonPage, problem, projectOf, sessionCookie, settleDuePurchases, startPlanChange, startPurchase, walletHeaders, workspaceOf, type Ctx, type Route } from "../http";
 import { CREDIT_PACKS, planValue, TIERS, type Tier } from "../plans";
 import { DAY, hash } from "../random";
 import { demoAssetData, demoLogoData, themesOf, type WsExt } from "../reports";
@@ -107,7 +107,14 @@ function detail(ws: Ext): WorkspaceDetail {
     created_at: new Date(ws.createdAt).toISOString(),
     updated_at: new Date(ws.createdAt).toISOString(),
     deletion_scheduled_at: ws.deletionAt ?? null,
+    // STORY-096 AC3: null once the deferral has lapsed.
+    retention_purge_not_before: pendingDeferral(ws)?.notBefore ?? null,
   };
+}
+
+/** A deferral still in force: its date has not passed. */
+export function pendingDeferral(ws: DemoWorkspace): NonNullable<DemoWorkspace["retentionDeferral"]> | null {
+  return ws.retentionDeferral && Date.parse(ws.retentionDeferral.notBefore) > Date.now() ? ws.retentionDeferral : null;
 }
 
 function addonsOf(ws: Ext): DemoAddon[] {
@@ -584,6 +591,33 @@ export const settingsRoutes: Route[] = [
       return json({ revoked_count: revoked } satisfies RevokeOtherSessionsResult);
     },
   ],
+  // STORY-096 AC4: the caller's own live sessions, newest first. Browser, OS and device class only: never the raw header, never an IP.
+  [
+    "GET",
+    /^\/v1\/me\/sessions$/,
+    (ctx) => {
+      if (!ctx.userId || !ctx.sid) return problem(401, "unauthenticated", "Sign in to continue.");
+      const mine = [...state().sessions.entries()].filter(([, x]) => x.userId === ctx.userId);
+      const rows: MySession[] = mine
+        .map(([sid, x]) => ({ id: x.id ?? sid, ...describeUserAgent(x.ua), created_at: new Date(x.createdAt ?? 0).toISOString(), last_active_at: new Date(x.lastActiveAt ?? x.createdAt ?? 0).toISOString(), current: sid === ctx.sid }))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return json(rows, 200, {}, { cursor_next: null, has_more: false, limit: 50 });
+    },
+  ],
+  // STORY-096 AC7: end ONE own session. Same fresh step-up as revoke-others, checked before the lookup. Not yours and unknown are one 404. Ending the current one is a logout.
+  [
+    "DELETE",
+    /^\/v1\/me\/sessions\/([^/]+)$/,
+    (ctx, m) => {
+      if (!ctx.userId || !ctx.sid) return problem(401, "unauthenticated", "Sign in to continue.");
+      const strongAt = state().sessions.get(ctx.sid)?.strongAt;
+      if (!strongAt || Date.now() - strongAt > STEP_UP_WINDOW_MS) return problem(401, "step_up_required", "Confirm it’s you to sign out this session.", { methods: ["webauthn", "email_otp"] });
+      const hit = [...state().sessions.entries()].find(([sid, x]) => x.userId === ctx.userId && (x.id ?? sid) === m[1]);
+      if (!hit) return problem(404, "not_found", "No such session.");
+      state().sessions.delete(hit[0]);
+      return json(null, 200, hit[0] === ctx.sid ? { "set-cookie": sessionCookie(null) } : {});
+    },
+  ],
   [
     "GET",
     /^\/v1\/me\/passkeys$/,
@@ -695,8 +729,51 @@ export const settingsRoutes: Route[] = [
       const ws = workspaceOf(ctx) as Ext;
       const cap = planValue(ws.plan, "exports.pdf_per_cycle");
       const now = new Date();
-      const body: BillingUsage = { period_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(), pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null }, share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length };
+      const day = `${ws.id}|${now.toISOString().slice(0, 10)}`;
+      const lookupsCap = planValue(ws.plan, "credits.lookups_per_day_max");
+      const nlpCap = planValue(ws.plan, "credits.nlp_parses_per_day_max");
+      const body: BillingUsage = {
+        period_start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(),
+        pdf_exports: { used: ws.pdfUsed ?? 0, cap: typeof cap === "number" ? cap : null },
+        share_links_active: (ws.shareTokens ?? []).filter((t) => !t.revoked_at).length,
+        // STORY-096 AC15: the daily caps; `cap: null` is "no cap on this plan". They reset at the next UTC midnight.
+        daily_lookups: { used: state().dailyLookups.get(day) ?? 0, cap: typeof lookupsCap === "number" ? lookupsCap : null },
+        daily_nlp_parses: { used: state().dailyNlpParses.get(day) ?? 0, cap: typeof nlpCap === "number" ? nlpCap : null },
+        daily_resets_at: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString(),
+      };
       return json(body);
+    },
+  ],
+  // STORY-096 AC3 (decision 100(h)): what a PENDING shortening will purge, per project. owner/admin (billing:read). All null with no deferral in force.
+  [
+    "GET",
+    /^\/v1\/billing\/retention-purge$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx)!;
+      if (!canReadBilling(ws, ctx)) return problem(403, "forbidden", "Retention purge details need billing:read (owner or admin).");
+      const d = pendingDeferral(ws);
+      if (!d) return json({ purge_not_before: null, raw: null, rollups: null, attribution: null });
+      const projects = [...state().projects.values()].filter((p) => p.workspaceId === ws.id).sort((a, b) => a.name.localeCompare(b.name));
+      const win = (tier: Tier, key: string) => {
+        const v = planValue(tier, key);
+        return typeof v === "number" ? v : null; // "unlimited" and "not applicable" both read as no window
+      };
+      const section = (key: string, unit: "captures" | "days") => {
+        const to = win(ws.plan, key);
+        const from = win(d.fromPlan, key);
+        if (to === null || (from !== null && from <= to)) return null; // not a shortened window
+        const cutoff = new Date(Date.parse(d.notBefore) - to * 86_400_000);
+        const at = (daysBefore: number) => new Date(cutoff.getTime() - daysBefore * 86_400_000).toISOString();
+        const rows = projects.map((p) => {
+          const h = p.seed % 1000;
+          const n = unit === "captures" ? 240 + h : 20 + (h % 90);
+          return { name: p.name, count: n, oldest: at(unit === "captures" ? 30 + (h % 300) : n), newest: at(1) };
+        });
+        if (unit === "captures") rows.push({ name: "Retired blog (deleted project)", count: 85, oldest: at(280), newest: at(120) });
+        return { from_days: from, to_days: to, cutoff: cutoff.toISOString(), total: rows.reduce((a, r) => a + r.count, 0), projects: rows };
+      };
+      // Rollup and attribution rows are DAYS and share the rollup window; raw rows are captures (STORY-185 scope).
+      return json({ purge_not_before: d.notBefore, raw: section("retention.raw_captures_days", "captures"), rollups: section("retention.rollups_days", "days"), attribution: section("retention.rollups_days", "days") });
     },
   ],
   [

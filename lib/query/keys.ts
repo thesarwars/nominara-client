@@ -14,6 +14,8 @@ export const qk = {
   entitlements: (ws: string) => ["ws", ws, "entitlements"] as const,
   subscription: (ws: string) => ["ws", ws, "subscription"] as const,
   planChangePreview: (ws: string, target: string, attempt: number) => ["ws", ws, "plan-change-preview", target, attempt] as const,
+  /** STORY-096 AC3: the per-project list of what a pending retention shortening will purge. */
+  retentionPurge: (ws: string) => ["ws", ws, "retention-purge"] as const,
   downgradeKeep: (ws: string) => ["ws", ws, "downgrade-keep"] as const,
   wallet: (ws: string) => ["ws", ws, "wallet"] as const,
   accessGrants: (ws: string) => ["ws", ws, "access-grants"] as const,

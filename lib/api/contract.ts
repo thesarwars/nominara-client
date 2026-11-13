@@ -113,10 +113,15 @@ export type ActivatePromptsResult = DataOf<paths["/v1/projects/{id}/prompts/acti
 export type PromptActivationPreview = DataOf<paths["/v1/projects/{id}/prompts/activate/preview"]["post"]>;
 export type OwnershipTransfer = DataOf<paths["/v1/workspaces/{id}/transfer-ownership"]["post"]>;
 export type RevokeOtherSessionsResult = DataOf<paths["/v1/me/sessions/revoke-others"]["post"]>;
+/** STORY-096 AC4/AC7: one of the caller's own live sessions. No IP, no raw user agent: browser, OS and device class only. */
+export type MySession = DataOf<paths["/v1/me/sessions"]["get"]>[number];
 export type Matrix = DataOf<paths["/v1/projects/{id}/matrix"]["get"]>;
 export type MatrixRow = Matrix["prompts"][number];
 export type MatrixCell = MatrixRow["cells"][number];
 export type ResultDocument = DataOf<paths["/v1/results/{id}"]["get"]>;
+/** STORY-096 AC3: GET /billing/retention-purge. Raw counts are captures; rollup and attribution counts are DAYS; `from_days: null` is "no limit". */
+export type RetentionPurge = DataOf<paths["/v1/billing/retention-purge"]["get"]>;
+export type RetentionPurgeSection = NonNullable<RetentionPurge["raw"]>;
 export type Subscription = DataOf<paths["/v1/billing/subscription"]["get"]>;
 /** STORY-068 — the caller's inbox (api-specification.md "Notifications"). */
 export type NotificationList = DataOf<paths["/v1/workspaces/{id}/notifications"]["get"]>;

@@ -80,12 +80,28 @@ export function walletHeaders(wsId: string | null): Record<string, string> {
   };
 }
 
-export function signIn(userId: string): string {
+export function signIn(userId: string, ua: string | null = null): string {
   const s = state();
   const sid = crypto.randomUUID();
   const first = [...s.workspaces.values()].find((w) => w.members.some((m) => m.userId === userId));
-  s.sessions.set(sid, { userId, workspaceId: first?.id ?? null, strongAt: Date.now() });
+  const now = Date.now();
+  // The demo user's first sign-in finds two other devices already signed in, so the sessions list has something to revoke.
+  if (s.users.get(userId)?.email === "demo@nominara.test" && ![...s.sessions.values()].some((x) => x.userId === userId)) {
+    const ago = (days: number) => now - days * 86_400_000;
+    s.sessions.set(crypto.randomUUID(), { id: crypto.randomUUID(), userId, workspaceId: null, createdAt: ago(9), lastActiveAt: ago(3), ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:130.0) Gecko/20100101 Firefox/130.0" });
+    s.sessions.set(crypto.randomUUID(), { id: crypto.randomUUID(), userId, workspaceId: null, createdAt: ago(3), lastActiveAt: ago(1), ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" });
+  }
+  s.sessions.set(sid, { id: crypto.randomUUID(), userId, workspaceId: first?.id ?? null, strongAt: now, createdAt: now, lastActiveAt: now, ua });
   return sid;
+}
+
+/** STORY-096: browser, OS and device class from a User-Agent, null where absent or not recognised. The header itself is never served. */
+export function describeUserAgent(ua: string | null | undefined): { browser: string | null; os: string | null; device_type: "desktop" | "mobile" | "tablet" | null } {
+  if (!ua) return { browser: null, os: null, device_type: null };
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : null;
+  const os = /iPhone|iPad|iPod/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : null;
+  const device_type = /iPad|Tablet/.test(ua) ? "tablet" : /iPhone|Mobile/.test(ua) ? "mobile" : browser || os ? "desktop" : null;
+  return { browser, os, device_type };
 }
 
 export function userByEmail(email: string, create: boolean): string | null {

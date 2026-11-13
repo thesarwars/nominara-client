@@ -6,7 +6,7 @@ import { SecuritySettings } from "@/components/settings/SecuritySettings";
 import type { ApiResult } from "@/lib/api/contract";
 
 vi.mock("@/lib/env", () => ({ IS_DEMO: false, DATA_SOURCE: "api" }));
-vi.mock("@/lib/api/settings", () => ({ listPasskeys: vi.fn(), renamePasskey: vi.fn(), revokePasskey: vi.fn(), listOauthLinks: vi.fn(), unlinkOauth: vi.fn(), revokeOtherSessions: vi.fn() }));
+vi.mock("@/lib/api/settings", () => ({ listPasskeys: vi.fn(), renamePasskey: vi.fn(), revokePasskey: vi.fn(), listOauthLinks: vi.fn(), unlinkOauth: vi.fn(), revokeOtherSessions: vi.fn(), listMySessions: vi.fn() }));
 vi.mock("@/components/shell/useShell", () => ({
   useShell: () => ({ me: { data: { timezone: "UTC", active_workspace_id: "w1", user: { email: "owner@example.com" } } }, ws: "w1" }),
 }));
@@ -24,6 +24,7 @@ beforeEach(() => {
   calls.length = 0;
   s.listPasskeys.mockResolvedValue(ok([]));
   s.listOauthLinks.mockResolvedValue(ok([]));
+  s.listMySessions.mockResolvedValue(ok([]));
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
