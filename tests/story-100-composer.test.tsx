@@ -122,6 +122,17 @@ describe("STORY-100 s15: the delivery history", () => {
   });
 });
 
+describe("report preview wiring (NFR-UI-05)", () => {
+  it("a section ticked in the composer (Sources is on by default) whose read comes back with nothing shows its explicit empty state in the preview, not a blank", async () => {
+    mount();
+    await screen.findByLabelText("Report preview");
+    expect(screen.getByRole("checkbox", { name: /Sources/ })).toBeChecked();
+    const preview = screen.getByLabelText("Report preview");
+    await waitFor(() => expect(preview.querySelector('[data-section="sources"]')).toHaveAttribute("data-section-state", "empty"));
+    expect(preview.querySelector('[data-section="sources"]')!.textContent).toMatch(/No data: no domain was cited in this window\. Untick it to leave it out of the export\./);
+  });
+});
+
 describe("STORY-100 s3: the methodology footer cannot be removed by the section selection or the theme", () => {
   const base = { projectName: "Acme", timeframe: "30d", hideCompetitors: false, gm: undefined, tasks: undefined, sources: undefined, audit: undefined, competitors: [], tz: "UTC" };
   it("STORY-100 s3: with no section selected, with the brand hidden and a hostile theme, the footer is still there", () => {

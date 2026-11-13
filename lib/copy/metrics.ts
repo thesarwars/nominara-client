@@ -519,3 +519,22 @@ export const AUX_RAW_VS_RENDERED_COPY = {
   more: (n: number) => `Rendering reached ${n} more ${n === 1 ? "page" : "pages"} than the raw fetch.`,
   fewer: (n: number) => `Rendering reached ${n} fewer ${n === 1 ? "page" : "pages"} than the raw fetch.`,
 } as const;
+
+/**
+ * The report preview's states for a SELECTED section (NFR-UI-05). "No data" is absence, never a zero: the empty state shows no figure of its own, and it names the one
+ * thing the operator can do about it (the section is a checkbox). A failed read is a different statement from "no data", so it has its own line and a retry.
+ */
+export const REPORT_PREVIEW_COPY = {
+  unselect: "Untick it to leave it out of the export.",
+  empty: {
+    overview: "No data: nothing has been measured for this window yet.",
+    growth_map: "No data: there is no trend for this window yet.",
+    matrix: "No data: no prompt has been answered in this window yet.",
+    sources: "No data: no domain was cited in this window.",
+    tasks: "No data: there are no open tasks to list.",
+    aux: "No data: this project has no AUX audit yet.",
+    competitors: "No data: there are no tracked competitors.",
+  },
+  failed: (label: string) => `${label} could not be loaded. Nothing is shown for it rather than an empty figure.`,
+  noPreview: (label: string) => `${label} is not previewed here.`,
+} as const;
