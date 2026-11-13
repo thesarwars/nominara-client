@@ -65,7 +65,9 @@ type GrowthMapQuery = NonNullable<paths["/v1/projects/{id}/growth-map"]["get"]["
  * query parameter, generated from the API's zod enum). The granularity is never sent — the server auto-selects it
  * (24h → hour, ≤90d → day, >90d → week) and a mismatched one is a 400.
  */
-export type GrowthMapTimeframe = NonNullable<GrowthMapQuery["timeframe"]>;
+export type GrowthMapTimeframe = Exclude<NonNullable<GrowthMapQuery["timeframe"]>, "custom">;
+/** STORY-090: the contract also publishes `custom` (with `from` and `to`); it is a range the filter bar owns, not one of the Growth Map's own preset buttons. */
+export type GrowthMapQueryTimeframe = GrowthMapTimeframe | "custom";
 /** Every published timeframe exactly once, in the switch's order: a timeframe added or dropped upstream fails `satisfies`. */
 const TIMEFRAME_ORDER = { "24h": 0, "7d": 1, "30d": 2, "90d": 3, "180d": 4, "365d": 5 } as const satisfies Record<GrowthMapTimeframe, number>;
 export const GROWTH_MAP_TIMEFRAMES: readonly GrowthMapTimeframe[] = (Object.keys(TIMEFRAME_ORDER) as GrowthMapTimeframe[]).sort(

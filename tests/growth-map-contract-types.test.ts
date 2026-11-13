@@ -14,9 +14,10 @@ type PublishedGranularity = NonNullable<GrowthMapQuery["granularity"]>;
 
 describe("STORY-066 · the growth-map query lists come from the published contract", () => {
   it("the timeframe type, the timeframe list and the demo's granularity table are exactly the published timeframes", () => {
-    expectTypeOf<GrowthMapTimeframe>().toEqualTypeOf<PublishedTimeframe>();
-    expectTypeOf<(typeof GROWTH_MAP_TIMEFRAMES)[number]>().toEqualTypeOf<PublishedTimeframe>();
-    expectTypeOf<keyof typeof GROWTH_MAP_GRANULARITY>().toEqualTypeOf<PublishedTimeframe>();
+    // The contract publishes the presets plus `custom` (STORY-090: a range, not a preset button); the lists are exactly the presets.
+    expectTypeOf<GrowthMapTimeframe | "custom">().toEqualTypeOf<PublishedTimeframe>();
+    expectTypeOf<(typeof GROWTH_MAP_TIMEFRAMES)[number]>().toEqualTypeOf<Exclude<PublishedTimeframe, "custom">>();
+    expectTypeOf<keyof typeof GROWTH_MAP_GRANULARITY>().toEqualTypeOf<Exclude<PublishedTimeframe, "custom">>();
     expectTypeOf<GrowthMapGranularity>().toEqualTypeOf<PublishedGranularity>();
     expect([...GROWTH_MAP_TIMEFRAMES].sort()).toEqual(Object.keys(GROWTH_MAP_GRANULARITY).sort());
   });
