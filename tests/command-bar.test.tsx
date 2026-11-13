@@ -426,3 +426,40 @@ describe("STORY-085 · a screen is sent only the prefill it reads", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/tools/competitor-finder?project_id=${P1}`));
   });
 });
+
+describe("STORY-089 scenario 22 · Modal AC: a wallet that cannot cover the price turns the confirmation into a purchase step in place", () => {
+  const short = (details: Record<string, unknown>) => ({ ok: false, status: 402, error: { code: "insufficient_credits", message: "Not enough credits", request_id: "", details }, wallet: null }) as never;
+  const reach = async () => {
+    const user = userEvent.setup();
+    const { input } = bar();
+    await user.type(input, "run deep scan on hubspot");
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("button", { name: /Confirm — 500 credits/ }));
+    return user;
+  };
+
+  it("402 re-presents the bar with the shortfall, the packs and the tracking-continues reminder; no generic toast", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500, available: 120, packs: [{ key: "starter_vault", credits: 1000, price_usd: "15" }] }));
+    await reach();
+    expect(await screen.findByText(/short by/i)).toBeInTheDocument();
+    expect(screen.getByText(/scheduled tracking is unaffected/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /buy/i })).toHaveAttribute("href", "/settings/billing?pack=starter_vault");
+    expect(useToasts.getState().toasts).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /Confirm —/ })).toBeNull();
+  });
+
+  it("Enter on the Buy link is not swallowed by the confirm step's accept guard", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500, available: 120, packs: [{ key: "starter_vault", credits: 1000, price_usd: "15" }] }));
+    await reach();
+    const buy = await screen.findByRole("link", { name: /buy/i });
+    const notPrevented = fireEvent.keyDown(buy, { key: "Enter" });
+    expect(notPrevented).toBe(true);
+  });
+
+  it("a 402 without the figures does not invent them: it says nothing was run", async () => {
+    vi.mocked(command.executeCommand).mockResolvedValueOnce(short({ required: 500 }));
+    await reach();
+    await waitFor(() => expect(useToasts.getState().toasts[0]).toMatchObject({ title: "Nothing was run" }));
+    expect(screen.queryByText(/short by/i)).toBeNull();
+  });
+});

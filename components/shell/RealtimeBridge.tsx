@@ -67,7 +67,18 @@ export function RealtimeBridge({ ws }: { ws: string }) {
             failed_engines: Array.isArray(d.failed_engines) ? (d.failed_engines as string[]) : undefined,
           });
         }
-        if (e.event === "run.completed") live.notify({ title: "Scan complete", body: `${d.captured ?? 0} answers captured.` });
+        if (e.event === "run.completed") {
+          // The status is the run's own: a partial or failed run never reads "complete" (honesty). The link is built only when the
+          // shell's project list names the project; a link that cannot be built is omitted, never guessed.
+          const project = typeof d.project_id === "string" ? qc.getQueryData<ProjectList>(qk.projects(ws))?.find((p) => p.id === d.project_id) : undefined;
+          const failed = Number(d.failed ?? 0);
+          const head = d.status === "failed" ? "Scan failed" : d.status === "partial" ? "Scan finished with gaps" : "Scan complete";
+          live.notify({
+            title: project ? `${head} — ${project.name}` : head,
+            body: `${d.captured ?? 0} answers captured${failed > 0 ? `, ${failed} failed` : ""}.`,
+            ...(project && typeof d.run_id === "string" ? { href: `/p/${project.slug}/overview?run=${d.run_id}` } : {}),
+          });
+        }
         if (e.event === "credits.depleted") live.notify({ title: "Credits used up for this cycle", body: METRIC_COPY.scheduled_tracking_continues, href: "/settings/billing" });
         if (e.event === "task.created") live.notify({ title: "New task", body: String(d.title ?? "") });
       },

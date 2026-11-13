@@ -15,6 +15,7 @@ import { fmtCredits } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { entNumber } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
+import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
@@ -41,6 +42,8 @@ interface Confirm {
   price: number;
   /** Set when the server recomputed the price after the operator saw the old one: the confirmation is shown again with the new figure. */
   changedFrom?: number;
+  /** Set when the wallet could not cover the price (402): the confirm step becomes the purchase step, in place (STORY-089 Modal AC). */
+  shortfall?: Shortfall;
 }
 
 /**
@@ -227,6 +230,15 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
       const recomputed = Number(r.error.details?.recomputed);
       if (Number.isFinite(recomputed)) return reopen({ ...c, price: recomputed, changedFrom: c.price });
     }
+    // An empty wallet is a purchase step, never a dead end. Rendered only from figures the server sent: an absent `available` is not zero.
+    if (r.error.code === "insufficient_credits") {
+      const d = r.error.details ?? {};
+      const required = Number(d.required);
+      const available = Number(d.available);
+      if (d.required != null && d.available != null && Number.isFinite(required) && Number.isFinite(available) && Array.isArray(d.packs)) {
+        return reopen({ ...c, shortfall: { required, available, packs: d.packs as Shortfall["packs"] } });
+      }
+    }
     push({ title: "Nothing was run", body: r.error.message, tone: "critical" });
   };
 
@@ -244,6 +256,7 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (confirm?.shortfall) return; // the purchase step has links to follow: Enter must reach them
     if (confirm) {
       // Enter on the confirm step does nothing unless it is aimed at the Confirm button itself (FR-CMD-04).
       if (e.key === "Enter" && e.target !== confirmBtn.current) e.preventDefault();
@@ -276,7 +289,12 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
         <Dialog.Content className="fixed top-[12vh] left-1/2 z-50 w-[calc(100vw-32px)] max-w-xl -translate-x-1/2 overflow-hidden rounded-lg border border-line bg-surface shadow-pop" onKeyDown={onKeyDown}>
           <Dialog.Title className="sr-only">Command bar</Dialog.Title>
           <Dialog.Description className="sr-only">Ask or command. Arrow keys to move, Enter to choose, Option+Enter to open in a new tab.</Dialog.Description>
-          {confirm?.action.mutating ? (
+          {confirm?.shortfall ? (
+            <div ref={confirmPanel} tabIndex={-1} className="space-y-3 p-4 text-ui outline-none">
+              <p className="font-semibold text-fg">Not run: {confirm.action.label}</p>
+              <ShortfallPanel shortfall={confirm.shortfall} onClose={() => onOpenChange(false)} />
+            </div>
+          ) : confirm?.action.mutating ? (
             <div ref={confirmPanel} tabIndex={-1} className="space-y-3 p-4 text-ui outline-none">
               <p className="font-semibold text-fg">Confirm: {confirm.action.label}</p>
               {confirm.changedFrom !== undefined && (
