@@ -462,7 +462,7 @@ export function AuxSection() {
           <label htmlFor="wf-reason" className="block text-fg-2">
             Why? The finding leaves the score with a visible note and comes back for review in 180 days.
           </label>
-          <textarea id="wf-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} className="h-24 w-full rounded-md border border-line p-2 text-ui focus:border-primary focus:outline-none" />
+          <textarea id="wf-reason" value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} className="h-24 w-full rounded-md border border-line-input p-2 text-ui focus:border-primary focus:outline-none" />
           <div className="flex justify-end gap-2">
             <Button onClick={() => setWontFix(null)}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={!reason.trim() || update.isPending}>

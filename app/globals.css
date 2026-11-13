@@ -24,9 +24,10 @@
   --n-surface-2: #f1f5f9;
   --n-line: #e2e8f0;
   --n-line-strong: #cbd5e1;
+  --n-line-input: #8192ab;
   --n-fg-2: #334155;
-  --n-muted: #64748b;
-  --n-subtle: #94a3b8;
+  --n-muted: #627188;
+  --n-subtle: #627188;
   --n-scrim: rgb(15 23 42 / 0.4);
 
   /* sentiment — the documented pairs, all >= 4.5:1, always with glyph + label (NFR-UI-02) */
@@ -110,6 +111,7 @@
   --color-surface-2: var(--n-surface-2);
   --color-line: var(--n-line);
   --color-line-strong: var(--n-line-strong);
+  --color-line-input: var(--n-line-input);
   --color-fg: var(--n-fg);
   --color-fg-2: var(--n-fg-2);
   --color-muted: var(--n-muted);

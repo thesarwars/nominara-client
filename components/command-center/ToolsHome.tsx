@@ -58,7 +58,7 @@ export function ToolsHome() {
                 </option>
               ))}
             </Select>
-            <input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Search by brand" aria-label="Search by brand" className="h-8 min-w-40 flex-1 rounded-md border border-line bg-surface px-2.5 text-ui focus:border-primary focus:outline-none" />
+            <input value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Search by brand" aria-label="Search by brand" className="h-8 min-w-40 flex-1 rounded-md border border-line-input bg-surface px-2.5 text-ui focus:border-primary focus:outline-none" />
             <label className="flex items-center gap-1.5 text-ui text-fg-2">
               <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="size-4 accent-[var(--n-primary)]" /> Pinned
             </label>

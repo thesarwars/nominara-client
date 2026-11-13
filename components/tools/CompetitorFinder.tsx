@@ -98,7 +98,7 @@ export function CompetitorFinder({ pollMs = 2000 }: { pollMs?: number }) {
       >
         <label className="block min-w-64 flex-1 text-ui">
           <span className="mb-1 block text-fg-2">Your site</span>
-          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com" className="h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
+          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com" className="h-9 w-full rounded-md border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
         </label>
         <Button type="submit" variant="primary" disabled={find.isPending || running || !url.trim()}>
           {find.isPending ? "Starting…" : `Find competitors — ${priceLabel(price)}`}

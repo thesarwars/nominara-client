@@ -20,7 +20,7 @@ export function Select({ size = "sm", bare = false, className, children, ...rest
       <select
         className={cx(
           "w-full cursor-pointer appearance-none rounded-md text-fg-2 outline-none disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-subtle",
-          bare ? "border-0 bg-transparent text-muted [text-align-last:right] hover:text-fg" : "border border-line bg-surface hover:border-line-strong focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary-soft",
+          bare ? "border-0 bg-transparent text-muted [text-align-last:right] hover:text-fg" : "border border-line-input bg-surface hover:border-muted focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary-soft",
           SIZE[size],
         )}
         {...rest}

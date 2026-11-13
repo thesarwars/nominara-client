@@ -59,7 +59,7 @@ export function Field({ label, hint, htmlFor, live, children }: { label: string;
 }
 
 export const inputCls =
-  "h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-fg outline-none placeholder:text-subtle focus:border-primary focus:ring-2 focus:ring-primary-soft disabled:bg-surface-2";
+  "h-10 w-full rounded-md border border-line-input bg-surface px-3 text-sm text-fg outline-none placeholder:text-subtle focus:border-primary focus:ring-2 focus:ring-primary-soft disabled:bg-surface-2";
 
 export function FormError({ children }: { children: ReactNode }) {
   if (!children) return null;
