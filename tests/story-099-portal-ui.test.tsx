@@ -21,7 +21,7 @@ const overview = (over: Record<string, unknown> = {}) => ({
 }) as never;
 const ok = (data: unknown) => ({ ok: true, data, wallet: null }) as never;
 const fail = (status = 403, code = "project_out_of_scope") => ({ ok: false, status, error: { code, message: SECRET_REASON, request_id: "req_77" }, wallet: null }) as never;
-const GM = { series: [{ series_id: "b", entity_type: "brand", label: "HubSpot", points: [{ visibility_score: 40 }, { visibility_score: 42 }] }], milestones: [{ milestone_id: "m", occurred_at: "2026-10-01T00:00:00Z", title: "Schema fixed" }] };
+const GM = { granularity: "day", timeframe: { from: "2026-09-30", to: "2026-10-01", timezone: "UTC" }, series: [{ series_id: "b", entity_type: "brand", label: "HubSpot", points: [{ d: "2026-09-30", visibility_score: 40 }, { d: "2026-10-01", visibility_score: 42 }] }], milestones: [{ milestone_id: "m", occurred_at: "2026-10-01T00:00:00Z", title: "Schema fixed" }] };
 const MATRIX = { engines: [{ engine_key: "chatgpt", visibility_score: 41, presence_rate: 0.4, data_source: "live" }] };
 const TASKS = { completed: [{ title: "Add FAQ schema", completed_at: "2026-10-02T00:00:00Z", measured: null }], open: [{ title: "Fix pricing page", severity: "high", status: "todo" }] };
 const DOMAIN = { domain: "reddit.com", influence: 0.38, citations: 184, prompts: 27, source_class: "community_forum", brand_present: false, verified_at: "2026-10-20T00:00:00Z", gap_severity: "high", top_urls: [], competitors_present: [] };
@@ -60,8 +60,8 @@ const goTo = async (tab: keyof typeof TAB_BUTTON) => userEvent.click(screen.getB
 
 describe("STORY-099 scenario 11: all four async states exist on every tab", () => {
   const tabs = [
-    { tab: "overview", set: (v: never) => p.getPortalGrowthMap.mockImplementation(v), ready: "Schema fixed", empty: { series: [], milestones: [] }, emptyText: /no measurements/i },
-    { tab: "growth_map", set: (v: never) => p.getPortalGrowthMap.mockImplementation(v), ready: "Schema fixed", empty: { series: [], milestones: [] }, emptyText: /no measurements/i },
+    { tab: "overview", set: (v: never) => p.getPortalGrowthMap.mockImplementation(v), ready: "Schema fixed", empty: { granularity: "day", timeframe: { from: "2026-09-30", to: "2026-10-01", timezone: "UTC" }, series: [], milestones: [] }, emptyText: /no measurements/i },
+    { tab: "growth_map", set: (v: never) => p.getPortalGrowthMap.mockImplementation(v), ready: "Schema fixed", empty: { granularity: "day", timeframe: { from: "2026-09-30", to: "2026-10-01", timezone: "UTC" }, series: [], milestones: [] }, emptyText: /no measurements/i },
     { tab: "matrix", set: (v: never) => p.getPortalMatrix.mockImplementation(v), ready: /presence/i, empty: { engines: [] }, emptyText: /no engine results/i },
     { tab: "tasks", set: (v: never) => p.getPortalTasks.mockImplementation(v), ready: "Add FAQ schema", empty: { completed: [], open: [] }, emptyText: /no work/i },
   ] as const;
@@ -80,7 +80,7 @@ describe("STORY-099 scenario 11: all four async states exist on every tab", () =
       });
       it(`STORY-099 scenario 11: ${t.tab} ready renders the data`, async () => {
         await nav();
-        expect(await screen.findByText(t.ready)).toBeInTheDocument();
+        expect((await screen.findAllByText(t.ready)).length).toBeGreaterThan(0); // the pinned milestone is named in the list and in the chart table
         expect(screen.queryByTestId("portal-tab-loading")).toBeNull();
       });
       it(`STORY-099 scenario 11: ${t.tab} empty says so in words and is not an error`, async () => {
@@ -107,7 +107,7 @@ describe("STORY-099 scenario 11: all four async states exist on every tab", () =
         t.set((async () => (n++ < failures ? fail(503, "degraded") : t.tab === "matrix" ? ok(MATRIX) : t.tab === "tasks" ? ok(TASKS) : ok(GM))) as never);
         await nav();
         await userEvent.click(await screen.findByRole("button", { name: /retry/i }));
-        expect(await screen.findByText(t.ready)).toBeInTheDocument();
+        expect((await screen.findAllByText(t.ready)).length).toBeGreaterThan(0); // the pinned milestone is named in the list and in the chart table
       });
     });
   }

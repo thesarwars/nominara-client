@@ -20,6 +20,7 @@
     "check:client-pin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-client-pin.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:portal": "playwright test -c playwright.portal.config.ts",
     "test:e2e:api-mode": "playwright test -c playwright.api-mode.config.ts",
     "test:e2e:api": "playwright test -c playwright.api-stack.config.ts",
     "gate": "pnpm lint && pnpm typecheck && pnpm check:forwarded-for && pnpm check:client-pin && pnpm test && pnpm build"
@@ -63,6 +64,6 @@
   },
   "nominara": {
     "clientPin": "0.0.0",
-    "clientDistSha256": "70c97dd9e2c5e7824f84458c09d17158b9ac85c952a1ce55a41303cfeb46e6cf"
+    "clientDistSha256": "5d4b80234b436b5c81bd1667c05b24a9f2d1845993c05b89a527d2b402f4d10f"
   }
 }

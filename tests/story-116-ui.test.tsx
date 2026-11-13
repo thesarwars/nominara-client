@@ -145,7 +145,7 @@ describe("STORY-116 sources independently", () => {
 
   it("STORY-116 AC U4 (#4): no other screen imports the attribution module", () => {
     const hits = execSync(`grep -rlE "lib/api/attribution|components/attribution" app components lib --include=*.ts --include=*.tsx || true`).toString().split("\n").filter(Boolean).sort();
-    expect(hits).toEqual(["app/(dashboard)/p/[project]/attribution/page.tsx", "components/attribution/AttributionSection.tsx", "lib/copy/metrics.ts"].sort()); // metrics.ts only names the component in a comment
+    expect(hits).toEqual(["app/(dashboard)/p/[project]/attribution/page.tsx", "components/attribution/AttributionSection.tsx", "components/attribution/SectionExport.tsx", "lib/copy/metrics.ts"].sort()); // metrics.ts only names the component in a comment; SectionExport is the section's own export control
   });
 });
 

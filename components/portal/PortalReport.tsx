@@ -8,6 +8,7 @@ import { engineLabel } from "@/lib/engines";
 import { fmtDate, fmtPct, fmtScore } from "@/lib/format";
 import { DataSourceTag } from "@/components/metrics";
 import { Sparkline } from "@/components/metrics/Sparkline";
+import { milestonePinIndexes } from "@/lib/charts/growth-map-marks";
 import { Select } from "@/components/ui/Select";
 import { EmptyState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
@@ -111,7 +112,7 @@ function TrendTab({ projectId, timeframe, competitors, hideCompetitors, onGone, 
         return (
           <div className={SUB} style={BORDER}>
             <p className="mb-2 font-semibold">Visibility over time</p>
-            {brand && <span className="nm-chart block"><Sparkline values={brand.points.map((x) => x.visibility_score)} label="Visibility Score" /></span>}
+            {brand && <span className="nm-chart block"><Sparkline values={brand.points.map((x) => x.visibility_score)} label="Visibility Score" pins={milestonePinIndexes(brand.points, d.milestones, d.granularity, d.timeframe.timezone).map((p) => ({ index: p.index, label: p.title }))} /></span>}
             {competitors && (
               <ul className="mt-3 space-y-1">
                 {d.series

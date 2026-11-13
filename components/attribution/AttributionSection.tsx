@@ -23,6 +23,7 @@ import { useCan } from "@/lib/permissions/useCan";
 import { useWorkspaceTimezone } from "@/lib/session";
 import { AttributionTotals } from "./AttributionTotals";
 import { GscCorrelation } from "./GscCorrelation";
+import { SectionExport } from "./SectionExport";
 
 const PATTERN: Record<Exclude<AttributionPattern, "insufficient_data">, { label: string; flag: boolean }> = {
   dual_visibility: { label: "dual visibility", flag: false },
@@ -82,7 +83,7 @@ export function AttributionSection() {
   const { filters } = useProjectFilters(slug);
   const pid = project?.id ?? "";
   const tz = useWorkspaceTimezone();
-  const tf = ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d";
+  const tf = (["7d", "30d", "90d"] as const).find((t) => t === filters.timeframe) ?? "30d";
   const can = useCan("workspace:update", { projectId: pid });
   const [origin, setOrigin] = useState<string | null>(null);
   const [originInvalid, setOriginInvalid] = useState<string | null>(null);
@@ -275,10 +276,13 @@ export function AttributionSection() {
                 </div>
               )}
               <p className="text-xs/inherit text-muted">Correlation only: these figures move together with visibility; they do not show that one moved the other.</p>
+              {/* Nothing to export until the report is computed and lists a page. */}
+              {r.computed_at && rows.length > 0 && <SectionExport projectId={pid} timeframe={tf} ws={ws} />}
             </MeasuredFloor>
           ) : null}
         </div>
       </section>
+      {/* eslint-disable-next-line nominara/measured-floor -- Search Console figures are Google's own impressions, not referrer-attributed sessions; the floor caveat is about stripped referrers, and this card carries its own independence and correlation notes. */}
       <GscCorrelation projectId={pid} ws={ws} timeframe={tf} tz={tz} />
       {stepUp && <StepUpDialog open methods={stepUp} ws={ws} email={me.data?.user?.email} onVerified={() => enable.mutate(originValue.trim().toLowerCase())} onCancel={() => setStepUp(null)} />}
     </div>

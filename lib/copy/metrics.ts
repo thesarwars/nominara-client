@@ -99,6 +99,12 @@ export const BLEND_WITHHELD_COPY = {
 } as const;
 export type BlendWithheldReason = keyof typeof BLEND_WITHHELD_COPY;
 
+/**
+ * STORY-100: what the report preview says about a figure measured on too few answers. The export carries the same treatment
+ * (the API stamps it into the artifact), so the preview must not look more certain than the file will.
+ */
+export const REPORT_LOW_CONFIDENCE_COPY = "Measured on fewer than 30 answers: shown without a trend, and the export carries the same note.";
+
 export const RUN_COPY = {
   not_capturable:
     "Nothing capturable is in scope: this project has no active prompt on an engine that can capture right now. Nothing was reserved or charged.",
@@ -343,6 +349,7 @@ export const UNSTABLE_PROMPT_COPY = {
  */
 export const ATTRIBUTION_COPY = {
   floor: METRIC_COPY.attribution_floor,
+  exportCarries: "The export carries the measured-floor note and the methodology footer, stamped into the file when it is made.",
   threeSignals: "Three independent measurements, side by side: how often answers cite a page, the visits our beacon counted from AI engines, and what Google reports for its own surfaces. None of them answers alone whether visibility produced traffic.",
   substitution: "Citations rose while AI-referred sessions fell on this page. The two moved together; this is an observation, and other explanations cannot be ruled out.",
   impressions: "Search Console impressions are Google's figure for its own AI surfaces: impressions only, not visits, and not part of our citation or session counts.",

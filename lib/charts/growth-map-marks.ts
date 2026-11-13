@@ -78,3 +78,19 @@ export function gapBand(gap: { from: string; to: string }, granularity: GrowthMa
 export function pointLabel(d: string, granularity: GrowthMapGranularity, timeZone: string): string {
   return granularity === "hour" ? fmtDateTime(d, timeZone) : fmtDate(new Date(pointSeconds(d, granularity) * 1000).toISOString(), "UTC");
 }
+
+/**
+ * STORY-099: where a milestone sits on a chart that is drawn as a plain array of points (the portal's trend). The index of the point
+ * `pinSeconds` places it on; a milestone whose bucket is not in the series (outside the window) has no pin, and the dated list under
+ * the chart still names it, so nothing is dropped silently.
+ */
+export function milestonePinIndexes(points: readonly { d: string }[], milestones: readonly { milestone_id: string; occurred_at: string; title: string }[], granularity: GrowthMapGranularity, timeZone: string): { id: string; index: number; title: string; at: string }[] {
+  const buckets = points.map((p) => p.d);
+  const seconds = buckets.map((d) => pointSeconds(d, granularity));
+  const out: { id: string; index: number; title: string; at: string }[] = [];
+  for (const m of milestones) {
+    const index = seconds.indexOf(pinSeconds(m.occurred_at, granularity, timeZone, buckets));
+    if (index >= 0) out.push({ id: m.milestone_id, index, title: m.title, at: m.occurred_at });
+  }
+  return out;
+}

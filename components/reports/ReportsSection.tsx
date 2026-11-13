@@ -294,12 +294,12 @@ export function ReportsSection() {
                   />
                 </div>
                 {s.deliveries.length > 0 && (
-                  <ul className="divide-y divide-line border-t border-line text-xs/inherit">
-                    {s.deliveries.slice(0, 5).map((d) => (
+                  <ul aria-label={`Delivery history for ${s.label}`} tabIndex={0} className="max-h-48 divide-y divide-line overflow-y-auto border-t border-line text-xs/inherit focus-visible:outline-2 focus-visible:outline-primary">
+                    {s.deliveries.map((d) => (
                       <li key={d.delivery_id} className="flex flex-wrap items-center gap-x-3 px-3 py-1.5">
                         <span className="tnum w-36 text-fg-2">{fmtDateTime(d.at, tz)}</span>
                         <DeliveryStatusLine status={d.status} recipients={d.recipients} />
-                        {d.reason && <span className="text-fg-2">{d.reason}</span>}
+                        {d.reason ? <span className="text-fg-2">{d.reason}</span> : d.status === "failed" ? <span className="text-fg-2">no reason recorded</span> : null}
                       </li>
                     ))}
                   </ul>
