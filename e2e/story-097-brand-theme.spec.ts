@@ -145,5 +145,6 @@ test("STORY-097 s2: a second theme can be created and made default, and a share 
   await expect(client.getByText("read-only view")).toBeVisible();
   await expect(client.locator("[data-nm-scope]").first()).toHaveAttribute("style", /--pt-primary:\s*#b45309/i);
   await page.goto("/settings/whitelabel");
-  await expect(page.getByRole("row", { name: /client view/ }).first()).toContainText(name);
+  // The link row for THIS run's theme, found by its unique name: earlier specs share the demo server's link list, so the first row is not always ours.
+  await expect(page.getByRole("row", { name: /client view/ }).filter({ hasText: name })).toHaveCount(1);
 });
