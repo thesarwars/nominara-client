@@ -56,6 +56,8 @@ export function Overview() {
     queryKey: qk.growthMap(ws ?? "", pid, gq),
     queryFn: async () => {
       const r = await getGrowthMap(pid, gq);
+      // STORY-066 AC13: the instant the payload arrived; the chart marks "nm:growth-map:rendered" once drawn.
+      performance.mark("nm:growth-map:payload");
       return { data: unwrap(r, sink), version: r.ok ? (r.meta?.scoring_version ?? "v1") : "v1" };
     },
     enabled,
