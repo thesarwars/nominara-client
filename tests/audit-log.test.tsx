@@ -55,3 +55,20 @@ describe("NEW-D-3 FE: audit log", () => {
     expect(screen.queryByRole("button", { name: /load more/i })).toBeNull();
   });
 });
+
+describe("STORY-096 AC11 (decision 108a): the security event feed is the filtered audit log", () => {
+  it("STORY-096 AC11: the Trust page requests category=security with limit 8 and renders those events, including newly mapped namespaces (sso.*, session.reuse_detected)", async () => {
+    s.getAuditLog.mockImplementation(async (q) =>
+      q.category === "security"
+        ? page([row({ id: "s1", actor_type: "system", actor_id: null, action: "session.reuse_detected", resource_type: "session", resource_id: null, severity: "critical" }), row({ id: "s2", action: "sso.connection_enabled", resource_type: "sso", resource_id: null })], null)
+        : page([], null),
+    );
+    wrap(<TrustSettings />);
+    const feed = (await screen.findByRole("heading", { name: "Security events" })).closest("section")!;
+    expect(await within(feed).findByText(/session reuse detected/)).toBeTruthy();
+    expect(within(feed).getByText(/sso connection enabled/)).toBeTruthy();
+    const security = s.getAuditLog.mock.calls.map(([q]) => q).filter((q) => q.category === "security" && q.limit === 8);
+    expect(security.length).toBeGreaterThan(0);
+    expect(security.every((q) => q.cursor === undefined)).toBe(true);
+  });
+});
