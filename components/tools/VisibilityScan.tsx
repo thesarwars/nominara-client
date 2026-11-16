@@ -7,7 +7,7 @@ import type { Problem } from "@/lib/api/contract";
 import { unwrap } from "@/lib/api/errors";
 import type { ScanAggregate, ScanEngineResult, ToolRunDetail } from "@/lib/api/pending";
 import { estimateVisibilityScan, getToolRun } from "@/lib/api/tools";
-import { priceLabel, TOOL_SCHEDULE } from "@/lib/credits/schedule";
+import { TOOL_SCHEDULE } from "@/lib/credits/schedule";
 import { useProjectPrefill, useSeeded } from "@/lib/command/prefill";
 import { engineLabel } from "@/lib/engines";
 import { fmtInt } from "@/lib/format";
@@ -18,8 +18,7 @@ import { streamTool } from "@/lib/tools/sse";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { useDailyMeter } from "@/components/command-center/useToolCatalog";
 import { useShell } from "@/components/shell/useShell";
-import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
+import { CostButton } from "@/components/cost/CostButton";
 import { ErrorState, Skeleton } from "@/components/ui/States";
 import { Aggregate, EngineRow, RunResult, ScanMoney } from "./RunResult";
 import { dailyLine, NotTracked, Refusal, ToolHeader } from "./shared";
@@ -145,9 +144,9 @@ export function VisibilityScan() {
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="primary" disabled={busy || short || !ready || !brand.trim() || !query.trim()}>
-            <Icon name="play" size={13} /> {busy ? "Scanning…" : `Run Visibility Scan — ${priceLabel(price)}`}
-          </Button>
+          <CostButton type="submit" variant="primary" credits={price} separator=" — " icon="play" busy={busy ? "Scanning…" : undefined} disabled={busy || short || !ready || !brand.trim() || !query.trim()}>
+            Run Visibility Scan
+          </CostButton>
           <span className="text-xs/inherit text-muted">
             Credits: {available !== null ? `${fmtInt(available)} available this cycle` : "balance unavailable"}
             {daily ? ` · ${dailyLine(daily, tz)}` : dailyMax !== null && ` · Daily scans: up to ${fmtInt(dailyMax)} per day, shared by every capture-backed tool; buying credits does not lift it`} · {METRIC_COPY.scheduled_tracking_continues}

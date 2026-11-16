@@ -19,6 +19,7 @@ import { PatchBlock } from "@/components/patch/PatchBlock";
 import { useProject } from "@/components/project/useProject";
 import { useToasts } from "@/components/feedback/toast";
 import { Badge } from "@/components/ui/Badge";
+import { CostButton } from "@/components/cost/CostButton";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
@@ -200,9 +201,9 @@ export function AuxSection() {
           )}
           {audit && price !== null && (
             <div className="ml-auto flex flex-col items-end gap-1">
-              <Button size="sm" onClick={() => setConfirm(true)} disabled={short || reaudit.isPending} title={short ? `Short by ${price - (available ?? 0)} credits` : undefined}>
-                <Icon name="refresh" size={13} /> Re-audit — {priceLabel(price)}
-              </Button>
+              <CostButton size="sm" credits={price} separator=" — " icon="refresh" onClick={() => setConfirm(true)} disabled={short || reaudit.isPending} title={short ? `Short by ${price - (available ?? 0)} credits` : undefined}>
+                Re-audit
+              </CostButton>
               <span className="text-2xs text-muted">
                 {short ? `Short by ${fmtInt(price - (available ?? 0))} credits` : audit.next_scheduled_at ? `Next scheduled audit ${fmtDate(audit.next_scheduled_at, tz)} · free` : "Scheduled audits are free"}
               </span>
@@ -443,9 +444,9 @@ export function AuxSection() {
             <p className="rounded-md bg-info-bg px-3 py-2 text-xs/inherit text-info">Scheduled and post-fix audits are free. {METRIC_COPY.scheduled_tracking_continues}</p>
             <div className="flex justify-end gap-2">
               <Button onClick={() => setConfirm(false)}>Cancel</Button>
-              <Button variant="primary" onClick={() => reaudit.mutate()} disabled={reaudit.isPending}>
-                Confirm — {priceLabel(price)}
-              </Button>
+              <CostButton variant="primary" credits={price} separator=" — " icon={false} onClick={() => reaudit.mutate()} disabled={reaudit.isPending}>
+                Confirm
+              </CostButton>
             </div>
           </div>
         )}
