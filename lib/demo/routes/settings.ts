@@ -81,7 +81,6 @@ function auditOf(ws: Ext): AuditEvent[] {
       row(2, "Dana Kim", "task.completed", "Add JSON-LD Product featureList", "workspace"),
       row(3, "Alex Rivera", "member.role_changed", "Sam Patel → analyst", "security", "notice"),
       row(5, "Alex Rivera", "credits.purchased", "Agency vault · 5,000 credits", "billing"),
-      row(6, "system", "session.reuse_detected", null, "security", "critical"),
       row(8, "Sam Patel", "session.signed_in", "passkey · Chrome on macOS", "security"),
       row(11, "system", "aux.audit_completed", "Zendesk Service Hub", "workspace"),
       row(13, "system", "retention.purge_failed", "raw captures", "data", "critical"),
