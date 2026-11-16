@@ -90,6 +90,15 @@ export function ConvertModal({ open, onOpenChange, runId, toolKey, prefill }: { 
             Carried over from this run as it was saved.
           </span>
         </label>
+        {prefill.engines && prefill.engines.length > 0 && (
+          <label className="block">
+            <span className="mb-1 block text-fg-2">Engines in this run</span>
+            <input value={prefill.engines.join(", ")} readOnly aria-describedby="convert-engines-note" className={input} />
+            <span id="convert-engines-note" className="mt-1 block text-xs/inherit text-muted">
+              For reference only. The project tracks the engines on your plan.
+            </span>
+          </label>
+        )}
         {prefill.prompts.length > 0 && (
           <div>
             <p className="mb-1 text-fg-2">First prompts (carried over, not charged again)</p>

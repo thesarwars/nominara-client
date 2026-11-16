@@ -304,6 +304,8 @@ export interface ConvertPrefill {
   root_url: string | null;
   prompts: string[];
   competitors: string[];
+  /** Engines that answered the run (STORY-095 AC13): display only - the create request rejects `engines`; the project's engines come from its plan. */
+  engines?: string[];
 }
 
 export interface FinderEntity {

@@ -83,7 +83,7 @@ const detail: ApiToolRunDetail = {
   presentation: { not_tracked: true, not_tracked_note: "Not tracked.", did_not_check: "Other phrasings.", estimated_fields: ["sov_estimate"] },
   expired: null,
   result: { engines: [] },
-  conversion: { state: "available", reason: null, credits: 0, prefill: { project_name: null, root_url: "https://acme.test", prompts: ["best crm"], competitors: ["Zoho"] } },
+  conversion: { state: "available", reason: null, credits: 0, prefill: { project_name: null, root_url: "https://acme.test", prompts: ["best crm"], competitors: ["Zoho"], engines: ["gemini"] } },
 };
 
 describe("STORY-078 contract -> view mapping", () => {
@@ -97,7 +97,7 @@ describe("STORY-078 contract -> view mapping", () => {
     const v = toolRunDetailView(detail);
     expect(v.notes).toEqual(["Not tracked.", "Other phrasings."]);
     expect(v.engines).toEqual(["gemini"]);
-    expect((v.result as { prefill: unknown }).prefill).toEqual({ project_name: "", root_url: "https://acme.test", prompts: ["best crm"], competitors: ["Zoho"] });
+    expect((v.result as { prefill: unknown }).prefill).toEqual({ project_name: "", root_url: "https://acme.test", prompts: ["best crm"], competitors: ["Zoho"], engines: ["gemini"] });
     expect((v.result as { tool_key: string }).tool_key).toBe("visibility_scan");
   });
 
