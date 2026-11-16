@@ -4,6 +4,7 @@ import type { RunEstimate } from "@/lib/api/contract";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { fmtCredits, fmtInt } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
+import { CostButton } from "./CostButton";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Overlay";
 import { ShortfallPanel, type Shortfall } from "./ShortfallPanel";
@@ -68,9 +69,9 @@ export function CostModal({
           </p>
           <div className="flex justify-end gap-2 pt-1">
             <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button variant="primary" disabled={busy} onClick={onConfirm}>
-              <Icon name="credit" size={11} /> Confirm — {fmtInt(estimate.credits)}
-            </Button>
+            <CostButton variant="primary" credits={estimate.credits} separator=" — " disabled={busy} onClick={onConfirm}>
+              Confirm
+            </CostButton>
           </div>
         </div>
       )}

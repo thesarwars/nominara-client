@@ -10,8 +10,20 @@
 # Owner setup (one time): a READ-ONLY deploy key on Nominara/nominara-api whose
 # private half is the repo secret NOMINARA_API_DEPLOY_KEY on nominara-client.
 #
-# Not run here: Playwright e2e (needs browsers and a stub server; not a
-# merge gate yet).
+# Two jobs: `gates` (the four merge gates of `pnpm gate`, plus the two source
+# checks it also runs) and `accessibility` (the automated axe pass over every
+# route, e2e/a11y.spec.ts, STORY-087 Baseline AC1).
+#
+# Not run here, from testing-strategy.md §10 (the rows scoped to nominara-app):
+#   - Contract tests against a deployed preview: no preview environment exists.
+#   - Playwright end-to-end journeys: the suite shares one in-memory demo
+#     server whose state other specs mutate, and is run by hand (pnpm test:e2e).
+#   - Visual regression: the pixel baselines exist for darwin only; Linux
+#     baselines must be generated in the CI image and committed with the change
+#     that turns this on.
+# tests/story-155-workflow-drift.test.ts fails when a gate script is added and
+# not wired in here (or exempted there with a reason), when this list drifts
+# from the steps below, and when an action is not GitHub-owned and SHA-pinned.
 
 name: gates
 
@@ -35,6 +47,7 @@ jobs:
     env:
       # The build needs no running API; demo mode is the in-memory backend.
       NEXT_PUBLIC_NOMINARA_DATA: demo
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
       - name: Check out the app
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,18 +66,20 @@ jobs:
           ssh-key: ${{ secrets.NOMINARA_API_DEPLOY_KEY }}
           persist-credentials: false
 
-      # Version comes from `packageManager` in the app's package.json (pnpm +
-      # sha512), the same pin used locally. minimumReleaseAge is pnpm 11's
-      # default and the app's pnpm-workspace.yaml exclusions travel with the
-      # lockfile install; nothing here overrides either.
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-        with:
-          package_json_file: nominara-app/package.json
-
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: nominara-app/.nvmrc
           package-manager-cache: false
+
+      # pnpm comes from Node's own corepack, at the version and sha512 in the
+      # app's `packageManager`, the same pin used locally. There is no
+      # GitHub-owned pnpm action, and a third-party one would be an unpinned
+      # supply-chain dependency (STORY-155 AC6). minimumReleaseAge is pnpm 11's
+      # default and the app's pnpm-workspace.yaml exclusions travel with the
+      # lockfile install; nothing here overrides either.
+      - name: Enable pnpm through corepack
+        working-directory: nominara-app
+        run: corepack enable
 
       - name: Build the API's generated client
         working-directory: nominara-api
@@ -90,6 +105,16 @@ jobs:
         working-directory: nominara-app
         run: pnpm typecheck
 
+      - name: Source check (no trusted forwarded-for read)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: nominara-app
+        run: pnpm check:forwarded-for
+
+      - name: Source check (client pin)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: nominara-app
+        run: pnpm check:client-pin
+
       - name: Test
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: nominara-app
@@ -99,3 +124,67 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: nominara-app
         run: pnpm build
+
+  accessibility:
+    name: accessibility pass (axe, every route)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_NOMINARA_DATA: demo
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      - name: Check out the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: nominara-app
+          # Full history. The literal guard (tests/design-literal-ratchet.test.ts) is a hard rule and no longer resolves a merge base.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out nominara-api (main) for the generated client
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Nominara/nominara-api
+          ref: main
+          path: nominara-api
+          ssh-key: ${{ secrets.NOMINARA_API_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: nominara-app/.nvmrc
+          package-manager-cache: false
+
+      # pnpm comes from Node's own corepack, at the version and sha512 in the
+      # app's `packageManager`, the same pin used locally. There is no
+      # GitHub-owned pnpm action, and a third-party one would be an unpinned
+      # supply-chain dependency (STORY-155 AC6). minimumReleaseAge is pnpm 11's
+      # default and the app's pnpm-workspace.yaml exclusions travel with the
+      # lockfile install; nothing here overrides either.
+      - name: Enable pnpm through corepack
+        working-directory: nominara-app
+        run: corepack enable
+
+      - name: Build the API's generated client
+        working-directory: nominara-api
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm client:generate
+          pnpm --dir client build
+
+      - name: Install the app
+        id: install
+        working-directory: nominara-app
+        run: pnpm install --frozen-lockfile
+
+      # Serious and critical axe violations, and any landmark violation, fail
+      # the job (e2e/a11y.spec.ts). Playwright starts the demo server itself.
+      - name: Install the browser
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: nominara-app
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Accessibility pass
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: nominara-app
+        run: pnpm test:e2e:a11y

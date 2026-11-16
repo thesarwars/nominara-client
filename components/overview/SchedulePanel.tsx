@@ -9,7 +9,7 @@ import { useCan } from "@/lib/permissions/useCan";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { CostModal } from "@/components/cost/CostModal";
 import { useDeepScan } from "@/components/cost/useDeepScan";
-import { Button } from "@/components/ui/Button";
+import { CostButton } from "@/components/cost/CostButton";
 import { Icon } from "@/components/ui/Icon";
 
 /**
@@ -76,9 +76,9 @@ export function SchedulePanel({
             <span className="font-medium text-fg">Need it now?</span> {METRIC_COPY.deep_scan_scope}
           </p>
           <div className="flex flex-col items-start gap-1">
-            <Button variant="primary" onClick={scan.start} disabled={!trigger.allowed || short > 0 || scan.busy || scan.blocked?.kind === "not_capturable"} aria-describedby={reasonId(trigger, "scan-perm-reason")}>
-              <Icon name="play" size={13} /> Run deep scan now — {fmtCredits(price)}
-            </Button>
+            <CostButton variant="primary" credits={price} separator=" — " icon="play" onClick={scan.start} disabled={!trigger.allowed || short > 0 || scan.busy || scan.blocked?.kind === "not_capturable"} aria-describedby={reasonId(trigger, "scan-perm-reason")}>
+              Run deep scan now
+            </CostButton>
             <PermissionReason id="scan-perm-reason" can={trigger} />
             {short > 0 ? (
               <span className="text-xs/inherit text-critical">

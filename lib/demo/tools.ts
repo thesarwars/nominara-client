@@ -496,7 +496,7 @@ export function contractDetail(ws: DemoWorkspace, id: string) {
       state: d.converted_project_id ? ("converted" as const) : d.status === "failed" ? ("unavailable" as const) : ("available" as const),
       reason: d.status === "failed" && !d.converted_project_id ? ("run_failed" as const) : null,
       credits: 0 as const,
-      prefill: { project_name: prefill.project_name || null, root_url: prefill.root_url, prompts: prefill.prompts, competitors: prefill.competitors },
+      prefill: { project_name: prefill.project_name || null, root_url: prefill.root_url, prompts: prefill.prompts, competitors: prefill.competitors, engines: item.engines_succeeded },
     },
   };
 }

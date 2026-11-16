@@ -16,6 +16,7 @@ import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { entNumber } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
+import { CostButton } from "@/components/cost/CostButton";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
@@ -314,9 +315,9 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
               <p className="tnum font-medium text-fg">{confirm.price === 0 ? "free" : `${fmtCredits(confirm.price)} — flat`}</p>
               <div className="flex justify-end gap-2">
                 <Button onClick={() => setConfirm(null)}>Back</Button>
-                <Button ref={confirmBtn} variant="primary" onClick={execute}>
-                  Confirm — {priceLabel(confirm.price)}
-                </Button>
+                <CostButton ref={confirmBtn} variant="primary" credits={confirm.price} separator=" — " icon={false} onClick={execute}>
+                  Confirm
+                </CostButton>
               </div>
             </div>
           ) : (
@@ -381,9 +382,9 @@ function CommandBody({ onOpenChange, index, carry, reopen }: { onOpenChange: (o:
                   <div className="space-y-2 px-2 py-3 text-ui">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-muted">Not resolved locally.</span>
-                      <Button size="sm" onClick={askServer}>
-                        Ask Nominara — {priceLabel(COMMAND_PARSE_CREDITS)}
-                      </Button>
+                      <CostButton size="sm" credits={COMMAND_PARSE_CREDITS} separator=" — " icon={false} onClick={askServer}>
+                        Ask Nominara
+                      </CostButton>
                     </div>
                     <p className="text-xs text-muted">Try: {(asked?.suggestions.length ? asked.suggestions : SUGGESTIONS).map((x) => `“${x}”`).join(" · ")}</p>
                     {asked && asked.candidates.length > 0 && (

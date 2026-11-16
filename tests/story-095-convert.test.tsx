@@ -19,7 +19,7 @@ afterEach(() => {
   convertRun.mockReset();
 });
 
-const prefill = { project_name: "Acme", root_url: "https://acme.test", prompts: ["best crm for startups", "acme vs zoho"], competitors: ["Zoho", "Pipedrive"] };
+const prefill = { project_name: "Acme", root_url: "https://acme.test", prompts: ["best crm for startups", "acme vs zoho"], competitors: ["Zoho", "Pipedrive"], engines: ["gemini", "chatgpt"] };
 function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
@@ -67,5 +67,19 @@ describe("STORY-095 convert panel", () => {
     const alert = await within(dialog).findByRole("alert");
     expect(alert.textContent).toContain("The service could not be reached.");
     expect(within(alert).queryByRole("link")).toBeNull();
+  });
+
+  it("STORY-095 AC13 (decision 108b): the engines that answered the run are shown as display-only 'Engines in this run', and the create request never carries `engines`", async () => {
+    convertRun.mockResolvedValue({ ok: false, status: 503, error: { code: "degraded", message: "x", request_id: "" }, wallet: null });
+    mount();
+    const dialog = await screen.findByRole("dialog");
+    const field = within(dialog).getByLabelText(/^Engines in this run/) as HTMLInputElement;
+    expect(field.value).toBe("gemini, chatgpt");
+    expect(field.readOnly).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+    await waitFor(() => expect(convertRun).toHaveBeenCalled());
+    const body = convertRun.mock.calls[0]![1] as Record<string, unknown>;
+    expect(body).toEqual({ name: "Acme", root_url: "https://acme.test" });
+    expect("engines" in body).toBe(false);
   });
 });

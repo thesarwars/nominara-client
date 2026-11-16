@@ -15,6 +15,7 @@ import { METRIC_COPY } from "@/lib/copy/metrics";
 import { qk } from "@/lib/query/keys";
 import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useShell } from "@/components/shell/useShell";
+import { CostButton } from "@/components/cost/CostButton";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { RunResult } from "./RunResult";
@@ -187,8 +188,11 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
   const keepUnavailable = disc ? disc.keep.credits_per_prompt === null : false;
   const runEngines = runE?.engines ?? runEst.data?.engines ?? [];
 
-  const runLabel = !picked.length ? "Run — pick prompts first" : !runE ? "Run — calculating price…" : `Run ${plural(picked.length, "prompt")} on ${plural(runE.engines.length, "engine")} — ${priceLabel(runE.total_credits)}`;
-  const keepLabel = keepUnavailable ? "Keep — price not published yet" : !keepE ? "Keep — calculating price…" : `Keep${toKeep.length ? ` ${toKeep.length}` : ""} — ${priceLabel(keepE.total_credits)}`;
+  // The price is read by CostButton; only what is said while there is no price is decided here.
+  const runAction = runE ? `Run ${plural(picked.length, "prompt")} on ${plural(runE.engines.length, "engine")}` : "Run";
+  const runUnpriced = !picked.length ? "pick prompts first" : "calculating price…";
+  const keepAction = `Keep${keepE && toKeep.length ? ` ${toKeep.length}` : ""}`;
+  const keepUnpriced = keepUnavailable ? "price not published yet" : "calculating price…";
 
   return (
     <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
@@ -248,12 +252,12 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
             })}
           </ul>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => keep.mutate()} disabled={!toKeep.length || !keepE || keepUnavailable || keep.isPending || running || keepShort}>
-              {keepLabel}
-            </Button>
-            <Button variant="primary" onClick={() => start.mutate()} disabled={!picked.length || !runE || overCap || runShort || start.isPending || running} aria-describedby={overCap || runShort ? "pr-run-note" : undefined}>
-              <Icon name="play" size={13} /> {start.isPending ? "Starting…" : running ? "Asking…" : runLabel}
-            </Button>
+            <CostButton credits={keepUnavailable || !keepE ? null : keepE.total_credits} separator=" — " icon={false} unpriced={keepUnpriced} onClick={() => keep.mutate()} disabled={!toKeep.length || !keepE || keepUnavailable || keep.isPending || running || keepShort}>
+              {keepAction}
+            </CostButton>
+            <CostButton variant="primary" credits={!picked.length || !runE ? null : runE.total_credits} separator=" — " icon="play" unpriced={runUnpriced} busy={start.isPending ? "Starting…" : running ? "Asking…" : undefined} onClick={() => start.mutate()} disabled={!picked.length || !runE || overCap || runShort || start.isPending || running} aria-describedby={overCap || runShort ? "pr-run-note" : undefined}>
+              {runAction}
+            </CostButton>
             {kept.length > 0 && (
               <Button variant="ghost" onClick={exportKept}>
                 <Icon name="download" size={13} /> Export kept prompts

@@ -12,6 +12,7 @@ import { qk } from "@/lib/query/keys";
 import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProjectPrefill, useSeeded } from "@/lib/command/prefill";
 import { useShell } from "@/components/shell/useShell";
+import { CostButton } from "@/components/cost/CostButton";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/States";
@@ -165,9 +166,9 @@ export function AuxAuditTool({ pollMs = 2000 }: { pollMs?: number }) {
           <Button type="button" onClick={() => audit.mutate({ mode: "site_files", credits: 0, pages: null })} disabled={busy || needsUrl}>
             Site files only — free
           </Button>
-          <Button type="button" variant="primary" onClick={() => audit.mutate({ mode: "full", credits: quote!.credits, pages })} disabled={busy || needsUrl || !quote} aria-describedby={gate ? "aux-gate-reason" : undefined}>
-            {quote ? `Full audit — ${priceLabel(quote.credits)} · ${quote.band.label}` : gate ? "Full audit — not on your plan" : "Full audit — pricing…"}
-          </Button>
+          <CostButton type="button" variant="primary" credits={quote?.credits ?? null} separator=" — " icon={false} suffix={quote?.band.label} unpriced={gate ? "not on your plan" : "pricing…"} onClick={() => audit.mutate({ mode: "full", credits: quote!.credits, pages })} disabled={busy || needsUrl || !quote} aria-describedby={gate ? "aux-gate-reason" : undefined}>
+            Full audit
+          </CostButton>
         </div>
         {gateText && (
           <p id="aux-gate-reason" className="flex flex-wrap items-center gap-1.5 text-xs/inherit text-fg-2">

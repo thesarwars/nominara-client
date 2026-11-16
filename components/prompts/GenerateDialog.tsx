@@ -15,6 +15,7 @@ import { useToasts } from "@/components/feedback/toast";
 import { inputCls } from "@/components/onboarding/Frame";
 import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
 import { Badge } from "@/components/ui/Badge";
+import { CostButton } from "@/components/cost/CostButton";
 import { Button } from "@/components/ui/Button";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { useCan } from "@/lib/permissions/useCan";
@@ -256,16 +257,9 @@ export function GenerateDialog({
                 </Link>
               </div>
               <PermissionReason id="act-perm-reason" can={write} className="self-center" />
-              <Button variant="primary" onClick={activate} disabled={!write.allowed || busy || picked.length === 0 || over || !q || quote.isFetching} aria-describedby={reasonId(write, "act-perm-reason")}>
-                {!q && picked.length > 0 && !over ? (
-                  "Getting the exact price…"
-                ) : (
-                  <>
-                    {confirming ? "Confirm — " : "Activate "}
-                    {picked.length} — {priceLabel(price)}
-                  </>
-                )}
-              </Button>
+              <CostButton variant="primary" credits={price} separator=" — " icon={false} busy={!q && picked.length > 0 && !over ? "Getting the exact price…" : undefined} onClick={activate} disabled={!write.allowed || busy || picked.length === 0 || over || !q || quote.isFetching} aria-describedby={reasonId(write, "act-perm-reason")}>
+                {`${confirming ? "Confirm — " : "Activate "}${picked.length}`}
+              </CostButton>
             </div>
           )}
         </div>

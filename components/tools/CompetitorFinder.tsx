@@ -12,7 +12,7 @@ import { qk } from "@/lib/query/keys";
 import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
 import { useProjectPrefill, useSeeded } from "@/lib/command/prefill";
 import { useShell } from "@/components/shell/useShell";
-import { Button } from "@/components/ui/Button";
+import { CostButton } from "@/components/cost/CostButton";
 import { Skeleton } from "@/components/ui/States";
 import { RunResult } from "./RunResult";
 import { Refusal, ToolHeader } from "./shared";
@@ -100,9 +100,9 @@ export function CompetitorFinder({ pollMs = 2000 }: { pollMs?: number }) {
           <span className="mb-1 block text-fg-2">Your site</span>
           <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com" className="h-9 w-full rounded-md border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
         </label>
-        <Button type="submit" variant="primary" disabled={find.isPending || running || !url.trim()}>
-          {find.isPending ? "Starting…" : `Find competitors — ${priceLabel(price)}`}
-        </Button>
+        <CostButton type="submit" variant="primary" credits={price} separator=" — " icon={false} busy={find.isPending ? "Starting…" : undefined} disabled={find.isPending || running || !url.trim()}>
+          Find competitors
+        </CostButton>
         <p className="w-full text-xs/inherit text-muted">One capture on {engine}. Every name returned comes from that answer, with the source that evidenced it.</p>
       </form>
       {find.error instanceof ApiError && <Refusal problem={find.error.problem} tz={tz} />}

@@ -6,6 +6,7 @@ import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
 import { unwrap } from "@/lib/api/errors";
 import { confirmDiscovery, getDiscovery } from "@/lib/api/projects";
 import { retryFirstRun } from "@/lib/api/tracking";
+import { FIRST_CELL_MARK, FIRST_RESULTS_MARK } from "@/lib/onboarding/first-cell";
 import { DISCOVERY_POLL_MS, discoveryLine, discoveryUnsettled } from "@/lib/onboarding/discovery";
 import { RETRY_WAIT_MS, retryRefusal } from "@/lib/onboarding/free-retry";
 import { engineLabel } from "@/lib/engines";
@@ -40,6 +41,17 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
   const retry = useFreeRetry(ws, projectId);
   const allDegraded = run?.state === "failed" && (run.failed_engines?.length ?? 0) >= engineCount;
   const d = discovery.data;
+
+  // FR-ONB-05 timing: a new panel restarts the clock; the first render with a captured answer marks the first parsed cell, once.
+  useEffect(() => {
+    performance.clearMarks(FIRST_RESULTS_MARK);
+    performance.clearMarks(FIRST_CELL_MARK);
+    performance.mark(FIRST_RESULTS_MARK);
+  }, []);
+  const firstCell = (run?.captured ?? 0) >= 1;
+  useEffect(() => {
+    if (firstCell && performance.getEntriesByName(FIRST_CELL_MARK).length === 0) performance.mark(FIRST_CELL_MARK);
+  }, [firstCell]);
 
   return (
     <section aria-labelledby="fr-h" className="rounded-lg border border-primary-soft bg-surface p-5 ring-1 ring-primary-soft">

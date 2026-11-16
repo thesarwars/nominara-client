@@ -10,6 +10,7 @@ import { qk } from "@/lib/query/keys";
 import { useWalletSink } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
 import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
+import { CostButton } from "@/components/cost/CostButton";
 import { Button } from "@/components/ui/Button";
 import { PermissionReason, reasonId } from "@/components/ui/PermissionReason";
 import { useCan } from "@/lib/permissions/useCan";
@@ -107,9 +108,9 @@ export function ReactivateDialog({ ws, projectId, prompt, onClose }: { ws: strin
           <div className="flex justify-end gap-2">
             <Button onClick={close}>Cancel</Button>
             <PermissionReason id="react-perm-reason" can={write} className="self-center" />
-            <Button variant="primary" disabled={!write.allowed || busy || !q || quote.isFetching} onClick={confirm} aria-describedby={reasonId(write, "react-perm-reason")}>
-              Confirm — {q ? priceLabel(q.credits) : "…"}
-            </Button>
+            <CostButton variant="primary" credits={q ? q.credits : null} separator=" — " icon={false} unpriced="…" disabled={!write.allowed || busy || !q || quote.isFetching} onClick={confirm} aria-describedby={reasonId(write, "react-perm-reason")}>
+              Confirm
+            </CostButton>
           </div>
         </div>
       )}
