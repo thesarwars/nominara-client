@@ -7,11 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * does not have, so the real GrowthMapChart is rendered against a recording uPlot: what is asserted is the exact series
  * configuration and data handed to the drawing library, which is everything the product decides about the line.
  */
-const built: { opts: any; data: any }[] = [];
+type DrawnSeries = { label?: string; dash?: number[]; spanGaps?: boolean; stroke?: string };
+type Built = { opts: { series: DrawnSeries[] }; data: (number | null)[][] };
+const built: Built[] = [];
 vi.mock("uplot", () => ({
   default: class {
     over = { offsetLeft: 0 };
-    constructor(opts: any, data: any) {
+    constructor(opts: Built["opts"], data: Built["data"]) {
       built.push({ opts, data });
     }
     valToPos() {
@@ -47,16 +49,16 @@ describe("STORY-090 AC13: the competitor median is drawn", () => {
     // series[0] is x; one drawn series per payload series, in payload order.
     const medianIx = GROWTH_MAP_VISUAL_FIXTURE.series.findIndex((s) => s.color_role === "baseline");
     expect(medianIx).toBeGreaterThan(0);
-    const s = opts.series[medianIx + 1];
+    const s = opts.series[medianIx + 1]!;
     expect(s.label).toBe("Competitor Baseline (median)");
     expect(s.dash).toEqual([2, 3]); // dotted
     expect(s.spanGaps).toBe(false);
     expect(s.stroke).toBe(rampColor(7));
     expect(data[medianIx + 1]).toEqual(GROWTH_MAP_VISUAL_FIXTURE.series[medianIx]!.points.map((p) => p.visibility_score));
     // Exactly one dotted line; the brand is solid and the competitors dashed, so the three read apart in greyscale.
-    expect(opts.series.filter((x: any) => x.dash && x.dash[0] === 2)).toHaveLength(1);
-    expect(opts.series[1].dash).toBeUndefined();
-    expect(opts.series[2].dash).toEqual([6, 4]);
+    expect(opts.series.filter((x) => x.dash && x.dash[0] === 2)).toHaveLength(1);
+    expect(opts.series[1]!.dash).toBeUndefined();
+    expect(opts.series[2]!.dash).toEqual([6, 4]);
     expect(opts.series.length).toBe(GROWTH_MAP_VISUAL_FIXTURE.series.length + 1);
   });
 
@@ -66,7 +68,7 @@ describe("STORY-090 AC13: the competitor median is drawn", () => {
     med.points[4] = { ...med.points[4]!, visibility_score: null };
     const { opts, data } = await drawn(d);
     const ix = d.series.indexOf(med) + 1;
-    expect(data[ix][4]).toBeNull();
-    expect(opts.series[ix].spanGaps).toBe(false);
+    expect(data[ix]![4]).toBeNull();
+    expect(opts.series[ix]!.spanGaps).toBe(false);
   });
 });
