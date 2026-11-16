@@ -20,6 +20,7 @@
     "check:client-pin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-client-pin.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:a11y": "playwright test e2e/a11y.spec.ts --project=chromium --no-deps",
     "test:e2e:portal": "playwright test -c playwright.portal.config.ts",
     "test:e2e:api-mode": "playwright test -c playwright.api-mode.config.ts",
     "test:e2e:api": "playwright test -c playwright.api-stack.config.ts",
