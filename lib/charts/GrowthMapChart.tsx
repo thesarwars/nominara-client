@@ -145,6 +145,7 @@ export function GrowthMapChart({ data, describedBy, timeZone }: { data: GrowthMa
         },
       };
       plot.current = new UPlot(opts, [xs, ...ys] as uPlot.AlignedData, host.current);
+      performance.mark("nm:growth-map:rendered");
       ro = new ResizeObserver(() => {
         if (host.current && plot.current) {
           plot.current.setSize({ width: host.current.clientWidth, height: 300 });
