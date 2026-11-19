@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { uniqueEmail } from "./helpers";
 import { FIRST_CELL_MARK, FIRST_CELL_OBJECTIVE_MS, FIRST_RESULTS_MARK } from "../lib/onboarding/first-cell";
 
 /**
@@ -12,7 +13,7 @@ import { FIRST_CELL_MARK, FIRST_CELL_OBJECTIVE_MS, FIRST_RESULTS_MARK } from "..
 test("STORY-088: the first parsed cell renders within the 90 s objective of the first-results panel appearing", async ({ page }) => {
   await page.goto("/onboarding/auth?mode=sign_up");
   await page.waitForLoadState("networkidle");
-  await page.fill("#otp-email", `e2e.firstcell.${Date.now()}@acme.test`);
+  await page.fill("#otp-email", uniqueEmail("firstcell"));
   await page.click("text=Email me a sign-in code");
   await page.fill("#otp-code", "12345678");
   await page.click("button:has-text('Continue')");

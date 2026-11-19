@@ -1,5 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 
+/**
+ * A sign-up address no other test can hold. The demo backend keys a user by email, and a user may own one workspace, so two parallel
+ * tests (or repeats) that read the same millisecond from Date.now() became ONE user and the second one's workspace create answered
+ * "You already own a workspace" (the STORY-088 first-cell flake). A random suffix makes the address unique, not merely unlikely to repeat.
+ */
+export const uniqueEmail = (prefix: string) => `e2e.${prefix}.${Date.now()}.${crypto.randomUUID()}@acme.test`;
+
 /** Signs in to the demo backend through the real OTP form. */
 export async function signInDemo(page: Page) {
   await page.goto("/onboarding/auth?mode=sign_in");
