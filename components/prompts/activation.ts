@@ -1,4 +1,5 @@
 import type { Problem } from "@/lib/api/contract";
+import { entitlementRefusal } from "@/lib/plans/refusal";
 import type { Shortfall } from "@/components/cost/ShortfallPanel";
 
 /** How an activation (POST /prompts/activate, or PATCH out of `archived`) can be refused, mapped to what the screen must do. */
@@ -21,6 +22,7 @@ export function activationFailure(p: Problem, shown: number): ActivationFailure 
     return { kind: "shortfall", shortfall: { required: Number(d.required ?? shown), available: Number(d.available ?? 0), packs: (d.packs as Shortfall["packs"]) ?? [] } };
   }
   if (p.details?.reason === "prompt_superseded") return { kind: "superseded", message: SUPERSEDED_COPY };
-  if (p.code === "entitlement_exceeded") return { kind: "other", message: `${p.message} Free up slots, add a project, or upgrade.` };
+  const refusal = entitlementRefusal(p);
+  if (refusal) return { kind: "other", message: `${refusal} Free up slots or add a project to make room.` };
   return { kind: "other", message: p.message };
 }
