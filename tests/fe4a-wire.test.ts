@@ -94,15 +94,18 @@ describe("NEW-A-1 (fe-4a): goals and rendering quality use the typed client", ()
   });
 });
 
-describe("NEW-A-14 AC3 (frontend half): the analytics wrappers never send topics", () => {
-  it("NEW-A-14 AC3: scorecards and growth-map queries carry no topics key even when the caller's filter holds topics", async () => {
+describe("STORY-090 AC8: topics travel on the analytics reads (supersedes NEW-A-14 AC3, which held them back while the API refused them)", () => {
+  it("STORY-090 AC8: scorecards and growth-map carry `topics` when the caller's filter holds some", async () => {
     const q = { timeframe: "30d", engines: "chatgpt", topics: "t1,t2" } as analytics.AnalyticsQuery;
     await analytics.getScorecards("p1", q);
     await analytics.getGrowthMap("p1", q);
-    for (const c of calls) {
-      expect(Object.keys(c.init!.params!.query ?? {})).not.toContain("topics");
-      expect(c.init!.params!.query).toMatchObject({ timeframe: "30d", engines: "chatgpt" });
-    }
+    for (const c of calls) expect(c.init!.params!.query).toMatchObject({ timeframe: "30d", engines: "chatgpt", topics: "t1,t2" });
+  });
+
+  it("STORY-090 AC8: no topics selected sends no `topics` key at all (an empty value would be a 400)", async () => {
+    await analytics.getScorecards("p1", { timeframe: "30d", engines: "" });
+    await analytics.getGrowthMap("p1", { timeframe: "30d", engines: "", topics: "" });
+    for (const c of calls) expect(Object.keys(c.init!.params!.query ?? {})).not.toContain("topics");
   });
 });
 

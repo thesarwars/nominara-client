@@ -712,7 +712,7 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       const ws = workspaceOf(ctx)!;
-      const refused = p ? rangeRefusal(ctx.url, ws.plan) : null;
+      const refused = p ? (rangeRefusal(ctx.url, ws.plan) ?? topicsRefusal(ctx.url, p)) : null;
       if (refused) return refused;
       return p ? json(scorecards(p, ws.plan, filters(ctx.url), ws.timezone)) : problem(404, "not_found", "Project not found.");
     },
@@ -724,7 +724,7 @@ const coreRoutes: Route[] = [
       const p = projectOf(ctx, m[1]!);
       const ws = workspaceOf(ctx)!;
       const timeframe = ctx.url.searchParams.get("timeframe") ?? "90d";
-      const refused = p ? rangeRefusal(ctx.url, ws.plan) : null;
+      const refused = p ? (rangeRefusal(ctx.url, ws.plan) ?? topicsRefusal(ctx.url, p)) : null;
       if (refused) return refused;
       // STORY-066 — as the API: granularity is auto-selected, and one the timeframe does not select is refused.
       const granularity = ctx.url.searchParams.get("granularity");
@@ -908,6 +908,17 @@ function rangeRefusal(url: URL, plan: Tier) {
   }
   if (customRangeDays(from, to) > 366) return issue("to", "a custom range covers at most 366 days");
   return null;
+}
+
+/** STORY-090 AC8: the API's judgement of `topics` (1-50 topic-cluster ids of THIS project): an unknown or foreign id is a 400 on `topics`, never a silently smaller selection. */
+function topicsRefusal(url: URL, p: { topics: { topic_id: string }[] }) {
+  const raw = url.searchParams.get("topics");
+  if (raw === null) return null;
+  const ids = raw.split(",");
+  const issue = (message: string) => problem(400, "validation_failed", message, { issues: [{ path: ["topics"], message }] });
+  if (ids.length > 50) return issue("topics accepts at most 50 topic ids");
+  const unknown = ids.find((id) => !p.topics.some((t) => t.topic_id === id));
+  return unknown !== undefined ? issue(`unknown topic id: ${unknown || "(empty)"}`) : null;
 }
 
 export const DEMO_SESSION_COOKIE = SESSION;

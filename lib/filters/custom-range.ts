@@ -71,7 +71,7 @@ export function serverRangeProblems(details: unknown): { from?: string; to?: str
   if (!Array.isArray(issues)) return out;
   for (const i of issues) {
     const field = i.path?.[0];
-    if (typeof i.message !== "string") continue;
+    if (typeof i.message !== "string" || field === "topics") continue;
     if (field === "from" || field === "to") out[field] ??= i.message;
     else out.range ??= i.message;
   }
@@ -81,4 +81,12 @@ export function serverRangeProblems(details: unknown): { from?: string; to?: str
 /** Inclusive number of days in `from … to`. */
 export function customRangeDays(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY) + 1;
+}
+
+/** The API's 400 for a refused topic selection (an unknown or foreign id, more than 50) names `topics` in `details.issues[].path`; this reads that reason. */
+export function serverTopicProblem(details: unknown): string | undefined {
+  const issues = (details as { issues?: { path?: unknown[]; message?: unknown }[] } | undefined)?.issues;
+  if (!Array.isArray(issues)) return undefined;
+  const hit = issues.find((i) => i.path?.[0] === "topics" && typeof i.message === "string");
+  return hit?.message as string | undefined;
 }

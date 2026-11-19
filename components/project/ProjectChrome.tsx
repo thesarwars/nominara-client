@@ -6,8 +6,9 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { ApiError, unwrap } from "@/lib/api/errors";
-import { rangeToday, serverRangeProblems } from "@/lib/filters/custom-range";
+import { rangeToday, serverRangeProblems, serverTopicProblem } from "@/lib/filters/custom-range";
 import { analyticsQuery } from "@/lib/query/analytics-query";
+import { getTopics } from "@/lib/api/projects";
 import { getWorkspaceSummary } from "@/lib/api/workspaces";
 import { SECTIONS } from "@/lib/command/grammar";
 import { engineLabel } from "@/lib/engines";
@@ -52,6 +53,14 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
   // beside the field. No request of its own: skipToken observes, it never fetches.
   const scorecards = useQuery({ queryKey: qk.scorecards(ws ?? "", project?.id ?? "", analyticsQuery(filters)), queryFn: skipToken, staleTime: STALE.scorecards });
   const rangeProblems = filters.timeframe === "custom" && scorecards.error instanceof ApiError && scorecards.error.status === 400 ? serverRangeProblems(scorecards.error.problem.details) : undefined;
+  const topicProblem = scorecards.error instanceof ApiError && scorecards.error.status === 400 ? serverTopicProblem(scorecards.error.problem.details) : undefined;
+  // The project's topic clusters (filter options): the same read and cache entry as the prompt matrix's topic chips.
+  const topicOptions = useQuery({
+    queryKey: qk.topics(ws ?? "", project?.id ?? ""),
+    queryFn: async () => unwrap(await getTopics(project!.id)),
+    enabled: !!ws && !!project,
+    select: (d) => d.map((t) => ({ id: t.topic_id, label: t.label })),
+  });
   // The plan's engine set (filter options) — the default Command Center summary, shared from cache.
   const planEngines = useQuery({
     queryKey: qk.summary(ws ?? ""),
@@ -152,6 +161,9 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
         timeframe={filters.timeframe}
         engines={filters.engines}
         engineOptions={planEngines.data}
+        topics={filters.topics}
+        topicOptions={topicOptions.data}
+        topicProblem={topicProblem}
         degraded={health ? Object.fromEntries(Object.entries(health.degraded).map(([k, v]) => [k, v ?? ""])) : availability.degraded}
         delayed={health ? {} : availability.delayed}
         unavailable={health ? health.unavailable : {}}
@@ -176,11 +188,14 @@ const TIMEFRAMES: { key: Timeframe; label: string; supported: boolean }[] = [
   { key: "custom", label: "Custom range…", supported: false },
 ];
 
-/** Filter bar (FR-OVW-03, FR-NAV-01): timeframe · engines with health. The topic filter is hidden until topic filtering exists (NEW-A-14: the analytics endpoints reject `topics`). One refetch updates every widget. */
+/** Filter bar (FR-OVW-03, FR-NAV-01): timeframe · engines with health · topic clusters (STORY-090 AC8; no control while the project has none). One refetch updates every widget. */
 export function FilterBar({
   timeframe,
   engines,
   engineOptions,
+  topics = [],
+  topicOptions,
+  topicProblem,
   degraded,
   delayed = {},
   unavailable = {},
@@ -195,6 +210,12 @@ export function FilterBar({
   timeframe: Timeframe;
   engines: string[];
   engineOptions?: string[];
+  /** STORY-090 AC8: the chosen topic-cluster ids; empty = all. */
+  topics?: string[];
+  /** The project's topic clusters; no control while there are none. */
+  topicOptions?: { id: string; label: string }[];
+  /** The API's 400 reason for the topic selection last applied, shown beside the field. */
+  topicProblem?: string;
   degraded: Record<string, string>;
   /** EC-06 stage 4: the breaker is open while the catalog still says `active` (useDegradedEngines). */
   delayed?: Record<string, string>;
@@ -209,7 +230,7 @@ export function FilterBar({
   to?: string;
   /** The workspace's current day, `YYYY-MM-DD`: the latest selectable date, and the anchor of the retention window. */
   today?: string;
-  onChange: (p: { timeframe?: Timeframe; engines?: string[]; from?: string; to?: string }) => void;
+  onChange: (p: { timeframe?: Timeframe; engines?: string[]; topics?: string[]; from?: string; to?: string }) => void;
 }) {
   const allEngines = engineOptions?.length ? engineOptions : ["perplexity", "google_aio", "chatgpt", "google_ai_mode", "gemini", "claude"];
   const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2";
@@ -280,8 +301,43 @@ export function FilterBar({
         </Menu.Portal>
       </Menu.Root>
 
+      {topicOptions && topicOptions.length > 0 && (
+        <>
+          <Menu.Root>
+            <Menu.Trigger className={btn} aria-invalid={topicProblem ? true : undefined} aria-describedby={topicProblem ? "topic-problem" : undefined}>
+              <Icon name="filter" size={13} /> Topics: {topics.length === 0 ? `all ${topicOptions.length}` : topics.length} <Icon name="chevronDown" size={12} />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content align="start" sideOffset={4} className="z-50 min-w-60 rounded-lg border border-line bg-surface p-1 shadow-pop">
+                {topicOptions.map((t) => (
+                  <Menu.CheckboxItem
+                    key={t.id}
+                    checked={topics.length === 0 || topics.includes(t.id)}
+                    onSelect={(ev) => ev.preventDefault()}
+                    onCheckedChange={(on) => onChange({ topics: toggle(topics, topicOptions.map((o) => o.id), t.id, on) })}
+                    className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-ui text-fg outline-none data-[highlighted]:bg-surface-2"
+                  >
+                    <span className="grid size-4 place-items-center rounded border border-line-strong">
+                      <Menu.ItemIndicator>
+                        <Icon name="check" size={11} />
+                      </Menu.ItemIndicator>
+                    </span>
+                    <span className="flex-1">{t.label}</span>
+                  </Menu.CheckboxItem>
+                ))}
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root>
+          {topicProblem && (
+            <p id="topic-problem" className="text-xs/inherit text-critical">
+              {topicProblem}
+            </p>
+          )}
+        </>
+      )}
+
       <Pop trigger={<button className="ml-auto text-xs/inherit text-muted underline decoration-dotted underline-offset-4">Filters apply to every section</button>} align="end">
-        Timeframe and engines apply to every section of this project and are kept in the address, so a copied link opens the exact same view.
+        Timeframe, engines and topics apply to every section of this project and are kept in the address, so a copied link opens the exact same view.
       </Pop>
     </div>
   );
