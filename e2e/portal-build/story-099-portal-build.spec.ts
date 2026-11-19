@@ -99,6 +99,8 @@ test.describe("STORY-099: the shipped .next-portal build, in a browser", () => {
       return !(u.pathname === path || u.pathname.startsWith("/_next/") || u.pathname.startsWith("/api/auth/portal-"));
     });
     expect(stray.map((r) => r.url())).toEqual([]);
+    // The dev overlay font that story-099-portal.spec.ts s7 exempts exists only under `next dev`: the shipped build never asks for it.
+    expect(requests.filter((r) => r.url().includes("__nextjs_font")).map((r) => r.url())).toEqual([]);
     expect(requests.filter((r) => r.resourceType() === "image" && !r.url().startsWith("data:")).map((r) => r.url())).toEqual([]);
     // The browser never talks to the API host: reads are server actions on the portal's own origin.
     expect(requests.some((r) => r.url().includes(`:${process.env.PORTAL_E2E_STUB_PORT}`))).toBe(false);
