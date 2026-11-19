@@ -49,7 +49,7 @@ export function Overview() {
   const shared = (GROWTH_MAP_TIMEFRAMES as readonly string[]).includes(filters.timeframe) ? (filters.timeframe as GrowthMapTimeframe) : "90d";
   // A custom range is the Growth Map's window too (never the "90d" fallback, which would draw a different window under the same filter); its own pick still wins.
   const gmTimeframe: GrowthMapTimeframe | "custom" = gmPick !== null && gmPick.base === filters.timeframe ? gmPick.tf : customRange ? "custom" : shared;
-  const gq = gmTimeframe === "custom" ? { timeframe: "custom", engines: q.engines, from: filters.from, to: filters.to } : { timeframe: gmTimeframe, engines: q.engines };
+  const gq = gmTimeframe === "custom" ? { timeframe: "custom", engines: q.engines, ...(q.topics ? { topics: q.topics } : {}), from: filters.from, to: filters.to } : { timeframe: gmTimeframe, engines: q.engines, ...(q.topics ? { topics: q.topics } : {}) };
 
   const sc = useQuery({ queryKey: qk.scorecards(ws ?? "", pid, q), queryFn: async () => unwrap(await getScorecards(pid, q), sink), enabled, staleTime: STALE.scorecards, placeholderData: (p) => p });
   const gm = useQuery({

@@ -86,6 +86,10 @@ test.describe("STORY-099: the client portal", () => {
     const stray = requests.filter((r) => {
       const u = new URL(r.url());
       if (u.protocol === "data:") return false;
+      // The dev server's own overlay (Next DevTools) loads this font from the portal origin. It exists only under `next dev`
+      // (next/dist/next-devtools/server/font), never in a build: e2e/portal-build s7 runs the SHIPPED portal and asserts none is requested.
+      // This one exact path is the only exemption; any other asset outside /_next/ still fails.
+      if (u.origin === base && u.pathname === "/__nextjs_font/geist-latin.woff2") return false;
       if (u.origin !== base) return true;
       return !(u.pathname === path || u.pathname.startsWith("/_next/") || u.pathname.startsWith("/api/auth/portal-"));
     });

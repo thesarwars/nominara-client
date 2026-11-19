@@ -128,6 +128,8 @@ describe("STORY-077 · a refused resume is said, not swallowed", () => {
     await userEvent.click(await screen.findByRole("button", { name: /actions for best crm/i }));
     await userEvent.click(await screen.findByRole("menuitem", { name: /archive/i }));
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("This plan allows 40 active prompts per project");
+    // STORY-087 AC25 changed this on purpose: the server's sentence is kept and the plan that raises the limit is named after it.
+    expect(alert.textContent).toBe("This plan allows 40 active prompts per project. The Business plan raises this limit, and an add-on can too.");
+    expect(alert.textContent).not.toMatch(/pause or archive/i);
   });
 });

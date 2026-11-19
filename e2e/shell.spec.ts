@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { uniqueEmail } from "./helpers";
 
 /**
  * STORY-086: the shell in a real browser: what jsdom cannot see (layout, breakpoints, the router's mount/unmount,
@@ -141,7 +142,7 @@ test("STORY-086 scenario 6: a zero-project plan gets the tools-first shell: no P
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/onboarding/auth?mode=sign_up");
   await page.waitForLoadState("networkidle");
-  await page.fill("#otp-email", `e2e.zero.${Date.now()}@acme.test`);
+  await page.fill("#otp-email", uniqueEmail("zero"));
   await page.click("text=Email me a sign-in code");
   await page.fill("#otp-code", "12345678");
   await page.click("button:has-text('Continue')");

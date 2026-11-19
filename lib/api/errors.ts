@@ -1,9 +1,15 @@
 import { NOT_AVAILABLE_REASON } from "./availability";
 import { RETENTION_COPY } from "@/lib/copy/metrics";
+import { entitlementRefusal } from "@/lib/plans/refusal";
 import type { ApiResult, Problem, WalletHeaders } from "./contract";
 
-/** The words a screen shows for a problem: the client's own copy for `retention_exceeded` (507), the server's message otherwise. */
+/**
+ * The words a screen shows for a problem: the client's own copy for `retention_exceeded` (507), the plan-named sentence for an
+ * entitlement refusal (STORY-087 AC25: never a generic error after the click), the server's message otherwise.
+ */
 export function problemMessage(problem: Problem): string {
+  const entitlement = entitlementRefusal(problem);
+  if (entitlement) return entitlement;
   return problem.code === "retention_exceeded" ? RETENTION_COPY.exceeded : problem.message;
 }
 

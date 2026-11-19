@@ -9,7 +9,7 @@ import { ApiError, unwrap } from "@/lib/api/errors";
 import { getShareTokenViews, listSchedules, listShareTokens, listThemes, revokeShareToken } from "@/lib/api/reports";
 import { saveTheme, uploadThemeAsset } from "@/lib/api/settings";
 import { fmtDate, fmtDateTime, fmtInt } from "@/lib/format";
-import { minPlanFor } from "@/lib/plans/snapshot";
+import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
 import { checkAssetDimensions, checkAssetFile, editorLogoSrc, fieldOfContrastToken, fileToBase64, portalLogoSrc, readImageSize, SLOT_NAME, type ThemeSlot } from "@/lib/theme/assets";
 import { CSS_COLOUR_TOKENS, DESIGN_SYSTEM_CLASSES, MAX_CUSTOM_CSS_LENGTH, MAX_EMAIL_FOOTER_LENGTH } from "@/lib/theme/style";
@@ -150,6 +150,7 @@ export function WhitelabelSettings() {
   };
   const revoke = useMutation({ mutationFn: async (id: string) => unwrap(await revokeShareToken(id)), onSuccess: () => qc.invalidateQueries({ queryKey: qk.shareTokens(ws ?? "") }) });
   const canHide = ent(ents.data, "whitelabel.remove_branding") === true;
+  const removeBrandingPlan = minPlanFor("whitelabel.remove_branding", (v) => v === true);
   const projectName = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? "Project";
 
   return (
@@ -288,7 +289,7 @@ export function WhitelabelSettings() {
               </label>
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={theme.hide_nominara_brand} disabled={!canHide} onChange={(e) => setDraft({ ...draft, hide_nominara_brand: e.target.checked })} className="size-4 accent-[var(--n-primary)]" />
-                <span className={canHide ? "text-fg" : "text-muted"}>Hide Nominara branding{canHide ? "" : ` — requires the ${minPlanFor("whitelabel.remove_branding", (v) => v === true) ?? ""} plan`}</span>
+                <span className={canHide ? "text-fg" : "text-muted"}>Hide Nominara branding{canHide ? "" : ` — requires ${removeBrandingPlan ? `the ${PLAN_NAME[removeBrandingPlan]} plan` : "a higher plan"}`}</span>
               </label>
               <p className="text-xs/inherit text-muted">The methodology footer stays on every export even with branding hidden.</p>
               {contrastError && (

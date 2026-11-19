@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { expectDemoTier } from "./helpers";
+import { expectDemoTier, uniqueEmail } from "./helpers";
 
 async function signInDemo(page: Page) {
   await page.goto("/onboarding/auth?mode=sign_in");
@@ -48,7 +48,7 @@ test("⌘K opens the command bar from anywhere and resolves locally for free", a
 test("Sign-up onboarding reaches first results", async ({ page }) => {
   await page.goto("/onboarding/auth?mode=sign_up");
   await page.waitForLoadState("networkidle");
-  await page.fill("#otp-email", `e2e.${Date.now()}@acme.test`);
+  await page.fill("#otp-email", uniqueEmail("journey"));
   await page.click("text=Email me a sign-in code");
   await page.fill("#otp-code", "12345678");
   await page.click("button:has-text('Continue')");
