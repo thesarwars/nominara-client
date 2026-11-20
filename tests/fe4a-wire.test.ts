@@ -26,6 +26,7 @@ vi.mock("@/lib/api/transport", async (orig) => {
 });
 
 import * as analytics from "@/lib/api/analytics";
+import * as competitors from "@/lib/api/competitors";
 import * as engines from "@/lib/api/engines";
 import * as projects from "@/lib/api/projects";
 import * as settings from "@/lib/api/settings";
@@ -106,6 +107,18 @@ describe("STORY-090 AC8: topics travel on the analytics reads (supersedes NEW-A-
     await analytics.getScorecards("p1", { timeframe: "30d", engines: "" });
     await analytics.getGrowthMap("p1", { timeframe: "30d", engines: "", topics: "" });
     for (const c of calls) expect(Object.keys(c.init!.params!.query ?? {})).not.toContain("topics");
+  });
+});
+
+describe("STORY-090 AC8: topics travel on the competitor panel read", () => {
+  it("STORY-090 AC8: the panel carries `topics` when some are chosen, and no `topics` key when none are", async () => {
+    await competitors.getCompetitorPanel("p1", { timeframe: "30d", engines: "", topics: "t1,t2" });
+    await competitors.getCompetitorPanel("p1", { timeframe: "30d", engines: "", topics: "" });
+    await competitors.getCompetitorPanel("p1", { timeframe: "30d", engines: "" });
+    const panel = calls.filter((c) => c.path === "/v1/projects/{id}/competitors/panel");
+    expect(panel[0]!.init!.params!.query).toMatchObject({ topics: "t1,t2" });
+    expect(Object.keys(panel[1]!.init!.params!.query ?? {})).not.toContain("topics");
+    expect(Object.keys(panel[2]!.init!.params!.query ?? {})).not.toContain("topics");
   });
 });
 

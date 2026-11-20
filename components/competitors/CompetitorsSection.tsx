@@ -53,7 +53,7 @@ export function CompetitorsSection() {
   const pid = project?.id ?? "";
   const enabled = !!ws && !!project;
   const tz = useWorkspaceTimezone();
-  const q = { timeframe: ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d", engines: filters.engines.join(",") };
+  const q = { timeframe: ["7d", "30d", "90d"].includes(filters.timeframe) ? filters.timeframe : "30d", engines: filters.engines.join(","), ...(filters.topics.length ? { topics: filters.topics.join(",") } : {}) };
 
   const panel = useQuery({ queryKey: qk.competitors(ws ?? "", pid, q), queryFn: async () => unwrap(await getCompetitorPanel(pid, q), sink), enabled, placeholderData: (p) => p });
   const [kindF, setKindF] = useState<DisplacementKind | "">("");

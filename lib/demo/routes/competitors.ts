@@ -2,7 +2,7 @@
 import type { Milestone } from "@/lib/api/contract";
 import type { Task } from "@/lib/api/pending";
 import { competitorPanel, displacementsOf } from "../competitive";
-import { json, problem, projectOf, workspaceOf, type Route } from "../http";
+import { json, problem, projectOf, topicsRefusal, workspaceOf, type Route } from "../http";
 import { planValue } from "../plans";
 import { uuidFrom } from "../prompts";
 import { state, type DemoProject } from "../state";
@@ -41,6 +41,9 @@ export const competitorRoutes: Route[] = [
     /^\/v1\/projects\/([^/]+)\/competitors\/panel$/,
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
+      // STORY-090 AC8: `topics` is judged as the scorecards judge it (an unknown or foreign id is a 400, never a smaller selection).
+      const refused = p ? topicsRefusal(ctx.url, p) : null;
+      if (refused) return refused;
       return p ? json(competitorPanel(p, workspaceOf(ctx)!.plan, (["7d", "30d", "90d"].includes(ctx.url.searchParams.get("timeframe") ?? "") ? ctx.url.searchParams.get("timeframe") : "30d") as "7d" | "30d" | "90d", workspaceOf(ctx)!.timezone)) : problem(404, "not_found", "Project not found.");
     },
   ],

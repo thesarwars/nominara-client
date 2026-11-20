@@ -171,3 +171,14 @@ export function debit(wsId: string, credits: number, action: string, projectId: 
 }
 
 export { available };
+
+/** STORY-090 AC8: the API's judgement of `topics` (1-50 topic-cluster ids of THIS project): an unknown or foreign id is a 400 on `topics`, never a silently smaller selection. */
+export function topicsRefusal(url: URL, p: { topics: { topic_id: string }[] }) {
+  const raw = url.searchParams.get("topics");
+  if (raw === null) return null;
+  const ids = raw.split(",");
+  const issue = (message: string) => problem(400, "validation_failed", message, { issues: [{ path: ["topics"], message }] });
+  if (ids.length > 50) return issue("topics accepts at most 50 topic ids");
+  const unknown = ids.find((id) => !p.topics.some((t) => t.topic_id === id));
+  return unknown !== undefined ? issue(`unknown topic id: ${unknown || "(empty)"}`) : null;
+}
