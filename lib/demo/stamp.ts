@@ -16,6 +16,8 @@ export interface DemoStamp {
   fingerprint: string;
   /** NOMINARA_DEMO_NOW as this server was started with it; null when the server's clock is the real one. */
   pinned_now: string | null;
+  /** When this server process built its demo state. A second e2e run against the same process sees the same value, which is how it is recognised as a used server. */
+  started_at?: string;
 }
 
 function sources(dir: string, base = dir): string[] {
@@ -39,7 +41,7 @@ export function loadedStamp(): DemoStamp | null {
   const g = globalThis as unknown as Record<symbol, DemoStamp | null | undefined>;
   if (g[KEY] === undefined) {
     try {
-      g[KEY] = { fingerprint: workingTreeFingerprint(), pinned_now: process.env.NOMINARA_DEMO_NOW ?? null };
+      g[KEY] = { fingerprint: workingTreeFingerprint(), pinned_now: process.env.NOMINARA_DEMO_NOW ?? null, started_at: new Date().toISOString() };
     } catch {
       g[KEY] = null;
     }

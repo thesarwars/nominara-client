@@ -25,6 +25,12 @@ Sign in with a passkey, or with `demo@nominara.test` and any 8-digit code, to op
 Apex Marketing Group workspace (Business plan, three projects). Use **Sign up** to walk through
 onboarding with a fresh account. Restart `pnpm dev` to reset the demo.
 
+**Re-running e2e.** `playwright.config.ts` reuses a server that is already listening (or `E2E_BASE_URL`), but the specs mutate the demo's
+in-memory state (a scheduled downgrade, completed tasks, a connected property) and nothing resets it. A second run against the same
+server process therefore fails up front, in `e2e/global-setup.ts` and the pixel spec, with "restart the demo server (pnpm dev resets the
+demo)". Restart the server before every full run, with `NOMINARA_DEMO_NOW=2026-10-27T12:00:00Z`. A run of only the pixel spec does not
+mark the server used. The marker is `$TMPDIR/nominara-e2e-server-used.json`.
+
 Against a real API, one command (Docker running, nominara-api cloned next to this repo):
 
 ```bash
