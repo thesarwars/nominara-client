@@ -25,7 +25,10 @@ test("STORY-090 AC8: selecting a topic changes the Overview figures and the addr
   await expect(async () => expect(await page.locator("#visibility").innerText()).toBe(filtered)).toPass({ timeout: 30_000 });
 });
 
-test("STORY-090 AC8: the competitor panel request carries the selected topics", async ({ page }) => {
+// The demo backend runs in-process (no browser request to observe), so "the panel request carries the topics" is asserted through its effect: the demo
+// judges `topics` on the panel exactly as on the scorecards, so a selection the panel does NOT send renders rows, and one it DOES send that the project
+// does not know is refused (a 400 on `topics`) into the error state. The request shape itself is a unit assertion (tests/fe4a-wire.test.ts).
+test("STORY-090 AC8: the competitor panel request carries the selected topics (an unknown id is refused, a chosen one is served)", async ({ page }) => {
   await signInDemo(page);
   await page.goto("/p/hubspot-crm/overview?tf=30d");
   await expect(page.locator("#visibility")).toBeVisible({ timeout: 60_000 });
@@ -34,10 +37,9 @@ test("STORY-090 AC8: the competitor panel request carries the selected topics", 
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/topics=/);
   const topics = new URL(page.url()).searchParams.get("topics")!;
-  // The Competitors section reads the same project filter; its panel read must carry the choice, and the demo must accept it (a 200).
-  const panel = page.waitForResponse((r) => r.url().includes("/competitors/panel") && r.url().includes("topics="), { timeout: 60_000 });
-  await page.getByRole("link", { name: "Competitors", exact: true }).first().click();
-  const res = await panel;
-  expect(new URL(res.url()).searchParams.get("topics")).toBe(topics);
-  expect(res.status()).toBe(200);
+  await page.goto(`/p/hubspot-crm/competitors?tf=30d&topics=${encodeURIComponent(topics)}`);
+  await expect(page.getByRole("heading", { name: "Competitive position" }).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/unknown topic id/i)).toHaveCount(0);
+  await page.goto(`/p/hubspot-crm/competitors?tf=30d&topics=${encodeURIComponent(`${topics},not-a-topic`)}`);
+  await expect(page.getByText(/unknown topic id: not-a-topic/i)).toBeVisible({ timeout: 60_000 });
 });
