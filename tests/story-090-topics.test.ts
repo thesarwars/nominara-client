@@ -56,4 +56,15 @@ describe("STORY-090 AC8: the demo backend honours topics as the API does", () =>
     const many = Array.from({ length: 51 }, (_, i) => `x${i}`).join(",");
     expect((await call(`/v1/projects/${id}/scorecards?timeframe=30d&topics=${many}`, cookie)).json.error.details.issues[0].path).toEqual(["topics"]);
   });
+
+  it("AC8: the competitor panel takes `topics` as the scorecards do: a known id is 200, an unknown or foreign id is a 400 on `topics`", async () => {
+    const cookie = await signIn();
+    const { json: list } = await call("/v1/projects", cookie);
+    const id = list.data.find((p: { slug: string }) => p.slug === "hubspot-crm").id;
+    const topics = (await call(`/v1/projects/${id}/topics`, cookie)).json.data.topics as { topic_id: string }[];
+    expect((await call(`/v1/projects/${id}/competitors/panel?timeframe=30d&topics=${topics[0]!.topic_id}`, cookie)).res.status).toBe(200);
+    const bad = await call(`/v1/projects/${id}/competitors/panel?timeframe=30d&topics=${topics[0]!.topic_id},not-a-topic`, cookie);
+    expect(bad.res.status).toBe(400);
+    expect(bad.json.error.details.issues[0].path).toEqual(["topics"]);
+  });
 });

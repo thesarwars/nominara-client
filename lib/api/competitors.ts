@@ -4,8 +4,9 @@ import type { ApiResult, Displacement, DisplacementDismissal, RecoveryPlan, Trac
 import type { CompetitorPanel } from "./contract";
 import { client, idempotencyKey, params, settle } from "./transport";
 
-export async function getCompetitorPanel(projectId: string, q: { timeframe: string; engines: string }): Promise<ApiResult<CompetitorPanel>> {
-  return settle((await client()).GET("/v1/projects/{id}/competitors/panel", params({ id: projectId }, { timeframe: q.timeframe, engines: q.engines })));
+export async function getCompetitorPanel(projectId: string, q: { timeframe: string; engines: string; topics?: string }): Promise<ApiResult<CompetitorPanel>> {
+  // STORY-090 AC8: comma-separated topic-cluster ids, omitted when none are chosen (an empty value is a 400).
+  return settle((await client()).GET("/v1/projects/{id}/competitors/panel", params({ id: projectId }, { timeframe: q.timeframe, engines: q.engines, ...(q.topics ? { topics: q.topics } : {}) })));
 }
 
 /** Track a detected entity: history is backfilled from stored facts — no capture, 0 credits (FR-CO-02a). */

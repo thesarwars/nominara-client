@@ -16,6 +16,17 @@ export function refusalFor(stamp: DemoStamp | null, want: { fingerprint: string;
   return null;
 }
 
+/**
+ * A second e2e run against the SAME demo server process. The first run's specs mutate the seeded owner (a scheduled downgrade, completed
+ * tasks, a connected property, debited credits) and nothing resets it, so the pixel baselines and several journeys then fail for reasons that
+ * are not regressions. `lastRun` is what the previous run left in the marker file for this server; null when there was none.
+ */
+export function usedServerRefusal(stamp: DemoStamp | null, lastRun: { baseURL: string; instance: string } | null, baseURL: string): string | null {
+  if (!stamp?.instance || !lastRun) return null;
+  if (lastRun.baseURL !== baseURL || lastRun.instance !== stamp.instance) return null;
+  return `The demo server at ${baseURL} already served an e2e run (server process ${stamp.instance}). Those specs change its in-memory demo state and nothing resets it, so this run would fail on stale state, not on regressions. Restart the demo server (pnpm dev resets the demo) and run again.`;
+}
+
 /** Fetches the server's stamp and throws the refusal, if any. */
 export async function assertFreshServer(baseURL: string): Promise<void> {
   const res = await fetch(new URL("/api/demo/stamp", baseURL)).catch(() => null);

@@ -28,7 +28,7 @@ import { sectionRoutes } from "./routes";
 import { autoTopupOf } from "./routes/settings";
 import { available, emit, state, type DemoProject, type DemoRun, type DemoWorkspace } from "./state";
 
-import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
+import { APP_URL, debit, filters, json, ledger, problem, projectOf, SESSION, sessionCookie, settleDuePurchases, signIn, startPlanChange, topicsRefusal, userByEmail, walletHeaders, workspaceOf, type Ctx, type Route } from "./http";
 
 /**
  * The discovery payload for a project: GET and the confirm response share it, minus the fields already confirmed. Like the API (STORY-195 AC6), a field
@@ -908,17 +908,6 @@ function rangeRefusal(url: URL, plan: Tier) {
   }
   if (customRangeDays(from, to) > 366) return issue("to", "a custom range covers at most 366 days");
   return null;
-}
-
-/** STORY-090 AC8: the API's judgement of `topics` (1-50 topic-cluster ids of THIS project): an unknown or foreign id is a 400 on `topics`, never a silently smaller selection. */
-function topicsRefusal(url: URL, p: { topics: { topic_id: string }[] }) {
-  const raw = url.searchParams.get("topics");
-  if (raw === null) return null;
-  const ids = raw.split(",");
-  const issue = (message: string) => problem(400, "validation_failed", message, { issues: [{ path: ["topics"], message }] });
-  if (ids.length > 50) return issue("topics accepts at most 50 topic ids");
-  const unknown = ids.find((id) => !p.topics.some((t) => t.topic_id === id));
-  return unknown !== undefined ? issue(`unknown topic id: ${unknown || "(empty)"}`) : null;
 }
 
 export const DEMO_SESSION_COOKIE = SESSION;

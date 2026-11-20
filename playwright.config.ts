@@ -9,6 +9,8 @@ export default defineConfig({
   // e2e/portal-build/ needs the shipped .next-portal build and its own config (pnpm test:e2e:portal).
   // e2e/api-stack/ needs a stack the run starts itself (pnpm test:e2e:api, docs/runbooks/local-and-demo.md §3a).
   testIgnore: ["api-mode/**", "api-stack/**", "portal-build/**"],
+  // A server that already served a run is refused with a "restart the demo server" message (e2e/global-setup.ts, README "Re-running e2e").
+  globalSetup: "./e2e/global-setup.ts",
   timeout: 90_000,
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
