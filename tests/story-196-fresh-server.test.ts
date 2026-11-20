@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runShape } from "../e2e/global-setup";
 import { refusalFor, usedServerRefusal, type DemoStamp } from "../e2e/server-freshness";
 import { loadedStamp, workingTreeFingerprint } from "@/lib/demo/stamp";
 
@@ -60,6 +61,19 @@ describe("STORY-196 AC3: a second e2e run against the same demo server is refuse
     expect(usedServerRefusal(stamp, { baseURL: "http://localhost:3000", started_at: stamp.started_at! }, url)).toBeNull();
     expect(usedServerRefusal(stamp, null, url)).toBeNull();
     expect(usedServerRefusal({ fingerprint: "abc", pinned_now: PIN }, { baseURL: url, started_at: "x" }, url)).toBeNull();
+  });
+});
+
+describe("STORY-196 AC3: which runs the used-server refusal applies to", () => {
+  const argv = (...a: string[]) => ["node", "playwright", "test", ...a];
+  it("a full run includes the pixel project and the others; --project=chromium (or one other spec) does not include pixels", () => {
+    expect(runShape(argv("--reporter=line"))).toEqual({ runsPixels: true, runsOthers: true });
+    expect(runShape(argv("--project=chromium", "--no-deps"))).toEqual({ runsPixels: false, runsOthers: true });
+    expect(runShape(argv("e2e/story-090-topic-filter.spec.ts", "--project", "chromium"))).toEqual({ runsPixels: false, runsOthers: true });
+  });
+  it("a pixel-only run leaves the demo state as it found it, so it does not mark the server used", () => {
+    expect(runShape(argv("--project=pixels"))).toEqual({ runsPixels: true, runsOthers: false });
+    expect(runShape(argv("e2e/design-literal-sweep-visual.spec.ts"))).toEqual({ runsPixels: true, runsOthers: false });
   });
 });
 

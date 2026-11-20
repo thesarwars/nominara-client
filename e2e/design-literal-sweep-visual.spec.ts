@@ -123,7 +123,6 @@ test.describe("STORY-087b: the literal sweep changes no rendered pixel", () => {
   // STORY-196 AC3: a server started from other code, or with a clock that is not the baseline day, is refused with the reason, not compared.
   // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructured fixtures argument before testInfo
   test.beforeAll(async ({}, testInfo) => {
-    if (process.env.NOMINARA_E2E_SERVER_USED) throw new Error(`Refusing to compare pixels: ${process.env.NOMINARA_E2E_SERVER_USED}`);
     await assertFreshServer(testInfo.project.use.baseURL ?? "http://localhost:3000");
   });
   test.beforeEach(async ({ page }) => {
