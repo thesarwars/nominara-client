@@ -21,10 +21,10 @@ export default async function globalSetup() {
   const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
   const res = await fetch(new URL("/api/demo/stamp", baseURL)).catch(() => null);
   const stamp = res?.ok ? ((await res.json()) as DemoStamp) : null;
-  const last = existsSync(MARKER) ? (JSON.parse(readFileSync(MARKER, "utf8")) as { baseURL: string; started_at: string }) : null;
+  const last = existsSync(MARKER) ? (JSON.parse(readFileSync(MARKER, "utf8")) as { baseURL: string; instance: string }) : null;
   const why = usedServerRefusal(stamp, last, baseURL);
   const shape = runShape(process.argv);
   // One refusal, up front, for a run that includes the pixel project: its baselines are only valid on a server no earlier run has touched.
   if (why && shape.runsPixels) throw new Error(why);
-  if (stamp?.started_at && shape.runsOthers) writeFileSync(MARKER, JSON.stringify({ baseURL, started_at: stamp.started_at }));
+  if (stamp?.instance && shape.runsOthers) writeFileSync(MARKER, JSON.stringify({ baseURL, instance: stamp.instance }));
 }

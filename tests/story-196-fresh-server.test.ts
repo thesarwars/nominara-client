@@ -51,16 +51,16 @@ describe("STORY-196 AC3: refusalFor names the reason a server cannot be trusted 
 
 describe("STORY-196 AC3: a second e2e run against the same demo server is refused up front", () => {
   const url = "http://localhost:3198";
-  const stamp: DemoStamp = { fingerprint: "abc", pinned_now: PIN, started_at: "2026-11-20T10:00:00.000Z" };
+  const stamp: DemoStamp = { fingerprint: "abc", pinned_now: PIN, instance: "4242-1.7e12" };
   it("refuses a server whose process already served a run, and says to restart the demo server", () => {
-    const why = usedServerRefusal(stamp, { baseURL: url, started_at: stamp.started_at! }, url)!;
+    const why = usedServerRefusal(stamp, { baseURL: url, instance: stamp.instance! }, url)!;
     expect(why).toMatch(/restart the demo server \(pnpm dev resets the demo\)/i);
   });
   it("accepts a restarted server (new start time), a different server, a first run, and a server that cannot say when it started", () => {
-    expect(usedServerRefusal(stamp, { baseURL: url, started_at: "2026-11-20T09:00:00.000Z" }, url)).toBeNull();
-    expect(usedServerRefusal(stamp, { baseURL: "http://localhost:3000", started_at: stamp.started_at! }, url)).toBeNull();
+    expect(usedServerRefusal(stamp, { baseURL: url, instance: "4243-1.7e12" }, url)).toBeNull();
+    expect(usedServerRefusal(stamp, { baseURL: "http://localhost:3000", instance: stamp.instance! }, url)).toBeNull();
     expect(usedServerRefusal(stamp, null, url)).toBeNull();
-    expect(usedServerRefusal({ fingerprint: "abc", pinned_now: PIN }, { baseURL: url, started_at: "x" }, url)).toBeNull();
+    expect(usedServerRefusal({ fingerprint: "abc", pinned_now: PIN }, { baseURL: url, instance: "x" }, url)).toBeNull();
   });
 });
 
