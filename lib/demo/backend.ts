@@ -578,6 +578,7 @@ const coreRoutes: Route[] = [
         promptsGenerated: Number(planValue(ws.plan, "prompts.free_at_creation") ?? 10),
         createdAt: now,
         competitors: (b.competitors ?? []).map((c, i) => ({ name: c.name, base: 50 + i * 6, drift: 0.01 })),
+        verticals: b.verticals ?? [],
         topics: [],
         profile: null,
         lastRunAt: null,

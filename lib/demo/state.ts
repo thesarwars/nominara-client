@@ -60,6 +60,8 @@ export interface DemoProject {
   promptsGenerated: number;
   createdAt: number;
   competitors: { name: string; base: number; drift: number }[];
+  /** Verticals given at creation (STORY-088). Absent on a seeded project, whose context is treated as complete. */
+  verticals?: string[];
   topics: { topic_id: string; label: string; prompt_count: number }[];
   profile: Profile | null;
   lastRunAt: number | null;

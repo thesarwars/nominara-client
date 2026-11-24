@@ -8,6 +8,8 @@ import { refusalMessage } from "@/lib/api/validation";
 import { createProject, fingerprintUrl, generatePrompts, listProjects } from "@/lib/api/projects";
 import { activatePrompts, listPrompts, previewPromptActivation } from "@/lib/api/prompts";
 import { activateFreeAllowance } from "@/lib/prompts/activate-free";
+import { coverageHint } from "@/lib/prompts/coverage-hint";
+import { useToasts } from "@/components/feedback/toast";
 import { usePrefill, useSeeded } from "@/lib/command/prefill";
 import { FINGERPRINT_COPY, PLATFORM_LABEL, unavailableCopy } from "@/lib/onboarding/fingerprint";
 import { PROMPTS_PER_GENERATION_PASS } from "@/lib/credits/schedule";
@@ -54,6 +56,7 @@ export function ProjectStep() {
   /** Set once the project exists and its first prompts are being written (decision 95a: generation is a background job). */
   const [created, setCreated] = useState<string | null>(null);
   const gen = usePromptGeneration(ws);
+  const pushToast = useToasts((s) => s.push);
   const opened = useRef(false);
 
   const perProject = entNumber(ents.data, "prompts.max_per_project") ?? 0;
@@ -115,6 +118,8 @@ export function ProjectStep() {
   useEffect(() => {
     if (gen.state.phase !== "succeeded" || !created || opened.current) return;
     opened.current = true;
+    const hint = gen.state.result ? coverageHint(gen.state.result.coverage) : null;
+    if (hint) pushToast({ title: "Some question types are not covered yet", body: hint.text }, 15000);
     // "The first N start tracking now": generation activates nothing, so the free allowance is activated here (free only).
     void activateFreeAllowance(created, freeAtCreation, {
       list: listPrompts,

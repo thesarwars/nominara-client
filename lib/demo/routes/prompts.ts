@@ -1,4 +1,5 @@
 /** DEMO ONLY. Prompts, matrix, results (api-specification §3 Prompts, Tracking; §6). */
+import { fillableArchetypes } from "@/lib/prompts/coverage-hint";
 import type { ActivatePromptsResult, PromptActivationPreview, PromptGenerationResult, PromptList } from "@/lib/api/contract";
 import type { ReparseDiff } from "@/lib/api/contract";
 import type { Topic } from "@/lib/api/contract";
@@ -142,13 +143,19 @@ export const promptRoutes: Route[] = [
       // Mirrors the API contract: batch_size is variants per archetype (1-4, default 1), so one pass is 15 prompts.
       const size = (ctx.body as { batch_size?: unknown }).batch_size ?? 1;
       if (typeof size !== "number" || !Number.isInteger(size) || size < 1 || size > 4) return problem(400, "validation_failed", "batch_size: Too big: expected number to be <=4");
-      const n = size * 15;
+      // Realistic coverage (decision 112b): a project created here has only what onboarding gave it, so only the archetypes the API's
+      // grammar can fill from that are written; a seeded project (no `verticals` recorded) is treated as fully described.
+      const arch: readonly string[] =
+        p.verticals === undefined
+          ? ARCH
+          : fillableArchetypes({ category: !!p.categorySlug, verticals: p.verticals.length > 0, competitors: p.competitors.length > 0 });
+      const n = size * arch.length;
       const hint = (ctx.body as { topic_hint?: string }).topic_hint?.trim();
       const batch = crypto.randomUUID();
       const written: DemoPrompt[] = [];
       const variants: PromptGenerationResult["variants"] = [];
       for (let i = 0; i < n; i++) {
-        const a = ARCH[i % ARCH.length]!;
+        const a = arch[i % arch.length]! as (typeof ARCH)[number];
         const text = `${STEMS[i % STEMS.length]} for ${hint || p.name.split(" ")[0]!.toLowerCase()} — ${a.replace(/_/g, " ")} angle (${Date.now().toString(36).slice(-3)}${i})`;
         const id = uuidFrom(p.id, batch, i);
         const prompt: DemoPrompt = {
@@ -190,7 +197,7 @@ export const promptRoutes: Route[] = [
         variants,
         rejected: [],
         coverage: ARCH.map((a) => ({ intent_archetype: a, represented: variants.some((v) => v.intent_archetype === a), variant_count: variants.filter((v) => v.intent_archetype === a).length, used_anonymous_fallback: false })),
-        summary: { requested: n, generated: n, accepted: n, rejected_duplicate: 0, activated: 0, priority_flagged: 0 },
+        summary: { requested: size * 15, generated: n, accepted: n, rejected_duplicate: 0, activated: 0, priority_flagged: 0 },
         cached: false,
       };
       const g: DemoGeneration = { id: batch, workspaceId: p.workspaceId, projectId: p.id, requestedAt: Date.now(), readyAt: Date.now() + GENERATION_MS, result, prompts: written, committed: false };
