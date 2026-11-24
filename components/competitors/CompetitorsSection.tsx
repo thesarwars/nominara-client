@@ -22,6 +22,7 @@ import { RowMenu } from "@/components/ui/RowMenu";
 import { Select } from "@/components/ui/Select";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { AddCompetitor } from "./AddCompetitor";
 import { DisplacementCard } from "./DisplacementCard";
 import { SideBySide } from "./SideBySide";
 
@@ -230,6 +231,15 @@ export function CompetitorsSection() {
               </table>
             </div>
           )}
+          <AddCompetitor
+            ws={ws}
+            projectId={pid}
+            tracked={(panel.data?.rows ?? []).filter((r) => r.tracked).map((r) => r.label)}
+            onTracked={(name) => {
+              invalidate();
+              push({ title: `Now tracking ${name}`, body: "History is backfilled from stored answers — free, no new captures. Noted on the Growth Map." });
+            }}
+          />
           <p className="mt-3 text-xs/inherit text-muted">Adding or removing a tracked competitor changes the share-of-voice denominator, so it is marked on the Growth Map — a configuration change is never shown as performance.</p>
         </div>
       </section>

@@ -27,6 +27,12 @@ export async function confirmDiscovery(projectId: string, fields: Record<string,
   return settle(c.POST("/v1/projects/{id}/discovery/confirm", { ...params({ id: projectId }), body: { fields } }));
 }
 
+/** STORY-044 AC5: accepts discovery's proposed competitors, which creates the tracked rows up to the plan's cap (re-confirming one already tracked is a no-op). */
+export async function confirmProposedCompetitors(projectId: string, competitors: { name: string; root_domain?: string }[]): Promise<ApiResult<Discovery>> {
+  const c = await client();
+  return settle(c.POST("/v1/projects/{id}/discovery/confirm", { ...params({ id: projectId }), body: { competitors } }));
+}
+
 /** One generation pass = 15 candidates. `passes` (1-4) is sent as the API's `batch_size`, which counts variants PER ARCHETYPE (15 archetypes), not prompts: 1 pass = 15 prompts. Generation is free; activation is what consumes slots. Answers 202 (decision 95a): read the pass with `getPromptGeneration`. */
 export async function generatePrompts(projectId: string, passes: number): Promise<ApiResult<GeneratePromptsAccepted>> {
   const c = await client();
