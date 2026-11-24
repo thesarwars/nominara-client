@@ -195,7 +195,7 @@ describe("STORY-045 95(a) / STORY-088: onboarding's project step", () => {
     expect(push).not.toHaveBeenCalled();
     await act(async () => settle(succeeded()));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/p/acme/overview?onboarding=first-results"));
-    expect(projects.generatePrompts).toHaveBeenCalledWith("p1", 15);
+    expect(projects.generatePrompts).toHaveBeenCalledWith("p1", 1);
   });
 
   it("STORY-045 95(a): a failed generation does not strand the new project: say so, offer Try again, and a way on without the prompts", async () => {

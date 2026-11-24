@@ -139,7 +139,10 @@ export const promptRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
-      const n = Math.min(Math.max((ctx.body as { batch_size?: number }).batch_size ?? 15, 1), 60);
+      // Mirrors the API contract: batch_size is variants per archetype (1-4, default 1), so one pass is 15 prompts.
+      const size = (ctx.body as { batch_size?: unknown }).batch_size ?? 1;
+      if (typeof size !== "number" || !Number.isInteger(size) || size < 1 || size > 4) return problem(400, "validation_failed", "batch_size: Too big: expected number to be <=4");
+      const n = size * 15;
       const hint = (ctx.body as { topic_hint?: string }).topic_hint?.trim();
       const batch = crypto.randomUUID();
       const written: DemoPrompt[] = [];

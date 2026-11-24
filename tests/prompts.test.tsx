@@ -48,7 +48,7 @@ describe("prompt activation (plans-and-entitlements §10)", () => {
     expect(Number((await call("GET", "/v1/billing/wallet", cookie)).json.data.available)).toBe(before);
 
     // Decision 95a: generation answers 202 and settles a moment later; the prompts exist only once it has.
-    const accepted = await call("POST", `/v1/projects/${hub.id}/prompts/generate`, cookie, { batch_size: 15 });
+    const accepted = await call("POST", `/v1/projects/${hub.id}/prompts/generate`, cookie, { batch_size: 1 });
     expect(accepted.res.status).toBe(202);
     expect(accepted.json.data).toMatchObject({ status: "pending", poll_url: `/v1/projects/${hub.id}/prompts/generations/${accepted.json.data.generation_batch_id}` });
     const pollUrl = accepted.json.data.poll_url as string;
@@ -60,6 +60,12 @@ describe("prompt activation (plans-and-entitlements §10)", () => {
     expect(gen.json.data.status).toBe("succeeded");
     gen.json.data = gen.json.data.result;
     expect(gen.json.data.variants).toHaveLength(15);
+
+    // The API contract caps batch_size at 4 (variants per archetype); a prompt count such as 15 is refused, as the real API refuses it.
+    for (const bad of [0, 5, 15]) {
+      const refused = await call("POST", `/v1/projects/${hub.id}/prompts/generate`, cookie, { batch_size: bad });
+      expect(refused.res.status).toBe(400);
+    }
     const tooMany = await call("POST", `/v1/projects/${hub.id}/prompts/activate`, cookie, { prompt_ids: gen.json.data.variants.map((x: { prompt_id: string }) => x.prompt_id) });
     expect(tooMany.json.error.code).toBe("entitlement_exceeded");
 
