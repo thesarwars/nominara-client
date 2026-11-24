@@ -27,13 +27,13 @@ export async function confirmDiscovery(projectId: string, fields: Record<string,
   return settle(c.POST("/v1/projects/{id}/discovery/confirm", { ...params({ id: projectId }), body: { fields } }));
 }
 
-/** One generation pass = 15 candidates. Generation is free; activation is what consumes slots. Answers 202 (decision 95a): read the pass with `getPromptGeneration`. */
-export async function generatePrompts(projectId: string, batchSize: number): Promise<ApiResult<GeneratePromptsAccepted>> {
+/** One generation pass = 15 candidates. `passes` (1-4) is sent as the API's `batch_size`, which counts variants PER ARCHETYPE (15 archetypes), not prompts: 1 pass = 15 prompts. Generation is free; activation is what consumes slots. Answers 202 (decision 95a): read the pass with `getPromptGeneration`. */
+export async function generatePrompts(projectId: string, passes: number): Promise<ApiResult<GeneratePromptsAccepted>> {
   const c = await client();
   return settle(
     c.POST("/v1/projects/{id}/prompts/generate", {
       ...params({ id: projectId }),
-      body: { batch_size: batchSize },
+      body: { batch_size: passes },
       headers: { "Idempotency-Key": idempotencyKey("prompts-generate") },
     }),
   );

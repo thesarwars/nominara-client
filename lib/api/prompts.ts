@@ -50,7 +50,7 @@ export async function generateBatch(projectId: string, topicHint?: string): Prom
   return settle(
     c.POST("/v1/projects/{id}/prompts/generate", {
       ...params({ id: projectId }),
-      body: { batch_size: 15, ...(topicHint ? { topic_hint: topicHint } : {}) },
+      body: { batch_size: 1, ...(topicHint ? { topic_hint: topicHint } : {}) },
       headers: { "Idempotency-Key": idempotencyKey("prompts-generate") },
     }),
   );

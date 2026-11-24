@@ -76,9 +76,10 @@ describe("STORY-088 project step", () => {
     expect(screen.queryByRole("button", { name: "2 passes" })).toBeNull();
     await u.type(screen.getByLabelText(/website url/i), "https://acme.com");
     await u.click(screen.getByRole("button", { name: /create project/i }));
-    await waitFor(() => expect(projects.generatePrompts).toHaveBeenCalledWith("p1", 15));
-    const batch = vi.mocked(projects.generatePrompts).mock.calls[0]![1];
-    expect(batch).toBeLessThanOrEqual(20);
+    await waitFor(() => expect(projects.generatePrompts).toHaveBeenCalledWith("p1", 1));
+    // The second argument is PASSES (the API's batch_size, 1-4 variants per archetype), never a prompt count.
+    const passes = vi.mocked(projects.generatePrompts).mock.calls[0]![1];
+    expect(passes * 15).toBeLessThanOrEqual(20);
   });
 
   it("FR-ONB-04 / scenario 11: with fewer slots than one pass, no pass control and no generate call; creation still succeeds", async () => {

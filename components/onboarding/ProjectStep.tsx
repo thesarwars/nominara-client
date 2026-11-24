@@ -97,7 +97,7 @@ export function ProjectStep() {
     }
     if (chosen > 0) {
       setCreated(made.data.project_id);
-      return void gen.start(made.data.project_id, () => generatePrompts(made.data.project_id, chosen * PROMPTS_PER_GENERATION_PASS));
+      return void gen.start(made.data.project_id, () => generatePrompts(made.data.project_id, chosen));
     }
     await openProject(made.data.project_id);
   };
