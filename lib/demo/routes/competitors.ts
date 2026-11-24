@@ -57,6 +57,8 @@ export const competitorRoutes: Route[] = [
       if (p.competitors.length >= cap) return problem(403, "entitlement_exceeded", `This project already tracks ${cap} competitors.`, { key: "competitors.max_per_project", limit: cap, current: p.competitors.length });
       const name = String((ctx.body as { name?: string }).name ?? "").trim();
       if (!name) return problem(400, "validation_failed", "Name the competitor.");
+      // As the API (CompetitorTrackingService): one already tracked is a 409, not a second row.
+      if (p.competitors.some((c) => c.name.toLowerCase() === name.toLowerCase())) return problem(409, "conflict", "this competitor is already tracked");
       p.competitors.push({ name, base: 55, drift: 0.01 });
       milestone(p, "competitor_added", `Started tracking ${name}`);
       // Backfilled from stored mention facts: no capture, 0 credits (FR-CO-02a).

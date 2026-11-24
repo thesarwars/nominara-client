@@ -8,7 +8,7 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, back: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/api/projects", () => ({ createProject: vi.fn(), fingerprintUrl: vi.fn(), generatePrompts: vi.fn(), listProjects: vi.fn() }));
 vi.mock("@/lib/api/categories", () => ({ listBusinessCategories: vi.fn() }));
-vi.mock("@/lib/api/prompts", () => ({ generateBatch: vi.fn(), getPromptGeneration: vi.fn(), previewPromptActivation: vi.fn(), activatePrompts: vi.fn(), updatePrompt: vi.fn() }));
+vi.mock("@/lib/api/prompts", () => ({ listPrompts: vi.fn(), generateBatch: vi.fn(), getPromptGeneration: vi.fn(), previewPromptActivation: vi.fn(), activatePrompts: vi.fn(), updatePrompt: vi.fn() }));
 vi.mock("@/lib/permissions/useCan", async () => (await import("./helpers/can-as")).canAs("owner"));
 vi.mock("@/lib/session", async (orig) => {
   const real = await orig<typeof import("@/lib/session")>();
@@ -196,6 +196,19 @@ describe("STORY-045 95(a) / STORY-088: onboarding's project step", () => {
     await act(async () => settle(succeeded()));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/p/acme/overview?onboarding=first-results"));
     expect(projects.generatePrompts).toHaveBeenCalledWith("p1", 1);
+  });
+
+  it("STORY-088: once the prompts exist, the free allowance is activated before the project opens ('the first 10 start tracking now')", async () => {
+    const row = (id: string, is_priority = false) => ({ id, status: "archived", is_priority, generation_source: "generated" });
+    vi.mocked(prompts.listPrompts).mockResolvedValue({ ok: true, status: 200, data: { prompts: [row("q1"), row("q2", true)] }, wallet: null } as never);
+    vi.mocked(prompts.previewPromptActivation).mockResolvedValue({ ok: true, status: 200, data: { credits: 0, prompts: { requested: 2, already_active: 0, free: 2, charged: 0 }, credits_charged: 0 }, wallet: null } as never);
+    vi.mocked(prompts.activatePrompts).mockResolvedValue({ ok: true, status: 200, data: {}, wallet: null } as never);
+    read.mockResolvedValueOnce(succeeded() as never);
+    mount();
+    await create();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/p/acme/overview?onboarding=first-results"));
+    expect(prompts.activatePrompts).toHaveBeenCalledWith("p1", ["q2", "q1"]);
+    expect(vi.mocked(prompts.activatePrompts).mock.invocationCallOrder[0]!).toBeLessThan(push.mock.invocationCallOrder[0]!);
   });
 
   it("STORY-045 95(a): a failed generation does not strand the new project: say so, offer Try again, and a way on without the prompts", async () => {

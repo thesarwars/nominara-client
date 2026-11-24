@@ -578,6 +578,7 @@ const coreRoutes: Route[] = [
         promptsGenerated: Number(planValue(ws.plan, "prompts.free_at_creation") ?? 10),
         createdAt: now,
         competitors: (b.competitors ?? []).map((c, i) => ({ name: c.name, base: 50 + i * 6, drift: 0.01 })),
+        verticals: b.verticals ?? [],
         topics: [],
         profile: null,
         lastRunAt: null,
@@ -610,6 +611,15 @@ const coreRoutes: Route[] = [
     (ctx, m) => {
       const p = projectOf(ctx, m[1]!);
       if (!p) return problem(404, "not_found", "Project not found.");
+      // STORY-044 AC5, as the API: confirmed competitors become tracked rows up to the cap, counted after this confirmation; one already tracked is a no-op.
+      const confirmed = (ctx.body as { competitors?: { name?: string }[] }).competitors ?? [];
+      if (confirmed.length > 0) {
+        const have = new Set(p.competitors.map((c) => c.name.toLowerCase()));
+        const fresh = [...new Map(confirmed.map((c) => String(c.name ?? "").trim()).filter(Boolean).filter((n) => !have.has(n.toLowerCase())).map((n) => [n.toLowerCase(), n])).values()];
+        const cap = Number(planValue(workspaceOf(ctx)!.plan, "competitors.max_per_project") ?? 0);
+        if (have.size + fresh.length > cap) return problem(403, "entitlement_exceeded", `This project already tracks ${have.size} of ${cap} competitors.`, { key: "competitors.max_per_project", limit: cap, current: have.size });
+        for (const n of fresh) p.competitors.push({ name: n, base: 55, drift: 0.01 });
+      }
       const decisions = (ctx.body as { fields?: Record<string, { decision?: string; value?: unknown }> }).fields ?? {};
       const names = Object.keys(decisions);
       // The real contract (confirm-discovery-request.schema.ts) accepts only these keys.

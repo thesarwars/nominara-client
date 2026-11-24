@@ -476,6 +476,7 @@ export function PromptsSection() {
         slots={slots}
         cap={cap}
         available={wallet.data?.available ?? 0}
+        slug={slug}
       />
       <ReactivateDialog ws={ws ?? ""} projectId={pid} prompt={reactivating} onClose={() => setReactivating(null)} />
       <LiveAnswerDrawer

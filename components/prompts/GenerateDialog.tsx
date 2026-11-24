@@ -12,6 +12,7 @@ import { fmtInt } from "@/lib/format";
 import { qk } from "@/lib/query/keys";
 import { useWalletSink } from "@/lib/session";
 import { useToasts } from "@/components/feedback/toast";
+import { CoverageHint } from "./CoverageHint";
 import { inputCls } from "@/components/onboarding/Frame";
 import { ShortfallPanel, type Shortfall } from "@/components/cost/ShortfallPanel";
 import { Badge } from "@/components/ui/Badge";
@@ -55,6 +56,7 @@ export function GenerateDialog({
   slots,
   cap,
   available,
+  slug,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -63,6 +65,7 @@ export function GenerateDialog({
   slots: number;
   cap: number;
   available: number;
+  slug?: string;
 }) {
   const qc = useQueryClient();
   const write = useCan("prompt:write", { projectId });
@@ -192,6 +195,7 @@ export function GenerateDialog({
             This batch generated {batch.variants.length} conversational prompts. You have <span className="font-semibold text-fg">{slots}</span> of {cap} slots left.{" "}
             {slots > 0 ? `We've pre-selected ${Math.min(slots, batch.variants.length)} that keep the widest buyer-intent coverage.` : "Free up slots before activating any."}
           </p>
+          <CoverageHint coverage={batch.coverage} slug={slug} />
           <div className="flex items-center gap-2">
             <Badge tone="info">
               coverage {picked.length} activated / {batch.variants.length} generated

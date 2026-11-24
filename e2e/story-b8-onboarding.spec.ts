@@ -83,6 +83,8 @@ test("STORY-045 95(a) + STORY-195 AC6 + AC4: generating state, discovery fields 
   // Prompt generation is a background job: the step shows a generating state, not a frozen button, and moves on when the prompts exist.
   await expect(page.getByRole("status").filter({ hasText: /Writing your first prompts/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Step 5 of 5/)).toBeVisible({ timeout: 60_000 });
+  // Decision 112(b): a project created with no category covers almost nothing, and the pass says what to add.
+  await expect(page.getByText(/question types need more about your brand: add a category/)).toBeVisible();
 
   // Discovery fields appear as they are written: the brand name before the pass has finished.
   const discovery = page.getByRole("status").filter({ hasText: /Still reading your site/ });
@@ -115,6 +117,8 @@ test("STORY-045 95(a): the prompts screen shows a generating state and then the 
   await expect(dialog.getByRole("status")).toContainText(/Writing your prompts/);
   await expect(dialog.getByTestId("activation-split")).toBeVisible({ timeout: 30_000 });
   expect(await dialog.getByRole("checkbox").count()).toBe(15);
+  // A fully described project covers every archetype, so there is nothing to add.
+  await expect(dialog.getByTestId("coverage-hint")).toHaveCount(0);
 });
 
 test("STORY-088 FR-ONB-04 (review B8): typing the URL and clicking Create straight away succeeds; the reading status and suggestions never move the button", async ({ page }) => {
