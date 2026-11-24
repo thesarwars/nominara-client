@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Fingerprint } from "@/lib/api/contract";
 import { refusalMessage } from "@/lib/api/validation";
 import { createProject, fingerprintUrl, generatePrompts, listProjects } from "@/lib/api/projects";
+import { activatePrompts, listPrompts, previewPromptActivation } from "@/lib/api/prompts";
+import { activateFreeAllowance } from "@/lib/prompts/activate-free";
 import { usePrefill, useSeeded } from "@/lib/command/prefill";
 import { FINGERPRINT_COPY, PLATFORM_LABEL, unavailableCopy } from "@/lib/onboarding/fingerprint";
 import { PROMPTS_PER_GENERATION_PASS } from "@/lib/credits/schedule";
@@ -113,7 +115,12 @@ export function ProjectStep() {
   useEffect(() => {
     if (gen.state.phase !== "succeeded" || !created || opened.current) return;
     opened.current = true;
-    void openProject(created);
+    // "The first N start tracking now": generation activates nothing, so the free allowance is activated here (free only).
+    void activateFreeAllowance(created, freeAtCreation, {
+      list: listPrompts,
+      preview: (ids) => previewPromptActivation(created, ids),
+      activate: (ids) => activatePrompts(created, ids),
+    }).finally(() => void openProject(created));
     // openProject reads only what the step already holds.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gen.state.phase, created]);

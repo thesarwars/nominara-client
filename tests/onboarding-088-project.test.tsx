@@ -7,7 +7,7 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, back: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/api/projects", () => ({ createProject: vi.fn(), fingerprintUrl: vi.fn(), generatePrompts: vi.fn(), listProjects: vi.fn() }));
 vi.mock("@/lib/api/categories", () => ({ listBusinessCategories: vi.fn() }));
-vi.mock("@/lib/api/prompts", () => ({ getPromptGeneration: vi.fn() }));
+vi.mock("@/lib/api/prompts", () => ({ getPromptGeneration: vi.fn(), listPrompts: vi.fn(), previewPromptActivation: vi.fn(), activatePrompts: vi.fn() }));
 const state = { perProject: 50, total: 100 as number | null, used: 0, free: 10 };
 vi.mock("@/lib/session", async (orig) => {
   const real = await orig<typeof import("@/lib/session")>();
