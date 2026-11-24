@@ -17,7 +17,7 @@ describe("coverageHint", () => {
     expect(hint.needs.slice(0, 2)).toEqual(["size", "verticals"]);
     expect(hint.needs).toEqual(expect.arrayContaining(["personas", "integrations", "compliance", "capabilities"]));
     expect(hint.needs).not.toContain("competitors");
-    expect(hint.text).toBe("11 question types need more about your brand: add company size, verticals, buyer roles, product capabilities, integrations or compliance standards.");
+    expect(hint.text).toBe("11 question types need a fuller brand profile (company size, buyer roles and similar), which isn't editable yet.");
   });
 
   it("no coverage report: no hint", () => {
@@ -26,11 +26,13 @@ describe("coverageHint", () => {
 
   it("only what is missing is named", () => {
     const hint = coverageHint(cov(ARCHETYPE_KEYS.filter((a) => a !== "integration_capability")))!;
-    expect(hint.text).toBe("1 question type needs more about your brand: add integrations.");
+    expect(hint.text).toBe("1 question type needs a fuller brand profile (company size, buyer roles and similar), which isn't editable yet.");
   });
 
   it("nothing represented at all means the category is the gap", () => {
-    expect(coverageHint(cov([]))!.needs[0]).toBe("category");
+    const hint = coverageHint(cov([]))!;
+    expect(hint.needs[0]).toBe("category");
+    expect(hint.text).toBe("15 question types need more about your brand: add a category and competitors. Some also need a fuller brand profile (company size, buyer roles and similar), which isn't editable yet.");
   });
 
   it("an archetype outside the known set is ignored rather than guessed", () => {

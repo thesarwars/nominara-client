@@ -74,8 +74,15 @@ export function coverageHint(coverage: PromptGenerationResult["coverage"] | unde
     for (const need of named) unlocks.set(need, (unlocks.get(need) ?? 0) + 1);
   }
   const needs = [...unlocks.keys()].sort((a, b) => unlocks.get(b)! - unlocks.get(a)! || ORDER.indexOf(a) - ORDER.indexOf(b));
-  const labels = needs.map((need) => NEED_LABEL[need]);
-  const list = labels.length === 1 ? labels[0]! : `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)!}`;
+  // Decision 112(e): only the category and competitors can be set today; everything else is named as one thing not yet editable.
+  const settable = needs.filter((need) => need === "category" || need === "competitors").map((need) => NEED_LABEL[need]);
+  const profile = needs.some((need) => need !== "category" && need !== "competitors");
   const n = missing.length;
-  return { missing: n, needs, text: `${n} question type${n === 1 ? " needs" : "s need"} more about your brand: add ${list}.` };
+  const subject = `${n} question type${n === 1 ? " needs" : "s need"}`;
+  const PROFILE = "a fuller brand profile (company size, buyer roles and similar), which isn't editable yet";
+  const text =
+    settable.length === 0
+      ? `${subject} ${PROFILE}.`
+      : `${subject} more about your brand: add ${settable.join(" and ")}.${profile ? ` Some also need ${PROFILE}.` : ""}`;
+  return { missing: n, needs, text };
 }
