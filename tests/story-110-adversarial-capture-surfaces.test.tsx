@@ -170,12 +170,13 @@ describe("STORY-110 AC5: no engine markup on any capture-rendering surface", () 
   it("STORY-110 AC5: the GEO sentiment mentions (the quoted span, its cues, the prompt and the cited domain) render as text", () => {
     const span = `${hostile("mention-span")} slow`;
     const d = {
-      slug: "sentiment", negative_cell_rate: 0.2,
+      slug: "sentiment", brand_mentions: 9, non_positive_mentions: 2, unattributed_mentions: 0, factual_error_reason: "Not judged here.",
+      threshold: { cells: 40, negative_cells: 8, negative_cell_rate: 0.2, rate_threshold: 0.05, min_cells: 30 },
       mentions: [
-        { mention_id: "m1", engine: "gemini", prompt_text: hostile("mention-prompt"), label: "negative", span, cues: ["slow", hostile("mention-cue")], reason: "performance_caveat", citation: { domain: hostile("mention-domain"), url: "https://example.test/x" }, factual_error: true },
-        { mention_id: "m2", engine: "gemini", prompt_text: hostile("mention-prompt-2"), label: "negative", span: `${hostile("mention-span-2")} slow`, cues: ["slow"], reason: "performance_caveat", citation: null, factual_error: false },
+        { result_id: "m1", engine: "gemini", captured_at: "2026-10-27T12:00:00.000Z", label: "negative", evidence_text: span, cues: ["slow", hostile("mention-cue")], reason: hostile("mention-reason"), citation: { slot_index: 0, domain: hostile("mention-domain"), url: "https://example.test/x" } },
+        { result_id: "m2", engine: "gemini", captured_at: "2026-10-27T12:00:00.000Z", label: "negative", evidence_text: `${hostile("mention-span-2")} slow`, cues: ["slow"], reason: "performance_caveat", citation: null },
       ],
-      clusters: [{ domain: hostile("cluster-domain"), url: "https://example.test/y", count: 1, of_total: 2, engines: ["gemini"] }],
+      clusters: [{ domain: hostile("cluster-domain"), mention_count: 1, engine_count: 1, engines: ["gemini"], reasons: ["performance_caveat"] }],
     };
     render(<SentimentPanel d={d as never} />);
     expect(shown(["mention-span", "mention-span-2"])).toEqual(["mention-span", "mention-span-2"]);
@@ -217,7 +218,7 @@ describe("STORY-110 AC5: every component that reads engine text is covered", () 
   const ROOT = join(__dirname, "..");
   const walk = (d: string): string[] => readdirSync(d).flatMap((e) => (statSync(join(d, e)).isDirectory() ? walk(join(d, e)) : e.endsWith(".tsx") ? [join(d, e)] : []));
   // The fields engine text arrives in. A new field name belongs in this list the day it appears in a contract.
-  const ENGINE_TEXT = /raw_response|\.excerpt\b|excerpt_diff|matched_alias|negative_reasons|evidence_char|\.cited_domain|\bm\.span\b|\.also_mentioned|\.span\b/;
+  const ENGINE_TEXT = /raw_response|\.excerpt\b|excerpt_diff|matched_alias|negative_reasons|evidence_char|\.cited_domain|\bm\.span\b|\.also_mentioned|\.span\b|evidence_text/;
   const COVERED: Record<string, string> = {
     "components/prompts/LiveAnswerDrawer.tsx": "the Live Answer drawer",
     "components/prompts/HighlightedText.tsx": "tests/story-091-highlight-adversarial.test.tsx",

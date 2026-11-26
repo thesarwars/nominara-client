@@ -40,64 +40,128 @@ export interface AlignmentPageRow {
   coverage_ratio: number;
 }
 
+/**
+ * The per-analysis `detail` exactly as nominara-api builds it (api/contracts/analytics/geo-insights.schema.ts: geoEntityDetailSchema,
+ * geoStructureDetailSchema, geoDivergenceDetailSchema, geoTopicsDetailSchema, geoSentimentDetailSchema). The generated client types
+ * `detail` as `{ slug }` only, so these are declared here until the contract types them. Each declares the fields the panels READ; the
+ * API sends more (data_source, targets, clusters, ...). `parseGeoDetail` (geo-detail.ts) checks the served value against them.
+ * A `null` is an absence ("not measured yet"), never a zero.
+ */
+export type EntityNodeKey = "wikidata" | "wikipedia" | "g2_or_capterra" | "crunchbase" | "linkedin" | "github" | "category_directory";
+export type EntityNodeStatus = "unchecked" | "absent" | "thin" | "complete";
+
 export interface EntityNode {
-  key: string;
-  label: string;
+  node: EntityNodeKey;
   weight: number;
-  status: "absent" | "incomplete" | "complete";
+  status: EntityNodeStatus;
+  /** 0 absent or unchecked, 0.6 thin, 1.0 complete. */
+  presence: number;
   url: string | null;
-  fix: string;
+  missing_fields: string[];
+  in_brand_sameas: boolean;
+  /** The profile exists but the brand's own structured data does not link to it. */
+  link_gap: boolean;
+  fix_path: string | null;
+}
+
+export interface GeoEntityDetail {
+  slug: "entity";
+  nodes: EntityNode[];
+  sameas_coverage: number | null;
+  authority: { score: number | null; suppressed: boolean; reason: string | null };
+  disambiguation: { risk: number | null; level: "low" | "medium" | "high" | "unmeasured"; name_matches: number; not_about_brand: number; unjudged: number; minimum_matches: number };
+  cooccurrence: { sufficient: boolean; reason: string | null; terms: string[]; category_passages: number; entities: { name: string; is_brand: boolean; passages: number; rate: number | null }[] };
+}
+
+export type AnswerForm = "ranked_list" | "comparison_table" | "single_recommendation" | "neutral_enumeration" | "narrative";
+export type PositionClass = "recommendation" | "ranked" | "neutral_list" | "also_consider" | "caveat";
+
+export interface GeoStructureDetail {
+  slug: "structure";
+  forms: { form: AnswerForm; count: number }[];
+  total: number;
+  /** `[]` when the brand's own page was not crawled: `template` / `rationale` then carry the reason. Never an inferred gap. */
+  page_forms: string[];
+  /** `[]` (not zeros) when the brand was in no answer; `prior` is null when the prior window held no brand answer. */
+  position: { cls: PositionClass; share: number; prior: number | null }[];
+  template: string | null;
+  rationale: string | null;
+}
+
+export interface GeoDivergenceDetail {
+  slug: "divergence";
+  /** null when no prompt qualified: not measured, which is not agreement. */
+  project_divergence: number | null;
+  qualifying_prompts: number;
+  prompts: {
+    prompt_id: string;
+    divergence: number;
+    stability_score: number;
+    winning_engine: string;
+    losing_engine: string;
+    /** The winner's citation domains absent from the loser's, by context_weight desc. */
+    missing_domains: { domain: string; context_weight: number }[];
+  }[];
+  affinity: { engine: string; answers: number; source_classes: { source_class: string; share: number }[] }[];
+}
+
+export interface GeoTopicAuthority {
+  entity_type: "brand" | "competitor";
+  entity_label: string;
+  sov: number;
+  presence_rate: number;
+  authority: number;
+}
+
+export interface GeoTopicsDetail {
+  slug: "topics";
+  topics: {
+    cluster_id: string;
+    label: string;
+    answers: number;
+    commercial_intent: number;
+    owner: GeoTopicAuthority;
+    brand_authority: number;
+    authorities: GeoTopicAuthority[];
+    /** null when no alignment was measured for the topic: not a zero, and the topic is not recommended. */
+    achievability: number | null;
+    gap_priority: number | null;
+    recommended: boolean;
+    not_recommended_reason: string | null;
+  }[];
+  gaps: { cluster_id: string; label: string; required_concepts: { phrase: string; node_type: string; corpus_doc_ratio: number }[]; structure: string | null }[];
+}
+
+export interface GeoSentimentDetail {
+  slug: "sentiment";
+  brand_mentions: number;
+  non_positive_mentions: number;
+  unattributed_mentions: number;
+  mentions: {
+    result_id: string;
+    engine: string;
+    captured_at: string;
+    label: "neutral" | "negative";
+    /** The sentence the verdict rests on; null when the capture's text is no longer held. */
+    evidence_text: string | null;
+    cues: string[];
+    reason: string | null;
+    citation: { slot_index: number; url: string; domain: string } | null;
+  }[];
+  clusters: { domain: string; mention_count: number; engine_count: number; engines: string[]; reasons: string[] }[];
+  factual_error_reason: string;
+  /** Optional only for a detail persisted before the trend; `negative_cell_rate` is null with no parsed answers. */
+  threshold?: { cells: number; negative_cells: number; negative_cell_rate: number | null; rate_threshold: number; min_cells: number };
 }
 
 export type GeoDetail =
   // `pages` and `centroid` are demo-only and no longer read: the workbench takes its pages and topics from GET /v1/geo/alignment/targets.
   | { slug: "alignment"; pages?: AlignmentPageRow[]; centroid?: { passages: number; domains: string[] } }
-  | {
-      slug: "entity";
-      score: number | null;
-      nodes: EntityNode[];
-      same_as: { present: number; total: number; missing: string[]; finding_href: string | null };
-      disambiguation: { risk: "low" | "medium" | "high"; ratio: number };
-      cooccurrence: { label: string; value: number; is_brand: boolean }[];
-    }
-  | {
-      slug: "structure";
-      forms: { form: "ranked_list" | "comparison_table" | "single_recommendation" | "neutral_enumeration" | "narrative"; count: number }[];
-      total: number;
-      page_forms: string[];
-      position: { cls: "recommendation" | "ranked" | "neutral_list" | "also_consider" | "caveat"; share: number; prior: number | null }[];
-      template: string | null;
-      rationale: string | null;
-    }
-  | {
-      slug: "divergence";
-      project_divergence: number;
-      qualifying_prompts: number;
-      prompts: {
-        prompt_id: string;
-        text: string;
-        divergence: number;
-        outcomes: { engine: string; outcome: number }[];
-        winner: string;
-        loser: string;
-        winner_domains: { domain: string; brand_present: boolean }[];
-        loser_domains: { domain: string; brand_present: boolean }[];
-      }[];
-      affinity: { engine: string; classes: { source_class: string; share: number }[] }[];
-    }
-  | {
-      slug: "topics";
-      engines: string[];
-      rows: { topic_id: string; label: string; intent_weight: number; cells: Record<string, number | null>; leader: { label: string; is_brand: boolean }; margin: number }[];
-      gaps: { topic_id: string; label: string; gap_priority: number; achievability: number; concepts: string[]; structure: string }[];
-      withheld: number;
-    }
-  | {
-      slug: "sentiment";
-      negative_cell_rate: number;
-      mentions: { mention_id: string; engine: string; prompt_text: string; label: "negative" | "neutral"; span: string; cues: string[]; reason: string; citation: { domain: string; url: string } | null; factual_error: boolean }[];
-      clusters: { domain: string; url: string; count: number; of_total: number; engines: string[] }[];
-    }
+  | GeoEntityDetail
+  | GeoStructureDetail
+  | GeoDivergenceDetail
+  | GeoTopicsDetail
+  | GeoSentimentDetail
   | { slug: "freshness" };
 
 export interface GeoAnalysis {

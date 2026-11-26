@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Fragment } from "react";
-import type { GeoDetail } from "@/lib/api/pending";
+import { ENTITY_NODE_LABEL } from "@/lib/api/geo-detail";
+import type { GeoDivergenceDetail, GeoEntityDetail, GeoSentimentDetail, GeoStructureDetail, GeoTopicsDetail } from "@/lib/api/pending";
 import { engineLabel } from "@/lib/engines";
 import { fmtPct } from "@/lib/format";
 import { SentimentLabel } from "@/components/metrics";
@@ -10,7 +11,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 
-type D<S extends GeoDetail["slug"]> = Extract<GeoDetail, { slug: S }>;
+/** Absence is not zero: a null, an unchecked node or an unmet minimum is "not measured yet", with the reason the API gave. */
+const NOT_MEASURED = "Not measured yet";
 
 export const FORM_LABEL: Record<string, string> = {
   comparison_table: "Comparison table",
@@ -26,7 +28,6 @@ const POSITION_LABEL: Record<string, string> = {
   also_consider: "“Also consider” tail",
   caveat: "Caveat",
 };
-const OUTCOME_LABEL = (o: number) => (o >= 1 ? "recommends" : o >= 0.7 ? "ranks" : o > 0 ? "lists" : "omits");
 
 function H({ children }: { children: string }) {
   return <h3 className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">{children}</h3>;
@@ -40,8 +41,10 @@ function Bar({ value, tone = "primary" }: { value: number; tone?: "primary" | "m
   );
 }
 
-/** A2 — nodes, sameAs, disambiguation, co-occurrence (FR-GEO-A2a…d). */
-export function EntityPanel({ d, base }: { d: D<"entity">; base: string }) {
+/** A2 — nodes, sameAs, authority, disambiguation, co-occurrence (FR-GEO-A2a…d). Renders `GeoEntityDetail` as the API builds it. */
+export function EntityPanel({ d }: { d: GeoEntityDetail }) {
+  const linkGaps = d.nodes.filter((n) => n.link_gap).map((n) => ENTITY_NODE_LABEL[n.node]);
+  const dis = d.disambiguation;
   return (
     <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
       <section>
@@ -57,16 +60,16 @@ export function EntityPanel({ d, base }: { d: D<"entity">; base: string }) {
           </thead>
           <tbody className="divide-y divide-line">
             {d.nodes.map((n) => (
-              <tr key={n.key}>
-                <td className="py-2 pr-3 font-medium whitespace-nowrap text-fg">{n.label}</td>
+              <tr key={n.node}>
+                <td className="py-2 pr-3 font-medium whitespace-nowrap text-fg">{ENTITY_NODE_LABEL[n.node]}</td>
                 <td className="tnum py-2 text-right text-fg-2">{n.weight.toFixed(2)}</td>
                 <td className="py-2 pr-3 pl-4 whitespace-nowrap">
-                  <span className={cx("inline-flex items-center gap-1", n.status === "complete" ? "text-ok" : n.status === "incomplete" ? "text-warn" : "text-critical")}>
-                    <Icon name={n.status === "complete" ? "check" : n.status === "incomplete" ? "alert" : "x"} size={13} />
-                    {n.status}
+                  <span className={cx("inline-flex items-center gap-1", n.status === "complete" ? "text-ok" : n.status === "thin" ? "text-warn" : n.status === "absent" ? "text-critical" : "text-muted")}>
+                    <Icon name={n.status === "complete" ? "check" : n.status === "thin" ? "alert" : n.status === "absent" ? "x" : "clock"} size={13} />
+                    {n.status === "unchecked" ? "not checked yet" : n.status}
                   </span>
                 </td>
-                <td className="py-2 text-xs/inherit text-fg-2">{n.fix}</td>
+                <td className="py-2 text-xs/inherit text-fg-2">{n.fix_path ?? (n.status === "unchecked" ? NOT_MEASURED : n.status === "complete" ? "Complete — keep it current." : "—")}</td>
               </tr>
             ))}
           </tbody>
@@ -74,44 +77,70 @@ export function EntityPanel({ d, base }: { d: D<"entity">; base: string }) {
       </section>
       <div className="space-y-5">
         <section>
-          <H>sameAs coverage</H>
-          <p className="text-ui text-fg">
-            <span className="tnum font-semibold">{d.same_as.present}</span> of {d.same_as.total} profiles you hold are linked from your own schema.
-          </p>
-          {d.same_as.missing.length > 0 && <p className="mt-1 text-xs/inherit text-muted">Not linked: {d.same_as.missing.join(", ")}</p>}
-          {d.same_as.finding_href && (
-            <Link href={`${base}/${d.same_as.finding_href}`} className="mt-1.5 inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
-              AUX-R-034 · copy-ready patch <Icon name="arrowRight" size={12} />
-            </Link>
+          <H>Entity authority</H>
+          {d.authority.suppressed || d.authority.score === null ? (
+            <p className="text-ui text-fg-2">
+              <span className="font-medium text-fg">Score withheld.</span> {d.authority.reason ?? NOT_MEASURED}
+            </p>
+          ) : (
+            <p className="text-ui text-fg">
+              <span className="tnum font-semibold">{Math.round(d.authority.score)}</span> / 100{d.authority.reason && <span className="mt-1 block text-xs/inherit text-muted">{d.authority.reason}</span>}
+            </p>
           )}
         </section>
         <section>
+          <H>sameAs coverage</H>
+          {d.sameas_coverage === null ? (
+            <p className="text-ui text-fg-2">{NOT_MEASURED}: it needs every authoritative node checked and at least one present.</p>
+          ) : (
+            <p className="text-ui text-fg">
+              <span className="tnum font-semibold">{fmtPct(d.sameas_coverage)}</span> of the profiles you hold are linked from your own schema.
+            </p>
+          )}
+          {linkGaps.length > 0 && <p className="mt-1 text-xs/inherit text-muted">Not linked: {linkGaps.join(", ")}</p>}
+        </section>
+        <section>
           <H>Disambiguation risk</H>
-          <p className="flex items-center gap-2 text-ui">
-            <Badge tone={d.disambiguation.risk === "high" ? "critical" : d.disambiguation.risk === "medium" ? "warn" : "ok"}>{d.disambiguation.risk}</Badge>
-            <span className="text-fg-2">{fmtPct(d.disambiguation.ratio)} of name matches are about something else</span>
-          </p>
-          {d.disambiguation.risk === "high" && <p className="mt-1 text-xs/inherit text-muted">The authority score is withheld until aliases are tuned — a score over false matches would mislead.</p>}
+          {dis.risk === null ? (
+            <p className="flex flex-wrap items-center gap-2 text-ui">
+              <Badge>{dis.level === "unmeasured" ? NOT_MEASURED : dis.level}</Badge>
+              <span className="text-fg-2">
+                {dis.name_matches} of the {dis.minimum_matches} name matches it needs have been seen.
+              </span>
+            </p>
+          ) : (
+            <p className="flex items-center gap-2 text-ui">
+              <Badge tone={dis.level === "high" ? "critical" : dis.level === "medium" ? "warn" : "ok"}>{dis.level}</Badge>
+              <span className="text-fg-2">{fmtPct(dis.risk)} of name matches are about something else</span>
+            </p>
+          )}
+          {dis.unjudged > 0 && <p className="mt-1 text-xs/inherit text-muted">{dis.unjudged} name matches could not be read and are not counted either way.</p>}
         </section>
         <section>
           <H>Category co-occurrence</H>
-          <ul className="space-y-1.5">
-            {d.cooccurrence.map((c) => (
-              <li key={c.label} className="grid grid-cols-[8rem_1fr_3rem] items-center gap-3 text-ui">
-                <span className={cx("truncate", c.is_brand ? "font-medium text-fg" : "text-fg-2")}>{c.label}</span>
-                <Bar value={c.value} tone={c.is_brand ? "primary" : "muted"} />
-                <span className="tnum text-right text-fg-2">{c.value.toFixed(2)}</span>
-              </li>
-            ))}
-          </ul>
+          {!d.cooccurrence.sufficient ? (
+            <p className="text-ui text-fg-2">
+              {NOT_MEASURED}. {d.cooccurrence.reason ?? ""}
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {d.cooccurrence.entities.map((c) => (
+                <li key={c.name} className="grid grid-cols-[8rem_1fr_3rem] items-center gap-3 text-ui">
+                  <span className={cx("truncate", c.is_brand ? "font-medium text-fg" : "text-fg-2")}>{c.name}</span>
+                  {c.rate === null ? <span className="text-muted">{NOT_MEASURED}</span> : <Bar value={c.rate} tone={c.is_brand ? "primary" : "muted"} />}
+                  <span className="tnum text-right text-fg-2">{c.rate === null ? "—" : c.rate.toFixed(2)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </div>
   );
 }
 
-/** A3 — answer form, position class and its movement (FR-GEO-A3a…d). */
-export function StructurePanel({ d }: { d: D<"structure"> }) {
+/** A3 — answer form, position class and its movement (FR-GEO-A3a…d). Renders `GeoStructureDetail` as the API builds it. */
+export function StructurePanel({ d }: { d: GeoStructureDetail }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <section>
@@ -119,7 +148,7 @@ export function StructurePanel({ d }: { d: D<"structure"> }) {
         <ul className="space-y-2">
           {d.forms.map((f) => (
             <li key={f.form} className="grid grid-cols-[11rem_1fr_5.5rem] items-center gap-3 text-ui">
-              <span className="text-fg-2">{FORM_LABEL[f.form]}</span>
+              <span className="text-fg-2">{FORM_LABEL[f.form] ?? f.form}</span>
               <Bar value={d.total ? f.count / d.total : 0} />
               <span className="tnum text-right text-fg-2">
                 {f.count} / {d.total}
@@ -128,57 +157,73 @@ export function StructurePanel({ d }: { d: D<"structure"> }) {
           ))}
         </ul>
         <p className="mt-3 text-ui text-fg-2">
-          Your page: <span className="font-medium text-fg">{d.page_forms.join(", ")}</span>
+          Your page: {d.page_forms.length > 0 ? <span className="font-medium text-fg">{d.page_forms.join(", ")}</span> : <span className="text-muted">{NOT_MEASURED}</span>}
         </p>
-        {d.template && (
+        {(d.template || d.rationale) && (
           <div className="mt-3 rounded-md border border-line bg-surface-2 p-3">
-            <p className="mb-2 text-xs/inherit text-fg-2">{d.rationale}</p>
-            <pre className="overflow-x-auto font-mono text-xs/inherit text-fg">{d.template}</pre>
-            <p className="mt-2 text-2xs text-muted">A shape to fill with your own facts — never prose.</p>
+            {d.rationale && <p className="text-xs/inherit text-fg-2">{d.rationale}</p>}
+            {d.template && (
+              <>
+                <pre className="mt-2 overflow-x-auto font-mono text-xs/inherit text-fg">{d.template}</pre>
+                <p className="mt-2 text-2xs text-muted">A shape to fill with your own facts — never prose.</p>
+              </>
+            )}
           </div>
         )}
       </section>
       <section>
         <H>Where you sit in the answer</H>
-        <table className="w-full text-ui">
-          <thead className="text-left text-2xs text-muted">
-            <tr className="border-b border-line">
-              <th className="py-1.5 font-medium">Position class</th>
-              <th className="py-1.5 text-right font-medium">Now</th>
-              <th className="py-1.5 text-right font-medium">Prior window</th>
-              <th className="py-1.5 text-right font-medium">Move</th>
-            </tr>
-          </thead>
-          <tbody className="tnum divide-y divide-line">
-            {d.position.map((p) => {
-              const move = p.prior === null ? null : Math.round((p.share - p.prior) * 100);
-              const bad = move !== null && ((p.cls === "recommendation" && move < 0) || ((p.cls === "also_consider" || p.cls === "caveat") && move > 0));
-              return (
-                <tr key={p.cls}>
-                  <td className="py-2 text-fg">{POSITION_LABEL[p.cls]}</td>
-                  <td className="py-2 text-right font-medium text-fg">{fmtPct(p.share)}</td>
-                  <td className="py-2 text-right text-fg-2">{fmtPct(p.prior)}</td>
-                  <td className={cx("py-2 text-right", move === null || move === 0 ? "text-muted" : bad ? "text-critical" : "text-ok")}>{move === null ? "—" : move === 0 ? "▬ 0pt" : `${move > 0 ? "▲ +" : "▼ −"}${Math.abs(move)}pt`}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        {d.position.length === 0 ? (
+          <p className="text-ui text-fg-2">{NOT_MEASURED}: your brand was in no answer in this window, so there is no position to report.</p>
+        ) : (
+          <table className="w-full text-ui">
+            <thead className="text-left text-2xs text-muted">
+              <tr className="border-b border-line">
+                <th className="py-1.5 font-medium">Position class</th>
+                <th className="py-1.5 text-right font-medium">Now</th>
+                <th className="py-1.5 text-right font-medium">Prior window</th>
+                <th className="py-1.5 text-right font-medium">Move</th>
+              </tr>
+            </thead>
+            <tbody className="tnum divide-y divide-line">
+              {d.position.map((p) => {
+                const move = p.prior === null ? null : Math.round((p.share - p.prior) * 100);
+                const bad = move !== null && ((p.cls === "recommendation" && move < 0) || ((p.cls === "also_consider" || p.cls === "caveat") && move > 0));
+                return (
+                  <tr key={p.cls}>
+                    <td className="py-2 text-fg">{POSITION_LABEL[p.cls] ?? p.cls}</td>
+                    <td className="py-2 text-right font-medium text-fg">{fmtPct(p.share)}</td>
+                    <td className="py-2 text-right text-fg-2">{fmtPct(p.prior)}</td>
+                    <td className={cx("py-2 text-right", move === null || move === 0 ? "text-muted" : bad ? "text-critical" : "text-ok")}>{move === null ? "—" : move === 0 ? "▬ 0pt" : `${move > 0 ? "▲ +" : "▼ −"}${Math.abs(move)}pt`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
         <p className="mt-2 text-xs/inherit text-muted">A caveat-tail mention counts as present but is a loss — this is the movement mention counts miss.</p>
       </section>
     </div>
   );
 }
 
-/** A4 — divergent prompts with the citation sets behind them, and engine-source affinity. */
-export function DivergencePanel({ d, base }: { d: D<"divergence">; base: string }) {
+/** A4 — divergent prompts with the domains behind them, and engine-source affinity. Renders `GeoDivergenceDetail` as the API builds it. */
+export function DivergencePanel({ d, base }: { d: GeoDivergenceDetail; base: string }) {
   return (
     <div className="space-y-6">
       <p className="text-ui text-fg-2">
-        Project divergence <span className="tnum font-semibold text-fg">{d.project_divergence.toFixed(2)}</span> over {d.qualifying_prompts} prompts answered live by at least two engines. Unstable prompts are discounted — they diverge for their own reasons.
+        {d.project_divergence === null ? (
+          <>
+            {NOT_MEASURED}: no prompt was answered live by at least two engines, so there is nothing to compare.
+          </>
+        ) : (
+          <>
+            Project divergence <span className="tnum font-semibold text-fg">{d.project_divergence.toFixed(2)}</span> over {d.qualifying_prompts} prompts answered live by at least two engines. Unstable prompts are discounted — they diverge for their own reasons.
+          </>
+        )}
       </p>
       {d.prompts.length === 0 ? (
-        <p className="text-ui text-fg-2">No prompt diverges by 0.5 or more.</p>
+        <p className="text-ui text-fg-2">{d.project_divergence === null ? "No prompt qualified to be listed." : "No prompt diverges enough to list."}</p>
       ) : (
         <section>
           <H>{`${d.prompts.length} divergent prompts`}</H>
@@ -186,38 +231,30 @@ export function DivergencePanel({ d, base }: { d: D<"divergence">; base: string 
             {d.prompts.slice(0, 8).map((p) => (
               <li key={p.prompt_id} className="space-y-2 px-3 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link href={`${base}/prompts?prompt=${p.prompt_id}&engine=${p.loser}`} className="min-w-0 flex-1 text-ui font-medium text-fg hover:underline">
-                    “{p.text}”
+                  <Link href={`${base}/prompts?prompt=${p.prompt_id}&engine=${p.losing_engine}`} className="min-w-0 flex-1 text-ui font-medium text-fg hover:underline">
+                    {engineLabel(p.winning_engine)} and {engineLabel(p.losing_engine)} answer this prompt differently
                   </Link>
-                  <span className="tnum text-xs/inherit text-muted">divergence {p.divergence.toFixed(2)}</span>
+                  <span className="tnum text-xs/inherit text-muted">
+                    divergence {p.divergence.toFixed(2)} · stability {p.stability_score.toFixed(2)}
+                  </span>
                 </div>
-                <p className="text-ui text-fg-2">
-                  <span className="font-medium text-fg">{engineLabel(p.winner)}</span> {OUTCOME_LABEL(p.outcomes.find((o) => o.engine === p.winner)?.outcome ?? 0)} you. <span className="font-medium text-fg">{engineLabel(p.loser)}</span> {OUTCOME_LABEL(p.outcomes.find((o) => o.engine === p.loser)?.outcome ?? 0)} you. Same question.
+                <p className="text-xs/inherit text-fg-2">
+                  {p.missing_domains.length > 0 ? (
+                    <>
+                      {engineLabel(p.winning_engine)} cites, and {engineLabel(p.losing_engine)} does not:{" "}
+                      {p.missing_domains.map((x, i) => (
+                        <Fragment key={x.domain}>
+                          {i > 0 && ", "}
+                          <Link href={`${base}/sources?playbook=${x.domain}`} className="text-primary-ink hover:underline">
+                            {x.domain}
+                          </Link>
+                        </Fragment>
+                      ))}
+                    </>
+                  ) : (
+                    <>{engineLabel(p.losing_engine)} cited every domain {engineLabel(p.winning_engine)} did.</>
+                  )}
                 </p>
-                <div className="grid gap-1 text-xs/inherit sm:grid-cols-2">
-                  <p className="text-fg-2">
-                    {engineLabel(p.winner)} cites{" "}
-                    {p.winner_domains.map((x, i) => (
-                      <Fragment key={x.domain}>
-                        {i > 0 && ", "}
-                        <span className="text-fg">{x.domain}</span>
-                      </Fragment>
-                    ))}{" "}
-                    <span className="text-ok">(you are present)</span>
-                  </p>
-                  <p className="text-fg-2">
-                    {engineLabel(p.loser)} cites{" "}
-                    {p.loser_domains.map((x, i) => (
-                      <Fragment key={x.domain}>
-                        {i > 0 && ", "}
-                        <Link href={`${base}/sources?playbook=${x.domain}`} className="text-primary-ink hover:underline">
-                          {x.domain}
-                        </Link>
-                      </Fragment>
-                    ))}{" "}
-                    <span className="text-critical">(you are absent)</span>
-                  </p>
-                </div>
               </li>
             ))}
           </ul>
@@ -226,74 +263,77 @@ export function DivergencePanel({ d, base }: { d: D<"divergence">; base: string 
       )}
       <section>
         <H>Which sources each engine leans on here</H>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-140 text-ui">
-            <tbody className="divide-y divide-line">
-              {d.affinity.map((a) => (
-                <tr key={a.engine}>
-                  <td className="w-36 py-2 font-medium text-fg">{engineLabel(a.engine)}</td>
-                  <td className="py-2">
-                    <div className="flex h-5 overflow-hidden rounded">
-                      {a.classes.map((c, i) => (
-                        <span key={c.source_class} title={`${c.source_class} ${fmtPct(c.share)}`} className={cx("flex items-center overflow-hidden px-1.5 text-2xs whitespace-nowrap", ["bg-primary text-on-primary", "bg-primary-soft text-primary-ink", "bg-accent-soft text-accent", "bg-surface-2 text-fg-2"][i % 4])} style={{ width: `${c.share * 100}%` }}>
-                          {c.source_class} {fmtPct(c.share)}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {d.affinity.length === 0 ? (
+          <p className="text-ui text-fg-2">{NOT_MEASURED}: no engine has live answers in this window.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-140 text-ui">
+              <tbody className="divide-y divide-line">
+                {d.affinity.map((a) => (
+                  <tr key={a.engine}>
+                    <td className="w-36 py-2 font-medium text-fg">{engineLabel(a.engine)}</td>
+                    <td className="py-2">
+                      <div className="flex h-5 overflow-hidden rounded">
+                        {a.source_classes.map((c, i) => (
+                          <span key={c.source_class} title={`${c.source_class} ${fmtPct(c.share)}`} className={cx("flex items-center overflow-hidden px-1.5 text-2xs whitespace-nowrap", ["bg-primary text-on-primary", "bg-primary-soft text-primary-ink", "bg-accent-soft text-accent", "bg-surface-2 text-fg-2"][i % 4])} style={{ width: `${Math.min(1, Math.max(0, c.share)) * 100}%` }}>
+                            {c.source_class} {fmtPct(c.share)}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         <p className="mt-2 text-xs/inherit text-muted">Learned from this project&apos;s own captures, not a general rule.</p>
       </section>
     </div>
   );
 }
 
-/** A5 — topic × engine heat map, ownership and ranked gaps (FR-GEO-A5a…c). */
-export function TopicsPanel({ d }: { d: D<"topics"> }) {
+/** A5 — topic authority, ownership and ranked gaps (FR-GEO-A5a…c). Renders `GeoTopicsDetail` as the API builds it. */
+export function TopicsPanel({ d }: { d: GeoTopicsDetail }) {
+  const byCluster = new Map(d.topics.map((t) => [t.cluster_id, t]));
+  const notRecommended = d.topics.filter((t) => !t.recommended && t.owner.entity_type !== "brand" && t.not_recommended_reason);
   return (
     <div className="space-y-6">
       <section className="overflow-x-auto">
-        <table className="w-full min-w-190 text-ui">
+        <table className="w-full min-w-120 text-ui">
           <thead className="text-left text-2xs text-muted">
             <tr className="border-b border-line">
               <th className="py-1.5 font-medium">Topic</th>
               <th className="py-1.5 text-right font-medium">Intent</th>
-              {d.engines.map((e) => (
-                <th key={e} className="w-[10%] px-1 py-1.5 text-center font-medium">
-                  {engineLabel(e)}
-                </th>
-              ))}
+              <th className="w-[22%] px-1 py-1.5 text-center font-medium">Your authority</th>
               <th className="py-1.5 pl-3 font-medium">Owner</th>
             </tr>
           </thead>
           <tbody className="tnum">
-            {d.rows.map((r) => (
-              <tr key={r.topic_id} className="border-b border-line last:border-0">
-                <td className="py-1.5 pr-3 font-medium text-fg">{r.label}</td>
-                <td className="py-1.5 text-right text-fg-2">{r.intent_weight.toFixed(1)}</td>
-                {d.engines.map((e) => {
-                  const v = r.cells[e];
-                  return (
-                    <td key={e} className="px-1 py-1">
-                      <span className="block rounded py-1 text-center text-fg" style={{ background: v === null || v === undefined ? undefined : `color-mix(in oklab, var(--n-primary) ${Math.round(v * 0.45)}%, transparent)` }}>
-                        {v ?? "—"}
-                      </span>
-                    </td>
-                  );
-                })}
-                <td className="py-1.5 pl-3">
-                  <span className={cx("inline-flex items-center gap-1", r.leader.is_brand ? "font-medium text-ok" : "text-fg-2")}>
-                    {r.leader.is_brand ? <Icon name="check" size={12} /> : null}
-                    {r.leader.is_brand ? "You" : r.leader.label}
-                    <span className="text-muted">by {Math.round(r.margin * 100)} pts</span>
-                  </span>
-                </td>
-              </tr>
-            ))}
+            {d.topics.map((t) => {
+              const brandOwns = t.owner.entity_type === "brand";
+              // Parsed JSON: the owner is a copy of one authorities entry, never the same object, so match on identity of the entity, not the reference.
+              const others = t.authorities.filter((a) => !(a.entity_type === t.owner.entity_type && a.entity_label === t.owner.entity_label));
+              const margin = brandOwns ? (others.length ? t.owner.authority - Math.max(...others.map((a) => a.authority)) : null) : t.owner.authority - t.brand_authority;
+              return (
+                <tr key={t.cluster_id} className="border-b border-line last:border-0">
+                  <td className="py-1.5 pr-3 font-medium text-fg">{t.label}</td>
+                  <td className="py-1.5 text-right text-fg-2">{t.commercial_intent.toFixed(1)}</td>
+                  <td className="px-1 py-1">
+                    <span className="block rounded py-1 text-center text-fg" style={{ background: `color-mix(in oklab, var(--n-primary) ${Math.round(Math.min(1, Math.max(0, t.brand_authority)) * 45)}%, transparent)` }}>
+                      {Math.round(t.brand_authority * 100)}
+                    </span>
+                  </td>
+                  <td className="py-1.5 pl-3">
+                    <span className={cx("inline-flex items-center gap-1", brandOwns ? "font-medium text-ok" : "text-fg-2")}>
+                      {brandOwns ? <Icon name="check" size={12} /> : null}
+                      {brandOwns ? "You" : t.owner.entity_label}
+                      {margin !== null && <span className="text-muted">by {Math.round(margin * 100)} pts</span>}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>
@@ -303,17 +343,31 @@ export function TopicsPanel({ d }: { d: D<"topics"> }) {
           <p className="text-ui text-fg-2">No topic has both a commercial reason and a realistic basis to win.</p>
         ) : (
           <ul className="divide-y divide-line rounded-md border border-line">
-            {d.gaps.map((g) => (
-              <li key={g.topic_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-ui">
-                <span className="font-medium text-fg">{g.label}</span>
-                <span className="tnum text-fg-2">priority {g.gap_priority.toFixed(2)}</span>
-                <span className="tnum text-fg-2">achievability {fmtPct(g.achievability)}</span>
-                <span className="text-fg-2">needs: {g.concepts.join(", ")} · {g.structure}</span>
+            {d.gaps.map((g) => {
+              const t = byCluster.get(g.cluster_id);
+              return (
+                <li key={g.cluster_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-ui">
+                  <span className="font-medium text-fg">{g.label}</span>
+                  <span className="tnum text-fg-2">priority {t?.gap_priority == null ? NOT_MEASURED.toLowerCase() : t.gap_priority.toFixed(2)}</span>
+                  <span className="tnum text-fg-2">achievability {t?.achievability == null ? NOT_MEASURED.toLowerCase() : fmtPct(t.achievability)}</span>
+                  <span className="text-fg-2">
+                    needs: {g.required_concepts.length > 0 ? g.required_concepts.map((c) => c.phrase).join(", ") : "—"}
+                    {g.structure ? ` · ${g.structure}` : ""}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {notRecommended.length > 0 && (
+          <ul className="mt-2 space-y-0.5 text-xs/inherit text-muted">
+            {notRecommended.map((t) => (
+              <li key={t.cluster_id}>
+                {t.label}: not recommended. {t.not_recommended_reason}
               </li>
             ))}
           </ul>
         )}
-        {d.withheld > 0 && <p className="mt-2 text-xs/inherit text-muted">{d.withheld} lost topic{d.withheld > 1 ? "s are" : " is"} not recommended: your content has no realistic basis to win {d.withheld > 1 ? "them" : "it"} yet.</p>}
       </section>
     </div>
   );
@@ -338,54 +392,36 @@ function Marked({ text, cues }: { text: string; cues: string[] }) {
   return <>{out}</>;
 }
 
-/** A6 — every non-positive mention with its span, cues, reason and source (FR-GEO-A6a…d). */
-export function SentimentPanel({ d }: { d: D<"sentiment"> }) {
-  const errors = d.mentions.filter((m) => m.factual_error);
+/** A6 — every non-positive mention with its sentence, cues, reason and source (FR-GEO-A6a…d). Renders `GeoSentimentDetail` as the API builds it. */
+export function SentimentPanel({ d }: { d: GeoSentimentDetail }) {
+  const rate = d.threshold?.negative_cell_rate ?? null;
   return (
     <div className="space-y-6">
       {d.clusters.map((c) => (
-        <p key={c.url} className="flex flex-wrap items-center gap-2 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
+        <p key={c.domain} className="flex flex-wrap items-center gap-2 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
           <Icon name="flag" size={14} />
           <span>
             <span className="font-semibold">
-              {c.count} of {c.of_total}
+              {c.mention_count} of {d.non_positive_mentions}
             </span>{" "}
-            non-positive mentions across {c.engines.map((e) => engineLabel(e)).join(" and ")} trace to one source:{" "}
-            <a href={c.url} target="_blank" rel="noreferrer noopener" className="underline">
-              {c.url.replace("https://", "")}
-            </a>
+            non-positive mentions across {c.engines.map((e) => engineLabel(e)).join(" and ")} trace to one source: <span className="underline">{c.domain}</span>
           </span>
         </p>
       ))}
-      {errors.length > 0 && (
-        <section>
-          <H>Factual errors</H>
-          <ul className="space-y-2">
-            {errors.map((m) => (
-              <li key={m.mention_id} className="rounded-md border border-critical/30 bg-critical-bg px-3 py-2 text-ui">
-                <p className="text-fg">“{m.span}”</p>
-                <p className="mt-1 text-xs/inherit text-critical">Contradicts your own verified schema · {engineLabel(m.engine)}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       <section>
         <H>Non-positive mentions</H>
-        <ul className="divide-y divide-line rounded-md border border-line">
-          {d.mentions
-            .filter((m) => !m.factual_error)
-            .map((m) => (
-              <li key={m.mention_id} className="space-y-1 px-3 py-2.5 text-ui">
+        {d.mentions.length === 0 ? (
+          <p className="text-ui text-fg-2">No non-positive mention of the brand in this window.</p>
+        ) : (
+          <ul className="divide-y divide-line rounded-md border border-line">
+            {d.mentions.map((m) => (
+              <li key={m.result_id} className="space-y-1 px-3 py-2.5 text-ui">
                 <div className="flex flex-wrap items-center gap-2">
                   <SentimentLabel label={m.label} />
                   <span className="text-xs/inherit text-muted">{engineLabel(m.engine)}</span>
-                  <span className="truncate text-xs/inherit text-muted">· “{m.prompt_text}”</span>
-                  <Badge className="ml-auto">{m.reason.replace(/_/g, " ")}</Badge>
+                  <Badge className="ml-auto">{m.reason ? m.reason.replace(/_/g, " ") : "unclassified"}</Badge>
                 </div>
-                <p className="text-fg">
-                  “<Marked text={m.span} cues={m.cues} />”
-                </p>
+                <p className="text-fg">{m.evidence_text === null ? <span className="text-muted">The sentence is no longer held for this capture.</span> : <>“<Marked text={m.evidence_text} cues={m.cues} />”</>}</p>
                 {m.citation && (
                   <p className="text-xs/inherit text-fg-2">
                     Traces to{" "}
@@ -396,8 +432,14 @@ export function SentimentPanel({ d }: { d: D<"sentiment"> }) {
                 )}
               </li>
             ))}
-        </ul>
-        <p className="mt-2 text-xs/inherit text-muted">Negative cell rate {fmtPct(d.negative_cell_rate, 1)} — an alert fires at 5% with at least 30 answers.</p>
+          </ul>
+        )}
+        {d.unattributed_mentions > 0 && <p className="mt-2 text-xs/inherit text-muted">{d.unattributed_mentions} mentions have no source that could be located; none is guessed.</p>}
+        <p className="mt-2 text-xs/inherit text-muted">{d.factual_error_reason}</p>
+        <p className="mt-2 text-xs/inherit text-muted">
+          Negative cell rate {rate === null ? NOT_MEASURED.toLowerCase() : fmtPct(rate, 1)}
+          {d.threshold ? ` — an alert fires at ${fmtPct(d.threshold.rate_threshold)} with at least ${d.threshold.min_cells} answers.` : "."}
+        </p>
       </section>
     </div>
   );
