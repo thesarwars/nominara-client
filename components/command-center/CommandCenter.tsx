@@ -10,7 +10,7 @@ import { minPlanFor } from "@/lib/plans/snapshot";
 import { personaDefaults } from "@/lib/persona";
 import { qk, STALE } from "@/lib/query/keys";
 import { useCan } from "@/lib/permissions/useCan";
-import { useWalletSink, useWorkspaceTimezone } from "@/lib/session";
+import { useWalletSink, useWorkspaceDetail, useWorkspaceTimezone } from "@/lib/session";
 import { useWorkspaceStore, type ProjectSort } from "@/lib/stores/useWorkspaceStore";
 import { useShell } from "@/components/shell/useShell";
 import { Button } from "@/components/ui/Button";
@@ -79,6 +79,7 @@ export function CommandCenter() {
   // tracking:trigger from the matrix; a manager is scoped, and the project list only returns projects in their scope.
   const canRun = useCan("tracking:trigger").allowed;
   const tz = useWorkspaceTimezone();
+  const wsName = useWorkspaceDetail(ws).data?.detail.name;
   const items = useActionItems(ws, tier === "normal", sink);
 
   useEffect(() => {
@@ -93,22 +94,34 @@ export function CommandCenter() {
   if (zeroProjectTier) return null;
 
   return (
-    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-6 px-6 py-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          {wsName && <p className="font-mono text-2xs tracking-widest text-muted uppercase">Workspace · {wsName}</p>}
+          <h1 className="text-3xl leading-tight font-semibold tracking-tight text-fg">Command Center</h1>
+        </div>
+        {summary.data && (
+          <p className="tnum text-ui text-muted">
+            {rows.length} project{rows.length === 1 ? "" : "s"}
+          </p>
+        )}
+      </header>
+
       {ents.data && wallet.data ? (
         <HealthStrip ents={ents.data} wallet={wallet.data} projectsUsed={summary.data?.health.projects_used ?? 0} promptsUsed={summary.data?.health.prompts_used ?? 0} />
       ) : (
-        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-32 w-full" />
       )}
 
       <section aria-labelledby="ap-h" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="ap-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
+          <h2 id="ap-h" className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">
             Active projects
           </h2>
           <MatrixToolbar c={c} set={set} engineOptions={summary.data?.engines ?? []} />
         </div>
         {summary.isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))] gap-4">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-75" />
             ))}

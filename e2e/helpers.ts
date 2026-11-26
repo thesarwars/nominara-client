@@ -26,5 +26,5 @@ export async function signInDemo(page: Page) {
  */
 export const DEMO_TIER = "Business";
 export async function expectDemoTier(page: Page, tier: string = DEMO_TIER) {
-  await expect(page.getByText(`· ${tier} plan`)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Workspace health" }).getByText(tier, { exact: true })).toBeVisible();
 }
