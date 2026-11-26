@@ -55,7 +55,8 @@ describe("NEW-A-11: demo_seeded marker, best/worst derived, absence is a dash", 
     const text = container.textContent ?? "";
     expect(text).toContain("Visibility Score—");
     expect(text).toContain(`Rendering${MISSING.rendering.label}`);
-    expect(text).toContain(`AUX · Sources${MISSING.aux.label} · ${MISSING.sources.label}`);
+    expect(text).toContain(`AUX${MISSING.aux.label}`);
+    expect(text).toContain(`Sources${MISSING.sources.label}`);
     expect(text).not.toMatch(/Rendering0|Sources0/);
   });
 });

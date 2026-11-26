@@ -77,59 +77,64 @@ function taskLine(t: Record<Severity, number>) {
 }
 
 export function MatrixToolbar({ c, set, engineOptions }: { c: MatrixControls; set: (p: Partial<MatrixControls>) => void; engineOptions: { engine_key: string; data_source?: DataSource }[] }) {
-  const trigger = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface pl-3 pr-2.5 text-xs/inherit text-fg-2 hover:border-line-strong";
+  const trigger = "inline-flex h-8 items-center gap-1.5 rounded-md border border-line-input bg-surface pl-3 pr-2.5 text-ui text-fg hover:border-muted focus-visible:ring-2 focus-visible:ring-primary-soft";
+  const lab = "flex items-center gap-1.5 text-ui text-muted";
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="sr-only" htmlFor="cc-sort">
-        Sort
-      </label>
-      <Select id="cc-sort" value={c.sort} onChange={(e) => set({ sort: e.target.value as ProjectSort })}>
-        <option value="visibility">Sort: Visibility</option>
-        <option value="name">Sort: Name</option>
-        <option value="recency">Sort: Recency</option>
-        <option value="tasks">Sort: Pending tasks</option>
-      </Select>
-      <Menu.Root>
-        <Menu.Trigger className={trigger}>
-          Engines: {c.engines.length === 0 ? "all" : c.engines.length} <Icon name="chevronDown" size={14} className="text-muted" />
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Content align="start" sideOffset={4} className="z-50 min-w-50 rounded-lg border border-line bg-surface p-1 shadow-pop">
-            {engineOptions.map((o) => o.engine_key).map((e) => (
-              <Menu.CheckboxItem
-                key={e}
-                checked={c.engines.length === 0 || c.engines.includes(e)}
-                onSelect={(ev) => ev.preventDefault()}
-                onCheckedChange={(on) => {
-                  const base = c.engines.length === 0 ? engineOptions.map((o) => o.engine_key) : c.engines;
-                  const next = on ? [...base, e] : base.filter((x) => x !== e);
-                  set({ engines: next.length === engineOptions.length || next.length === 0 ? [] : next });
-                }}
-                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-ui text-fg outline-none data-[highlighted]:bg-surface-2"
-              >
-                <span className="grid size-4 place-items-center rounded border border-line-strong">
-                  <Menu.ItemIndicator>
-                    <Icon name="check" size={11} />
-                  </Menu.ItemIndicator>
-                </span>
-                {engineLabel(e)}
-                <DataSourceTag source={engineOptions.find((o) => o.engine_key === e)?.data_source} />
-              </Menu.CheckboxItem>
-            ))}
-          </Menu.Content>
-        </Menu.Portal>
-      </Menu.Root>
-      <label className="sr-only" htmlFor="cc-tf">
-        Timeframe
-      </label>
-      {/* The summary payload is a fixed 30-day window (contract: window_days is the literal 30), so the control states that instead of offering windows it cannot honour. */}
-      <Select id="cc-tf" value="30d" disabled title="The Command Center reads 30-day figures" onChange={() => undefined}>
-        <option value="30d">30d</option>
-      </Select>
-      <div role="group" aria-label="View" className="ml-1 inline-flex rounded-md border border-line bg-surface p-0.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className={lab}>
+        <label htmlFor="cc-sort">Sort</label>
+        <Select id="cc-sort" value={c.sort} onChange={(e) => set({ sort: e.target.value as ProjectSort })}>
+          <option value="visibility">Visibility</option>
+          <option value="name">Name</option>
+          <option value="recency">Recency</option>
+          <option value="tasks">Pending tasks</option>
+        </Select>
+      </div>
+      <div className={lab}>
+        <span aria-hidden="true">Engines</span>
+        <Menu.Root>
+          <Menu.Trigger aria-label={`Engines: ${c.engines.length === 0 ? "all" : c.engines.length}`} className={trigger}>
+            {c.engines.length === 0 ? "All" : c.engines.length} <Icon name="chevronDown" size={14} className="text-muted" />
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Content align="start" sideOffset={4} className="z-50 min-w-50 rounded-lg border border-line bg-surface p-1 shadow-pop">
+              {engineOptions.map((o) => o.engine_key).map((e) => (
+                <Menu.CheckboxItem
+                  key={e}
+                  checked={c.engines.length === 0 || c.engines.includes(e)}
+                  onSelect={(ev) => ev.preventDefault()}
+                  onCheckedChange={(on) => {
+                    const base = c.engines.length === 0 ? engineOptions.map((o) => o.engine_key) : c.engines;
+                    const next = on ? [...base, e] : base.filter((x) => x !== e);
+                    set({ engines: next.length === engineOptions.length || next.length === 0 ? [] : next });
+                  }}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-ui text-fg outline-none data-[highlighted]:bg-surface-2"
+                >
+                  <span className="grid size-4 place-items-center rounded border border-line-strong">
+                    <Menu.ItemIndicator>
+                      <Icon name="check" size={11} />
+                    </Menu.ItemIndicator>
+                  </span>
+                  {engineLabel(e)}
+                  <DataSourceTag source={engineOptions.find((o) => o.engine_key === e)?.data_source} />
+                </Menu.CheckboxItem>
+              ))}
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>
+      </div>
+      <div className={lab}>
+        <label htmlFor="cc-tf">Timeframe</label>
+        {/* The summary payload is a fixed 30-day window (contract: window_days is the literal 30), so the control states that instead of offering windows it cannot honour. */}
+        <Select id="cc-tf" value="30d" disabled title="The Command Center reads 30-day figures" onChange={() => undefined}>
+          <option value="30d">30d</option>
+        </Select>
+      </div>
+      <div role="group" aria-label="View" className="inline-flex gap-0.5 rounded-lg border border-line-strong bg-surface-2 p-0.5">
         {(["grid", "list"] as const).map((v) => (
-          <button key={v} type="button" aria-pressed={c.view === v} onClick={() => set({ view: v })} className={cx("rounded px-2 py-1", c.view === v ? "bg-surface-2 text-fg" : "text-muted")} aria-label={`${v} view`}>
+          <button key={v} type="button" aria-pressed={c.view === v} onClick={() => set({ view: v })} className={cx("inline-flex h-7 min-w-14 items-center gap-1.5 rounded-md px-2.5 text-ui font-semibold", c.view === v ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg")} aria-label={`${v} view`}>
             <Icon name={v} size={14} />
+            {v === "grid" ? "Grid" : "List"}
           </button>
         ))}
       </div>
@@ -157,53 +162,101 @@ function ProjectDemoBadge({ r }: { r: ProjectSummaryRow }) {
   );
 }
 
+/** The dot label beside a project's name: only what the row says. `status` is the project's own state; a plan pause is its own word. */
+function ProjectStatus({ r }: { r: ProjectSummaryRow }) {
+  const paused = !!r.paused_by_downgrade_at;
+  const label = paused ? "paused by plan" : r.status === "active" ? "tracking" : r.status.replaceAll("_", " ");
+  const tone = paused || r.status !== "active" ? "text-warn" : "text-ok";
+  return (
+    <span className={cx("inline-flex items-center gap-1.5 text-2xs font-semibold", tone)}>
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      {label}
+    </span>
+  );
+}
+
 function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; href: string; engines: string[]; tz: string; canRun: boolean }) {
   const tf = "30d";
+  const bw = bestWorst(r, engines);
+  const engineCount = (r.engine_scores ?? []).length;
+  const tasks = Object.values(r.open_tasks_by_severity).reduce((a, b) => a + b, 0);
+  const row = "flex items-baseline justify-between gap-3";
   return (
-    <article className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4 transition-colors hover:border-line-strong">
-      <Link href={href} className="text-xs/inherit font-semibold tracking-wide text-fg uppercase hover:text-primary-ink">
-        {r.name}
-      </Link>
-      <ProjectDemoBadge r={r} />
-      <ScanStatusLine r={r} href={href} tz={tz} canRun={canRun} />
-      <div className="flex items-baseline gap-2">
-        <span className="text-ui text-fg-2">
-          <MetricLabel k="visibility_score" className="text-ui" />
+    <article className="flex flex-col gap-3.5 rounded-lg border border-line bg-surface p-5 transition-colors hover:border-line-strong">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0">
+          <Link href={href} className="font-mono text-xs/inherit font-semibold tracking-wider text-fg-2 uppercase hover:text-primary-ink">
+            {r.name}
+          </Link>
+          <ProjectDemoBadge r={r} />
         </span>
-        <ProjectBlend row={r} className="text-xl text-fg" />
-        <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} />
+        <ProjectStatus r={r} />
       </div>
-      <ConfidenceTag confidence={confidenceOf(r)} />
-      <div className="flex items-center gap-2">
-        <Sparkline values={sparklineOf(r.sparkline_30d)} label={`${r.name} visibility, ${tf}`} />
-        <span className="text-2xs text-muted">{tf}</span>
+      <ScanStatusLine r={r} href={href} tz={tz} canRun={canRun} />
+      <div className="flex flex-col gap-1">
+        <span className="text-xs/inherit text-muted">
+          <MetricLabel k="visibility_score" className="text-xs/inherit" />
+          {engineCount > 0 && ` · blended of ${engineCount} engine${engineCount === 1 ? "" : "s"}`}
+        </span>
+        <div className="flex flex-wrap items-baseline gap-x-2.5">
+          <ProjectBlend row={r} className="flex flex-wrap items-baseline gap-x-2 font-mono text-5xl leading-none text-fg [&>span:first-child]:font-normal [&>span:last-child]:font-sans" />
+          <Delta value={r.visibility_delta_30d} confidence={confidenceOf(r)} className="text-ui font-semibold" />
+        </div>
+        <ConfidenceTag confidence={confidenceOf(r)} />
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-ui">
-        <dt className="text-muted">AUX · Sources</dt>
-        <dd className="tnum text-fg-2">
-          {r.aux_score_current === null ? <Missing k="aux" /> : fmtInt(r.aux_score_current)} · {r.source_coverage === null ? <Missing k="sources" /> : `${fmtInt(r.source_coverage)}%`}
-        </dd>
-        <dt className="text-muted">Sentiment</dt>
-        <dd className="flex items-center gap-2">
-          <SentimentPill score={r.sentiment_score} />
-        </dd>
-        <dt className="text-muted">Rendering</dt>
-        <dd className="flex items-center gap-2">
-          {r.rendering_quality === null ? <Missing k="rendering" /> : <span className="tnum text-fg-2">{fmtInt(r.rendering_quality)}</span>}
-          <Delta value={r.rendering_delta_30d} confidence={confidenceOf(r)} digits={0} />
-        </dd>
-        <dt className="text-muted">Best</dt>
-        <dd className="tnum text-fg-2">{bestWorst(r, engines).best ? <EngineScore e={bestWorst(r, engines).best!} /> : <Missing k="engines" />}</dd>
-        <dt className="text-muted">Worst</dt>
-        <dd className="tnum flex items-center gap-1.5 text-fg-2">
-          {bestWorst(r, engines).worst ? <EngineScore e={bestWorst(r, engines).worst!} /> : <Missing k="engines" />}
-          {bestWorst(r, engines).worst && <Delta value={bestWorst(r, engines).worst!.delta_30d} confidence={confidenceOf(r)} />}
-        </dd>
+      <div className="flex flex-col gap-0.5">
+        <Sparkline area values={sparklineOf(r.sparkline_30d)} label={`${r.name} visibility, ${tf}`} />
+        <span className="text-right font-mono text-3xs text-muted">{tf}</span>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-ui">
+        <div className={row}>
+          <dt className="text-muted">AUX</dt>
+          <dd className="tnum font-semibold text-fg">{r.aux_score_current === null ? <Missing k="aux" /> : fmtInt(r.aux_score_current)}</dd>
+        </div>
+        <div className={row}>
+          <dt className="text-muted">Sources</dt>
+          <dd className="tnum font-semibold text-fg">{r.source_coverage === null ? <Missing k="sources" /> : `${fmtInt(r.source_coverage)}%`}</dd>
+        </div>
+        <div className={cx(row, "col-span-2 items-center")}>
+          <dt className="text-muted">Sentiment</dt>
+          <dd>
+            <SentimentPill score={r.sentiment_score} />
+          </dd>
+        </div>
+        <div className={cx(row, "col-span-2")}>
+          <dt className="text-muted">Rendering</dt>
+          <dd className="flex items-baseline gap-1.5">
+            {r.rendering_quality === null ? <Missing k="rendering" /> : <span className="tnum font-semibold text-fg">{fmtInt(r.rendering_quality)}</span>}
+            <Delta value={r.rendering_delta_30d} confidence={confidenceOf(r)} digits={0} />
+          </dd>
+        </div>
       </dl>
-      <p className="mt-auto flex items-center gap-1.5 border-t border-line pt-2 text-xs/inherit text-fg-2">
-        <Icon name="flag" size={12} className={r.open_tasks_by_severity.critical ? "text-critical" : "text-muted"} />
-        {taskLine(r.open_tasks_by_severity)}
-      </p>
+      <dl className="flex flex-col gap-1 border-t border-line pt-3 text-ui">
+        <div className={row}>
+          <dt className="text-muted">Best</dt>
+          <dd className="tnum text-fg-2">{bw.best ? <EngineScore e={bw.best} /> : <Missing k="engines" />}</dd>
+        </div>
+        <div className={row}>
+          <dt className="text-muted">Worst</dt>
+          <dd className="tnum flex items-center gap-1.5 text-fg-2">
+            {bw.worst ? <EngineScore e={bw.worst} /> : <Missing k="engines" />}
+            {bw.worst && <Delta value={bw.worst.delta_30d} confidence={confidenceOf(r)} />}
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-auto flex flex-col gap-1">
+        <div className="flex items-center gap-2 text-ui text-fg-2">
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name="flag" size={12} className={r.open_tasks_by_severity.critical ? "text-critical" : "text-muted"} />
+            {tasks} task{tasks === 1 ? "" : "s"}
+          </span>
+          {r.open_tasks_by_severity.critical > 0 && <span className="inline-flex items-center gap-1 rounded-sm bg-critical-bg px-1.5 py-0.5 text-2xs font-bold text-critical">▪ {r.open_tasks_by_severity.critical} critical</span>}
+          <Link href={href} className="ml-auto inline-flex min-h-6 items-center font-semibold text-info hover:underline">
+            Open →
+          </Link>
+        </div>
+        <p className="tnum text-2xs text-muted">{taskLine(r.open_tasks_by_severity)}</p>
+      </div>
     </article>
   );
 }
@@ -211,7 +264,7 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
 export function NewProjectTile({ atLimit, used, max, unlockPlan }: { atLimit: boolean; used: number; max: number | null; unlockPlan: Tier | null }) {
   if (atLimit)
     return (
-      <div className="flex min-h-55 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line bg-surface-2 p-4 text-center" aria-disabled>
+      <div className="flex min-h-65 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line bg-surface-2 p-5 text-center" aria-disabled>
         <Icon name="plus" size={18} className="text-subtle" />
         <p className="text-ui font-medium text-subtle">New project</p>
         <p className="text-xs/inherit text-muted">
@@ -223,16 +276,21 @@ export function NewProjectTile({ atLimit, used, max, unlockPlan }: { atLimit: bo
       </div>
     );
   return (
-    <Link href="/onboarding/project" className="flex min-h-55 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line-strong bg-surface text-fg-2 hover:bg-surface-2">
-      <Icon name="plus" size={18} />
-      <span className="text-ui font-medium">New project</span>
+    <Link href="/onboarding/project" className="flex min-h-65 flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong bg-canvas p-5 text-center text-fg-2 hover:border-muted hover:bg-surface">
+      <Icon name="plus" size={22} className="text-muted" />
+      <span className="text-ui font-semibold">New project</span>
+      {max !== null && (
+        <span className="text-xs/inherit text-muted">
+          {Math.max(0, max - used)} slot{max - used === 1 ? "" : "s"} free
+        </span>
+      )}
     </Link>
   );
 }
 
 export function ProjectGrid({ rows, hrefFor, tile, engines, tz = "UTC", canRun = false }: { rows: ProjectSummaryRow[]; hrefFor: (r: ProjectSummaryRow) => string; tile: React.ReactNode; engines: string[]; tz?: string; canRun?: boolean }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(17.5rem,1fr))] gap-4">
       {rows.map((r) => (
         <ProjectCard key={r.id} r={r} href={hrefFor(r)} engines={engines} tz={tz} canRun={canRun} />
       ))}
@@ -245,7 +303,7 @@ export function ProjectTable({ rows, hrefFor, engines, tz = "UTC", canRun = fals
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full min-w-225 text-ui">
-        <thead className="border-b border-line text-left text-xs/inherit text-muted">
+        <thead className="border-b border-line text-left font-mono text-2xs tracking-wider text-muted uppercase">
           <tr>
             <th className="px-4 py-2 font-medium">Project</th>
             <th className="px-3 py-2 font-medium">

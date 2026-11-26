@@ -162,10 +162,11 @@ describe("STORY-089 Health · FR-DASH-05", () => {
     render(strip({ w: { available: 1200, expiring_soon: { credits: 100, expires_at: "2026-10-30T00:00:00Z" } }, e: { "credits.included_per_cycle": 2000 } }));
     const s = within(screen.getByRole("region", { name: "Workspace health" }));
     expect(s.getByText("Projects").parentElement!.textContent).toContain("2 of 3");
-    expect(s.getByText("Prompts").parentElement!.textContent).toContain("15 of 50");
-    expect(s.getByText("1,200 available")).toBeInTheDocument();
+    expect(s.getByText("Prompt slots").parentElement!.textContent).toContain("15 of 50");
+    expect(s.getByText("1,200")).toBeInTheDocument();
+    expect(s.getByText("available")).toBeInTheDocument();
     expect(s.getByText(/100 expire/)).toBeInTheDocument();
-    expect(s.getByText(/Growth plan/)).toBeInTheDocument();
+    expect(s.getByText("Growth")).toBeInTheDocument();
   });
 
   it("scenario 8: a structural limit at its threshold renders amber and links to the add-on", () => {
@@ -188,7 +189,7 @@ describe("STORY-089 Health · FR-DASH-05", () => {
 
   it("scenario 9: the strip still shows the tone itself, colour plus the figure, with no notification needed", () => {
     render(strip({ w: { available: 150 } }));
-    expect(screen.getByText("150 available")).toBeInTheDocument();
+    expect(screen.getByText("150")).toBeInTheDocument();
   });
 
   it("scenario 10: a depleted wallet states that scheduled tracking continues", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
+import { Area, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { DASH, fmtScore } from "@/lib/format";
 import { Pop } from "@/components/ui/Overlay";
 
@@ -12,7 +12,7 @@ import { Pop } from "@/components/ui/Overlay";
  */
 export type SparkPin = { index: number; label: string };
 
-export function Sparkline({ values, label, pins = [] }: { values: (number | null)[]; label: string; /** Milestones (STORY-099): a vertical pin on the point they fell on, named in the table equivalent. */ pins?: SparkPin[] }) {
+export function Sparkline({ values, label, pins = [], area = false }: { values: (number | null)[]; label: string; /** Navy-coral card style: a light area under a navy-blue line, on a taller plot. */ area?: boolean; /** Milestones (STORY-099): a vertical pin on the point they fell on, named in the table equivalent. */ pins?: SparkPin[] }) {
   const tableId = useId();
   const data = values.map((v, i) => ({ i, v }));
   const known = values.filter((v): v is number => v !== null);
@@ -20,10 +20,10 @@ export function Sparkline({ values, label, pins = [] }: { values: (number | null
   const desc = pins.length ? `${base}, ${pins.length} milestone${pins.length === 1 ? "" : "s"} marked` : base;
   return (
     <div className="w-full">
-      <div className="h-8 w-full" role="img" aria-label={desc} aria-describedby={tableId}>
+      <div className={area ? "h-10 w-full" : "h-8 w-full"} role="img" aria-label={desc} aria-describedby={tableId}>
         {known.length > 1 && (
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
+            <ComposedChart data={data} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
               {pins.length > 0 && <XAxis dataKey="i" type="number" hide domain={[0, Math.max(values.length - 1, 1)]} />}
               <YAxis hide domain={["dataMin - 2", "dataMax + 2"]} />
               {pins.map((p) => (
@@ -31,8 +31,9 @@ export function Sparkline({ values, label, pins = [] }: { values: (number | null
               ))}
               {/* The dot sits on the measured point; a day with no measurement keeps the rule only (a gap is not given a value). */}
               {pins.map((p) => (values[p.index] === null || values[p.index] === undefined ? null : <ReferenceDot key={`dot-${p.index}-${p.label}`} x={p.index} y={values[p.index]!} r={3.5} className="nm-milestone-dot" fill="var(--n-ramp-2)" stroke="var(--n-surface)" strokeWidth={1.5} ifOverflow="visible" />))}
-              <Line type="monotone" dataKey="v" stroke="var(--n-ramp-1)" strokeWidth={1.6} dot={false} connectNulls={false} isAnimationActive={false} />
-            </LineChart>
+              {area && <Area type="monotone" dataKey="v" stroke="none" fill="var(--n-info-bg)" fillOpacity={1} dot={false} activeDot={false} connectNulls={false} isAnimationActive={false} />}
+              <Line type="monotone" dataKey="v" stroke={area ? "var(--n-info)" : "var(--n-ramp-1)"} strokeWidth={1.6} dot={false} connectNulls={false} isAnimationActive={false} />
+            </ComposedChart>
           </ResponsiveContainer>
         )}
       </div>
