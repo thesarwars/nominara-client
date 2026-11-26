@@ -12,7 +12,7 @@ import { Pop } from "@/components/ui/Overlay";
  */
 export type SparkPin = { index: number; label: string };
 
-export function Sparkline({ values, label, pins = [], area = false }: { values: (number | null)[]; label: string; /** Navy-coral card style: a light area under a navy-blue line, on a taller plot. */ area?: boolean; /** Milestones (STORY-099): a vertical pin on the point they fell on, named in the table equivalent. */ pins?: SparkPin[] }) {
+export function Sparkline({ values, label, pins = [], area = false, corner }: { values: (number | null)[]; label: string; /** Navy-coral card style: a light area under a navy-blue line, on a taller plot. */ area?: boolean; /** Area style only: a short caption (the window) set in the plot's top-right corner. */ corner?: string; /** Milestones (STORY-099): a vertical pin on the point they fell on, named in the table equivalent. */ pins?: SparkPin[] }) {
   const tableId = useId();
   const data = values.map((v, i) => ({ i, v }));
   const known = values.filter((v): v is number => v !== null);
@@ -20,7 +20,19 @@ export function Sparkline({ values, label, pins = [], area = false }: { values: 
   const desc = pins.length ? `${base}, ${pins.length} milestone${pins.length === 1 ? "" : "s"} marked` : base;
   return (
     <div className="w-full">
-      <div className={area ? "h-10 w-full" : "h-8 w-full"} role="img" aria-label={desc} aria-describedby={tableId}>
+      {area && (
+      <Pop
+        trigger={
+          <button type="button" aria-label={`Values: ${label}`} className="mb-1 inline-flex min-h-6 items-center text-xs text-muted underline decoration-dotted underline-offset-2 hover:text-fg">
+            Values
+          </button>
+        }
+      >
+        <ValuesTable values={values} pins={pins} />
+      </Pop>
+      )}
+      <div className={area ? "relative h-10 w-full" : "h-8 w-full"} role="img" aria-label={desc} aria-describedby={tableId}>
+        {area && corner && <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 z-10 font-mono text-3xs text-muted">{corner}</span>}
         {known.length > 1 && (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
@@ -39,6 +51,7 @@ export function Sparkline({ values, label, pins = [], area = false }: { values: 
       </div>
       {/* Described to assistive technology by its values (aria-describedby) and, for a keyboard or low-vision user, openable as a real table. */}
       <ValuesTable id={tableId} values={values} pins={pins} hidden />
+      {!area && (
       <Pop
         trigger={
           <button type="button" aria-label={`Values: ${label}`} className="mt-0.5 text-xs text-muted underline decoration-dotted underline-offset-2 hover:text-fg">
@@ -48,6 +61,7 @@ export function Sparkline({ values, label, pins = [], area = false }: { values: 
       >
         <ValuesTable values={values} pins={pins} />
       </Pop>
+      )}
     </div>
   );
 }

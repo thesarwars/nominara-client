@@ -146,7 +146,7 @@ function EngineScore({ e }: { e: NonNullable<ProjectSummaryRow["engine_scores"]>
   return (
     <span className="inline-flex items-center gap-1.5">
       {engineLabel(e.engine_key)} {fmtScore(e.score)}
-      <DataSourceTag source={e.data_source} />
+      <DataSourceTag source={e.data_source} className="border-0 bg-transparent px-0 py-0 tracking-normal normal-case" />
     </span>
   );
 }
@@ -155,7 +155,7 @@ function EngineScore({ e }: { e: NonNullable<ProjectSummaryRow["engine_scores"]>
 function ProjectDemoBadge({ r }: { r: ProjectSummaryRow }) {
   if (!r.demo_seeded) return null;
   return (
-    <span data-demo-project title={METRIC_COPY.data_source_demo} className="ml-2 inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1.5 py-0.5 text-3xs font-semibold tracking-wide text-accent uppercase">
+    <span data-demo-project title={METRIC_COPY.data_source_demo} className="ml-2 inline-flex items-center gap-1 rounded-sm border border-accent-line bg-accent-soft px-1 text-3xs font-semibold tracking-wide text-accent uppercase">
       <Icon name="dot" size={6} />
       Demo
     </span>
@@ -204,10 +204,7 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
         </div>
         <ConfidenceTag confidence={confidenceOf(r)} />
       </div>
-      <div className="flex flex-col gap-0.5">
-        <Sparkline area values={sparklineOf(r.sparkline_30d)} label={`${r.name} visibility, ${tf}`} />
-        <span className="text-right font-mono text-3xs text-muted">{tf}</span>
-      </div>
+      <Sparkline area corner={tf} values={sparklineOf(r.sparkline_30d)} label={`${r.name} visibility, ${tf}`} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-ui">
         <div className={row}>
           <dt className="text-muted">AUX</dt>
@@ -244,18 +241,19 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
           </dd>
         </div>
       </dl>
-      <div className="mt-auto flex flex-col gap-1">
+      <div className="mt-auto flex flex-col gap-0.5">
         <div className="flex items-center gap-2 text-ui text-fg-2">
           <span className="inline-flex items-center gap-1.5">
             <Icon name="flag" size={12} className={r.open_tasks_by_severity.critical ? "text-critical" : "text-muted"} />
             {tasks} task{tasks === 1 ? "" : "s"}
           </span>
-          {r.open_tasks_by_severity.critical > 0 && <span className="inline-flex items-center gap-1 rounded-sm bg-critical-bg px-1.5 py-0.5 text-2xs font-bold text-critical">▪ {r.open_tasks_by_severity.critical} critical</span>}
           <Link href={href} className="ml-auto inline-flex min-h-6 items-center font-semibold text-info hover:underline">
             Open →
           </Link>
         </div>
-        <p className="tnum text-2xs text-muted">{taskLine(r.open_tasks_by_severity)}</p>
+        <p className="tnum text-2xs text-muted">
+          {r.open_tasks_by_severity.critical > 0 ? <span className="font-semibold text-critical">▪ {r.open_tasks_by_severity.critical} critical</span> : "0 critical"} · {r.open_tasks_by_severity.high} high · {r.open_tasks_by_severity.medium} medium · {r.open_tasks_by_severity.low} low
+        </p>
       </div>
     </article>
   );
