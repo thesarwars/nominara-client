@@ -31,11 +31,11 @@ export function Sparkline({ values, label, pins = [], area = false, corner }: { 
         <ValuesTable values={values} pins={pins} />
       </Pop>
       )}
-      <div className={area ? "relative h-10 w-full" : "h-8 w-full"} role="img" aria-label={desc} aria-describedby={tableId}>
+      <div className={area ? "relative h-12 w-full" : "h-8 w-full"} role="img" aria-label={desc} aria-describedby={tableId}>
         {area && corner && <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 z-10 font-mono text-3xs text-muted">{corner}</span>}
         {known.length > 1 && (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={data} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
+            <ComposedChart data={data} margin={{ top: area && corner ? 14 : 2, right: 0, bottom: 2, left: 0 }}>
               {pins.length > 0 && <XAxis dataKey="i" type="number" hide domain={[0, Math.max(values.length - 1, 1)]} />}
               <YAxis hide domain={["dataMin - 2", "dataMax + 2"]} />
               {pins.map((p) => (
