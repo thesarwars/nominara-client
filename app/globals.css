@@ -5,7 +5,7 @@
  * Components use the semantic utilities generated below, never a hex literal (a test enforces it).
  * The themeable four (primary, accent, canvas, fg) are what brand_themes overrides at render time,
  * so white-labelling stays a data change. Look and feel: navy-coral (decision 113a) - navy primary and ink, coral accent, teal for ok, taupe for warn, cool
- * grey-green neutrals, Geist for text and the system mono for figures (the .tnum class).
+ * grey-green neutrals, Geist for text with tabular figures (.tnum); mono figures come with the screen batches.
  * Sentiment trio, --n-line and the ramp stay at their test-pinned values (tests/design-tokens.test.ts).
  */
 :root {
@@ -149,9 +149,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Every number that can change uses tabular figures, set in the mono face as the navy-coral template does. */
+/* Every number that can change uses tabular figures. */
 .tnum {
-  font-family: var(--n-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
