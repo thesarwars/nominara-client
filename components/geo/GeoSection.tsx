@@ -54,11 +54,15 @@ function Withheld({ s }: { s: GeoAnalysisSummary }) {
   return (
     <p className="flex gap-2 rounded-md bg-surface-2 px-3 py-3 text-ui text-fg-2">
       <Icon name="info" size={14} className="mt-0.5" />
-      <span>
-        {s.status === "post_launch" ? "Built, and switched on after launch. " : "Not enough evidence to report this yet. "}
-        It needs {s.minimum.charAt(0).toLowerCase() + s.minimum.slice(1)} This project has {fmtInt(s.evidence.cells)} answers
-        {s.evidence.passages !== null ? ` and ${s.evidence.passages} cited passages` : ""}.
-      </span>
+      {s.status === "ready" || s.status === "low_confidence" ? (
+        <span>The summary above stands, but this analysis&apos;s detail was not served in a form this page can show, so none is drawn.</span>
+      ) : (
+        <span>
+          {s.status === "post_launch" ? "Built, and switched on after launch. " : "Not enough evidence to report this yet. "}
+          It needs {s.minimum.charAt(0).toLowerCase() + s.minimum.slice(1)} This project has {fmtInt(s.evidence.cells)} answers
+          {s.evidence.passages !== null ? ` and ${s.evidence.passages} cited passages` : ""}.
+        </span>
+      )}
     </p>
   );
 }
@@ -210,7 +214,7 @@ function Detail({ a, pid, ws, base }: { a: GeoAnalysis; pid: string; ws: string;
         ) : d.slug === "alignment" ? (
           <AlignmentWorkbench projectId={pid} ws={ws} optimizerEnabled={optimizer !== false} />
         ) : d.slug === "entity" ? (
-          <EntityPanel d={d} base={base} />
+          <EntityPanel d={d} />
         ) : d.slug === "structure" ? (
           <StructurePanel d={d} />
         ) : d.slug === "divergence" ? (

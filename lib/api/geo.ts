@@ -3,18 +3,21 @@
 import type { ApiResult, GeoAlignment, GeoAlignmentOpened, GeoAlignmentTargets, GeoAlignmentPatch } from "./contract";
 import type { GeoAnalysis, GeoDetail } from "./pending";
 import type { GeoSlug } from "./contract";
+import { parseGeoDetail } from "./geo-detail";
 import { client, idempotencyKey, params, settle } from "./transport";
 
 type ServedAnalysis = { summary: GeoAnalysis["summary"]; detail?: { slug: string } | null; actions: GeoAnalysis["actions"] };
 
 /**
- * The generated type leaves `detail` as `{ slug }`; the per-analysis union stays declared in pending.ts until the contract types it.
+ * The generated type leaves `detail` as `{ slug }`; the per-analysis shapes stay declared in pending.ts until the contract types it.
+ * Every other variant is checked against the API's shape by `parseGeoDetail`; one that does not match becomes null, so the page
+ * falls back to the summary rather than throwing in a panel.
  * The alignment variant is NOT passed through on trust: GeoService.detailFor serves no alignment detail (no pages, no cluster ids), so
  * what comes back is `{ slug: "alignment" }` with the page list absent, and the type says so (`pages?`) instead of a cast claiming otherwise.
  */
 function detailOf(raw: ServedAnalysis["detail"]): GeoDetail | null {
   if (!raw) return null;
-  if (raw.slug !== "alignment") return raw as GeoDetail;
+  if (raw.slug !== "alignment") return parseGeoDetail(raw);
   const d = raw as { pages?: unknown; centroid?: unknown };
   return Array.isArray(d.pages) && d.centroid ? (raw as GeoDetail) : { slug: "alignment" };
 }

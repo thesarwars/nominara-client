@@ -3,7 +3,8 @@
  * the digest, the seven analyses with a slug, and the alignment session. Numbers derive from the
  * project's profile and the same matrix cells the Prompts section shows, so views agree.
  */
-import type { GeoAnalysis, GeoDetail } from "@/lib/api/pending";
+import { ENTITY_NODE_LABEL } from "@/lib/api/geo-detail";
+import type { EntityNodeKey, EntityNodeStatus, GeoAnalysis, GeoDivergenceDetail, GeoEntityDetail, GeoSentimentDetail, GeoStructureDetail, GeoTopicsDetail } from "@/lib/api/pending";
 import type { GeoAction, GeoAlignment, GeoAlignmentOpened, GeoAlignmentPatch, GeoAlignmentTargets, GeoAnalysisSummary, GeoDigest, GeoSlug, Lever } from "@/lib/api/contract";
 import { PLAN_ENGINES, type Tier } from "./plans";
 import { cellFor, promptsOf, uuidFrom } from "./prompts";
@@ -103,54 +104,75 @@ function pagesOf(p: DemoProject) {
 }
 
 // ── A2 ──────────────────────────────────────────────────────────────────────────────────────────
-const NODE_WEIGHTS = [
-  { key: "wikidata", label: "Wikidata", weight: 0.22 },
-  { key: "wikipedia", label: "Wikipedia", weight: 0.14 },
-  { key: "g2_or_capterra", label: "G2 / Capterra", weight: 0.18 },
-  { key: "crunchbase", label: "Crunchbase", weight: 0.1 },
-  { key: "linkedin", label: "LinkedIn", weight: 0.08 },
-  { key: "github", label: "GitHub", weight: 0.08 },
-  { key: "category_directory", label: "Category directory", weight: 0.2 },
+const NODE_WEIGHTS: { key: EntityNodeKey; weight: number }[] = [
+  { key: "wikidata", weight: 0.22 },
+  { key: "wikipedia", weight: 0.14 },
+  { key: "g2_or_capterra", weight: 0.18 },
+  { key: "crunchbase", weight: 0.1 },
+  { key: "linkedin", weight: 0.08 },
+  { key: "github", weight: 0.08 },
+  { key: "category_directory", weight: 0.2 },
 ];
-const PRESENCE = { absent: 0, incomplete: 0.6, complete: 1 } as const;
+const PRESENCE = { unchecked: 0, absent: 0, thin: 0.6, complete: 1 } as const;
 
-function entityDetail(p: DemoProject): Extract<GeoDetail, { slug: "entity" }> {
-  const status: Record<string, keyof typeof PRESENCE> =
+/** Built in the shape api/src/lib/geo/entity.ts `buildEntity` returns, so the demo and the API take one render path. */
+function entityDetail(p: DemoProject): GeoEntityDetail {
+  const status: Record<string, EntityNodeStatus> =
     p.slug === "stripe-payments"
-      ? { wikidata: "complete", wikipedia: "complete", g2_or_capterra: "complete", crunchbase: "complete", linkedin: "complete", github: "complete", category_directory: "incomplete" }
+      ? { wikidata: "complete", wikipedia: "complete", g2_or_capterra: "complete", crunchbase: "complete", linkedin: "complete", github: "complete", category_directory: "thin" }
       : p.slug === "zendesk-service-hub"
-        ? { wikidata: "incomplete", wikipedia: "complete", g2_or_capterra: "complete", crunchbase: "incomplete", linkedin: "complete", github: "absent", category_directory: "absent" }
-        : { wikidata: "absent", wikipedia: "complete", g2_or_capterra: "absent", crunchbase: "incomplete", linkedin: "complete", github: "complete", category_directory: "complete" };
-  const list = NODE_WEIGHTS.map((n) => ({
-    ...n,
-    status: status[n.key] ?? "absent",
-    url: status[n.key] === "absent" ? null : `${n.key === "g2_or_capterra" ? "g2.com/products" : n.key + ".org"}/${p.slug}`,
-    fix:
-      status[n.key] === "complete"
-        ? "Complete — keep it current."
-        : status[n.key] === "incomplete"
+        ? { wikidata: "thin", wikipedia: "complete", g2_or_capterra: "complete", crunchbase: "thin", linkedin: "complete", github: "absent", category_directory: "absent" }
+        : { wikidata: "absent", wikipedia: "complete", g2_or_capterra: "absent", crunchbase: "thin", linkedin: "complete", github: "complete", category_directory: "complete" };
+  const present = NODE_WEIGHTS.filter((n) => status[n.key] === "complete" || status[n.key] === "thin");
+  const linked = new Set(present.slice(0, p.slug === "stripe-payments" ? 5 : 2).map((n) => n.key));
+  const nodes = NODE_WEIGHTS.map((n) => {
+    const st = status[n.key] ?? "absent";
+    const label = ENTITY_NODE_LABEL[n.key];
+    const isPresent = st === "complete" || st === "thin";
+    const linkGap = isPresent && !linked.has(n.key);
+    return {
+      node: n.key,
+      weight: n.weight,
+      status: st,
+      presence: PRESENCE[st],
+      url: isPresent ? `${n.key === "g2_or_capterra" ? "g2.com/products" : n.key + ".org"}/${p.slug}` : null,
+      missing_fields: st === "thin" ? ["description", "logo", "founding date", "official site"] : [],
+      in_brand_sameas: isPresent && linked.has(n.key),
+      link_gap: linkGap,
+      fix_path:
+        st === "thin"
           ? "Add the missing core fields: description, logo, founding date, official site."
-          : n.key === "g2_or_capterra"
-            ? "Claim the vendor profile and complete it."
-            : `Create a ${n.label} entry with sourced statements.`,
-  }));
-  const present = list.filter((n) => n.status !== "absent");
-  const linked = Math.min(present.length, p.slug === "stripe-payments" ? 5 : 2);
-  const sameAsCov = present.length ? linked / present.length : 0;
-  const score = Math.round(100 * (0.75 * list.reduce((a, n) => a + n.weight * PRESENCE[n.status], 0) + 0.25 * sameAsCov));
-  const comps = p.competitors.map((c, i) => ({ label: c.name, value: Math.round((0.62 + ((hash(c.name) % 30) / 100) - i * 0.04) * 100) / 100, is_brand: false }));
+          : st === "absent"
+            ? n.key === "g2_or_capterra"
+              ? "Claim the vendor profile and complete it."
+              : `Create a ${label} entry with sourced statements.`
+            : linkGap
+              ? `Add the ${label} profile to the sameAs list in your own schema.`
+              : null,
+    };
+  });
+  const sameAsCov = present.length ? linked.size / present.length : null;
+  const score = Math.round(100 * (0.75 * nodes.reduce((a, n) => a + n.weight * n.presence, 0) + 0.25 * (sameAsCov ?? 0)));
+  const comps = p.competitors.map((c, i) => ({ name: c.name, is_brand: false, passages: 0, rate: Math.round((0.62 + ((hash(c.name) % 30) / 100) - i * 0.04) * 100) / 100 }));
+  const CATEGORY_PASSAGES = 25;
   return {
     slug: "entity",
-    score,
-    nodes: list,
-    same_as: { present: linked, total: present.length, missing: present.slice(linked).map((n) => n.label), finding_href: linked < present.length ? "aux?finding=AUX-R-034" : null },
-    disambiguation: { risk: "low", ratio: 0.02 },
-    cooccurrence: [{ label: p.name, value: p.slug === "stripe-payments" ? 0.84 : 0.71, is_brand: true }, ...comps],
+    nodes,
+    sameas_coverage: sameAsCov === null ? null : Math.round(sameAsCov * 10000) / 10000,
+    authority: { score, suppressed: false, reason: null },
+    disambiguation: { risk: 0.02, level: "low", name_matches: 60, not_about_brand: 1, unjudged: 0, minimum_matches: 30 },
+    cooccurrence: {
+      sufficient: true,
+      reason: null,
+      terms: [],
+      category_passages: CATEGORY_PASSAGES,
+      entities: [{ name: p.name, is_brand: true, passages: 0, rate: p.slug === "stripe-payments" ? 0.84 : 0.71 }, ...comps].map((e) => ({ ...e, passages: Math.round((e.rate ?? 0) * CATEGORY_PASSAGES) })),
+    },
   };
 }
 
 // ── A3 ──────────────────────────────────────────────────────────────────────────────────────────
-function structureDetail(p: DemoProject): Extract<GeoDetail, { slug: "structure" }> {
+function structureDetail(p: DemoProject): GeoStructureDetail {
   const total = p.profile?.n ?? 0;
   const mix = [0.46, 0.28, 0.12, 0.09, 0.05];
   const forms = (["comparison_table", "ranked_list", "single_recommendation", "neutral_enumeration", "narrative"] as const).map((form, i) => ({ form, count: Math.round(total * mix[i]!) }));
@@ -158,7 +180,8 @@ function structureDetail(p: DemoProject): Extract<GeoDetail, { slug: "structure"
     slug: "structure",
     forms,
     total,
-    page_forms: p.slug === "stripe-payments" ? ["comparison table", "spec list"] : ["prose only"],
+    // The API serves `[]` when no page crawl exists; the demo models the crawled case for one project and the uncrawled one for the rest.
+    page_forms: p.slug === "stripe-payments" ? ["comparison table", "spec list"] : [],
     position: [
       { cls: "recommendation", share: 0.41, prior: 0.47 },
       { cls: "ranked", share: 0.22, prior: 0.21 },
@@ -166,7 +189,7 @@ function structureDetail(p: DemoProject): Extract<GeoDetail, { slug: "structure"
       { cls: "caveat", share: 0.09, prior: 0.08 },
     ],
     template: p.slug === "stripe-payments" ? null : "| Capability | Value | Notes |\n|---|---|---|\n| Reporting |  |  |\n| Integrations |  |  |\n| Pricing |  |  |\n",
-    rationale: p.slug === "stripe-payments" ? null : "46% of answers in this category are comparison tables; extractive engines lift table rows verbatim. Your page has none.",
+    rationale: p.slug === "stripe-payments" ? null : "46% of answers in this category are comparison tables; extractive engines lift table rows verbatim. Your own page has not been crawled, so whether it has one is not measured yet.",
   };
 }
 
@@ -181,10 +204,9 @@ const AFFINITY: Record<string, [string, number][]> = {
   claude: [["vendor docs", 0.36], ["encyclopedic", 0.26], ["news", 0.22], ["community", 0.16]],
 };
 
-function divergenceDetail(p: DemoProject, plan: Tier): Extract<GeoDetail, { slug: "divergence" }> {
+function divergenceDetail(p: DemoProject, plan: Tier): GeoDivergenceDetail {
   const engines = PLAN_ENGINES[plan].filter((e) => p.profile?.engines[e]);
   const idx = sourceIndex(p, "30d").domains;
-  const present = idx.filter((d) => d.brand_present).map((d) => d.domain);
   const absent = idx.filter((d) => d.brand_present === false && d.seedable).map((d) => d.domain);
   const rows = promptsOf(p)
     .filter((x) => x.status === "active")
@@ -194,84 +216,97 @@ function divergenceDetail(p: DemoProject, plan: Tier): Extract<GeoDetail, { slug
       const outcomes = live.map(({ e, c }) => ({ engine: e, outcome: OUTCOME(c.brand_present, c.brand_rank_position) }));
       const sorted = [...outcomes].sort((a, b) => b.outcome - a.outcome);
       const spread = live.length >= 2 ? sorted[0]!.outcome - sorted.at(-1)!.outcome : 0;
-      return { x, outcomes, live: live.length, divergence: Math.round(spread * (x.stability_score ?? 1) * 100) / 100, winner: sorted[0]?.engine ?? "", loser: sorted.at(-1)?.engine ?? "" };
+      return { x, live: live.length, divergence: Math.round(spread * (x.stability_score ?? 1) * 100) / 100, winner: sorted[0]?.engine ?? "", loser: sorted.at(-1)?.engine ?? "" };
     })
     .filter((r) => r.live >= 2);
-  const mean = rows.length ? rows.reduce((a, r) => a + r.divergence, 0) / rows.length : 0;
+  const mean = rows.length ? rows.reduce((a, r) => a + r.divergence, 0) / rows.length : null;
   const top = rows.filter((r) => r.divergence >= 0.5).sort((a, b) => b.divergence - a.divergence);
   return {
     slug: "divergence",
-    project_divergence: Math.round(mean * 100) / 100,
+    project_divergence: mean === null ? null : Math.round(mean * 100) / 100,
     qualifying_prompts: rows.length,
     prompts: top.map((r) => ({
       prompt_id: r.x.id,
-      text: r.x.text,
       divergence: r.divergence,
-      outcomes: r.outcomes,
-      winner: r.winner,
-      loser: r.loser,
-      winner_domains: [p.rootDomain, ...present.slice(0, 1)].map((domain) => ({ domain, brand_present: true })),
-      loser_domains: absent.slice(0, 2).map((domain) => ({ domain, brand_present: false })),
+      stability_score: r.x.stability_score ?? 1,
+      winning_engine: r.winner,
+      losing_engine: r.loser,
+      missing_domains: absent.slice(0, 2).map((domain, i) => ({ domain, context_weight: Math.round((1 - i * 0.25) * 100) / 100 })),
     })),
-    affinity: engines.map((engine) => ({ engine, classes: (AFFINITY[engine] ?? []).map(([source_class, share]) => ({ source_class, share })) })),
+    affinity: engines.map((engine) => ({ engine, answers: p.profile?.n ?? 0, source_classes: (AFFINITY[engine] ?? []).map(([source_class, share]) => ({ source_class, share })) })),
   };
 }
 
 // ── A5 ──────────────────────────────────────────────────────────────────────────────────────────
 const INTENT = [1, 0.7, 0.7, 1, 0.4];
 
-function topicsDetail(p: DemoProject, plan: Tier): Extract<GeoDetail, { slug: "topics" }> {
+function topicsDetail(p: DemoProject, plan: Tier): GeoTopicsDetail {
   const engines = PLAN_ENGINES[plan].filter((e) => p.profile?.engines[e]);
-  const rows = p.topics.map((t, i) => {
+  const topics = p.topics.map((t, i) => {
     const r = rng(hash(`${p.id}|topic|${t.topic_id}`));
-    const cells = Object.fromEntries(engines.map((e) => [e, Math.round(clamp((p.profile?.engines[e]?.score ?? 50) + (r() - 0.5) * 30, 5, 98))]));
-    const brand = Object.values(cells).reduce((a, v) => a + v, 0) / Math.max(engines.length, 1);
+    const cells = engines.map((e) => clamp((p.profile?.engines[e]?.score ?? 50) + (r() - 0.5) * 30, 5, 98));
+    const brandAuth = Math.round((cells.reduce((a, v) => a + v, 0) / Math.max(cells.length, 1))) / 100;
     const rival = p.competitors[i % Math.max(p.competitors.length, 1)];
-    const rivalScore = rival ? rival.base + (r() - 0.4) * 22 : 0;
-    const brandLeads = brand >= rivalScore;
+    const rivalAuth = rival ? Math.round(clamp(rival.base + (r() - 0.4) * 22, 0, 100)) / 100 : 0;
+    const achievability = Math.round(clamp(1 - (0.74 - (0.5 + r() * 0.2)) / 0.3, 0, 1) * 100) / 100;
+    const brand = { entity_type: "brand" as const, entity_label: p.name, sov: brandAuth, presence_rate: brandAuth, authority: brandAuth };
+    const rivalEntity = rival ? { entity_type: "competitor" as const, entity_label: rival.name, sov: rivalAuth, presence_rate: rivalAuth, authority: rivalAuth } : null;
+    const brandLeads = !rivalEntity || brandAuth >= rivalAuth;
+    const intent = INTENT[i % INTENT.length]!;
+    const margin = rivalEntity ? Math.abs(brandAuth - rivalAuth) : 0;
+    const recommended = !brandLeads && achievability >= 0.5;
     return {
-      topic_id: t.topic_id,
+      cluster_id: t.topic_id,
       label: t.label,
-      intent_weight: INTENT[i % INTENT.length]!,
-      cells,
-      leader: brandLeads || !rival ? { label: p.name, is_brand: true } : { label: rival.name, is_brand: false },
-      margin: Math.round(Math.abs(brand - rivalScore)) / 100,
-      achievability: Math.round(clamp(1 - (0.74 - (0.5 + r() * 0.2)) / 0.3, 0, 1) * 100) / 100,
+      answers: t.prompt_count * 4,
+      commercial_intent: intent,
+      owner: brandLeads ? brand : rivalEntity!,
+      brand_authority: brandAuth,
+      authorities: rivalEntity ? [brand, rivalEntity] : [brand],
+      achievability,
+      gap_priority: brandLeads ? 0 : Math.round(intent * margin * achievability * 1000) / 1000,
+      recommended,
+      not_recommended_reason: !brandLeads && !recommended ? "Your content has no realistic basis to win this topic yet." : null,
     };
   });
-  const lost = rows.filter((r) => !r.leader.is_brand);
-  const gaps = lost
-    .filter((r) => r.achievability >= 0.5)
-    .map((r) => ({
-      topic_id: r.topic_id,
-      label: r.label,
-      gap_priority: Math.round(r.intent_weight * r.margin * r.achievability * 1000) / 1000,
-      achievability: r.achievability,
-      concepts: nodes(p).slice(0, 2).map((n) => n.phrase),
+  const gaps = topics
+    .filter((t) => t.recommended)
+    .sort((a, b) => b.gap_priority - a.gap_priority)
+    .map((t) => ({
+      cluster_id: t.cluster_id,
+      label: t.label,
+      required_concepts: nodes(p).slice(0, 2).map((n) => ({ phrase: n.phrase, node_type: n.node_type, corpus_doc_ratio: n.ratio })),
       structure: "comparison section",
-    }))
-    .sort((a, b) => b.gap_priority - a.gap_priority);
-  return { slug: "topics", engines, rows: rows.map(({ achievability: _a, ...rest }) => rest), gaps, withheld: lost.length - gaps.length };
+    }));
+  return { slug: "topics", topics, gaps };
 }
 
-/** The A5 leader per topic, shared with the Prompts topic chips so both views agree. */
+/** The A5 owner per topic, shared with the Prompts topic chips so both views agree. */
 export function topicLeaders(p: DemoProject, plan: Tier): Map<string, { label: string; is_brand: boolean }> {
-  return new Map(topicsDetail(p, plan).rows.map((r) => [r.topic_id, r.leader]));
+  return new Map(topicsDetail(p, plan).topics.map((t) => [t.cluster_id, { label: t.owner.entity_label, is_brand: t.owner.entity_type === "brand" }]));
 }
 
 // ── A6 ──────────────────────────────────────────────────────────────────────────────────────────
-function sentimentDetail(p: DemoProject): Extract<GeoDetail, { slug: "sentiment" }> {
-  const thread = { domain: "reddit.com", url: "https://reddit.com/r/sales/comments/1abcd" };
-  const prompts = promptsOf(p).filter((x) => x.status === "active");
-  const at = (i: number) => prompts[(i * 7) % prompts.length]?.text ?? "";
-  const mentions: Extract<GeoDetail, { slug: "sentiment" }>["mentions"] = [
-    { mention_id: "m1", engine: "chatgpt", prompt_text: at(1), label: "negative", span: `${p.name} can slow down noticeably once you pass a few hundred users.`, cues: ["slow down", "noticeably"], reason: "performance_caveat", citation: thread, factual_error: false },
-    { mention_id: "m2", engine: "perplexity", prompt_text: at(2), label: "negative", span: `Several teams report ${p.name} reports lag on large datasets.`, cues: ["lag"], reason: "performance_caveat", citation: thread, factual_error: false },
-    { mention_id: "m3", engine: "chatgpt", prompt_text: at(3), label: "neutral", span: `${p.name} works, though some users mention performance at scale.`, cues: ["though", "performance at scale"], reason: "performance_caveat", citation: thread, factual_error: false },
-    { mention_id: "m4", engine: "google_aio", prompt_text: at(4), label: "negative", span: `Pricing for ${p.name} climbs quickly as you add seats.`, cues: ["climbs quickly"], reason: "pricing_concern", citation: { domain: "g2.com", url: "https://g2.com/products/reviews" }, factual_error: false },
-    { mention_id: "m5", engine: "gemini", prompt_text: at(5), label: "negative", span: `${p.name} has no free plan.`, cues: ["no free plan"], reason: "factual_error", citation: null, factual_error: true },
+function sentimentDetail(p: DemoProject): GeoSentimentDetail {
+  const thread = { slot_index: 0, domain: "reddit.com", url: "https://reddit.com/r/sales/comments/1abcd" };
+  const captured_at = new Date().toISOString();
+  const mentions: GeoSentimentDetail["mentions"] = [
+    { result_id: "m1", engine: "chatgpt", captured_at, label: "negative", evidence_text: `${p.name} can slow down noticeably once you pass a few hundred users.`, cues: ["slow down", "noticeably"], reason: "performance_caveat", citation: thread },
+    { result_id: "m2", engine: "perplexity", captured_at, label: "negative", evidence_text: `Several teams report ${p.name} reports lag on large datasets.`, cues: ["lag"], reason: "performance_caveat", citation: thread },
+    { result_id: "m3", engine: "chatgpt", captured_at, label: "neutral", evidence_text: `${p.name} works, though some users mention performance at scale.`, cues: ["though", "performance at scale"], reason: "performance_caveat", citation: thread },
+    { result_id: "m4", engine: "google_aio", captured_at, label: "negative", evidence_text: `Pricing for ${p.name} climbs quickly as you add seats.`, cues: ["climbs quickly"], reason: "pricing_concern", citation: { slot_index: 1, domain: "g2.com", url: "https://g2.com/products/reviews" } },
+    { result_id: "m5", engine: "gemini", captured_at, label: "negative", evidence_text: null, cues: [], reason: null, citation: null },
   ];
-  return { slug: "sentiment", negative_cell_rate: 0.034, mentions, clusters: [{ ...thread, count: 3, of_total: 5, engines: ["chatgpt", "perplexity"] }] };
+  return {
+    slug: "sentiment",
+    brand_mentions: 40,
+    non_positive_mentions: 5,
+    unattributed_mentions: 1,
+    mentions,
+    clusters: [{ domain: thread.domain, mention_count: 3, engine_count: 2, engines: ["chatgpt", "perplexity"], reasons: ["performance_caveat"] }],
+    factual_error_reason: "Whether a claim is a factual error is not judged here: that needs the brand's own verified facts, which this analysis does not hold.",
+    threshold: { cells: 120, negative_cells: 4, negative_cell_rate: 0.034, rate_threshold: 0.05, min_cells: 30 },
+  };
 }
 
 // ── analyses ────────────────────────────────────────────────────────────────────────────────────
@@ -297,13 +332,17 @@ export function geoAnalysis(p: Ext, plan: Tier, slug: GeoSlug): GeoAnalysis {
     }
     case "entity": {
       const d = entityDetail(p);
+      const label = (k: EntityNodeKey) => ENTITY_NODE_LABEL[k];
       const missing = d.nodes.filter((n) => n.status === "absent");
+      const linkGap = d.nodes.some((n) => n.link_gap);
+      const present = d.nodes.filter((n) => n.status === "complete" || n.status === "thin").length;
+      const linked = d.nodes.filter((n) => n.in_brand_sameas).length;
       return {
-        summary: { ...base, status: "ready", headline: missing.length ? `${missing.map((n) => n.label).join(" and ")} missing · sameAs ${d.same_as.present} of ${d.same_as.total}` : `Present on every authoritative node · sameAs ${d.same_as.present} of ${d.same_as.total}`, score: d.disambiguation.risk === "high" ? null : d.score, verdict: missing.length || d.same_as.finding_href ? "action" : "no_action", lever_rank: lever(p.slug === "stripe-payments" ? null : 4) },
+        summary: { ...base, status: "ready", headline: missing.length ? `${missing.map((n) => label(n.node)).join(" and ")} missing · sameAs ${linked} of ${present}` : `Present on every authoritative node · sameAs ${linked} of ${present}`, score: d.authority.suppressed ? null : d.authority.score, verdict: missing.length || linkGap ? "action" : "no_action", lever_rank: lever(p.slug === "stripe-payments" ? null : 4) },
         detail: d,
         actions: [
-          ...(d.same_as.finding_href ? [action(p, "Fix sameAs", null, d.same_as.finding_href)] : []),
-          ...missing.map((n) => (n.key === "g2_or_capterra" ? action(p, "G2 profile playbook", null, "sources?playbook=g2.com") : action(p, `Create ${n.label} entry`, `Create a ${n.label} entry for ${p.name}`))),
+          ...(linkGap ? [action(p, "Fix sameAs", null, "aux?finding=AUX-R-034")] : []),
+          ...missing.map((n) => (n.node === "g2_or_capterra" ? action(p, "G2 profile playbook", null, "sources?playbook=g2.com") : action(p, `Create ${label(n.node)} entry`, `Create a ${label(n.node)} entry for ${p.name}`))),
         ],
       };
     }
@@ -320,8 +359,8 @@ export function geoAnalysis(p: Ext, plan: Tier, slug: GeoSlug): GeoAnalysis {
       if (thin) return none("insufficient");
       const d = divergenceDetail(p, plan);
       const top = d.prompts[0];
-      const high = d.project_divergence >= 0.45 && d.qualifying_prompts >= 10;
-      const loser = top?.loser ?? "chatgpt";
+      const high = d.project_divergence !== null && d.project_divergence >= 0.45 && d.qualifying_prompts >= 10;
+      const loser = top?.losing_engine ?? "chatgpt";
       return {
         summary: { ...base, status: d.qualifying_prompts >= 10 ? "ready" : "insufficient", headline: top ? `${d.prompts.length} prompts where one engine recommends you and another omits you` : "Engines broadly agree about you", score: d.project_divergence, verdict: d.prompts.length ? "action" : "no_action", lever_rank: lever(high || d.prompts.length ? 1 : null) },
         detail: d,
@@ -332,10 +371,11 @@ export function geoAnalysis(p: Ext, plan: Tier, slug: GeoSlug): GeoAnalysis {
     }
     case "topics": {
       const d = topicsDetail(p, plan);
-      const owned = d.rows.filter((r) => r.leader.is_brand).sort((a, b) => b.intent_weight - a.intent_weight)[0];
-      const lostTo = d.rows.find((r) => !r.leader.is_brand);
+      const brandOwns = (t: GeoTopicsDetail["topics"][number]) => t.owner.entity_type === "brand";
+      const owned = d.topics.filter(brandOwns).sort((a, b) => b.commercial_intent - a.commercial_intent)[0];
+      const lostTo = d.topics.find((t) => !brandOwns(t));
       return {
-        summary: { ...base, status: "ready", headline: [owned ? `You own ${owned.label}` : null, lostTo ? `${lostTo.leader.label} owns ${lostTo.label}` : null].filter(Boolean).join(" · ") || null, score: null, verdict: d.gaps.length ? "action" : "no_action", lever_rank: lever(d.gaps.length ? 5 : null) },
+        summary: { ...base, status: "ready", headline: [owned ? `You own ${owned.label}` : null, lostTo ? `${lostTo.owner.entity_label} owns ${lostTo.label}` : null].filter(Boolean).join(" · ") || null, score: null, verdict: d.gaps.length ? "action" : "no_action", lever_rank: lever(d.gaps.length ? 5 : null) },
         detail: d,
         actions: d.gaps.map((g) => action(p, `Plan ${g.label} content`, `Plan content for “${g.label}” against ${comp}`)),
       };
@@ -345,11 +385,10 @@ export function geoAnalysis(p: Ext, plan: Tier, slug: GeoSlug): GeoAnalysis {
       const d = sentimentDetail(p);
       const c = d.clusters[0]!;
       return {
-        summary: { ...base, status: "ready", headline: `${c.count} of ${c.of_total} non-positive mentions trace to one ${c.domain} thread`, score: null, verdict: "action", lever_rank: lever(6) },
+        summary: { ...base, status: "ready", headline: `${c.mention_count} of ${d.non_positive_mentions} non-positive mentions trace to one ${c.domain} thread`, score: null, verdict: "action", lever_rank: lever(6) },
         detail: d,
         actions: [
           action(p, "Respond in the thread", null, "sources?playbook=reddit.com", c.engines),
-          action(p, "Correct the factual error", `Correct the “no free plan” claim engines repeat about ${p.name}`),
           action(p, "Address the performance caveat", `Publish scale benchmarks answering the performance caveat`),
         ],
       };
