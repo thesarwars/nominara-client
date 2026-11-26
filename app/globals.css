@@ -32,6 +32,15 @@
   --n-subtle: #5b6a7e;
   --n-scrim: rgb(16 37 66 / 0.4);
 
+  /* sidebar - the template's navy shell (decision 113e). fg and muted are >= 4.5:1 on the base, hover and active surfaces. */
+  --n-sidebar: #102542;
+  --n-sidebar-raised: #1c304b;
+  --n-sidebar-hover: #21344f;
+  --n-sidebar-active: #2d3f59;
+  --n-sidebar-line: #283b55;
+  --n-sidebar-fg: #e6ebea;
+  --n-sidebar-muted: #a3abb6;
+
   /* sentiment — the documented pairs, all >= 4.5:1, always with glyph + label (NFR-UI-02) */
   --n-positive: #3d7164;
   --n-positive-bg: #e0ece9;
@@ -119,6 +128,13 @@
   --color-muted: var(--n-muted);
   --color-subtle: var(--n-subtle);
   --color-scrim: var(--n-scrim);
+  --color-sidebar: var(--n-sidebar);
+  --color-sidebar-raised: var(--n-sidebar-raised);
+  --color-sidebar-hover: var(--n-sidebar-hover);
+  --color-sidebar-active: var(--n-sidebar-active);
+  --color-sidebar-line: var(--n-sidebar-line);
+  --color-sidebar-fg: var(--n-sidebar-fg);
+  --color-sidebar-muted: var(--n-sidebar-muted);
   --color-positive: var(--n-positive);
   --color-positive-bg: var(--n-positive-bg);
   --color-neutral: var(--n-neutral);
