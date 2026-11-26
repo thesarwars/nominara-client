@@ -4,31 +4,33 @@
  * Design tokens — ui-ux-guidelines.md §6.
  * Components use the semantic utilities generated below, never a hex literal (a test enforces it).
  * The themeable four (primary, accent, canvas, fg) are what brand_themes overrides at render time,
- * so white-labelling stays a data change. Look and feel: ZeroRank (slate neutrals, indigo, Geist).
+ * so white-labelling stays a data change. Look and feel: navy-coral (decision 113a) - navy primary and ink, coral accent, teal for ok, taupe for warn, cool
+ * grey-green neutrals, Geist for text with tabular figures (.tnum); mono figures come with the screen batches.
+ * Sentiment trio, --n-line and the ramp stay at their test-pinned values (tests/design-tokens.test.ts).
  */
 :root {
   /* themeable — brand_themes.color_primary / color_accent / color_bg / color_fg */
-  --n-primary: #4f46e5;
-  --n-primary-hover: #4338ca;
-  --n-primary-soft: #eef2ff;
-  --n-primary-ink: #4338ca;
+  --n-primary: #102542;
+  --n-primary-hover: #21344f;
+  --n-primary-soft: #eef3fa;
+  --n-primary-ink: #264672;
   --n-on-primary: #ffffff;
-  --n-accent: #0369a1;
-  --n-accent-soft: #f0f9ff;
-  --n-accent-line: #e0f2fe;
-  --n-canvas: #f8fafc;
-  --n-fg: #0f172a;
+  --n-accent: #c43120;
+  --n-accent-soft: #fee5e2;
+  --n-accent-line: #fcc9c3;
+  --n-canvas: #f8f9f9;
+  --n-fg: #102542;
 
   /* neutrals */
   --n-surface: #ffffff;
-  --n-surface-2: #f1f5f9;
+  --n-surface-2: #f2f5f4;
   --n-line: #e2e8f0;
-  --n-line-strong: #cbd5e1;
-  --n-line-input: #8192ab;
-  --n-fg-2: #334155;
-  --n-muted: #627188;
-  --n-subtle: #627188;
-  --n-scrim: rgb(15 23 42 / 0.4);
+  --n-line-strong: #cdd7d6;
+  --n-line-input: #72808f;
+  --n-fg-2: #34465e;
+  --n-muted: #5b6a7e;
+  --n-subtle: #5b6a7e;
+  --n-scrim: rgb(16 37 66 / 0.4);
 
   /* sentiment — the documented pairs, all >= 4.5:1, always with glyph + label (NFR-UI-02) */
   --n-positive: #15803d;
@@ -39,14 +41,14 @@
   --n-negative-bg: #fee2e2;
 
   /* status — never borrows sentiment's meaning */
-  --n-ok: #047857;
-  --n-ok-bg: #ecfdf5;
-  --n-warn: #b45309;
-  --n-warn-bg: #fffbeb;
-  --n-critical: #be123c;
-  --n-critical-bg: #fff1f2;
-  --n-info: #0369a1;
-  --n-info-bg: #f0f9ff;
+  --n-ok: #3d7164;
+  --n-ok-bg: #e0ece9;
+  --n-warn: #786655;
+  --n-warn-bg: #f1eeec;
+  --n-critical: #c43120;
+  --n-critical-bg: #fee5e2;
+  --n-info: #3766a7;
+  --n-info-bg: #eef3fa;
 
   /*
    * fixed 8-hue categorical ramp (ui-ux §7). Each slot is >= 3:1 on the surface, >= 7 L* from every other slot when printed in
@@ -65,7 +67,7 @@
   --n-radius-sm: 6px;
   --n-radius: 8px;
   --n-radius-lg: 12px;
-  --n-shadow-pop: 0 12px 32px -8px rgb(15 23 42 / 0.18), 0 2px 6px rgb(15 23 42 / 0.06);
+  --n-shadow-pop: 0 12px 32px -8px rgb(16 37 66 / 0.18), 0 2px 6px rgb(16 37 66 / 0.06);
 
   --n-font-sans: var(--font-geist), ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
   --n-text-ui: 0.8125rem;
