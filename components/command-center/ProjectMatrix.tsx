@@ -243,10 +243,10 @@ function ProjectCard({ r, href, engines, tz, canRun }: { r: ProjectSummaryRow; h
       </dl>
       <div className="mt-auto flex flex-col gap-0.5">
         <div className="flex items-center gap-2 text-ui text-fg-2">
-          <span className="inline-flex items-center gap-1.5">
+          <Link href={`/p/${r.slug}/plan`} aria-label={`${tasks} task${tasks === 1 ? "" : "s"}: open the action plan for ${r.name}`} className="inline-flex min-h-6 items-center gap-1.5 hover:text-primary-ink hover:underline">
             <Icon name="flag" size={12} className={r.open_tasks_by_severity.critical ? "text-critical" : "text-muted"} />
             {tasks} task{tasks === 1 ? "" : "s"}
-          </span>
+          </Link>
           <Link href={href} className="ml-auto inline-flex min-h-6 items-center font-semibold text-info hover:underline">
             Open →
           </Link>
