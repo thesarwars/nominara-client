@@ -28,6 +28,8 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
   const setSort = useWorkspaceStore((s) => s.setProjectSort);
   const items = useActionItems(ws, tier === "normal");
   const label = rail ? "sr-only" : "";
+  const collapsed = useWorkspaceStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useWorkspaceStore((s) => s.toggleSidebar);
   const defaults = personaDefaults(me.data?.persona);
 
   const list = [...(projects.data ?? [])].sort((a, b) =>
@@ -48,38 +50,46 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
         href={href}
         onClick={onNavigate}
         title={rail ? text : undefined}
+        aria-current={active ? "page" : undefined}
         className={cx(
           "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-ui font-medium",
-          active ? "bg-primary-soft text-primary-ink" : "text-fg-2 hover:bg-surface-2",
+          active ? "bg-sidebar-active text-sidebar-fg" : "text-sidebar-fg hover:bg-sidebar-hover",
           rail && "justify-center",
         )}
       >
         <Icon name={icon} size={16} />
         <span className={cx("flex-1", label)}>{text}</span>
-        {count !== undefined && !rail && <span className="tnum text-xs/inherit text-muted">{count}</span>}
+        {count !== undefined && !rail && <span className="tnum font-mono text-xs/inherit text-sidebar-muted">{count}</span>}
       </Link>
     );
   };
 
   return (
-    <nav aria-label="Workspace" className="flex h-full flex-col gap-1 px-2.5 py-3">
-      <div className={cx("mb-2 px-1", rail && "flex justify-center px-0")}>
-        <BrandMark compact={rail} />
+    <nav aria-label="Workspace" className="flex h-full flex-col gap-1 bg-sidebar text-sidebar-fg">
+      <div className={cx("flex h-14 shrink-0 items-center border-b border-sidebar-line px-4", rail && "justify-center px-0")}>
+        <BrandMark compact={rail} onDark />
       </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-3 [&>*]:shrink-0">
       <WorkspaceSwitcher rail={rail} />
-      <div className="my-2 h-px bg-line" />
+      <div className="my-2 h-px bg-sidebar-line" />
       {nav("/", "home", "Command Center")}
       {nav("/tools", "tools", "Tools")}
       {!zeroProjectTier && nav("/action-items", "tasks", "Action Items", items.items ? `${items.items.length}${items.hasMore ? "+" : ""}` : undefined)}
       {!zeroProjectTier && (
         <>
-          <div className="my-2 h-px bg-line" />
+          <div className="my-2 h-px bg-sidebar-line" />
           <div className={cx("flex items-center justify-between px-2.5 pb-1", rail && "sr-only")}>
-            <span className="text-2xs font-semibold tracking-wide text-muted uppercase">Projects</span>
+            <span className="font-mono text-2xs font-semibold tracking-wide text-sidebar-muted uppercase">Projects</span>
             <label className="sr-only" htmlFor="project-sort">
               Sort projects
             </label>
-            <Select id="project-sort" size="xs" bare value={sort} onChange={(e) => setSort(e.target.value as ProjectSort)}>
+            <Select
+              id="project-sort"
+              size="xs"
+              bare
+              className="[&_option]:text-fg [&_select]:text-sidebar-muted [&_select]:hover:text-sidebar-fg [&_svg]:text-sidebar-muted"
+              value={sort} onChange={(e) => setSort(e.target.value as ProjectSort)}
+            >
               <option value="visibility">Visibility</option>
               <option value="name">Name</option>
               <option value="recency">Recency</option>
@@ -96,14 +106,15 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
                     href={`/p/${p.slug}/${defaults.projectLandingTab}`}
                     onClick={onNavigate}
                     title={rail ? p.name : undefined}
-                    className={cx("flex min-h-9 items-center gap-2 rounded-md px-2.5 py-1 text-ui", active ? "bg-primary-soft text-primary-ink" : "text-fg-2 hover:bg-surface-2", rail && "justify-center")}
+                    aria-current={active ? "page" : undefined}
+                    className={cx("flex min-h-9 items-center gap-2 rounded-md px-2.5 py-1 text-ui", active ? "bg-sidebar-active text-sidebar-fg" : "text-sidebar-fg hover:bg-sidebar-hover", rail && "justify-center")}
                   >
-                    <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded bg-surface-2 text-3xs font-semibold text-fg-2">
+                    <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded bg-sidebar-raised text-3xs font-semibold text-sidebar-fg">
                       {p.name.slice(0, 1)}
                     </span>
                     <span className={cx("min-w-0 flex-1", label)}>
                       <span className="block truncate">{p.name}</span>
-                      {!rail && <ProjectBlend row={p} className={cx("block text-xs text-fg", active && "[&_.text-muted]:text-fg-2")} />}
+                      {!rail && <ProjectBlend row={p} className="block text-xs text-sidebar-fg [&_.text-muted]:text-sidebar-muted" />}
                     </span>
                     {!rail && <MicroSpark values={spark} />}
                   </Link>
@@ -112,10 +123,10 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
             })}
           </ul>
           {atLimit ? (
-            <span className={cx("px-2.5 py-1 text-xs/inherit text-muted", rail && "sr-only")} title="Project limit reached">
+            <span className={cx("px-2.5 py-1 text-xs/inherit text-sidebar-muted", rail && "sr-only")} title="Project limit reached">
               <Icon name="plus" size={13} className="mr-1 inline align-[-2px]" />
               New project — {projectsMax} of {projectsMax} used ·{" "}
-              <Link href="/settings/plan" className="text-primary-ink hover:underline">
+              <Link href="/settings/plan" className="text-sidebar-fg underline hover:no-underline">
                 {minPlanFor("projects.max", (v) => typeof v === "number" && v > (projectsMax ?? 0)) ? "upgrade or add a project" : "add a project"}
               </Link>
             </span>
@@ -125,9 +136,23 @@ export function Sidebar({ rail = false, onNavigate }: { rail?: boolean; onNaviga
         </>
       )}
       <div className="flex-1" />
-      {defaults.whiteLabelNav && nav("/settings/whitelabel", "layers", "White-label")}
-      {nav("/settings/workspace", "settings", "Settings")}
-      <UserMenu rail={rail} name={me.data?.user.name ?? ""} email={me.data?.user.email ?? ""} />
+      </div>
+      <div className="flex shrink-0 flex-col gap-0.5 border-t border-sidebar-line px-3 py-3">
+        {defaults.whiteLabelNav && nav("/settings/whitelabel", "layers", "White-label")}
+        {nav("/settings/workspace", "settings", "Settings")}
+        {!onNavigate && (!rail || collapsed) && (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title={collapsed ? "Expand sidebar" : "Collapse to rail"}
+            className={cx("flex h-8 items-center gap-2.5 rounded-md px-2.5 text-xs/inherit text-sidebar-muted hover:text-sidebar-fg", rail && "justify-center")}
+          >
+            <Icon name="chevronRight" size={14} className={collapsed ? "" : "rotate-180"} />
+            <span className={label}>{collapsed ? "Expand sidebar" : "Collapse to rail"}</span>
+          </button>
+        )}
+        <UserMenu rail={rail} name={me.data?.user.name ?? ""} email={me.data?.user.email ?? ""} />
+      </div>
     </nav>
   );
 }
@@ -143,7 +168,7 @@ function MicroSpark({ values }: { values: (number | null)[] }) {
     .join(" ");
   return (
     <svg width="40" height="16" viewBox="0 0 40 16" aria-hidden className="shrink-0">
-      <polyline points={pts} fill="none" stroke="var(--n-ramp-1)" strokeWidth="1.4" />
+      <polyline points={pts} fill="none" stroke="var(--n-sidebar-muted)" strokeWidth="1.4" />
     </svg>
   );
 }
@@ -156,13 +181,13 @@ export function WorkspaceSwitcher({ rail }: { rail: boolean }) {
   const current = list.data?.find((w) => w.workspace_id === ws);
   return (
     <Menu.Root>
-      <Menu.Trigger className={cx("flex h-10 w-full items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-left hover:bg-surface-2", rail && "justify-center px-0")}>
-        <span className="grid size-6 shrink-0 place-items-center rounded bg-fg text-2xs font-semibold text-surface">{(current?.name ?? "W").slice(0, 1)}</span>
+      <Menu.Trigger className={cx("flex h-10 w-full items-center gap-2 rounded-md border border-sidebar-active bg-sidebar-raised px-2.5 text-left text-sidebar-fg hover:bg-sidebar-hover", rail && "justify-center px-0")}>
+        <span className="grid size-6 shrink-0 place-items-center rounded bg-sidebar-fg text-2xs font-semibold text-sidebar">{(current?.name ?? "W").slice(0, 1)}</span>
         <span className={cx("min-w-0 flex-1", rail && "sr-only")}>
-          <span className="block truncate text-ui font-semibold text-fg">{current?.name ?? "Workspace"}</span>
-          <span className="block text-2xs text-muted capitalize">{current ? `${current.plan_key} plan` : ""}</span>
+          <span className="block truncate text-ui font-semibold text-sidebar-fg">{current?.name ?? "Workspace"}</span>
+          <span className="block text-2xs text-sidebar-muted capitalize">{current ? `${current.plan_key} plan` : ""}</span>
         </span>
-        {!rail && <Icon name="chevronDown" size={14} className="text-muted" />}
+        {!rail && <Icon name="chevronDown" size={14} className="text-sidebar-muted" />}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content align="start" sideOffset={6} className="z-50 min-w-60 rounded-lg border border-line bg-surface p-1 shadow-pop">
@@ -201,11 +226,11 @@ export function UserMenu({ rail, name, email }: { rail: boolean; name: string; e
     .toUpperCase();
   return (
     <Menu.Root>
-      <Menu.Trigger className={cx("mt-1 flex w-full items-center gap-2 rounded-md border-t border-line px-1.5 pt-3 pb-1 text-left", rail && "justify-center")}>
-        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-2 text-2xs font-semibold text-fg-2">{initials || "·"}</span>
+      <Menu.Trigger className={cx("mt-1 flex min-h-9 w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-sidebar-hover", rail && "justify-center")}>
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sidebar-active text-2xs font-semibold text-sidebar-fg">{initials || "·"}</span>
         <span className={cx("min-w-0 flex-1", rail && "sr-only")}>
-          <span className="block truncate text-ui font-medium text-fg">{name}</span>
-          <span className="block truncate text-2xs text-muted">{email}</span>
+          <span className="block truncate text-ui font-medium text-sidebar-fg">{name}</span>
+          <span className="block truncate text-2xs text-sidebar-muted">{email}</span>
         </span>
       </Menu.Trigger>
       <Menu.Portal>

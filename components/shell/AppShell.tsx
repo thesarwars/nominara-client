@@ -58,7 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className={cx("sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-surface shell:block", collapsed ? "w-16" : "w-16 xl:w-62")}>
+      <aside className={cx("sticky top-0 hidden h-dvh shrink-0 border-r border-sidebar-line bg-sidebar shell:block", collapsed ? "w-16" : "w-16 xl:w-62")}>
         <div className={cx("h-full", !collapsed && "xl:hidden")}>
           <Sidebar rail />
         </div>
@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Dialog.Root open={drawer} onOpenChange={setDrawer}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim shell:hidden" />
-          <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-70 bg-surface shadow-pop shell:hidden">
+          <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-70 bg-sidebar shadow-pop shell:hidden">
             <Dialog.Title className="sr-only">Navigation</Dialog.Title>
             <Dialog.Description className="sr-only">Workspace navigation</Dialog.Description>
             <Sidebar onNavigate={() => setDrawer(false)} />

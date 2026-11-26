@@ -64,9 +64,9 @@ export function NotificationBell({ ws, tz = "UTC" }: { ws: string | null; tz?: s
       align="end"
       className="w-80 max-w-[calc(100vw-32px)] p-0"
       trigger={
-        <button type="button" aria-label={`Notifications, ${unread} unread`} className="relative rounded-md p-2 text-fg-2 hover:bg-surface-2" onClick={() => setTimeout(markLocalRead, 1500)}>
+        <button type="button" aria-label={`Notifications, ${unread} unread`} className="relative grid size-9 place-items-center rounded-md border border-line bg-surface text-fg-2 hover:bg-surface-2" onClick={() => setTimeout(markLocalRead, 1500)}>
           <Icon name="bell" size={17} />
-          {unread > 0 && <span className="tnum absolute top-0.5 right-0.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-3xs font-semibold text-on-primary">{unread}</span>}
+          {unread > 0 && <span className="tnum absolute -top-1.5 -right-1.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 font-mono text-3xs font-semibold text-on-primary">{unread}</span>}
         </button>
       }
     >

@@ -36,6 +36,10 @@ describe("STORY-087 scenario 3 / Tokens AC3: the palette is at the documented co
   it.each(["--n-surface", "--n-canvas"])("NFR-UI-01: muted text reads at 4.5:1 on %s", (bg) => {
     expect(ratio("--n-muted", bg)).toBeGreaterThanOrEqual(4.5);
   });
+  it.each(["--n-sidebar", "--n-sidebar-raised", "--n-sidebar-hover", "--n-sidebar-active"])("NFR-UI-01: sidebar text and muted text read at 4.5:1 on %s (navy shell, decision 113e)", (bg) => {
+    expect(ratio("--n-sidebar-fg", bg)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio("--n-sidebar-muted", bg)).toBeGreaterThanOrEqual(4.5);
+  });
   it("NFR-UI-01: the primary action label is at least 4.5:1 on the primary fill", () => {
     expect(ratio("--n-on-primary", "--n-primary")).toBeGreaterThanOrEqual(4.5);
   });
