@@ -23,9 +23,9 @@ describe("STORY-087 scenario 3 / Tokens AC3: the palette is at the documented co
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("STORY-087 scenario 3: the sentiment values are the documented ones (ui-ux §6)", () => {
+  it("STORY-087 scenario 3: the sentiment values are the documented ones (ui-ux §6; navy-coral, decision 113d)", () => {
     expect([tok["--n-positive"], tok["--n-positive-bg"], tok["--n-neutral"], tok["--n-neutral-bg"], tok["--n-negative"], tok["--n-negative-bg"]]).toEqual([
-      "#15803d", "#dcfce7", "#475569", "#f1f5f9", "#b91c1c", "#fee2e2",
+      "#3d7164", "#e0ece9", "#34465e", "#eaeeee", "#c43120", "#fee5e2",
     ]);
   });
 
@@ -68,7 +68,7 @@ describe("STORY-087 Baseline AC2: muted, subtle and the field border meet WCAG A
   });
   it("NFR-UI-01: inputCls uses the field-border token, and the decorative divider token (--n-line) is unchanged", () => {
     expect(readFileSync(join(ROOT, "components/onboarding/Frame.tsx"), "utf8")).toMatch(/inputCls =\s*"[^"]*border-line-input/);
-    expect(tok["--n-line"]).toBe("#e2e8f0");
+    expect(tok["--n-line"]).toBe("#e2e8e7"); // navy-coral, decision 113d
   });
 });
 

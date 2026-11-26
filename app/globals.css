@@ -6,7 +6,7 @@
  * The themeable four (primary, accent, canvas, fg) are what brand_themes overrides at render time,
  * so white-labelling stays a data change. Look and feel: navy-coral (decision 113a) - navy primary and ink, coral accent, teal for ok, taupe for warn, cool
  * grey-green neutrals, Geist for text with tabular figures (.tnum); mono figures come with the screen batches.
- * Sentiment trio, --n-line and the ramp stay at their test-pinned values (tests/design-tokens.test.ts).
+ * Sentiment trio and --n-line follow the template (decision 113d); the categorical ramp keeps its tested values.
  */
 :root {
   /* themeable — brand_themes.color_primary / color_accent / color_bg / color_fg */
@@ -24,7 +24,7 @@
   /* neutrals */
   --n-surface: #ffffff;
   --n-surface-2: #f2f5f4;
-  --n-line: #e2e8f0;
+  --n-line: #e2e8e7;
   --n-line-strong: #cdd7d6;
   --n-line-input: #72808f;
   --n-fg-2: #34465e;
@@ -33,12 +33,12 @@
   --n-scrim: rgb(16 37 66 / 0.4);
 
   /* sentiment — the documented pairs, all >= 4.5:1, always with glyph + label (NFR-UI-02) */
-  --n-positive: #15803d;
-  --n-positive-bg: #dcfce7;
-  --n-neutral: #475569;
-  --n-neutral-bg: #f1f5f9;
-  --n-negative: #b91c1c;
-  --n-negative-bg: #fee2e2;
+  --n-positive: #3d7164;
+  --n-positive-bg: #e0ece9;
+  --n-neutral: #34465e;
+  --n-neutral-bg: #eaeeee;
+  --n-negative: #c43120;
+  --n-negative-bg: #fee5e2;
 
   /* status — never borrows sentiment's meaning */
   --n-ok: #3d7164;
