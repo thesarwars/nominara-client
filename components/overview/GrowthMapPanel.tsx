@@ -92,31 +92,26 @@ export function GrowthMapPanel({
 
   return (
     <section id="growth-map" aria-labelledby="gm-h" className="rounded-lg border border-line bg-surface">
-      <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
-        <div className="flex items-center gap-3">
-          <span className="grid size-8 place-items-center rounded-md border border-line bg-surface-2 text-fg-2">
-            <Icon name="chart" size={15} />
-          </span>
-          <div>
-            <h2 id="gm-h" className="text-ui font-semibold text-fg">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line px-5 py-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 id="gm-h" className="font-mono text-2xs tracking-widest text-fg-2 uppercase">
               Growth Map
             </h2>
-            <Pop trigger={<button className="inline-flex items-center gap-1 text-xs text-muted">
+            <Pop trigger={<button className="inline-flex min-h-6 items-center gap-1 text-xs text-muted">
                   <Icon name="info" size={12} /> {METRIC_COPY.milestone_caveat}
                 </button>}>
               Milestone impacts compare the 14 days before and after an event. {METRIC_COPY.milestone_caveat}
             </Pop>
-          </div>
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          <div role="group" aria-label="Growth Map timeframe" className="inline-flex overflow-hidden rounded-md border border-line">
+          <div role="group" aria-label="Growth Map timeframe" className="inline-flex gap-0.5 rounded-lg border border-line-strong bg-surface-2 p-0.5">
             {GROWTH_MAP_TIMEFRAMES.map((t) => (
               <button
                 key={t}
                 type="button"
                 aria-pressed={t === timeframe}
                 onClick={() => onTimeframe(t)}
-                className={`h-7 px-2 text-xs font-medium ${t === timeframe ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface-2"}`}
+                className={`h-7 min-w-9 rounded-md px-2 font-mono text-xs font-semibold ${t === timeframe ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg"}`}
               >
                 {t}
               </button>
@@ -136,7 +131,7 @@ export function GrowthMapPanel({
           )}
         </div>
       </header>
-      <div className="space-y-3 p-4">
+      <div className="space-y-3 px-5 py-4">
         {loading ? (
           <Skeleton className="h-75 w-full" />
         ) : error ? (

@@ -101,7 +101,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex flex-col">
-      <div className="border-b border-line bg-surface px-6 pt-4">
+      <div className="border-b border-line bg-surface px-6 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <Menu.Root>
             <Menu.Trigger className="inline-flex items-center gap-1 text-ui text-muted hover:text-fg">
@@ -131,7 +131,9 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
           </Link>
           <span className="text-xs/inherit text-muted">{project.root_domain}</span>
         </div>
-        <nav aria-label="Project sections" className="-mb-px mt-3 flex gap-1 overflow-x-auto">
+      </div>
+      <div className="border-b border-line bg-surface-2 px-6">
+        <nav aria-label="Project sections" className="-mb-px flex gap-0.5 overflow-x-auto">
           {SECTIONS.map((s) => {
             const gate = SECTION_GATE[s.key];
             const blocked = gate && !gate.ok(ent(ents.data, gate.key));
@@ -139,7 +141,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
             if (blocked) {
               const plan = minPlanFor(gate!.key, gate!.ok as (v: unknown) => boolean) as Tier | null;
               return (
-                <span key={s.key} aria-disabled className="cursor-not-allowed border-b-2 border-transparent px-3 py-2 text-ui whitespace-nowrap text-subtle" title={plan ? `Requires the ${PLAN_NAME[plan]} plan` : "Not on your plan"}>
+                <span key={s.key} aria-disabled className="inline-flex h-11 cursor-not-allowed items-center gap-1.5 border-b-2 border-transparent px-3 text-ui whitespace-nowrap text-subtle" title={plan ? `Requires the ${PLAN_NAME[plan]} plan` : "Not on your plan"}>
                   {s.label} <span className="text-2xs">· {plan ? PLAN_NAME[plan] : "upgrade"}</span>
                 </span>
               );
@@ -149,7 +151,7 @@ export function ProjectChrome({ children }: { children: ReactNode }) {
                 key={s.key}
                 href={`/p/${project.slug}/${s.key}?${qs}`}
                 aria-current={active ? "page" : undefined}
-                className={cx("border-b-2 px-3 py-2 text-ui font-medium whitespace-nowrap", active ? "border-primary text-primary-ink" : "border-transparent text-fg-2 hover:text-fg")}
+                className={cx("inline-flex h-11 items-center border-b-2 px-3 text-ui whitespace-nowrap", active ? "border-accent font-semibold text-fg" : "border-transparent font-medium text-fg-2 hover:text-fg")}
               >
                 {s.label}
               </Link>
@@ -240,7 +242,7 @@ export function FilterBar({
     return next.length === all.length || next.length === 0 ? [] : next;
   };
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-6 py-2">
+    <div className="flex flex-wrap items-center gap-2 border-b border-line bg-canvas px-6 py-2.5">
       <Menu.Root>
         <Menu.Trigger className={btn}>
           <Icon name="calendar" size={13} /> {TIMEFRAMES.find((t) => t.key === timeframe)?.label} <Icon name="chevronDown" size={12} />

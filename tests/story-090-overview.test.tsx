@@ -111,7 +111,7 @@ describe("STORY-090 scenarios 3 and 4 · low confidence suppresses the delta; nu
     render(<MetricCards sc={sc} trackedEntities={3} rendering={undefined} base="/p/alpha" />);
     for (const k of ["sentiment", "rendering_quality"] as const) {
       const card = screen.getByText(METRIC_COPY[k].label).closest("div.flex-col")!;
-      expect(card.querySelector(".text-2xl")!.textContent).toBe("—");
+      expect(card.querySelector(".text-figure")!.textContent).toBe("—");
     }
   });
 });

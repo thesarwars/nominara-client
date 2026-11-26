@@ -224,24 +224,24 @@ export function BlendedScore({
   promptsHref?: string;
 }) {
   return (
-    <div data-testid="blended-score" className="rounded-md border border-line p-4">
-      <p className="flex items-center gap-2 text-2xs font-semibold tracking-wide text-muted uppercase">
+    <div data-testid="blended-score" className="flex h-full flex-col gap-2.5 bg-canvas p-5.5">
+      <p className="flex items-center gap-2 font-mono text-2xs tracking-widest text-fg-2 uppercase">
         Blended <DataSourceTag source={b.data_source} />
       </p>
-      <p className={cx("tnum mt-2 text-4xl font-semibold tracking-tight", b.confidence === "low" ? "text-muted" : "text-fg")}>{fmtScore(b.visibility_score)}</p>
-      <div className="mt-1 flex items-center gap-1.5">
+      <p className={cx("tnum font-mono text-6xl leading-none", b.confidence === "low" ? "text-muted" : "text-fg")}>{fmtScore(b.visibility_score)}</p>
+      <div className="flex items-center gap-1.5">
         <Delta value={b.visibility_delta} confidence={b.confidence} />
         {b.visibility_delta !== null && b.confidence !== "low" && <span className="text-xs text-muted">({timeframe})</span>}
       </div>
-      <ul aria-label="Per engine scores behind the blend" className="mt-3 space-y-0.5 border-t border-line pt-2 text-xs">
+      <ul aria-label="Per engine scores behind the blend" className="space-y-0.5 border-t border-line pt-2 text-xs">
         {engines.map((e) => (
           <li key={e.engine_key} className="flex items-baseline justify-between gap-2 text-fg-2">
             <span>{engineLabel(e.engine_key, e.display_name)}</span>
-            <span className="tnum font-medium text-fg">{fmtScore(e.visibility_score)}</span>
+            <span className="tnum font-mono font-medium text-fg">{fmtScore(e.visibility_score)}</span>
           </li>
         ))}
       </ul>
-      <div className="mt-3 space-y-0.5">
+      <div className="mt-auto space-y-0.5">
         <ConfidenceTag confidence={b.confidence} />
         {blend ? <BlendDisclosure blend={blend} /> : null}
         <p className="tnum text-xs text-muted">n = {fmtInt(b.measured_cells)} cells</p>

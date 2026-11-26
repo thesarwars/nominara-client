@@ -10,18 +10,18 @@ import type { ReactNode } from "react";
 
 function MetricCard({ k, value, delta, detail, badge, id }: { k: MetricKey; value: ReactNode; delta: ReactNode; detail: ReactNode; badge?: ReactNode; id?: string }) {
   return (
-    <div id={id} className="flex scroll-mt-24 flex-col gap-1 rounded-lg border border-line bg-surface p-4 target:ring-2 target:ring-primary-soft">
+    <div id={id} className="flex min-h-33 scroll-mt-24 flex-col gap-2 rounded-lg border border-line bg-surface p-4 target:ring-2 target:ring-primary-soft">
       <div className="flex h-5 items-center justify-between">
-        <span className="text-2xs font-semibold tracking-wide text-muted uppercase">
+        <span className="font-mono text-2xs tracking-widest text-fg-2 uppercase">
           <MetricLabel k={k} />
         </span>
         {badge}
       </div>
-      <div className="flex items-baseline gap-2">
-        <span className="tnum text-2xl font-semibold text-fg">{value}</span>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <span className="tnum font-mono text-figure leading-none font-semibold text-fg">{value}</span>
         {delta}
       </div>
-      <div className="text-xs/inherit text-muted">{detail}</div>
+      <div className="text-xs/inherit text-fg-2">{detail}</div>
     </div>
   );
 }

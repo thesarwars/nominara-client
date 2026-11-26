@@ -45,11 +45,15 @@ export function SchedulePanel({
   const affordable: number | null = price && available !== null ? Math.floor(available / price) : null;
 
   return (
-    <section id="scan-schedule" aria-labelledby="sch-h" className="rounded-lg border border-line bg-surface p-4">
+    <section id="scan-schedule" aria-labelledby="sch-h" className="grid overflow-hidden rounded-lg border border-line bg-surface md:grid-cols-2">
       <h2 id="sch-h" className="sr-only">
         Scan schedule
       </h2>
-      <dl className="grid gap-x-6 gap-y-2 text-ui sm:grid-cols-[110px_1fr]">
+      <div className="flex flex-col gap-2.5 p-5">
+      <p className="font-mono text-2xs tracking-widest text-muted uppercase">
+        Scheduled · included
+      </p>
+      <dl className="grid gap-x-4 gap-y-2 text-ui sm:grid-cols-[84px_1fr]">
         {ordered.length === 0 ? (
           <>
             <dt className="text-muted">Scheduled</dt>
@@ -70,11 +74,11 @@ export function SchedulePanel({
           })
         )}
       </dl>
+      </div>
       {price !== null && (
-        <div className="mt-4 flex flex-wrap items-start gap-4 border-t border-line pt-4">
-          <p className="max-w-xl flex-1 text-ui text-fg-2">
-            <span className="font-medium text-fg">Need it now?</span> {METRIC_COPY.deep_scan_scope}
-          </p>
+        <div className="flex flex-col items-start gap-2.5 border-t border-line bg-canvas p-5 md:border-t-0 md:border-l">
+          <p className="font-mono text-2xs tracking-widest text-muted uppercase">Need it now?</p>
+          <p className="text-ui text-fg-2">{METRIC_COPY.deep_scan_scope}</p>
           <div className="flex flex-col items-start gap-1">
             <CostButton variant="primary" credits={price} separator=" — " icon="play" onClick={scan.start} disabled={!trigger.allowed || short > 0 || scan.busy || scan.blocked?.kind === "not_capturable"} aria-describedby={reasonId(trigger, "scan-perm-reason")}>
               Run deep scan now
