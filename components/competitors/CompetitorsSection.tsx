@@ -9,6 +9,7 @@ import { createRecoveryPlan, dismissDisplacement, getCompetitorPanel, getDisplac
 import { unwrap } from "@/lib/api/errors";
 import { listPrompts } from "@/lib/api/prompts";
 import { engineLabel } from "@/lib/engines";
+import { ROW_PAD, useDensity } from "@/lib/design/density";
 import { fmtPct, fmtScore } from "@/lib/format";
 import { minPlanFor, PLAN_NAME } from "@/lib/plans/snapshot";
 import { qk } from "@/lib/query/keys";
@@ -43,6 +44,7 @@ type SortKey = "blended" | "sov" | "sentiment" | "citation_share" | "h2h_win_rat
  * who took my slot, where, with what?
  */
 export function CompetitorsSection() {
+  const density = useDensity("general");
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -134,14 +136,14 @@ export function CompetitorsSection() {
   const capPlan = minPlanFor("competitors.max_per_project", (v) => typeof v === "number" && v > (panel.data?.competitors_cap ?? 0));
 
   const th = (key: SortKey, label: React.ReactNode, name: string, cls = "") => (
-    <th className={cx("px-3 py-2 font-medium", cls)} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
+    <th scope="col" className={cx("px-2 py-2.5 font-medium", cls)} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
       <span className="inline-flex items-center gap-0.5">
         {label}
         <button
           type="button"
           aria-label={`Sort by ${name}`}
           onClick={() => setSort((s) => ({ key, desc: s.key === key ? !s.desc : true }))}
-          className={cx("grid size-5 place-items-center rounded hover:bg-surface-2 hover:text-fg", sort.key === key ? "text-fg" : "text-subtle")}
+          className={cx("grid size-6 place-items-center rounded hover:bg-surface-2 hover:text-fg", sort.key === key ? "text-fg" : "text-subtle")}
         >
           <Icon name="chevronDown" size={11} className={sort.key === key && !sort.desc ? "rotate-180" : ""} />
         </button>
@@ -153,84 +155,95 @@ export function CompetitorsSection() {
 
   return (
     <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
-      <section aria-labelledby="cp-h" className="rounded-lg border border-line bg-surface">
-        <header className="flex flex-wrap items-center gap-2 px-4 pt-4">
-          <h1 id="cp-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
-            Competitive position
+      <section aria-labelledby="cp-h" className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="flex flex-col gap-1.5">
+          <p className="font-mono text-2xs tracking-widest text-muted uppercase">
+            Competitors ·{" "}
+            <span className="tnum">
+              {panel.data ? (
+                <>
+                  <span className="font-semibold text-fg">{panel.data.tracked_count}</span> of {panel.data.competitors_cap ?? "—"} tracked
+                </>
+              ) : (
+                "—"
+              )}
+            </span>
+          </p>
+          <h1 id="cp-h" className="text-3xl leading-tight font-semibold tracking-tight text-fg">
+            Who beats you — and who took your slot
           </h1>
-          <span className="rounded-sm bg-primary-soft px-1.5 text-2xs font-medium text-primary-ink">D1</span>
-          <span className="text-xs/inherit text-muted">
-            {panel.data ? `${panel.data.tracked_count} of ${panel.data.competitors_cap} competitors tracked` : ""}
-          </span>
-          <Select aria-label="View" value={view} onChange={(e) => setView(e.target.value as "engine" | "blended")} className="ml-auto">
-            <option value="engine">Per engine</option>
-            <option value="blended">Blended only</option>
-          </Select>
-        </header>
-        <div className="p-4">
-          {panel.isLoading ? (
-            <Skeleton className="h-48 w-full" />
-          ) : panel.isError ? (
-            <ErrorState message={panel.error.message} onRetry={() => panel.refetch()} />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-215 text-ui" aria-label="Competitive position">
-                <thead className="border-b border-line text-left text-2xs text-muted">
-                  <tr>
-                    {th("label", "Entity", "entity")}
-                    {th("blended", "Blended", "blended score", "text-right")}
+        </div>
+        <Select aria-label="View" value={view} onChange={(e) => setView(e.target.value as "engine" | "blended")} className="ml-auto">
+          <option value="engine">Per engine</option>
+          <option value="blended">Blended only</option>
+        </Select>
+      </section>
+
+      <section aria-label="Competitive position" className="overflow-hidden rounded-lg border border-line bg-surface">
+        {panel.isLoading ? (
+          <Skeleton className="m-4 h-48" />
+        ) : panel.isError ? (
+          <ErrorState message={panel.error.message} onRetry={() => panel.refetch()} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-215 text-ui" aria-label="Competitive position">
+              <thead className="border-b border-line bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
+                <tr>
+                  {th("label", "Entity", "entity")}
+                  {th("blended", "Blended", "blended score", "text-right")}
+                  {view === "engine" &&
+                    panel.data!.engines.map((e) => (
+                      <th key={e} scope="col" className="px-2 py-2.5 text-right font-medium">
+                        {engineLabel(e)} <DataSourceTag source={panel.data!.engine_data_source[e]} />
+                      </th>
+                    ))}
+                  {th("sov", <MetricLabel k="share_of_voice" />, "share of voice", "text-right")}
+                  {th("sentiment", <MetricLabel k="sentiment" />, "sentiment", "text-right")}
+                  {th("citation_share", "Citation share", "citation share", "text-right")}
+                  {th("h2h_win_rate", "Head-to-head win", "head-to-head win rate", "text-right")}
+                  <th className="w-28" aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody className="tnum divide-y divide-line">
+                {rows.map((r) => (
+                  <tr key={r.label} className={cx(!r.tracked && "bg-canvas text-muted")}>
+                    <td className={cx("px-2", ROW_PAD[density])}>
+                      <span className={cx("font-semibold", r.is_brand ? "text-primary-ink" : r.tracked ? "text-fg" : "text-fg-2")}>{r.label}</span>
+                      {r.is_brand && <span className="ml-1 text-muted">(you)</span>}
+                      {!r.tracked && <span className="block font-mono text-2xs text-muted">detected, not tracked · {r.appearances} appearances</span>}
+                    </td>
+                    <td className={cx("min-w-44 px-3 text-right font-semibold text-fg", ROW_PAD[density])} title={r.tracked ? undefined : NOT_MEASURED}>
+                      {(() => {
+                        const set = blendEngines(panel.data!.engines, r.per_engine);
+                        return set ? <BlendedInline score={r.blended} engines={set} /> : "—";
+                      })()}
+                    </td>
                     {view === "engine" &&
                       panel.data!.engines.map((e) => (
-                        <th key={e} className="px-3 py-2 text-right font-medium">
-                          {engineLabel(e)} <DataSourceTag source={panel.data!.engine_data_source[e]} />
-                        </th>
+                        <td key={e} className={cx("px-2 text-right font-mono", ROW_PAD[density])} title={r.tracked ? undefined : NOT_MEASURED}>
+                          {fmtScore(r.per_engine[e])}
+                        </td>
                       ))}
-                    {th("sov", <MetricLabel k="share_of_voice" />, "share of voice", "text-right")}
-                    {th("sentiment", <MetricLabel k="sentiment" />, "sentiment", "text-right")}
-                    {th("citation_share", "Citation share", "citation share", "text-right")}
-                    {th("h2h_win_rate", "Head-to-head win", "head-to-head win rate", "text-right")}
-                    <th className="w-24" aria-label="Actions" />
+                    <td className={cx("px-2 text-right font-mono", ROW_PAD[density])}>{fmtPct(r.sov, 1)}</td>
+                    <td className={cx("px-2 text-right font-mono", ROW_PAD[density])}>{r.sentiment === null ? "—" : Math.round(r.sentiment)}</td>
+                    <td className={cx("px-2 text-right font-mono", ROW_PAD[density])}>{fmtPct(r.citation_share, 1)}</td>
+                    <td className={cx("px-2 text-right font-mono", ROW_PAD[density])}>{r.is_brand ? "—" : fmtPct(r.h2h_win_rate)}</td>
+                    <td className="px-2 py-2 text-right">
+                      {!r.tracked ? (
+                        <Button size="sm" onClick={() => track.mutate(r)} disabled={atCap || track.isPending} title={atCap ? `Tracking limit reached${capPlan ? ` — the ${PLAN_NAME[capPlan]} plan allows more` : ""}` : "Backfills history from stored answers — free"}>
+                          <Icon name="plus" size={13} /> Track — free
+                        </Button>
+                      ) : !r.is_brand ? (
+                        <RowMenu label={`Actions for ${r.label}`} actions={[{ label: "Stop tracking", tone: "critical", onSelect: () => untrack.mutate(r) }]} />
+                      ) : null}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="tnum divide-y divide-line">
-                  {rows.map((r) => (
-                    <tr key={r.label} className={cx(!r.tracked && "bg-surface-2/60 text-muted")}>
-                      <td className="px-3 py-2.5">
-                        <span className={cx("font-medium", r.is_brand ? "text-primary-ink" : r.tracked ? "text-fg" : "text-fg-2")}>{r.label}</span>
-                        {r.is_brand && <span className="ml-1 text-muted">(you)</span>}
-                        {!r.tracked && <span className="block text-2xs text-muted">detected, not tracked · {r.appearances} appearances</span>}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-semibold text-fg" title={r.tracked ? undefined : NOT_MEASURED}>
-                        {(() => {
-                          const set = blendEngines(panel.data!.engines, r.per_engine);
-                          return set ? <BlendedInline score={r.blended} engines={set} /> : "—";
-                        })()}
-                      </td>
-                      {view === "engine" &&
-                        panel.data!.engines.map((e) => (
-                          <td key={e} className="px-3 py-2.5 text-right" title={r.tracked ? undefined : NOT_MEASURED}>
-                            {fmtScore(r.per_engine[e])}
-                          </td>
-                        ))}
-                      <td className="px-3 py-2.5 text-right">{fmtPct(r.sov, 1)}</td>
-                      <td className="px-3 py-2.5 text-right">{r.sentiment === null ? "—" : Math.round(r.sentiment)}</td>
-                      <td className="px-3 py-2.5 text-right">{fmtPct(r.citation_share, 1)}</td>
-                      <td className="px-3 py-2.5 text-right">{r.is_brand ? "—" : fmtPct(r.h2h_win_rate)}</td>
-                      <td className="px-3 py-2 text-right">
-                        {!r.tracked ? (
-                          <Button size="sm" onClick={() => track.mutate(r)} disabled={atCap || track.isPending} title={atCap ? `Tracking limit reached${capPlan ? ` — the ${PLAN_NAME[capPlan]} plan allows more` : ""}` : "Backfills history from stored answers — free"}>
-                            <Icon name="plus" size={13} /> Track — free
-                          </Button>
-                        ) : !r.is_brand ? (
-                          <RowMenu label={`Actions for ${r.label}`} actions={[{ label: "Stop tracking", tone: "critical", onSelect: () => untrack.mutate(r) }]} />
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="px-4 pb-4">
           <AddCompetitor
             ws={ws}
             projectId={pid}
@@ -240,16 +253,16 @@ export function CompetitorsSection() {
               push({ title: `Now tracking ${name}`, body: "History is backfilled from stored answers — free, no new captures. Noted on the Growth Map." });
             }}
           />
-          <p className="mt-3 text-xs/inherit text-muted">Adding or removing a tracked competitor changes the share-of-voice denominator, so it is marked on the Growth Map — a configuration change is never shown as performance.</p>
         </div>
       </section>
+      <p className="rounded-lg border border-line bg-info-bg px-2.5 py-2.5 text-ui text-info">ⓘ Adding or removing a tracked competitor changes the share-of-voice denominator, so it is marked on the Growth Map — a configuration change is never shown as performance.</p>
 
       <section aria-labelledby="df-h" className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id="df-h" className="inline-flex items-center gap-1.5 text-ui font-semibold tracking-wide text-fg uppercase">
+          <h2 id="df-h" className="inline-flex items-center gap-1.5 font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">
             <Icon name="flag" size={14} className="text-critical" /> Displacement feed
           </h2>
-          <span className="text-xs/inherit text-muted">{disp.data ? `${evidenced.filter((d) => !d.recovered_at && !d.dismissed_at).length} open losses in the last 30 days, ranked by impact` : ""}</span>
+          <span className="text-ui text-muted">{disp.data ? `${evidenced.filter((d) => !d.recovered_at && !d.dismissed_at).length} open losses in the last 30 days, ranked by impact` : ""}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Select aria-label="Engine" value={engineF} onChange={(e) => setEngineF(e.target.value)}>
               <option value="">All engines</option>

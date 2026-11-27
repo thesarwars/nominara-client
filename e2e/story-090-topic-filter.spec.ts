@@ -38,7 +38,7 @@ test("STORY-090 AC8: the competitor panel request carries the selected topics (a
   await expect(page).toHaveURL(/topics=/);
   const topics = new URL(page.url()).searchParams.get("topics")!;
   await page.goto(`/p/hubspot-crm/competitors?tf=30d&topics=${encodeURIComponent(topics)}`);
-  await expect(page.getByRole("heading", { name: "Competitive position" }).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("table", { name: "Competitive position" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/unknown topic id/i)).toHaveCount(0);
   await page.goto(`/p/hubspot-crm/competitors?tf=30d&topics=${encodeURIComponent(`${topics},not-a-topic`)}`);
   await expect(page.getByText(/unknown topic id: not-a-topic/i)).toBeVisible({ timeout: 60_000 });

@@ -54,37 +54,35 @@ export function DisplacementCard({
   const recovered = !!d.recovered_at;
   const dismissed = !!d.dismissed_at;
   return (
-    <article id={`disp-${d.id}`} className={cx("rounded-lg border bg-surface p-4", highlighted ? "border-primary ring-2 ring-primary-soft" : "border-line", (recovered || dismissed) && "opacity-75")}>
-      <header className="flex flex-wrap items-center gap-2 text-ui">
-        <span className="tnum rounded-sm bg-critical-bg px-1.5 py-0.5 text-2xs font-semibold text-critical">IMPACT {d.impact_score}</span>
-        <span className="font-medium text-fg">{engineLabel(d.engine_key)}</span>
-        {promptText && <span className="text-fg-2">· “{promptText}”</span>}
-        <span className="ml-auto text-xs/inherit text-muted">
-          detected {fmtDate(d.detected_at, timeZone)}
-        </span>
+    <article id={`disp-${d.id}`} className={cx("overflow-hidden rounded-lg border bg-surface p-4.5", highlighted ? "border-primary ring-2 ring-primary-soft" : "border-line", (recovered || dismissed) && "opacity-75")}>
+      <header className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-ui">
+        <span className="tnum rounded-sm bg-critical-bg px-1.5 py-0.5 font-mono text-2xs font-bold text-critical">IMPACT {d.impact_score}</span>
+        <span className="font-semibold text-fg">{engineLabel(d.engine_key)}</span>
+        {promptText && <span className="min-w-50 flex-1 text-fg">“{promptText}”</span>}
+        <span className="ml-auto font-mono text-xs/inherit text-fg-2">detected {fmtDate(d.detected_at, timeZone)}</span>
         {recovered && <Badge tone="ok">recovered {fmtDate(d.recovered_at, timeZone)}</Badge>}
         {dismissed && <Badge tone="neutral">dismissed {fmtDate(d.dismissed_at, timeZone)}</Badge>}
       </header>
-      <p className="mt-2 text-ui text-fg">
+      <p className="mt-2.5 text-ui text-fg-2">
         You held <span className="font-semibold">{pos(d.before_position, d.before_position_class)}</span> → now <span className="font-semibold text-critical">{pos(d.after_position, d.after_position_class)}</span>
       </p>
-      <div className="mt-3 grid gap-4 md:grid-cols-3">
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
         <section>
-          <h4 className="mb-1 text-2xs font-semibold tracking-wide text-muted uppercase">Who took it</h4>
-          <ul className="space-y-1 text-ui">
+          <h4 className="mb-2 font-mono text-2xs font-medium tracking-widest text-muted uppercase">Who took it</h4>
+          <ul className="space-y-2 text-ui">
             {d.takers.map((t) => (
-              <li key={t.entity_label}>
-                <span className="font-medium text-fg">{t.entity_label}</span> <span className="tnum text-muted">rank {t.position ?? "—"} · prominence {t.prominence.toFixed(2)}</span>{" "}
+              <li key={t.entity_label} className="rounded-lg bg-canvas px-2.5 py-2">
+                <span className="font-medium text-fg">{t.entity_label}</span> <span className="tnum font-mono text-xs/inherit text-muted">rank {t.position ?? "—"} · prominence {t.prominence.toFixed(2)}</span>{" "}
                 <span className="text-muted">({CLASS[t.position_class] ?? t.position_class})</span>
               </li>
             ))}
           </ul>
         </section>
         <section>
-          <h4 className="mb-1 text-2xs font-semibold tracking-wide text-muted uppercase">Citations they have, you don&apos;t</h4>
-          <ul className="space-y-1 text-ui">
+          <h4 className="mb-2 font-mono text-2xs font-medium tracking-widest text-muted uppercase">Citations they have, you don&apos;t</h4>
+          <ul className="space-y-2 text-ui">
             {d.citation_gap.map((g) => (
-              <li key={g.url}>
+              <li key={g.url} className="rounded-lg border border-line px-2.5 py-2">
                 <a href={g.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-medium text-primary-ink hover:underline">
                   {g.domain} <Icon name="external" size={11} />
                 </a>
@@ -99,10 +97,10 @@ export function DisplacementCard({
           )}
         </section>
         <section>
-          <h4 className="mb-1 text-2xs font-semibold tracking-wide text-muted uppercase">Concepts their sources cover, your page omits</h4>
-          <ul className="space-y-1 text-ui">
+          <h4 className="mb-2 font-mono text-2xs font-medium tracking-widest text-muted uppercase">Concepts their sources cover, your page omits</h4>
+          <ul className="space-y-2 text-ui">
             {d.concept_gap.map((c) => (
-              <li key={c.concept}>
+              <li key={c.concept} className="rounded-lg border border-line px-2.5 py-2">
                 <Link href={`/p/${slug}/geo?analysis=alignment`} className="font-medium text-fg hover:underline">
                   “{c.concept}”
                 </Link>
@@ -112,7 +110,7 @@ export function DisplacementCard({
           </ul>
         </section>
       </div>
-      <footer className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+      <footer className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
         {planCreated ? (
           <Link href={`/p/${slug}/plan`} className="inline-flex h-8 items-center gap-1 rounded-md bg-ok-bg px-3 text-ui font-medium text-ok">
             <Icon name="check" size={13} /> Recovery plan created — view tasks <Icon name="arrowRight" size={12} />
