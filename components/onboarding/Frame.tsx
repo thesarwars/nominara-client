@@ -3,39 +3,42 @@ import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 
-export const STEPS = ["Account", "About you", "Workspace", "Project", "First results"] as const;
+export const STEPS = ["Sign in", "About you", "Workspace", "First project", "First results"] as const;
 
-/** Onboarding frame with the five-step indicator (page-inventory §2). */
+/** Onboarding frame (page-inventory §2): the navy step rail beside the page, an eyebrow, a large heading and the step body. */
 export function OnboardingFrame({ step, title, subtitle, children, wide }: { step: number; title: string; subtitle?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="min-h-dvh bg-canvas">
-      <header className="flex items-center justify-between gap-4 px-6 py-5">
-        <BrandMark />
-        <ol className="hidden items-center gap-2 md:flex" aria-label="Onboarding progress">
+    <div className="flex min-h-dvh flex-col bg-canvas lg:flex-row">
+      <aside className="flex flex-col gap-7 bg-sidebar px-7 py-6 text-sidebar-fg lg:min-h-dvh lg:w-72 lg:shrink-0 lg:py-7">
+        <BrandMark onDark />
+        <ol className="hidden flex-col gap-1 lg:flex" aria-label="Onboarding progress">
           {STEPS.map((s, i) => (
-            <li key={s} className="flex items-center gap-2 text-xs/inherit">
+            <li key={s} className={cx("flex items-center gap-3 rounded-lg px-3 py-2.5", i === step && "bg-sidebar-hover")}>
               <span
                 aria-current={i === step ? "step" : undefined}
                 className={cx(
-                  "grid size-5 place-items-center rounded-full text-2xs font-semibold",
-                  i < step ? "bg-primary text-on-primary" : i === step ? "bg-primary-soft text-primary-ink ring-1 ring-primary" : "bg-surface-2 text-subtle",
+                  "grid size-6 shrink-0 place-items-center rounded-full border-[1.5px] text-2xs font-bold",
+                  i < step ? "border-sidebar-fg bg-sidebar-fg text-sidebar" : i === step ? "border-sidebar-fg text-sidebar-fg" : "border-sidebar-active text-sidebar-muted",
                 )}
               >
                 {i < step ? <Icon name="check" size={11} /> : i + 1}
               </span>
-              <span className={i === step ? "font-medium text-fg" : "text-muted"}>{s}</span>
-              {i < STEPS.length - 1 && <span aria-hidden className="h-px w-5 bg-line" />}
+              <span className={cx("text-ui font-semibold", i === step ? "text-on-primary" : i < step ? "text-sidebar-fg" : "text-sidebar-muted")}>{s}</span>
             </li>
           ))}
         </ol>
-        <span className="text-xs/inherit text-muted md:hidden">
-          Step {step + 1} of {STEPS.length}
-        </span>
-      </header>
-      <main className={cx("mx-auto px-4 pt-6 pb-16", wide ? "max-w-3xl" : "max-w-115")}>
-        <h1 className="text-2xl font-semibold tracking-tight text-fg">{title}</h1>
-        {subtitle && <p className="mt-1.5 text-sm text-muted">{subtitle}</p>}
-        <div className="mt-6">{children}</div>
+      </aside>
+      <main className="flex min-w-0 flex-1 justify-center px-4 py-10 pb-16 sm:px-10 lg:py-12">
+        <div className={cx("w-full", wide ? "max-w-3xl" : "max-w-xl")}>
+          <header className="flex flex-col gap-2">
+            <p className="font-mono text-2xs tracking-widest text-muted uppercase">
+              Step {step + 1} of {STEPS.length}
+            </p>
+            <h1 className="text-3xl leading-tight font-semibold tracking-tight text-fg">{title}</h1>
+            {subtitle && <p className="text-sm text-fg-2">{subtitle}</p>}
+          </header>
+          <div className="mt-6">{children}</div>
+        </div>
       </main>
     </div>
   );
@@ -59,7 +62,7 @@ export function Field({ label, hint, htmlFor, live, children }: { label: string;
 }
 
 export const inputCls =
-  "h-10 w-full rounded-md border border-line-input bg-surface px-3 text-sm text-fg outline-none placeholder:text-subtle focus:border-primary focus:ring-2 focus:ring-primary-soft disabled:bg-surface-2";
+  "h-11 w-full rounded-lg border border-line-input bg-surface px-3 text-sm text-fg outline-none placeholder:text-subtle focus:border-primary focus:ring-2 focus:ring-primary-soft disabled:bg-surface-2";
 
 export function FormError({ children }: { children: ReactNode }) {
   if (!children) return null;

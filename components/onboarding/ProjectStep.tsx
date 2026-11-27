@@ -173,7 +173,7 @@ export function ProjectStep() {
   return (
     <OnboardingFrame step={3} title="Add your first project" subtitle="Just a URL. We discover the rest — brand, category, competitors and your first prompts." wide>
       <div className="space-y-6">
-        <div className="space-y-4 rounded-lg border border-line bg-surface p-5">
+        <div className="space-y-4 rounded-xl border border-line bg-surface p-5">
           <Field label="Website URL" htmlFor="p-url" live hint={fp.state === "running" ? FINGERPRINT_COPY.running : "The site root we crawl, audit and treat as yours."}>
             <input id="p-url" type="url" inputMode="url" className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={onBlur} placeholder="https://hubspot.com" />
           </Field>
@@ -232,7 +232,7 @@ export function ProjectStep() {
           )}
         </div>
 
-        <fieldset className="rounded-lg border border-line bg-surface p-5">
+        <fieldset className="rounded-xl border border-line bg-surface p-5">
           <legend className="sr-only">Prompt generation</legend>
           <p className="text-ui font-semibold text-fg">First prompts</p>
           <p className="text-xs/inherit text-muted">
@@ -248,7 +248,7 @@ export function ProjectStep() {
                   type="button"
                   onClick={() => setPasses(n)}
                   aria-pressed={chosen === n}
-                  className={cx("h-8 rounded-md border px-3 text-ui font-medium", chosen === n ? "border-primary bg-primary-soft text-primary-ink" : "border-line text-fg-2 hover:bg-surface-2")}
+                  className={cx("h-9 rounded-lg border px-3 text-ui font-medium", chosen === n ? "border-primary bg-primary-soft text-primary-ink" : "border-line text-fg-2 hover:bg-surface-2")}
                 >
                   {n} pass{n === 1 ? "" : "es"}
                 </button>

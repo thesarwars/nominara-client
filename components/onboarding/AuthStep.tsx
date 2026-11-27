@@ -165,10 +165,10 @@ export function AuthStep() {
       title={mode === "sign_in" ? "Sign in to Nominara" : "Create your account"}
       subtitle={mode === "sign_in" ? "Track how AI answer engines talk about your brand." : "Start with a URL. We’ll handle discovery and your first prompts."}
     >
-      <div className="rounded-lg border border-line bg-surface p-5">
-        <div role="tablist" aria-label="Account" className="mb-5 grid grid-cols-2 rounded-md bg-surface-2 p-1 text-ui font-medium">
+      <div className="rounded-xl border border-line bg-surface p-5">
+        <div role="tablist" aria-label="Account" className="mb-5 grid grid-cols-2 rounded-lg bg-surface-2 p-1 text-ui font-medium">
           {(["sign_in", "sign_up"] as const).map((m) => (
-            <button key={m} role="tab" aria-selected={mode === m} onClick={() => (setMode(m), setError(null))} className={cx("h-8 rounded", mode === m ? "bg-surface text-fg shadow-sm" : "text-fg-2")}>
+            <button key={m} role="tab" aria-selected={mode === m} onClick={() => (setMode(m), setError(null))} className={cx("h-9 rounded-md", mode === m ? "bg-surface text-fg shadow-sm" : "text-fg-2")}>
               {m === "sign_in" ? "Sign in" : "Sign up"}
             </button>
           ))}

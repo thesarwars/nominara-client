@@ -97,7 +97,7 @@ export function PersonaStep() {
                 return (
                   <label
                     key={o.value}
-                    className={cx("flex cursor-pointer items-start gap-3 rounded-lg border bg-surface p-3", checked ? "border-primary ring-2 ring-primary-soft" : "border-line hover:border-line-strong")}
+                    className={cx("flex cursor-pointer items-start gap-3 rounded-xl border bg-surface p-3", checked ? "border-primary ring-2 ring-primary-soft" : "border-line hover:border-line-strong")}
                   >
                     <input type="radio" name={q.key} value={o.value} checked={checked} onChange={() => setAnswers((a) => ({ ...a, [q.key]: o.value }))} className="mt-0.5 accent-[var(--n-primary)]" />
                     <span>
@@ -111,7 +111,7 @@ export function PersonaStep() {
           </fieldset>
         ))}
 
-        <div className="rounded-lg border border-line bg-surface p-4 text-ui">
+        <div className="rounded-xl border border-line bg-surface p-4 text-ui">
           <p className="font-semibold text-fg">What this sets</p>
           <ul className="mt-2 space-y-1 text-fg-2">
             <li className="flex items-center gap-2">
@@ -125,7 +125,7 @@ export function PersonaStep() {
           </ul>
         </div>
 
-        <div className="rounded-lg border border-line bg-surface p-4">
+        <div className="rounded-xl border border-line bg-surface p-4">
           <SentimentAlertsField checked={sentiment} onChange={setSentiment} disabled={busy} note={activeWs ? "This applies to your current workspace." : "This applies to the workspace you create next."} />
         </div>
 

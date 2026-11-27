@@ -124,7 +124,7 @@ export function WorkspaceStep() {
   return (
     <OnboardingFrame step={2} title="Set up your workspace" subtitle="Your team, your plan, and where your data lives." wide>
       <div className="space-y-6">
-        <div className="grid gap-4 rounded-lg border border-line bg-surface p-5 sm:grid-cols-2">
+        <div className="grid gap-4 rounded-xl border border-line bg-surface p-5 sm:grid-cols-2">
           <Field label="Workspace name" htmlFor="ws-name">
             <input id="ws-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Apex Marketing Group" />
           </Field>
@@ -158,7 +158,7 @@ export function WorkspaceStep() {
                   <label
                     key={value}
                     className={cx(
-                      "flex items-start gap-3 rounded-lg border p-3",
+                      "flex items-start gap-3 rounded-xl border p-3",
                       disabled ? "cursor-not-allowed bg-surface-2 text-subtle" : "cursor-pointer",
                       region === value ? "border-primary ring-2 ring-primary-soft" : "border-line",
                     )}
@@ -185,7 +185,7 @@ export function WorkspaceStep() {
             {SELECTABLE.map((t) => {
               const f = planFacts(t);
               return (
-                <label key={t} className={cx("flex cursor-pointer flex-col gap-2 rounded-lg border bg-surface p-3", plan === t ? "border-primary ring-2 ring-primary-soft" : "border-line hover:border-line-strong")}>
+                <label key={t} className={cx("flex cursor-pointer flex-col gap-2 rounded-xl border bg-surface p-3", plan === t ? "border-primary ring-2 ring-primary-soft" : "border-line hover:border-line-strong")}>
                   <span className="flex items-center justify-between">
                     <span className="text-ui font-semibold text-fg">{PLAN_NAME[t]}</span>
                     <input type="radio" name="plan" checked={plan === t} onChange={() => setPlan(t)} />
@@ -203,7 +203,7 @@ export function WorkspaceStep() {
           <p className="mt-2 text-xs/inherit text-muted">Enterprise pricing is custom — talk to sales from Settings › Plan after setup.</p>
         </fieldset>
 
-        <div className="rounded-lg border border-line bg-surface p-5">
+        <div className="rounded-xl border border-line bg-surface p-5">
           <p className="text-ui font-semibold text-fg">Invite your team</p>
           <p className="text-xs/inherit text-muted">Optional. Invitations send as soon as the workspace exists and show as pending until accepted.</p>
           {invites.length > 0 && (
