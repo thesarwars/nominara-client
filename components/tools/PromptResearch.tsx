@@ -22,7 +22,7 @@ import { RunResult } from "./RunResult";
 import { Refusal, ToolHeader } from "./shared";
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none";
+const input = "h-10 w-full rounded-lg border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none";
 /** How long the screen keeps polling a running run before it stops and points to History (reopening is free). */
 const POLL_GIVE_UP_MS = 180_000;
 
@@ -198,18 +198,18 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
     <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="Prompt Research" question="Which questions matter, and who wins them?" />
       <form
-        className="grid gap-3 rounded-lg border border-line bg-surface p-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+        className="grid gap-3 rounded-xl border border-line bg-surface p-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           discover.mutate();
         }}
       >
         <label className="block text-ui">
-          <span className="mb-1 block text-fg-2">Brand or topic</span>
+          <span className="mb-1 block font-medium text-fg-2">Brand or topic</span>
           <input value={topic} onChange={(e) => setTopic(e.target.value)} required maxLength={120} placeholder="help desk software" className={input} />
         </label>
         <label className="block text-ui">
-          <span className="mb-1 block text-fg-2">Your brand (optional)</span>
+          <span className="mb-1 block font-medium text-fg-2">Your brand (optional)</span>
           <input value={brand} onChange={(e) => setBrand(e.target.value)} maxLength={120} className={input} />
         </label>
         <Button type="submit" variant="primary" disabled={discover.isPending || running || !topic.trim()}>
@@ -218,9 +218,9 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
       </form>
 
       {candidates.length > 0 && (
-        <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
+        <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
           <header className="flex flex-wrap items-center gap-2">
-            <h2 className="text-ui font-semibold text-fg">Candidates</h2>
+            <h2 className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">Candidates</h2>
             <span className="text-xs/inherit text-muted">Generated from buyer-intent patterns — not estimated search volume. Discarding is free.</span>
             <Button variant="ghost" size="sm" className="ml-auto" onClick={discard} disabled={running}>
               Discard these — free
@@ -231,17 +231,17 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
               {disc.generated} of {disc.requested} — not enough context to fill every archetype. Nothing is charged for the shortfall.
             </p>
           )}
-          <ul className="divide-y divide-line rounded-md border border-line">
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
             {candidates.map((c, i) => {
               const on = picked.includes(i);
               const isKept = kept.includes(c.text);
               return (
-                <li key={c.text} className="flex items-center gap-3 px-3 py-2 text-ui">
+                <li key={c.text} className="flex items-center gap-3 px-4 py-1.5 text-ui">
                   <input type="checkbox" id={`c-${i}`} checked={on} disabled={running} onChange={() => toggle(i)} className="size-4 accent-[var(--n-primary)]" />
-                  <label htmlFor={`c-${i}`} className="min-w-0 flex-1 text-fg">
+                  <label htmlFor={`c-${i}`} className="flex min-h-7 min-w-0 flex-1 items-center text-fg">
                     {c.text}
                   </label>
-                  <span className="text-2xs text-muted">{c.archetype.replace(/_/g, " ")}</span>
+                  <span className="font-mono text-2xs text-muted">{c.archetype.replace(/_/g, " ")}</span>
                   {isKept && (
                     <span className="inline-flex items-center gap-1 text-xs/inherit text-ok">
                       <Icon name="check" size={12} /> kept
@@ -290,7 +290,7 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
             {(keepEst.isError || runEst.isError) && (
               <p role="alert" className="text-critical">
                 The price for this selection could not be read, so nothing can be started.{" "}
-                <button type="button" className="underline" onClick={() => void Promise.all([keepEst.refetch(), runEst.refetch()])}>
+                <button type="button" className="inline-flex min-h-6 items-center underline" onClick={() => void Promise.all([keepEst.refetch(), runEst.refetch()])}>
                   Retry
                 </button>
               </p>
@@ -319,7 +319,7 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
       {problem && <Refusal problem={problem} tz={tz} />}
 
       {running && accepted && (
-        <section role="status" aria-live="polite" className="space-y-2 rounded-lg border border-line bg-surface p-4 text-ui">
+        <section role="status" aria-live="polite" className="space-y-2 rounded-xl border border-line bg-surface p-5 text-ui">
           <p className="font-semibold text-fg">
             Asking {accepted.run.answers} answers — {plural(accepted.run.prompts, "prompt")} × {plural(accepted.run.engines.length, "engine")} ({accepted.run.engines.map((e) => engineLabel(e)).join(", ")})
           </p>
@@ -334,7 +334,7 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
           {poll.isError && (
             <p role="alert" className="text-critical">
               The run could not be read just now. Reading it is free.{" "}
-              <button type="button" className="underline" onClick={() => void poll.refetch()}>
+              <button type="button" className="inline-flex min-h-6 items-center underline" onClick={() => void poll.refetch()}>
                 Retry
               </button>
             </p>

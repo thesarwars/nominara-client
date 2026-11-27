@@ -23,7 +23,7 @@ import { ErrorState, Skeleton } from "@/components/ui/States";
 import { Aggregate, EngineRow, RunResult, ScanMoney } from "./RunResult";
 import { dailyLine, NotTracked, Refusal, ToolHeader } from "./shared";
 
-const input = "h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none";
+const input = "h-10 w-full rounded-lg border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none";
 
 /** Competitor hints: comma- or line-separated, trimmed, empty dropped. The API takes up to 10, 120 characters each. */
 const hints = (raw: string) => raw.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -108,7 +108,7 @@ export function VisibilityScan() {
     <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="Visibility Scan" question="How does AI answer about my brand, right now?" />
       <form
-        className="space-y-3 rounded-lg border border-line bg-surface p-4"
+        className="space-y-3 rounded-xl border border-line bg-surface p-5"
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy) void run();
@@ -116,20 +116,20 @@ export function VisibilityScan() {
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-ui">
-            <span className="mb-1 block text-fg-2">Brand or product</span>
+            <span className="mb-1 block font-medium text-fg-2">Brand or product</span>
             <input value={brand} onChange={(e) => setBrand(e.target.value)} required maxLength={120} placeholder="Stripe Billing" className={input} />
           </label>
           <label className="block text-ui">
-            <span className="mb-1 block text-fg-2">URL (optional)</span>
+            <span className="mb-1 block font-medium text-fg-2">URL (optional)</span>
             <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" placeholder="https://stripe.com/billing" className={input} />
           </label>
         </div>
         <label className="block text-ui">
-          <span className="mb-1 block text-fg-2">Conversational query</span>
+          <span className="mb-1 block font-medium text-fg-2">Conversational query</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)} required maxLength={300} placeholder="best subscription billing engine for SaaS" className={input} />
         </label>
         <label className="block text-ui">
-          <span className="mb-1 block text-fg-2">Competitors (optional, comma-separated — up to 10)</span>
+          <span className="mb-1 block font-medium text-fg-2">Competitors (optional, comma-separated — up to 10)</span>
           <input value={competitors} onChange={(e) => setCompetitors(e.target.value)} placeholder="Chargebee, Recurly" className={input} />
         </label>
         {est.isPending ? (
@@ -170,9 +170,9 @@ export function VisibilityScan() {
       ) : (
         (busy || rows.length > 0 || done) && (
           <>
-          <section aria-live="polite" className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <section aria-live="polite" className="space-y-3 rounded-xl border border-line bg-surface p-5">
             <header className="flex items-center gap-2 text-ui">
-              <span className="font-semibold text-fg">Result</span>
+              <span className="font-mono font-medium tracking-widest text-fg-2 uppercase">Result</span>
               <span className="text-muted">
                 {rows.length} of {engines.length} engines
               </span>

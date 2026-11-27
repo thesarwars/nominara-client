@@ -186,26 +186,28 @@ function ResearchRun({ run, r }: { run: ToolRunDetail; r: ResearchRunResult }) {
         ))}
       </ul>
       {r.entities.length > 0 ? (
-        <table className="w-full text-ui">
-          <thead className="border-b border-line text-left text-2xs text-muted">
-            <tr>
-              <th className="py-1.5 font-medium">#</th>
-              <th className="py-1.5 font-medium">Entity</th>
-              <th className="py-1.5 text-right font-medium">Share of answer</th>
-              <th className="py-1.5 text-right font-medium">Answers named</th>
-            </tr>
-          </thead>
-          <tbody className="tnum divide-y divide-line">
-            {r.entities.map((e, i) => (
-              <tr key={e.name}>
-                <td className="py-1.5 text-muted">{i + 1}</td>
-                <td className="py-1.5 text-fg">{e.name}</td>
-                <td className="py-1.5 text-right">{approx(e.share_of_answer)}</td>
-                <td className="py-1.5 text-right">{e.answers_named}</td>
+        <div className="overflow-x-auto rounded-lg border border-line">
+          <table className="w-full text-ui">
+            <thead className="border-b border-line bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
+              <tr>
+                <th scope="col" className="px-3 py-2.5 font-medium">#</th>
+                <th scope="col" className="px-3 py-2.5 font-medium">Entity</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">Share of answer</th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">Answers named</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="tnum divide-y divide-line">
+              {r.entities.map((e, i) => (
+                <tr key={e.name}>
+                  <td className="px-3 py-2.5 font-mono text-muted">{i + 1}</td>
+                  <td className="px-3 py-2.5 font-medium text-fg">{e.name}</td>
+                  <td className="px-3 py-2.5 text-right font-mono">{approx(e.share_of_answer)}</td>
+                  <td className="px-3 py-2.5 text-right font-mono">{e.answers_named}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <p className="text-ui text-fg-2">No entity was named in at least {r.also_mentioned_threshold} answers.</p>
       )}
@@ -490,7 +492,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
   const r = run.result;
   if (run.settling)
     return (
-      <section aria-label="Result" className="space-y-2 rounded-lg border border-line bg-surface p-4 text-ui">
+      <section aria-label="Result" className="space-y-2 rounded-xl border border-line bg-surface p-5 text-ui">
         <p className="font-semibold text-fg">This run is still settling</p>
         <p className="text-fg-2">The result has not been stored yet and the final charge is not settled. Reopen this run from History in a moment; reopening is free.</p>
         <NotTracked />
@@ -498,7 +500,7 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
     );
   if (run.noResult)
     return (
-      <section aria-label="Result" className="space-y-2 rounded-lg border border-line bg-surface p-4 text-ui">
+      <section aria-label="Result" className="space-y-2 rounded-xl border border-line bg-surface p-5 text-ui">
         <p className="font-semibold text-fg">{run.status === "failed" ? "This run did not complete" : "No stored result for this run"}</p>
         <p className="text-fg-2">{fmtDateTime(run.created_at, tz)}</p>
         {run.status === "failed" && run.credits_charged === 0 && isPaid(run) ? (
@@ -511,9 +513,9 @@ export function RunResult({ run, tz }: { run: ToolRunDetail; tz: string }) {
       </section>
     );
   return (
-    <section aria-label="Result" className="space-y-4 rounded-lg border border-line bg-surface p-4">
+    <section aria-label="Result" className="space-y-4 rounded-xl border border-line bg-surface p-5">
       <header className="flex flex-wrap items-center gap-2 text-xs/inherit text-muted">
-        <span className="text-ui font-semibold text-fg">Result</span>
+        <span className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">Result</span>
         <span>· {fmtDateTime(run.created_at, tz)}</span>
         {(r.tool_key === "visibility_scan" || r.tool_key === "prompt_research" || r.tool_key === "competitor_finder") && run.credits_charged === 0 && run.status === "failed" ? (
           <span className="font-medium text-ok">· Refunded in full. Nothing was captured, so nothing was charged.</span>

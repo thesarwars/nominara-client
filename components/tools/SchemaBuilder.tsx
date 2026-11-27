@@ -18,7 +18,7 @@ import { useShell } from "@/components/shell/useShell";
 import { ToolHeader } from "./shared";
 import { SchemaUrlResultView, URL_CHECK_COPY } from "./SchemaUrlResult";
 
-const input = "w-full rounded-md border border-line bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
+const input = "w-full rounded-lg border border-line-input bg-surface px-2.5 text-ui text-fg focus:border-primary focus:outline-none";
 
 const MAX_SAVED_FINDINGS = 50;
 
@@ -156,15 +156,15 @@ function UrlCheck() {
   });
   const valid = isHttpUrl(url);
   return (
-    <section className="space-y-3 rounded-lg border border-line bg-surface p-4" aria-labelledby="url-h">
-      <h2 id="url-h" className="text-ui font-semibold text-fg">
+    <section className="space-y-3 rounded-xl border border-line bg-surface p-5" aria-labelledby="url-h">
+      <h2 id="url-h" className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">
         Check a page by URL
       </h2>
       <label htmlFor="page-url" className="block text-ui text-fg-2">
         Page URL — Nominara fetches this one page
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <input id="page-url" type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/pricing" aria-invalid={url !== "" && !valid} className={`${input} h-8 max-w-md flex-1`} />
+        <input id="page-url" type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/pricing" aria-invalid={url !== "" && !valid} className={`${input} h-9 max-w-md flex-1`} />
         <Button size="sm" variant="primary" onClick={() => start.mutate(url.trim())} disabled={!valid || start.isPending}>
           Check page — free
         </Button>
@@ -204,9 +204,9 @@ export function SchemaBuilder() {
   return (
     <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="Schema Builder" question="Will engines show a price and rating, or a sentence?" />
-      <div role="tablist" className="inline-flex gap-1 rounded-md bg-surface-2 p-1">
+      <div role="tablist" className="flex gap-1 border-b border-line">
         {(["build", "check"] as const).map((t) => (
-          <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("h-8 rounded px-4 text-ui font-medium", tab === t ? "bg-surface text-fg shadow-sm" : "text-fg-2")}>
+          <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={cx("-mb-px h-10 border-b-2 px-4 text-ui font-semibold", tab === t ? "border-primary text-fg" : "border-transparent text-fg-2 hover:text-fg")}>
             {t === "build" ? "Build" : "Check"}
           </button>
         ))}
@@ -214,9 +214,9 @@ export function SchemaBuilder() {
 
       {tab === "build" ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
             <label className="block text-ui">
-              <span className="mb-1 block text-fg-2">Entity type</span>
+              <span className="mb-1 block font-medium text-fg-2">Entity type</span>
               <Select value={type} onChange={(e) => setType(e.target.value as EntityType)} className="w-full">
                 {(Object.keys(ENTITY_TYPES) as EntityType[]).map((t) => (
                   <option key={t} value={t}>
@@ -227,20 +227,20 @@ export function SchemaBuilder() {
             </label>
             {ENTITY_TYPES[type].map((f) => (
               <label key={f.key} className="block text-ui">
-                <span className="mb-1 block text-fg-2">
+                <span className="mb-1 block font-medium text-fg-2">
                   {f.label} {f.required ? <span className="text-critical">*</span> : <span className="text-2xs text-muted">recommended</span>}
                 </span>
                 {f.list ? (
                   <textarea value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} placeholder={f.hint} className={`${input} h-20 py-1.5`} />
                 ) : (
-                  <input value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} placeholder={f.hint} className={`${input} h-8`} />
+                  <input value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} placeholder={f.hint} className={`${input} h-9`} />
                 )}
               </label>
             ))}
           </section>
-          <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
             <div className="flex items-center gap-2">
-              <h2 className="text-ui font-semibold text-fg">JSON-LD</h2>
+              <h2 className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">JSON-LD</h2>
               <span className="text-2xs text-muted">{VOCAB_VERSION} · empty fields are left out</span>
               <Button size="sm" className="ml-auto" onClick={copy} disabled={missing.length > 0} title={missing.length ? `Required: ${missing.join(", ")}` : undefined}>
                 <Icon name="copy" size={13} /> Copy — free
@@ -273,7 +273,7 @@ export function SchemaBuilder() {
       ) : (
         <div className="grid gap-4">
           <UrlCheck />
-          <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
             <label htmlFor="paste" className="block text-ui text-fg-2">
               Paste JSON-LD — checked in your browser, nothing is sent
             </label>

@@ -90,15 +90,15 @@ export function CompetitorFinder({ pollMs = 2000 }: { pollMs?: number }) {
     <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="Competitor Finder" question="Who does AI put in my category?" />
       <form
-        className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface p-4"
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-5"
         onSubmit={(e) => {
           e.preventDefault();
           find.mutate();
         }}
       >
         <label className="block min-w-64 flex-1 text-ui">
-          <span className="mb-1 block text-fg-2">Your site</span>
-          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com" className="h-9 w-full rounded-md border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
+          <span className="mb-1 block font-medium text-fg-2">Your site</span>
+          <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com" className="h-10 w-full rounded-lg border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
         </label>
         <CostButton type="submit" variant="primary" credits={price} separator=" — " icon={false} busy={find.isPending ? "Starting…" : undefined} disabled={find.isPending || running || !url.trim()}>
           Find competitors
@@ -107,7 +107,7 @@ export function CompetitorFinder({ pollMs = 2000 }: { pollMs?: number }) {
       </form>
       {find.error instanceof ApiError && <Refusal problem={find.error.problem} tz={tz} />}
       {running && !gaveUp && (
-        <div role="status" aria-live="polite" className="space-y-2 rounded-lg border border-line bg-surface p-4 text-ui">
+        <div role="status" aria-live="polite" className="space-y-2 rounded-xl border border-line bg-surface p-5 text-ui">
           <p className="font-medium text-fg">Asking {engine}…</p>
           <p className="text-fg-2">Charged {priceLabel(accepted!.credits_charged)}; a run that names nothing is refunded in full.</p>
           <Skeleton className="h-24 w-full" />

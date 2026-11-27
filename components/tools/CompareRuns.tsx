@@ -93,7 +93,7 @@ function EngineCard({ e }: { e: Engine }) {
 /** The comparison a pair produced: shared by the Compare Runs screen and by a stored Compare Runs row reopened from the timeline. */
 export function CompareResultView({ result, tz }: { result: CompareRunsResult; tz: string }) {
   return (
-    <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-ui">
+    <section className="space-y-3 rounded-xl border border-line bg-surface p-5 text-ui">
       <div className="flex flex-wrap items-center gap-2">
         <NotTracked />
         <p className="text-fg-2">{result.statement}</p>
@@ -163,10 +163,10 @@ export function CompareRuns() {
   return (
     <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="Compare Runs" question="What changed between two saved results?" />
-      <section className="space-y-3 rounded-lg border border-line bg-surface p-4 text-ui">
+      <section className="space-y-3 rounded-xl border border-line bg-surface p-5 text-ui">
         <div className="flex flex-wrap items-end gap-3">
           <label className="block">
-            <span className="mb-1 block text-fg-2">Tool</span>
+            <span className="mb-1 block font-medium text-fg-2">Tool</span>
             <Select value={tool} onChange={(e) => {
                 setTool(e.target.value as Tool);
                 setA("");
@@ -180,7 +180,7 @@ export function CompareRuns() {
           {finished.length >= 2 && (
             <>
               <label className="block min-w-56 flex-1">
-                <span className="mb-1 block text-fg-2">First run</span>
+                <span className="mb-1 block font-medium text-fg-2">First run</span>
                 <Select value={a} onChange={(e) => {
                     setA(e.target.value);
                     setB("");
@@ -195,7 +195,7 @@ export function CompareRuns() {
                 </Select>
               </label>
               <label className="block min-w-56 flex-1">
-                <span className="mb-1 block text-fg-2">Second run (same input)</span>
+                <span className="mb-1 block font-medium text-fg-2">Second run (same input)</span>
                 <Select value={b} onChange={(e) => {
                     setB(e.target.value);
                     diff.reset();

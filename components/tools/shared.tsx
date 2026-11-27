@@ -7,7 +7,7 @@ import { METRIC_COPY } from "@/lib/copy/metrics";
 import { problemMessage } from "@/lib/api/errors";
 import { fmtCredits, fmtDateTime, fmtInt } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 
 /** The chip every tool result carries (FR-VS-05, FR-TL-08). */
 export function NotTracked() {
@@ -18,17 +18,26 @@ export function NotTracked() {
   );
 }
 
+const TOOL_ICON: Record<string, IconName> = { "Visibility Scan": "search", "Prompt Research": "list", "Competitor Finder": "target", "AUX Audit": "shield", "Schema Builder": "layers", "Compare Runs": "refresh" };
+
 export function ToolHeader({ title, question, children }: { title: string; question: string; children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-start gap-3">
-      <div className="min-w-0">
-        <Link href="/tools" className="inline-flex items-center gap-1 text-xs/inherit text-muted hover:text-fg">
-          Tools
+    <header className="flex flex-wrap items-end gap-3">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Link href="/tools" className="inline-flex min-h-6 w-fit items-center gap-1 font-mono text-2xs tracking-widest text-muted uppercase hover:text-fg">
+          <Icon name="chevronRight" size={11} className="rotate-180" /> Tools
         </Link>
-        <h1 className="text-xl font-semibold tracking-tight text-fg">{title}</h1>
+        <h1 className="flex items-center gap-3 text-3xl leading-tight font-semibold tracking-tight text-fg">
+          {TOOL_ICON[title] && (
+            <span className="grid size-10 place-items-center rounded-lg border border-line bg-surface text-fg-2">
+              <Icon name={TOOL_ICON[title]!} size={18} />
+            </span>
+          )}
+          {title}
+        </h1>
         <p className="text-ui text-fg-2">{question}</p>
       </div>
-      <p className="ml-auto text-xs/inherit text-muted">Results are not scored into projects · {METRIC_COPY.scheduled_tracking_continues}</p>
+      <p className="ml-auto rounded-full border border-dashed border-line-strong px-2.5 py-1 text-xs/inherit font-medium text-fg-2">Results are not scored into projects · {METRIC_COPY.scheduled_tracking_continues}</p>
       {children}
     </header>
   );
@@ -87,7 +96,7 @@ export function Refusal({ problem, tz, counters }: { problem: Problem; tz: strin
         <ul className="flex flex-wrap gap-2">
           {(d.packs ?? []).map((p) => (
             <li key={p.key}>
-              <Link href={`/settings/billing?pack=${p.key}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-3 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
+              <Link href={`/settings/billing?pack=${p.key}`} className="inline-flex h-8 items-center gap-1 rounded-md border border-line-input px-3 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
                 {fmtCredits(p.credits)} · ${p.price_usd} <Icon name="arrowRight" size={12} />
               </Link>
             </li>

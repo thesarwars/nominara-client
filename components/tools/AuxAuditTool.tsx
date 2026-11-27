@@ -142,14 +142,14 @@ export function AuxAuditTool({ pollMs = 2000 }: { pollMs?: number }) {
   return (
     <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
       <ToolHeader title="AUX Audit" question="Can AI agents fetch, parse, and fit this site?" />
-      <form className="space-y-3 rounded-lg border border-line bg-surface p-4" onSubmit={(e) => e.preventDefault()}>
+      <form className="space-y-3 rounded-xl border border-line bg-surface p-5" onSubmit={(e) => e.preventDefault()}>
         <div className="flex flex-wrap items-end gap-3">
           <label className="block min-w-64 flex-1 text-ui">
-            <span className="mb-1 block text-fg-2">URL</span>
-            <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com/pricing" className="h-9 w-full rounded-md border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
+            <span className="mb-1 block font-medium text-fg-2">URL</span>
+            <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" required placeholder="https://example.com/pricing" className="h-10 w-full rounded-lg border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none" />
           </label>
           <label className="block w-36 text-ui">
-            <span className="mb-1 block text-fg-2">Pages to audit</span>
+            <span className="mb-1 block font-medium text-fg-2">Pages to audit</span>
             <input
               value={pagesText}
               onChange={(e) => setPagesText(e.target.value)}
@@ -158,7 +158,7 @@ export function AuxAuditTool({ pollMs = 2000 }: { pollMs?: number }) {
               max={quote?.page_cap}
               type="number"
               placeholder={quote ? String(quote.page_cap) : "plan max"}
-              className="h-9 w-full rounded-md border border-line bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none"
+              className="h-10 w-full rounded-lg border border-line-input bg-surface px-3 text-ui text-fg focus:border-primary focus:outline-none"
             />
           </label>
         </div>
@@ -173,7 +173,7 @@ export function AuxAuditTool({ pollMs = 2000 }: { pollMs?: number }) {
         {gateText && (
           <p id="aux-gate-reason" className="flex flex-wrap items-center gap-1.5 text-xs/inherit text-fg-2">
             <Icon name="info" size={12} /> {gateText}{" "}
-            <Link href="/settings/plan" className="text-primary-ink hover:underline">
+            <Link href="/settings/plan" className="inline-flex min-h-6 items-center text-primary-ink hover:underline">
               Compare plans
             </Link>
           </p>
@@ -192,7 +192,7 @@ export function AuxAuditTool({ pollMs = 2000 }: { pollMs?: number }) {
         </p>
       )}
       {running && !gaveUp && (
-        <div role="status" aria-live="polite" className="space-y-2 rounded-lg border border-line bg-surface p-4 text-ui">
+        <div role="status" aria-live="polite" className="space-y-2 rounded-xl border border-line bg-surface p-5 text-ui">
           <p className="font-medium text-fg">Auditing {hostOf(url.trim())}…</p>
           <p className="text-fg-2">{accepted!.mode === "full" ? `Charged ${priceLabel(accepted!.credits_charged)}; an audit that reaches no page is refunded in full.` : "Checking the well-known site files. Free."}</p>
           <Skeleton className="h-24 w-full" />
