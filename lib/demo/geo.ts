@@ -209,14 +209,16 @@ function divergenceDetail(p: DemoProject, plan: Tier): GeoDivergenceDetail {
   const idx = sourceIndex(p, "30d").domains;
   const absent = idx.filter((d) => d.brand_present === false && d.seedable).map((d) => d.domain);
   const rows = promptsOf(p)
-    .filter((x) => x.status === "active")
+    // Like the API (owner decision 7), a prompt whose stability was never measured is excluded, not scored as 1.
+    .filter((x) => x.status === "active" && x.stability_score !== null)
     .map((x) => {
+      const stability = x.stability_score!;
       const cells = engines.map((e) => ({ e, c: cellFor(p, x, e, "30d") }));
       const live = cells.filter(({ c }) => c.status === "parsed");
       const outcomes = live.map(({ e, c }) => ({ engine: e, outcome: OUTCOME(c.brand_present, c.brand_rank_position) }));
       const sorted = [...outcomes].sort((a, b) => b.outcome - a.outcome);
       const spread = live.length >= 2 ? sorted[0]!.outcome - sorted.at(-1)!.outcome : 0;
-      return { x, live: live.length, divergence: Math.round(spread * (x.stability_score ?? 1) * 100) / 100, winner: sorted[0]?.engine ?? "", loser: sorted.at(-1)?.engine ?? "" };
+      return { x, live: live.length, divergence: Math.round(spread * stability * 100) / 100, winner: sorted[0]?.engine ?? "", loser: sorted.at(-1)?.engine ?? "" };
     })
     .filter((r) => r.live >= 2);
   const mean = rows.length ? rows.reduce((a, r) => a + r.divergence, 0) / rows.length : null;
@@ -228,7 +230,7 @@ function divergenceDetail(p: DemoProject, plan: Tier): GeoDivergenceDetail {
     prompts: top.map((r) => ({
       prompt_id: r.x.id,
       divergence: r.divergence,
-      stability_score: r.x.stability_score ?? 1,
+      stability_score: r.x.stability_score!,
       winning_engine: r.winner,
       losing_engine: r.loser,
       missing_domains: absent.slice(0, 2).map((domain, i) => ({ domain, context_weight: Math.round((1 - i * 0.25) * 100) / 100 })),
