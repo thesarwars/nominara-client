@@ -152,15 +152,21 @@ export function PlanSection() {
   /** The goal's open tasks, ordered by what they contribute (impact) — FR-AP-UI-03. */
   const goalTasks = goal ? all.filter((t) => t.goal_id === goal.id && OPEN.includes(t.status)).sort((x, y) => y.impact_score - x.impact_score) : [];
 
+  const ACT = "h-7 px-2.5 text-xs/inherit";
+  const LINK_BTN = "inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2";
+
   return (
     <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
-      <section aria-labelledby="plan-h" className="rounded-lg border border-line bg-surface">
-        <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
-          <div>
-            <h1 id="plan-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
-              Action plan
+      <section aria-labelledby="plan-h" className="space-y-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-col gap-1.5">
+            <p className="font-mono text-2xs tracking-widest text-muted uppercase">
+              Action plan · {openCount} open · {doneCount} done
+            </p>
+            <h1 id="plan-h" className="text-3xl leading-tight font-semibold tracking-tight text-fg">
+              What to do next
             </h1>
-            <p className="text-xs text-muted">Ordered by impact. Every generated task links to the evidence that created it.</p>
+            <p className="text-ui text-fg-2">Ordered by impact. Every generated task links to the evidence that created it.</p>
           </div>
           <div className="ml-auto flex gap-2">
             <Button size="sm" onClick={() => setNewGoal(true)}>
@@ -170,17 +176,18 @@ export function PlanSection() {
               <Icon name="plus" size={13} /> Task
             </Button>
           </div>
-        </header>
-        <div className="p-4">
+        </div>
+
+        <div className="rounded-xl border border-line bg-surface p-5">
           {goals.isLoading ? (
-            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-24 w-full" />
           ) : !goal ? (
             <p className="text-ui text-muted">No goal yet. Set one to group and order tasks by what they contribute to it.</p>
           ) : (
-            <div className="rounded-md border border-line px-4 py-3">
+            <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-3">
                 <Icon name="target" size={15} className="text-primary" />
-                <span className="text-2xs font-semibold tracking-wide text-muted uppercase">Goal</span>
+                <span className="font-mono text-2xs tracking-widest text-muted uppercase">Goal</span>
                 {goals.data!.length > 1 ? (
                   <Select value={goal.id} onChange={(e) => setParam("goal", e.target.value)} aria-label="Goal" className="max-w-sm">
                     {goals.data!.map((g) => (
@@ -190,25 +197,45 @@ export function PlanSection() {
                     ))}
                   </Select>
                 ) : (
-                  <span className="text-sm/inherit font-medium text-fg">“{goal.title}”</span>
+                  <span className="text-ui font-semibold text-fg">“{goal.title}”</span>
                 )}
-                <span className="ml-auto text-xs/inherit text-muted">{goal.target_date ? `target ${fmtDate(goal.target_date, tz)}` : "no target date"}</span>
+                <span className="ml-auto text-xs/inherit text-fg-2">{goal.target_date ? `target ${fmtDate(goal.target_date, tz)}` : "no target date"}</span>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="block h-2 w-56 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="tnum font-mono text-4xl leading-none text-fg">{progress === null ? "—" : `${Math.round(progress)}%`}</span>
+                <span className="block h-2.5 min-w-48 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
                   <span className="block h-full rounded-full bg-primary" style={{ width: `${progress ?? 0}%` }} />
                 </span>
-                <span className="tnum text-ui font-medium text-fg">{progress === null ? "—" : `${Math.round(progress)}%`}</span>
-                <span className="tnum text-ui text-fg-2">
-                  {goal.kind === "topic_authority" ? "Visibility on this topic" : "Visibility Score"} {goal.baseline?.value ?? "—"} → {goal.current?.value ?? "—"} (target {goal.target.target_value}) · {goal.tasks_done} of {goal.tasks_total} tasks done{goal.baseline?.cells != null && goal.current?.cells != null ? GOAL_COPY.basedOn(goal.baseline.cells, goal.current.cells) : ""}{goal.sample_state === "insufficient" ? " · not enough answers yet to show progress" : ""}
-                </span>
+              </div>
+              <div className="tnum grid gap-2.5 text-ui sm:grid-cols-2 lg:grid-cols-3">
+                <p className="flex flex-col gap-0.5 rounded-lg bg-canvas px-3 py-2.5">
+                  <span className="text-xs/inherit text-muted">{goal.kind === "topic_authority" ? "Visibility on this topic" : "Visibility Score"}</span>
+                  <span className="font-mono font-semibold text-fg">
+                    {goal.baseline?.value ?? "—"} → {goal.current?.value ?? "—"} (target {goal.target.target_value})
+                  </span>
+                </p>
+                <p className="flex flex-col gap-0.5 rounded-lg bg-canvas px-3 py-2.5">
+                  <span className="text-xs/inherit text-muted">Tasks</span>
+                  <span className="font-mono font-semibold text-fg">
+                    {goal.tasks_done} of {goal.tasks_total} tasks done
+                  </span>
+                </p>
+                {(goal.baseline?.cells != null && goal.current?.cells != null) || goal.sample_state === "insufficient" ? (
+                  <p className="flex flex-col gap-0.5 rounded-lg bg-canvas px-3 py-2.5">
+                    <span className="text-xs/inherit text-muted">Sample</span>
+                    <span className="text-fg-2">
+                      {goal.baseline?.cells != null && goal.current?.cells != null ? GOAL_COPY.basedOn(goal.baseline.cells, goal.current.cells).replace(/^ · /, "") : ""}
+                      {goal.sample_state === "insufficient" ? `${goal.baseline?.cells != null && goal.current?.cells != null ? " · " : ""}not enough answers yet to show progress` : ""}
+                    </span>
+                  </p>
+                ) : null}
               </div>
               {goalTasks.length > 0 && (
-                <ol className="mt-3 space-y-1 border-t border-line pt-2">
+                <ol className="space-y-0.5 border-t border-line pt-3">
                   {goalTasks.map((t) => (
                     <li key={t.task_id} className="flex items-center gap-3 text-ui">
-                      <span className="tnum w-6 text-right font-semibold text-fg">{t.impact_score}</span>
-                      <button type="button" onClick={() => setParam("task", t.task_id)} className="min-w-0 flex-1 truncate text-left text-fg-2 hover:text-fg hover:underline">
+                      <span className="tnum w-6 text-right font-mono font-semibold text-fg">{t.impact_score}</span>
+                      <button type="button" onClick={() => setParam("task", t.task_id)} className="min-h-6 min-w-0 flex-1 truncate text-left text-fg-2 hover:text-fg hover:underline">
                         {t.title}
                       </button>
                       <StatusChip status={t.status} />
@@ -221,8 +248,8 @@ export function PlanSection() {
         </div>
       </section>
 
-      <section aria-label="Tasks" className="rounded-lg border border-line bg-surface">
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+      <section aria-label="Tasks" className="overflow-hidden rounded-xl border border-line bg-surface">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-canvas px-4 py-2.5">
           <Select value={status} onChange={(e) => setParam("status", e.target.value === "open" ? null : e.target.value)} aria-label="Status">
             <option value="open">Open</option>
             <option value="todo">To do</option>
@@ -232,31 +259,30 @@ export function PlanSection() {
             <option value="dismissed">Dismissed</option>
             <option value="all">All statuses</option>
           </Select>
-          <Select value={kind} onChange={(e) => setParam("type", e.target.value || null)} aria-label="Type">
-            <option value="">All types</option>
-            <option value="content">Content</option>
-            <option value="technical">Technical</option>
-            <option value="authority">Authority</option>
-            <option value="monitoring">Monitoring</option>
-          </Select>
-          <Select value={assignee} onChange={(e) => setParam("assignee", e.target.value || null)} aria-label="Assignee">
-            <option value="">Anyone</option>
-            <option value="-">Unassigned</option>
-            {(members.data ?? []).map((m) => (
-              <option key={m.user_id} value={m.user_id}>
-                {m.name}
-              </option>
-            ))}
-          </Select>
-          <span className="ml-auto text-xs/inherit text-muted">
-            {openCount} open · {doneCount} done
-          </span>
-          <Select value={sort} onChange={(e) => setParam("sort", e.target.value === "impact" ? null : e.target.value)} aria-label="Sort">
-            <option value="impact">Sort: impact</option>
-            <option value="priority">Sort: priority</option>
-            <option value="age">Sort: age</option>
-            {goal && <option value="goal">Sort: goal first</option>}
-          </Select>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Select value={kind} onChange={(e) => setParam("type", e.target.value || null)} aria-label="Type">
+              <option value="">All types</option>
+              <option value="content">Content</option>
+              <option value="technical">Technical</option>
+              <option value="authority">Authority</option>
+              <option value="monitoring">Monitoring</option>
+            </Select>
+            <Select value={assignee} onChange={(e) => setParam("assignee", e.target.value || null)} aria-label="Assignee">
+              <option value="">Anyone</option>
+              <option value="-">Unassigned</option>
+              {(members.data ?? []).map((m) => (
+                <option key={m.user_id} value={m.user_id}>
+                  {m.name}
+                </option>
+              ))}
+            </Select>
+            <Select value={sort} onChange={(e) => setParam("sort", e.target.value === "impact" ? null : e.target.value)} aria-label="Sort">
+              <option value="impact">Sort: impact</option>
+              <option value="priority">Sort: priority</option>
+              <option value="age">Sort: age</option>
+              {goal && <option value="goal">Sort: goal first</option>}
+            </Select>
+          </div>
         </div>
         {tasks.isLoading ? (
           <Skeleton className="m-4 h-64" />
@@ -271,87 +297,93 @@ export function PlanSection() {
         ) : (
           <ul className="divide-y divide-line">
             {list.map((t) => (
-              <li key={t.task_id} className={cx("px-4 py-3", t.status === "dismissed" && "opacity-70")}>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="w-26">
-                    <StatusChip status={t.status} />
-                  </span>
-                  <span className="tnum w-6 text-right text-ui font-semibold text-fg">{t.impact_score}</span>
-                  <span className="w-19">
+              <li key={t.task_id} className={cx("grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 px-4 py-3.5 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]", t.status === "dismissed" && "opacity-70")}>
+                <span className="tnum pt-0.5 font-mono text-base font-bold text-fg" title="Impact score">
+                  {t.impact_score}
+                </span>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <SeverityBadge severity={t.severity} />
-                  </span>
-                  <span className="w-20 text-xs/inherit text-fg-2">{t.kind}</span>
-                  <button type="button" onClick={() => setParam("task", t.task_id)} className="min-w-0 flex-1 truncate text-left text-ui font-medium text-fg hover:underline">
-                    {t.title}
-                  </button>
-                  <span className="tnum text-xs/inherit text-muted">{t.effort ?? "—"}</span>
-                  <span className="w-24 truncate text-right text-xs/inherit text-fg-2">{t.assignee ? (members.data?.find((m) => m.user_id === t.assignee)?.name ?? "Unknown member") : "—"}</span>
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs/inherit text-muted sm:pl-83">
-                  {evidenceHref(t, base) ? (
-                    <Link href={evidenceHref(t, base)!} className="hover:text-fg hover:underline">
-                      {t.source.label}
-                    </Link>
-                  ) : (
-                    <span>{t.source.label}</span>
-                  )}
-                  {t.affects_engines.length > 0 && <span>affects {t.affects_engines.map((e) => engineLabel(e)).join(", ")}</span>}
-                  {t.due_date && <span>due {fmtDate(t.due_date, tz)}</span>}
-                  {t.goal_id && t.goal_id === goal?.id && <span className="text-primary-ink">goal</span>}
+                    <span className="rounded border border-line px-1.5 font-mono text-2xs/5 text-fg-2">{t.kind}</span>
+                    <button type="button" onClick={() => setParam("task", t.task_id)} className={cx("min-h-6 min-w-0 text-left text-ui font-medium text-fg hover:underline", t.status === "dismissed" && "line-through")}>
+                      {t.title}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs/inherit text-muted">
+                    <StatusChip status={t.status} />
+                    {evidenceHref(t, base) ? (
+                      <Link href={evidenceHref(t, base)!} className="inline-flex min-h-6 items-center hover:text-fg hover:underline">
+                        {t.source.label}
+                      </Link>
+                    ) : (
+                      <span>{t.source.label}</span>
+                    )}
+                    <span>
+                      effort <span className="tnum font-mono">{t.effort ?? "—"}</span>
+                    </span>
+                    <span>{t.assignee ? (members.data?.find((m) => m.user_id === t.assignee)?.name ?? "Unknown member") : "—"}</span>
+                    {t.affects_engines.length > 0 && <span>affects {t.affects_engines.map((e) => engineLabel(e)).join(", ")}</span>}
+                    {t.due_date && <span>due {fmtDate(t.due_date, tz)}</span>}
+                    {t.goal_id && t.goal_id === goal?.id && <span className="text-primary-ink">goal</span>}
+                  </div>
                   {t.status === "done" && (
-                    <span className="text-fg-2">
+                    <p className="text-xs/inherit text-fg-2">
                       done {fmtDate(t.completed_at, tz)} · pinned
                       {t.measured ? (
                         <>
                           {" "}
-                          · <span className="tnum font-medium text-fg">{t.measured.delta > 0 ? "+" : ""}
+                          · <span className="tnum font-mono font-medium text-fg">{t.measured.delta > 0 ? "+" : ""}
                           {t.measured.delta}</span> visibility over {t.measured.window_days} d · {t.measured.confidence} confidence · <span title={METRIC_COPY.milestone_caveat}>observational</span>
                         </>
                       ) : (
                         " · re-measured at +48 h and +14 d"
                       )}
-                    </span>
+                    </p>
                   )}
-                  {t.status === "in_review" && t.review && <ReviewLine review={t.review} />}
-                  {t.status === "dismissed" && t.dismissed && <span>dismissed · {t.dismissed.resurfaces_at ? `back for review ${fmtDate(t.dismissed.resurfaces_at, tz)}` : "not scheduled to resurface"}</span>}
-                  <span className="ml-auto flex gap-1.5">
-                    {t.patch && OPEN.includes(t.status) && (
-                      <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => setParam("task", t.task_id)}>
-                        <Icon name="copy" size={12} /> Copy patch
-                      </Button>
-                    )}
-                    {t.playbook_slug && OPEN.includes(t.status) && (
-                      <Link href={`${base}/sources?playbook=${t.playbook_slug}`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
-                        Playbook
-                      </Link>
-                    )}
-                    {t.status === "todo" && (
-                      <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => start.mutate(t)} disabled={start.isPending}>
-                        Start
-                      </Button>
-                    )}
-                    {t.status === "in_progress" && (
-                      <Button size="sm" variant="primary" className="h-7 px-2.5 text-xs/inherit" onClick={() => (t.seeding ? openUrlForm(t.task_id) : done.mutate(t))} disabled={done.isPending}>
-                        Mark done
-                      </Button>
-                    )}
-                    {t.status === "in_review" && t.review?.state === "unverified" && (
-                      <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => openUrlForm(t.task_id)}>
-                        {REVIEW_COPY.submitAnother}
-                      </Button>
-                    )}
-                    {t.status === "done" && (
-                      <Link href={`${base}/overview#growth-map`} className="inline-flex h-7 items-center rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
-                        View on map
-                      </Link>
-                    )}
-                  </span>
+                  {t.status === "in_review" && t.review && (
+                    <p className="text-xs/inherit text-muted">
+                      <ReviewLine review={t.review} />
+                    </p>
+                  )}
+                  {t.status === "dismissed" && t.dismissed && <p className="text-xs/inherit text-muted">dismissed · {t.dismissed.resurfaces_at ? `back for review ${fmtDate(t.dismissed.resurfaces_at, tz)}` : "not scheduled to resurface"}</p>}
                 </div>
+                <span className="col-start-2 mt-2 flex flex-wrap justify-end gap-1.5 sm:col-start-3 sm:mt-0">
+                  {t.patch && OPEN.includes(t.status) && (
+                    <Button size="sm" className={ACT} onClick={() => setParam("task", t.task_id)}>
+                      <Icon name="copy" size={12} /> Copy patch
+                    </Button>
+                  )}
+                  {t.playbook_slug && OPEN.includes(t.status) && (
+                    <Link href={`${base}/sources?playbook=${t.playbook_slug}`} className={LINK_BTN}>
+                      Playbook
+                    </Link>
+                  )}
+                  {t.status === "todo" && (
+                    <Button size="sm" className={ACT} onClick={() => start.mutate(t)} disabled={start.isPending}>
+                      Start
+                    </Button>
+                  )}
+                  {t.status === "in_progress" && (
+                    <Button size="sm" variant="primary" className={ACT} onClick={() => (t.seeding ? openUrlForm(t.task_id) : done.mutate(t))} disabled={done.isPending}>
+                      Mark done
+                    </Button>
+                  )}
+                  {t.status === "in_review" && t.review?.state === "unverified" && (
+                    <Button size="sm" className={ACT} onClick={() => openUrlForm(t.task_id)}>
+                      {REVIEW_COPY.submitAnother}
+                    </Button>
+                  )}
+                  {t.status === "done" && (
+                    <Link href={`${base}/overview#growth-map`} className={LINK_BTN}>
+                      View on map
+                    </Link>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
         )}
-        <p className="border-t border-line px-4 py-2 text-2xs text-muted">There is no manual ordering and no deploy control: copy a patch and apply it on your site. Completing a task pins a milestone and re-measures at +48 h and +14 d.</p>
+        <p className="border-t border-line bg-canvas px-4 py-2.5 text-xs/inherit text-muted">There is no manual ordering and no deploy control: copy a patch and apply it on your site. Completing a task pins a milestone and re-measures at +48 h and +14 d.</p>
       </section>
 
       <TaskDrawer task={drawerTask} goals={goals.data ?? []} members={members.data ?? []} ws={ws} projectId={pid} base={base} tz={tz} askUrl={!!drawerTask && askUrlFor === drawerTask.task_id} onAskUrl={(on) => setAskUrlFor(on && drawerTask ? drawerTask.task_id : null)} onClose={() => {

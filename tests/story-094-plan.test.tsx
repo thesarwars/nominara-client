@@ -105,7 +105,7 @@ describe("STORY-094 Action Plan", () => {
     wrap();
     await screen.findByText(/Reach 60/);
     expect(screen.getByText("40%")).toBeTruthy();
-    const panel = screen.getByText(/Reach 60/).closest("div.rounded-md")! as HTMLElement;
+    const panel = screen.getByText(/Reach 60/).closest("div.rounded-xl")! as HTMLElement;
     expect(panel.textContent).toMatch(/40 → 48/);
     expect(panel.textContent).toMatch(/target 60/);
     expect(panel.textContent).toMatch(/based on 120 answers at baseline and 140 now/);
