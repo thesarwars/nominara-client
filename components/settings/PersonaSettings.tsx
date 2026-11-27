@@ -52,7 +52,7 @@ export function PersonaSettings() {
               <legend className="mb-1.5 text-ui font-medium text-fg">{q.label}</legend>
               <div className="flex flex-wrap gap-x-5 gap-y-1.5">
                 {q.options.map((o) => (
-                  <label key={o.value} className="inline-flex items-center gap-2 text-ui text-fg-2">
+                  <label key={o.value} className="inline-flex min-h-6 items-center gap-2 text-ui text-fg-2">
                     <input type="radio" name={q.key} value={o.value} checked={answers[q.key] === o.value} onChange={() => setDraft({ ...answers, [q.key]: o.value })} />
                     {o.label}
                   </label>
@@ -60,7 +60,7 @@ export function PersonaSettings() {
               </div>
             </fieldset>
           ))}
-          <ul className="space-y-1 rounded-md border border-line bg-surface-2 p-3 text-ui text-fg-2" aria-label="What these answers set">
+          <ul className="space-y-1 rounded-lg bg-canvas p-3.5 text-ui text-fg-2" aria-label="What these answers set">
             <li>White-label and client reporting in your navigation: {shown.whiteLabelNav ? "on" : "off"}</li>
             <li>Projects open on: {shown.projectLandingTab === "aux" ? "AUX (site readiness)" : "Overview"}</li>
           </ul>

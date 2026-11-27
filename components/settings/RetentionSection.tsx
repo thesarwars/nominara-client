@@ -21,7 +21,7 @@ export function RetentionSection({ ws, raw, rollups, purgeNotBefore, tz }: { ws:
       </p>
       {purgeNotBefore && (
         <div className="mt-4 space-y-3">
-          <p role="status" className="flex items-start gap-2 rounded-md border border-warn-bg bg-warn-bg px-3 py-2 text-ui text-warn">
+          <p role="status" className="flex items-start gap-2 rounded-lg border border-warn-bg bg-warn-bg px-3 py-2 text-ui text-warn">
             <Icon name="alert" size={14} className="mt-0.5 shrink-0" />
             <span title={fmtUtc(purgeNotBefore)}>{RETENTION_PURGE_COPY.pending(fmtDate(purgeNotBefore, tz))}</span>
           </p>

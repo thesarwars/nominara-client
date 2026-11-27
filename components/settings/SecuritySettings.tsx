@@ -132,9 +132,9 @@ export function SecuritySettings() {
   return (
     <>
       <Section title="Passkeys" subtitle={`Signed in as ${me.data?.user.email ?? ""}`}>
-        <ul className="divide-y divide-line rounded-md border border-line text-ui">
+        <ul className="divide-y divide-line rounded-lg border border-line text-ui">
           {list.map((k) => (
-            <li key={k.id} className="flex items-center gap-3 px-3 py-2">
+            <li key={k.id} className="flex items-center gap-3 px-4 py-2.5">
               <Icon name="key" size={14} className="text-muted" />
               <span className="font-medium text-fg">{k.device_label ?? "Passkey"}</span>
               <span className="text-xs/inherit text-muted">
@@ -142,16 +142,16 @@ export function SecuritySettings() {
               </span>
               <span className="ml-auto flex items-center gap-2">
                 {list.length <= 1 && <span className="text-xs/inherit text-muted">Add another passkey before removing this one</span>}
-                <Button size="sm" variant="ghost" className="h-7 text-xs/inherit" aria-label={`Rename ${k.device_label ?? "passkey"}`} onClick={() => setRenaming({ id: k.id, label: k.device_label ?? "", error: null })}>
+                <Button size="sm" variant="ghost" className="h-8 text-xs/inherit" aria-label={`Rename ${k.device_label ?? "passkey"}`} onClick={() => setRenaming({ id: k.id, label: k.device_label ?? "", error: null })}>
                   Rename
                 </Button>
-                <Button size="sm" variant="ghost" className="h-7 text-xs/inherit text-critical" disabled={list.length <= 1} aria-label={`Remove ${k.device_label ?? "passkey"}`} onClick={() => setConfirm({ id: k.id, label: k.device_label ?? "this passkey" })}>
+                <Button size="sm" variant="ghost" className="h-8 text-xs/inherit text-critical" disabled={list.length <= 1} aria-label={`Remove ${k.device_label ?? "passkey"}`} onClick={() => setConfirm({ id: k.id, label: k.device_label ?? "this passkey" })}>
                 Remove
               </Button>
               </span>
             </li>
           ))}
-          {list.length === 0 && <li className="px-3 py-2 text-muted">No passkeys yet — you sign in with an emailed code.</li>}
+          {list.length === 0 && <li className="px-4 py-2.5 text-muted">No passkeys yet — you sign in with an emailed code.</li>}
         </ul>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <Button size="sm" variant="primary" onClick={() => void addPasskey()} disabled={adding || supported === false} aria-describedby={supported === false ? "passkey-unsupported" : undefined}>
@@ -230,17 +230,17 @@ export function SecuritySettings() {
         />
       </Section>
       <Section title="Linked accounts">
-        <ul className="divide-y divide-line rounded-md border border-line text-ui">
+        <ul className="divide-y divide-line rounded-lg border border-line text-ui">
           {(oauth.data ?? []).map((o) => (
-            <li key={o.provider} className="flex items-center gap-3 px-3 py-2">
+            <li key={o.provider} className="flex items-center gap-3 px-4 py-2.5">
               <span className="font-medium text-fg">{PROVIDER[o.provider]}</span>
               <span className="text-xs/inherit text-muted">linked {fmtDate(o.created_at, tz)}</span>
-              <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs/inherit" onClick={() => unlink.mutate(o.provider)}>
+              <Button size="sm" variant="ghost" className="ml-auto h-8 text-xs/inherit" onClick={() => unlink.mutate(o.provider)}>
                 Unlink
               </Button>
             </li>
           ))}
-          {(oauth.data ?? []).length === 0 && <li className="px-3 py-2 text-muted">No linked accounts.</li>}
+          {(oauth.data ?? []).length === 0 && <li className="px-4 py-2.5 text-muted">No linked accounts.</li>}
         </ul>
       </Section>
       <Section title="Sessions" subtitle="Where you are signed in">
@@ -255,16 +255,16 @@ export function SecuritySettings() {
         ) : sessions.data.length === 0 ? (
           <p className="text-ui text-muted">No signed-in sessions were found.</p>
         ) : (
-          <ul aria-label="Your sessions" className="divide-y divide-line rounded-md border border-line text-ui">
+          <ul aria-label="Your sessions" className="divide-y divide-line rounded-lg border border-line text-ui">
             {sessions.data.map((x) => (
-              <li key={x.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+              <li key={x.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                 <span className="font-medium text-fg">{sessionTitle(x)}</span>
                 {x.device_type && <span className="text-xs/inherit text-muted">{DEVICE[x.device_type]}</span>}
                 {x.current && <span className="rounded-sm border border-line px-1.5 text-xs/inherit text-fg-2">This session</span>}
                 <span className="text-xs/inherit text-muted">
                   <span title={fmtUtc(x.created_at)}>signed in {fmtDateTime(x.created_at, tz)}</span> · <span title={fmtUtc(x.last_active_at)}>last active {fmtDateTime(x.last_active_at, tz)}</span>
                 </span>
-                <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs/inherit text-critical" disabled={revokeOne.isPending} aria-label={`Sign out ${sessionTitle(x)}${x.current ? " (this session)" : ""}`} onClick={() => { setSessionsNote(null); setConfirmOne(x); }}>
+                <Button size="sm" variant="ghost" className="ml-auto h-8 text-xs/inherit text-critical" disabled={revokeOne.isPending} aria-label={`Sign out ${sessionTitle(x)}${x.current ? " (this session)" : ""}`} onClick={() => { setSessionsNote(null); setConfirmOne(x); }}>
                   Sign out
                 </Button>
               </li>

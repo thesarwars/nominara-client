@@ -40,7 +40,7 @@ function Coverage({ x }: { x: RetentionExport }) {
   const projects = x.coverage?.projects ?? [];
   if (projects.length === 0) return null;
   return (
-    <ul className="divide-y divide-line rounded-md border border-line text-ui" aria-label="What this export covers">
+    <ul className="divide-y divide-line rounded-lg border border-line text-ui" aria-label="What this export covers">
       {projects.map((p) => (
         <li key={p.project_id} className="flex flex-wrap items-baseline gap-x-4 px-3 py-1.5">
           <span className="font-medium text-fg">{p.name}</span>

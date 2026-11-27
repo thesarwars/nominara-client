@@ -88,11 +88,11 @@ export function ApiKeysPanel({ ws, tz, keysMax, email }: { ws: string | null; tz
       ) : keys.data.length === 0 ? (
         <EmptyState title="No API keys yet" body="Create one below to call the Nominara API from your own tools. Start read-only." />
       ) : (
-        <ul className="mb-3 divide-y divide-line rounded-md border border-line text-ui">
+        <ul className="mb-3 divide-y divide-line rounded-lg border border-line text-ui">
           {keys.data.map((k) => {
             const p = presetOf(k.permissions);
             return (
-              <li key={k.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+              <li key={k.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                 <span className="font-medium text-fg">{k.name}</span>
                 <code className="font-mono text-xs/inherit text-fg-2">{k.key_prefix}…</code>
                 <span title={k.permissions.join(", ")}>
@@ -104,7 +104,7 @@ export function ApiKeysPanel({ ws, tz, keysMax, email }: { ws: string | null; tz
                     <Icon name="x" size={11} /> Revoked {fmtDate(k.revoked_at, tz)}
                   </Badge>
                 ) : (
-                  <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs/inherit text-critical" onClick={() => revoke.mutate(k.id)} disabled={!canArm || revoke.isPending} aria-label={`Revoke ${k.name}`} aria-describedby={reasonId(apikey, "apikey-perm-reason")}>
+                  <Button size="sm" variant="ghost" className="ml-auto h-8 text-xs/inherit text-critical" onClick={() => revoke.mutate(k.id)} disabled={!canArm || revoke.isPending} aria-label={`Revoke ${k.name}`} aria-describedby={reasonId(apikey, "apikey-perm-reason")}>
                     Revoke
                   </Button>
                 )}

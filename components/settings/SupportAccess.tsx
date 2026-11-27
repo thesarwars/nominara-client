@@ -28,9 +28,9 @@ export function SupportAccess({ ws, tz }: { ws: string | null; tz: string }) {
         </p>
       ) : (
         <>
-          <ul className="divide-y divide-line rounded-md border border-line text-ui">
+          <ul className="divide-y divide-line rounded-lg border border-line text-ui">
             {grants.data.map((g) => (
-              <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
                 <Badge tone={g.allow_write ? "warn" : "neutral"}>
                   {GRANT_SCOPE_LABEL[g.scope]} · {grantAccessLabel(g)}
                 </Badge>

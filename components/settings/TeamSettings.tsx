@@ -115,32 +115,33 @@ export function TeamSettings() {
 
   return (
     <>
-      <Section title="Members" subtitle={seats === null ? `${used} seats used` : `${used} of ${seats} seats used, including pending invitations`}>
-        <table className="w-full text-ui">
-          <thead className="border-b border-line text-left text-2xs text-muted">
+      <Section flush title="Members" subtitle={seats === null ? `${used} seats used` : `${used} of ${seats} seats used, including pending invitations`}>
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-176 text-ui">
+          <thead className="bg-canvas text-left font-mono text-2xs tracking-widest text-muted uppercase">
             <tr>
-              <th className="py-1.5 font-medium">Member</th>
-              <th className="py-1.5 font-medium">Role</th>
-              <th className="py-1.5 font-medium">Joined</th>
-              <th className="py-1.5 font-medium">Last active</th>
-              <th className="w-8" />
+              <th scope="col" className="px-5 py-2.5 font-medium">Member</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Role</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Joined</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Last active</th>
+              <th scope="col" className="w-12 px-5 py-2.5"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {(members.data ?? []).map((m) => (
               <tr key={m.id}>
-                <td className="py-2">
+                <td className="px-5 py-2.5">
                   <p className="font-medium text-fg">
                     {m.name}
                     {m.user_id === meId && <span className="font-normal text-muted"> (you)</span>}
                   </p>
                   <p className="text-xs/inherit text-muted">{m.email}</p>
                 </td>
-                <td className="py-2">
+                <td className="px-2 py-2.5">
                   {m.role === "owner" ? (
                     <Badge tone="primary">owner</Badge>
                   ) : (
-                    <Select value={m.role} onChange={(e) => setMemberRole.mutate({ id: m.id, role: e.target.value as Role })} aria-label={`Role for ${m.name}`} size="xs" disabled={!canRole.allowed} aria-describedby={reasonId(canRole, "role-perm-reason")}>
+                    <Select value={m.role} onChange={(e) => setMemberRole.mutate({ id: m.id, role: e.target.value as Role })} aria-label={`Role for ${m.name}`} size="sm" disabled={!canRole.allowed} aria-describedby={reasonId(canRole, "role-perm-reason")}>
                       {(Object.keys(ROLE_HELP) as Role[]).map((r) => (
                         <option key={r} value={r}>
                           {r}
@@ -149,15 +150,16 @@ export function TeamSettings() {
                     </Select>
                   )}
                 </td>
-                <td className="py-2 text-fg-2">{fmtDate(m.joined_at, tz)}</td>
-                <td className="py-2 text-fg-2">{fmtDate(m.last_active_at, tz)}</td>
-                <td className="py-1.5 text-right">{m.role !== "owner" && m.user_id !== meId && <RowMenu label={`Actions for ${m.name}`} actions={[{ label: "Remove from workspace", tone: "critical", disabled: !canRemove.allowed, reason: canRemove.reason, onSelect: () => remove.mutate(m.id) }]} />}</td>
+                <td className="tnum px-2 py-2.5 font-mono text-xs/inherit text-fg-2">{fmtDate(m.joined_at, tz)}</td>
+                <td className="tnum px-2 py-2.5 font-mono text-xs/inherit text-fg-2">{fmtDate(m.last_active_at, tz)}</td>
+                <td className="px-5 py-1.5 text-right">{m.role !== "owner" && m.user_id !== meId && <RowMenu label={`Actions for ${m.name}`} actions={[{ label: "Remove from workspace", tone: "critical", disabled: !canRemove.allowed, reason: canRemove.reason, onSelect: () => remove.mutate(m.id) }]} />}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-xs/inherit text-muted">{TEAM_COPY.roleChangeWindow}</p>
-        <PermissionReason id="role-perm-reason" can={canRole} className="mt-2 block" />
+        </div>
+        <p className="border-t border-line px-5 py-3 text-xs/inherit text-muted">{TEAM_COPY.roleChangeWindow}</p>
+        <PermissionReason id="role-perm-reason" can={canRole} className="block px-5 pb-3" />
       </Section>
 
       <Section title="Invite" subtitle="Invitations never use the invitee's own plan">
@@ -169,11 +171,11 @@ export function TeamSettings() {
           }}
         >
           <label className="block text-ui">
-            <span className="mb-1 block text-fg-2">Email</span>
+            <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Email</span>
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className={field} />
           </label>
           <label className="block text-ui">
-            <span className="mb-1 block text-fg-2">Role</span>
+            <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Role</span>
             <Select value={role} onChange={(e) => setRole(e.target.value as Role)} className="w-full">
               {(Object.keys(ROLE_HELP) as Role[]).map((r) => (
                 <option key={r} value={r}>
@@ -204,13 +206,13 @@ export function TeamSettings() {
           {seats !== null && used >= seats && <p className="text-xs/inherit text-warn sm:col-span-3">All seats are in use — add a seat in Plan & Add-ons.</p>}
         </form>
         {(invites.data ?? []).length > 0 && (
-          <ul className="mt-4 divide-y divide-line rounded-md border border-line text-ui">
+          <ul className="mt-4 divide-y divide-line rounded-lg border border-line text-ui">
             {invites.data!.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 px-3 py-2">
+              <li key={i.id} className="flex items-center gap-3 px-4 py-2.5">
                 <span className="text-fg">{i.email}</span>
                 <span className="text-muted">{i.role}</span>
                 <span className="text-xs/inherit text-muted">expires {fmtDate(i.expires_at, tz)}</span>
-                <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs/inherit" onClick={() => revoke.mutate(i.id)} disabled={!canInvite.allowed} aria-describedby={reasonId(canInvite, "invite-perm-reason")}>
+                <Button size="sm" variant="ghost" className="ml-auto h-8 text-xs/inherit" onClick={() => revoke.mutate(i.id)} disabled={!canInvite.allowed} aria-describedby={reasonId(canInvite, "invite-perm-reason")}>
                   Revoke
                 </Button>
               </li>
@@ -248,7 +250,7 @@ export function TeamSettings() {
           }}
         >
           <label className="block">
-            <span className="mb-1 block text-fg-2">New owner (an admin)</span>
+            <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">New owner (an admin)</span>
             <Select value={transferTo} onChange={(e) => setTransferTo(e.target.value)} className="w-full">
               <option value="">Choose…</option>
               {admins.map((a) => (

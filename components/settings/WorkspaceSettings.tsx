@@ -98,7 +98,7 @@ export function WorkspaceSettings() {
   return (
     <>
       {d.deletion_scheduled_at && (
-        <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-ui text-critical">
+        <p role="alert" className="rounded-lg bg-critical-bg px-3 py-2 text-ui text-critical">
           This workspace will be deleted on {fmtDate(d.deletion_scheduled_at, d.timezone)}. Contact support before then to keep it.
         </p>
       )}
@@ -111,27 +111,27 @@ export function WorkspaceSettings() {
           }}
         >
           <label className="block text-ui">
-            <span className="mb-1 block text-fg-2">Name</span>
+            <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Name</span>
             <input value={name ?? d.name} onChange={(e) => setName(e.target.value)} maxLength={80} className={field} />
           </label>
           <label className="block text-ui">
-            <span className="mb-1 block text-fg-2">Slug</span>
+            <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Slug</span>
             <input value={d.slug} disabled className={field} />
           </label>
           <label className="block text-ui">
-            <span className="mb-1 block text-fg-2">Timezone — dates and daily rollups use it</span>
-            <Select value={tz ?? d.timezone} onChange={(e) => setTz(e.target.value)} className="w-full">
+            <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Timezone — dates and daily rollups use it</span>
+            <Select size="md" value={tz ?? d.timezone} onChange={(e) => setTz(e.target.value)} className="w-full">
               {[...new Set([d.timezone, ...ZONES])].map((z) => (
                 <option key={z}>{z}</option>
               ))}
             </Select>
           </label>
           <label className="block text-ui">
-            <span className="mb-1 block text-fg-2">Data region — fixed at creation</span>
+            <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Data region — fixed at creation</span>
             <input value={d.region === "eu-central-1" ? "EU (Frankfurt)" : "US (N. Virginia)"} disabled className={field} />
           </label>
           <div className="sm:col-span-2">
-            <Button type="submit" variant="primary" size="sm" disabled={!dirty || save.isPending}>
+            <Button type="submit" variant="primary" disabled={!dirty || save.isPending}>
               Save changes
             </Button>
           </div>
@@ -141,17 +141,17 @@ export function WorkspaceSettings() {
       <Section title="Scoring weights" subtitle="Visibility Score composition">
         <ul className="grid gap-2 text-ui sm:grid-cols-4">
           {DEFAULT_WEIGHTS.map(([k, v]) => (
-            <li key={k} className="rounded-md border border-line px-3 py-2">
+            <li key={k} className="rounded-md border border-line px-4 py-2.5">
               <span className="block text-xs/inherit text-muted">{k}</span>
-              <span className="tnum font-semibold text-fg">{v}</span>
+              <span className="tnum font-mono font-semibold text-fg">{v}</span>
             </li>
           ))}
         </ul>
         <p className="mt-2 text-xs/inherit text-muted">Custom weights are an Enterprise setting; when set, they are shown here and stamped into every export.</p>
       </Section>
-      <Section title="Delete workspace" subtitle="Removes every project, answer and report after a 30-day grace period">
-        <p className="mb-2 text-ui text-fg-2">{WORKSPACE_DELETE_COPY.billing}</p>
-        <Button size="sm" variant="danger" onClick={() => setDel(true)} disabled={!!d.deletion_scheduled_at || !canDelete.allowed} aria-describedby={reasonId(canDelete, "delete-perm-reason")}>
+      <Section danger title="Delete workspace" subtitle="Removes every project, answer and report after a 30-day grace period">
+        <p className="mb-3 text-ui text-fg-2">{WORKSPACE_DELETE_COPY.billing}</p>
+        <Button variant="danger" onClick={() => setDel(true)} disabled={!!d.deletion_scheduled_at || !canDelete.allowed} aria-describedby={reasonId(canDelete, "delete-perm-reason")}>
           Delete workspace…
         </Button>
         <PermissionReason id="delete-perm-reason" can={canDelete} className="ml-2" />

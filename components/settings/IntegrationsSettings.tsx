@@ -50,9 +50,9 @@ export function IntegrationsSettings() {
         ) : (projects.data ?? []).length === 0 ? (
           <p className="text-ui text-muted">No projects yet. Create a project, then set up its snippet from the Attribution page.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-md border border-line text-ui">
+          <ul className="divide-y divide-line rounded-lg border border-line text-ui">
             {(projects.data ?? []).map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2.5">
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5.5">
                 <span className="min-w-0 font-medium text-fg">{p.name}</span>
                 <Link href={`/p/${p.slug}/attribution`} aria-label={`Set up referral tracking for ${p.name}`} className={linkBtn}>
                   Set up <Icon name="arrowRight" size={12} />

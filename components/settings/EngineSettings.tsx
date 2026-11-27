@@ -103,12 +103,12 @@ function ProjectEngineRow({ project, ws, engineKeys }: { project: { id: string; 
           <>
             {read.isError && <ErrorState message="The saved engine settings didn’t load." onRetry={() => void read.refetch()} />}
             {read.isLoading && <Skeleton className="h-24 w-full" />}
-            <ul className="divide-y divide-line rounded-md border border-line text-ui">
+            <ul className="divide-y divide-line rounded-lg border border-line text-ui">
               {engineKeys.map((k) => {
                 const d = drafts[k] ?? BLANK;
                 const label = engineLabel(k);
                 return (
-                  <li key={k} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+                  <li key={k} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
                     <span className="min-w-28 font-medium text-fg">{label}</span>
                     <Select aria-label={`${label} status`} value={d.status} onChange={(e) => set(k, { status: e.target.value as Draft["status"] })} disabled={!can.allowed}>
                       <option value="">Leave as is</option>
