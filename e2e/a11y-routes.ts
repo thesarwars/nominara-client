@@ -33,6 +33,8 @@ export const AUTHED_ROUTES = [
   "/settings/integrations",
   "/settings/whitelabel",
   ...["overview", "prompts", "competitors", "sources", "geo", "aux", "plan", "attribution", "reports"].map((s) => `/p/stripe-payments/${s}`),
+  // Each GEO analysis renders its own detail panel behind ?analysis=; the bare /geo route above shows none of them.
+  ...["alignment", "entity", "structure", "divergence", "topics", "sentiment", "freshness"].map((a) => `/p/stripe-payments/geo?analysis=${a}`),
   "/onboarding/workspace",
   "/onboarding/persona",
   "/onboarding/project",
