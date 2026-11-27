@@ -25,15 +25,15 @@ export function RecentExports({ exports, canRevoke, tz, onRevoke }: { exports: R
   const [confirming, setConfirming] = useState<RecentExport | null>(null);
   if (exports.length === 0) return null;
   return (
-    <section aria-labelledby="rx-h" className="rounded-lg border border-line bg-surface p-4">
-      <h2 id="rx-h" className="mb-2 text-ui font-semibold tracking-wide text-fg uppercase">
+    <section aria-labelledby="rx-h" className="overflow-hidden rounded-xl border border-line bg-surface">
+      <h2 id="rx-h" className="border-b border-line bg-canvas px-4 py-3 font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">
         Recent exports
       </h2>
       <ul className="divide-y divide-line text-xs/inherit">
         {exports.map((x) => (
-          <li key={x.export_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+          <li key={x.export_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
             <span className="min-w-0 flex-1 truncate text-fg">{x.filename}</span>
-            <span className="tnum text-fg-2">{fmtDateTime(x.at, tz)}</span>
+            <span className="tnum font-mono text-fg-2">{fmtDateTime(x.at, tz)}</span>
             {x.link_revoked_at ? (
               <span className="text-fg-2">
                 <Icon name="x" size={12} /> Revoked {fmtDateTime(x.link_revoked_at, tz)}

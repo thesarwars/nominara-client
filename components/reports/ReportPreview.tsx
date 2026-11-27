@@ -20,7 +20,7 @@ const letter = (i: number) => `Competitor ${String.fromCharCode(65 + i)}`;
 
 function H({ children }: { children: string }) {
   return (
-    <h3 className="mb-1.5 text-2xs font-semibold tracking-wide uppercase" style={{ color: "var(--rp-primary)" }}>
+    <h3 className="mb-1.5 font-mono text-2xs font-semibold tracking-widest uppercase" style={{ color: "var(--rp-primary)" }}>
       {children}
     </h3>
   );
@@ -37,7 +37,7 @@ function Block({ id, load, empty, children }: { id: ReportSection; load?: Sectio
   const label = SECTION_LABEL[id];
   const state = load === "loading" ? "loading" : load ? "error" : empty !== null ? "empty" : "ready";
   return (
-    <section data-section={id} data-section-state={state}>
+    <section data-section={id} data-section-state={state} className="border-t border-line pt-3">
       <H>{label}</H>
       {state === "loading" ? (
         <Skeleton className="h-12 w-full" />
@@ -111,13 +111,13 @@ export function ReportPreview({
   const has = (s: ReportSection) => sections.includes(s);
   const openTasks = (tasks ?? []).filter((t) => t.status === "todo" || t.status === "in_progress" || t.status === "in_review");
   return (
-    <div className="overflow-hidden rounded-lg border border-line shadow-sm" style={style} aria-label="Report preview">
+    <div className="mx-auto w-full max-w-xl overflow-hidden rounded shadow-md" style={style} aria-label="Report preview">
       <div className="h-1.5" style={{ background: "var(--rp-primary)" }} />
       <div className="space-y-5 p-6 text-xs/inherit">
         <header className="flex items-start justify-between gap-4">
           <div>
             <p className="text-2xs tracking-wide uppercase opacity-60">{theme?.name ?? "Report"}</p>
-            <h2 className="text-lg/inherit font-semibold">{projectName} — AI visibility</h2>
+            <h2 className="text-2xl/tight font-medium tracking-tight">{projectName} — AI visibility</h2>
             <p className="opacity-70">Last {timeframe}</p>
           </div>
           {portalLogoSrc(theme?.logo_url) && <img src={portalLogoSrc(theme?.logo_url)!} alt="" className="h-8" />}
@@ -212,7 +212,7 @@ export function ReportPreview({
         )}
 
         {has("attribution") && (
-          <section data-section="attribution" data-section-state="no-preview">
+          <section data-section="attribution" data-section-state="no-preview" className="border-t border-line pt-3">
             <H>{SECTION_LABEL.attribution}</H>
             <p role="status" className="opacity-70">
               {REPORT_PREVIEW_COPY.noPreview(SECTION_LABEL.attribution)}

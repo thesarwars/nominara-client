@@ -123,25 +123,27 @@ export function ReportsSection() {
 
   return (
     <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
-      <div className="grid gap-4 xl:grid-cols-[minmax(320px,420px)_1fr]">
-        <section aria-labelledby="rp-h" className="space-y-4 rounded-lg border border-line bg-surface p-4">
-          <div>
-            <h1 id="rp-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
-              Client report
-            </h1>
-            <p className="text-xs text-muted">Pick the sections; the preview updates as you go. Last {tf} — change it in the filter bar.</p>
-          </div>
-          <fieldset className="space-y-1.5">
-            <legend className="mb-1 text-xs/inherit font-medium text-fg-2">Sections</legend>
+      <div className="flex flex-col gap-1.5">
+        <p className="font-mono text-2xs tracking-widest text-muted uppercase">Reports · client delivery</p>
+        <h1 id="rp-h" className="text-3xl leading-tight font-semibold tracking-tight text-fg">
+          Compose a report
+        </h1>
+        <p className="text-ui text-fg-2">Pick the sections; the preview updates as you go. Last {tf} — change it in the filter bar.</p>
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(320px,420px)_1fr]">
+        <section aria-label="Client report" className="space-y-4 rounded-xl border border-line bg-surface p-5">
+          <fieldset className="space-y-1">
+            <legend className="mb-2 font-mono text-2xs tracking-widest text-muted uppercase">Sections</legend>
             {SECTIONS.map((s) => (
-              <label key={s} className="flex items-center gap-2 text-ui text-fg">
+              <label key={s} className="flex min-h-7 items-center gap-2.5 text-ui text-fg">
                 <input type="checkbox" checked={sections.includes(s)} onChange={() => toggle(s)} className="size-4 accent-[var(--n-primary)]" />
                 {SECTION_LABEL[s]}
               </label>
             ))}
           </fieldset>
-          <fieldset className="space-y-1.5 border-t border-line pt-3">
-            <legend className="mb-1 text-xs/inherit font-medium text-fg-2">For the client</legend>
+          <div role="separator" className="border-t border-line" />
+          <fieldset className="space-y-2">
+            <legend className="mb-2 font-mono text-2xs tracking-widest text-muted uppercase">For the client</legend>
             <label className="flex items-start gap-2 text-ui text-fg">
               <input type="checkbox" checked={hideCompetitors} onChange={(e) => setHideCompetitors(e.target.checked)} className="mt-0.5 size-4 accent-[var(--n-primary)]" />
               <span>
@@ -156,7 +158,7 @@ export function ReportsSection() {
             </label>
           </fieldset>
           <p className="text-xs/inherit text-muted">Theme: {theme?.name ?? "—"} · edit it in Settings → White-label.</p>
-          <div className="flex flex-wrap items-start gap-2 border-t border-line pt-3">
+          <div className="flex flex-wrap items-start gap-2 border-t border-line pt-4">
             {pdfOk ? (
               <Button size="sm" variant="primary" onClick={() => exp.mutate("pdf")} disabled={!sections.length || exp.isPending}>
                 <Icon name="download" size={13} /> PDF — free
@@ -188,6 +190,7 @@ export function ReportsSection() {
           {typeof pdfEnt === "number" && <p className="text-2xs text-muted">{pdfEnt} PDF exports per cycle on your plan.</p>}
         </section>
 
+        <div className="rounded-xl bg-surface-2 p-5">
         <ReportPreview
           projectName={project.name}
           timeframe={tf}
@@ -204,28 +207,30 @@ export function ReportsSection() {
           load={{ overview: loadOf(sc), matrix: loadOf(sc), growth_map: loadOf(gm), tasks: loadOf(tasks), sources: loadOf(sources), aux: loadOf(audit), competitors: loadOf(panel) }}
           tz={tz}
         />
+        </div>
       </div>
 
-      <section aria-labelledby="sl-h" className="rounded-lg border border-line bg-surface">
-        <header className="flex items-center justify-between px-4 pt-4">
-          <h2 id="sl-h" className="text-ui font-semibold text-fg">
-            Share links <span className="font-normal text-muted">· read-only, password-protected by default</span>
+      <section aria-labelledby="sl-h" className="overflow-hidden rounded-xl border border-line bg-surface">
+        <header className="flex items-center justify-between border-b border-line bg-canvas px-4 py-3">
+          <h2 id="sl-h" className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">
+            Share links <span className="font-sans font-normal tracking-normal text-muted normal-case">· read-only, password-protected by default</span>
           </h2>
         </header>
-        <div className="p-4">
+        <div>
           {projectTokens.length === 0 ? (
-            <p className="text-ui text-muted">No links for this project yet.</p>
+            <p className="px-4 py-4 text-ui text-muted">No links for this project yet.</p>
           ) : (
-            <table className="w-full text-ui">
-              <thead className="border-b border-line text-left text-2xs text-muted">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-170 text-ui">
+              <thead className="border-b border-line bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
                 <tr>
-                  <th className="py-1.5 font-medium">Label</th>
-                  <th className="py-1.5 font-medium">Link</th>
-                  <th className="py-1.5 font-medium">Shows</th>
-                  <th className="py-1.5 text-right font-medium">Views</th>
-                  <th className="py-1.5 font-medium">Expires</th>
-                  <th className="py-1.5 font-medium">Status</th>
-                  <th className="w-8" />
+                  <th scope="col" className="px-4 py-2.5 font-medium">Label</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Link</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Shows</th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">Views</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Expires</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
+                  <th scope="col" className="w-12 px-3 py-2.5"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -233,35 +238,36 @@ export function ReportsSection() {
                   const expired = t.expires_at !== null && Date.parse(t.expires_at) < tokens.dataUpdatedAt;
                   return (
                     <tr key={t.id}>
-                      <td className="py-2 font-medium text-fg">{t.label}</td>
-                      <td className="py-2 font-mono text-xs/inherit text-fg-2">/r/{t.token_prefix}…</td>
-                      <td className="py-2 text-fg-2">
+                      <td className="px-4 py-3 font-medium text-fg">{t.label}</td>
+                      <td className="px-3 py-3 font-mono text-xs/inherit text-fg-2">/r/{t.token_prefix}…</td>
+                      <td className="px-3 py-3 text-fg-2">
                         {t.scope_tabs.length} sections{t.hide_competitors ? " · competitors hidden" : ""}
                         {t.password_required ? "" : " · no password"}
                       </td>
-                      <td className="tnum py-2 text-right text-fg-2">
+                      <td className="tnum px-3 py-3 text-right font-mono text-fg-2">
                         {fmtInt(t.view_count)}
                         {t.max_views ? ` / ${fmtInt(t.max_views)}` : ""}
                       </td>
-                      <td className="py-2 text-fg-2">{t.expires_at ? fmtDate(t.expires_at, tz) : "never"}</td>
-                      <td className="py-2">{t.revoked_at ? <Badge>revoked</Badge> : expired ? <Badge>expired</Badge> : <Badge tone="ok">active</Badge>}</td>
-                      <td className="py-1.5 text-right">{!t.revoked_at && <RowMenu label={`Actions for ${t.label}`} actions={[{ label: "Revoke now", tone: "critical", onSelect: () => revoke.mutate(t) }]} />}</td>
+                      <td className="px-3 py-3 text-fg-2">{t.expires_at ? fmtDate(t.expires_at, tz) : "never"}</td>
+                      <td className="px-3 py-3">{t.revoked_at ? <Badge>revoked</Badge> : expired ? <Badge>expired</Badge> : <Badge tone="ok">active</Badge>}</td>
+                      <td className="px-3 py-1.5 text-right">{!t.revoked_at && <RowMenu label={`Actions for ${t.label}`} actions={[{ label: "Revoke now", tone: "critical", onSelect: () => revoke.mutate(t) }]} />}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            </div>
           )}
-          <p className="mt-2 text-2xs text-muted">The full link is shown once, when you create it. A lost link is re-created, never recovered.</p>
+          <p className="border-t border-line bg-canvas px-4 py-2.5 text-xs/inherit text-muted">The full link is shown once, when you create it. A lost link is re-created, never recovered.</p>
         </div>
       </section>
 
       <RecentExports exports={recent} canRevoke={canBrand.allowed} tz={tz} onRevoke={(x) => revokeLink.mutate(x)} />
 
-      <section aria-labelledby="sr-h" className="rounded-lg border border-line bg-surface">
-        <header className="flex items-center justify-between px-4 pt-4">
-          <h2 id="sr-h" className="text-ui font-semibold text-fg">
-            Scheduled reports <span className="font-normal text-muted">· free; PDFs count toward your plan&apos;s export allowance</span>
+      <section aria-labelledby="sr-h" className="overflow-hidden rounded-xl border border-line bg-surface">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-4 py-3">
+          <h2 id="sr-h" className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">
+            Scheduled reports <span className="font-sans font-normal tracking-normal text-muted normal-case">· free; PDFs count toward your plan&apos;s export allowance</span>
           </h2>
           {pdfOk || csvOk ? (
             <Button size="sm" onClick={() => setSchedule(true)}>
@@ -273,20 +279,20 @@ export function ReportsSection() {
             </EntitlementGate>
           )}
         </header>
-        <div className="space-y-3 p-4">
+        <div className="divide-y divide-line">
           {projectSchedules.length === 0 ? (
-            <p className="text-ui text-muted">Nothing scheduled for this project.</p>
+            <p className="px-4 py-4 text-ui text-muted">Nothing scheduled for this project.</p>
           ) : (
             projectSchedules.map((s) => (
-              <div key={s.id} className="rounded-md border border-line">
-                <div className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+              <div key={s.id}>
+                <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-ui font-medium text-fg">{s.label}</p>
                     <p className="text-xs/inherit text-muted">
                       {CADENCE_LABEL[s.cadence]} · {s.format.toUpperCase()} · {s.sections.map((x) => SECTION_LABEL[x]).join(", ")} · to {s.recipients.join(", ")}
                     </p>
                   </div>
-                  <span className="text-xs/inherit text-fg-2">{s.paused ? "Paused" : `Next ${fmtDateTime(s.next_run_at, tz)}`}</span>
+                  <span className="tnum text-xs/inherit text-fg-2">{s.paused ? "Paused" : `Next ${fmtDateTime(s.next_run_at, tz)}`}</span>
                   <RowMenu
                     label={`Actions for ${s.label}`}
                     actions={[
@@ -297,9 +303,9 @@ export function ReportsSection() {
                   />
                 </div>
                 {s.deliveries.length > 0 && (
-                  <ul aria-label={`Delivery history for ${s.label}`} tabIndex={0} className="max-h-48 divide-y divide-line overflow-y-auto border-t border-line text-xs/inherit focus-visible:outline-2 focus-visible:outline-primary">
+                  <ul aria-label={`Delivery history for ${s.label}`} tabIndex={0} className="max-h-48 divide-y divide-line overflow-y-auto border-t border-line bg-canvas text-xs/inherit focus-visible:outline-2 focus-visible:outline-primary">
                     {s.deliveries.map((d) => (
-                      <li key={d.delivery_id} className="flex flex-wrap items-center gap-x-3 px-3 py-1.5">
+                      <li key={d.delivery_id} className="flex flex-wrap items-center gap-x-3 px-4 py-2">
                         <span className="tnum w-36 text-fg-2">{fmtDateTime(d.at, tz)}</span>
                         <DeliveryStatusLine status={d.status} recipients={d.recipients} />
                         {d.reason ? <span className="text-fg-2">{d.reason}</span> : d.status === "failed" ? <span className="text-fg-2">no reason recorded</span> : null}
