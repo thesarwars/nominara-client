@@ -27,7 +27,7 @@ export function RunView({ id }: { id: string }) {
     },
   });
   return (
-    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <div className="flex flex-wrap items-center gap-3">
         <Link href="/tools" className="text-xs/inherit text-muted hover:text-fg">
           Tools · History

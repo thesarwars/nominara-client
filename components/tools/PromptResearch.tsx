@@ -195,7 +195,7 @@ export function PromptResearch({ pollMs = 2000 }: { pollMs?: number }) {
   const keepUnpriced = keepUnavailable ? "price not published yet" : "calculating price…";
 
   return (
-    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <ToolHeader title="Prompt Research" question="Which questions matter, and who wins them?" />
       <form
         className="grid gap-3 rounded-xl border border-line bg-surface p-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end"

@@ -202,7 +202,7 @@ export function SchemaBuilder() {
     );
 
   return (
-    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <ToolHeader title="Schema Builder" question="Will engines show a price and rating, or a sentence?" />
       <div role="tablist" className="flex gap-1 border-b border-line">
         {(["build", "check"] as const).map((t) => (

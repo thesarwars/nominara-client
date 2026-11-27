@@ -87,7 +87,7 @@ export function CompetitorFinder({ pollMs = 2000 }: { pollMs?: number }) {
 
   const engine = accepted?.engine.display_name ?? engineLabel(TOOLS_ENGINE_ORDER[0]);
   return (
-    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <ToolHeader title="Competitor Finder" question="Who does AI put in my category?" />
       <form
         className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-5"

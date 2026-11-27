@@ -161,7 +161,7 @@ export function CompareRuns() {
   const result = diff.data;
 
   return (
-    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <ToolHeader title="Compare Runs" question="What changed between two saved results?" />
       <section className="space-y-3 rounded-xl border border-line bg-surface p-5 text-ui">
         <div className="flex flex-wrap items-end gap-3">

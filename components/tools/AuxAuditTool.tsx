@@ -140,7 +140,7 @@ export function AuxAuditTool({ pollMs = 2000 }: { pollMs?: number }) {
   const lastMode: Mode = audit.variables?.mode ?? "full";
 
   return (
-    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <ToolHeader title="AUX Audit" question="Can AI agents fetch, parse, and fit this site?" />
       <form className="space-y-3 rounded-xl border border-line bg-surface p-5" onSubmit={(e) => e.preventDefault()}>
         <div className="flex flex-wrap items-end gap-3">

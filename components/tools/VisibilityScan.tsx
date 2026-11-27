@@ -105,7 +105,7 @@ export function VisibilityScan() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-tool space-y-4 px-6 py-6">
+    <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
       <ToolHeader title="Visibility Scan" question="How does AI answer about my brand, right now?" />
       <form
         className="space-y-3 rounded-xl border border-line bg-surface p-5"
