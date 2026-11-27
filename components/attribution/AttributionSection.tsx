@@ -55,7 +55,7 @@ const originError = (v: string): string | null => {
 function MeasuredFloor({ children }: { children: ReactNode }) {
   return (
     <div className="space-y-4">
-      <p className="flex items-start gap-2 rounded-md bg-info-bg px-3 py-2 text-ui text-info" data-measured-floor>
+      <p className="flex items-start gap-2 rounded-xl bg-primary px-4 py-3 text-ui text-on-primary" data-measured-floor>
         <Icon name="info" size={14} className="mt-0.5" /> {ATTRIBUTION_COPY.floor}
       </p>
       {children}
@@ -131,33 +131,34 @@ export function AttributionSection() {
 
   return (
     <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
-      <section aria-labelledby="oa-h" className="rounded-lg border border-line bg-surface">
-        <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
-          <div>
-            <h1 id="oa-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
-              Outcome attribution
+      <section aria-label="Outcome attribution" className="space-y-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-col gap-1.5">
+            <p className="font-mono text-2xs tracking-widest text-muted uppercase">Outcome attribution · correlation, not causation</p>
+            <h1 id="oa-h" className="text-3xl leading-tight font-semibold tracking-tight text-fg">
+              Did visibility bring traffic?
             </h1>
-            <p className="text-xs text-muted">Do AI answers send you visitors who convert? {ATTRIBUTION_COPY.optional}</p>
+            <p className="text-ui text-fg-2">Do AI answers send you visitors who convert? {ATTRIBUTION_COPY.optional}</p>
           </div>
           {!readOnly && !config.isLoading && !config.isError && (
-            <div className="ml-auto flex flex-wrap items-center gap-4 text-xs/inherit">
-              <span className={cx("inline-flex items-center gap-1.5", rs.tone === "ok" ? "text-ok" : rs.tone === "warn" ? "text-warn" : "text-muted")}>
+            <div className="ml-auto flex flex-wrap items-center gap-2 text-xs/inherit font-semibold">
+              <span className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border bg-surface px-3", rs.tone === "ok" ? "border-ok text-ok" : rs.tone === "warn" ? "border-warn text-warn" : "border-line-strong text-muted")}>
                 <Icon name={rs.live ? "check" : rs.tone === "warn" ? "info" : "x"} size={12} />
                 AI referral tracking: {rs.text}
               </span>
               {r && (
-                <span className={cx("inline-flex items-center gap-1.5", gscConnected ? "text-ok" : "text-muted")}>
+                <span className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border bg-surface px-3", gscConnected ? "border-ok text-ok" : "border-line-strong text-muted")}>
                   <Icon name={gscConnected ? "check" : "x"} size={12} /> Search Console: {gscConnected ? "connected" : "not connected"}
                 </span>
               )}
             </div>
           )}
-        </header>
-        <div className="space-y-5 p-4">
+        </div>
+        <div className="space-y-4">
           {can.pending || config.isLoading ? (
             <Skeleton className="h-40 w-full" />
           ) : readOnly ? (
-            <div className="space-y-2 text-ui text-fg-2">
+            <div className="space-y-2 rounded-xl border border-line bg-surface p-5 text-ui text-fg-2">
               <p>Setting up AI referral tracking needs permission to change this workspace. The report below is still yours to read.</p>
               <Button variant="primary" size="sm" disabled aria-describedby="oa-perm-reason">
                 Get the snippet — free
@@ -173,8 +174,8 @@ export function AttributionSection() {
           ) : config.isError ? (
             <ErrorState message={config.error.message} onRetry={() => config.refetch()} />
           ) : !c ? (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="space-y-2 text-ui text-fg-2">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="space-y-3 rounded-xl border border-line bg-surface p-5 text-ui text-fg-2">
                 <h2 className="text-ui font-semibold text-fg">What this shows once it&apos;s on</h2>
                 <ul className="list-disc space-y-1 pl-5">
                   <li>Each page&apos;s citations joined to the AI-referred sessions it receives, and the conversions inside them.</li>
@@ -184,7 +185,7 @@ export function AttributionSection() {
                 <p className="text-xs/inherit text-muted">One aggregated beacon. No per-visitor rows, no cookies, no full IP addresses are stored.</p>
               </div>
               <form
-                className="space-y-3 rounded-md border border-line p-4"
+                className="space-y-3 rounded-xl border border-line bg-surface p-5"
                 onSubmit={(e) => {
                   e.preventDefault();
                   submit();
@@ -208,7 +209,7 @@ export function AttributionSection() {
               </form>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 rounded-xl border border-line bg-surface p-5">
               {c.snippet && (
                 <>
                   <p className="text-ui text-fg">
@@ -216,7 +217,7 @@ export function AttributionSection() {
                     {c.status === "pending" && ` ${ATTRIBUTION_COPY.noEvents}`}
                   </p>
                   <div className="flex items-start gap-2">
-                    <pre className="min-w-0 flex-1 overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-xs/inherit text-fg">{c.snippet}</pre>
+                    <pre className="min-w-0 flex-1 overflow-x-auto rounded-lg bg-primary p-3 text-on-primary font-mono text-xs/inherit">{c.snippet}</pre>
                     <Button size="sm" onClick={() => copy(c.snippet ?? "")}>
                       <Icon name="copy" size={13} /> Copy
                     </Button>
@@ -244,30 +245,30 @@ export function AttributionSection() {
               {rows.length === 0 ? (
                 <EmptyState title="Nothing to list yet" body={ATTRIBUTION_COPY.empty} />
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto rounded-xl border border-line bg-surface">
                   <table aria-label="AI sessions, citations and conversions by page" className="w-full min-w-190 text-ui">
-                    <thead className="border-b border-line text-left text-2xs text-muted">
+                    <thead className="border-b border-line bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
                       <tr>
-                        <th className="py-2 font-medium">URL</th>
-                        <th className="py-2 text-right font-medium">
+                        <th scope="col" className="px-4 py-2.5 font-medium">URL</th>
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium">
                           <MetricLabel k="attribution_citations" />
                         </th>
-                        <th className="py-2 text-right font-medium">
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium">
                           <MetricLabel k="attribution_ai_sessions" />
                         </th>
-                        <th className="py-2 text-right font-medium">Conversions</th>
-                        <th className="py-2 text-right font-medium">
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium">Conversions</th>
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium">
                           <MetricLabel k="attribution_cvr" />
                         </th>
-                        <th className="py-2 text-right font-medium">
+                        <th scope="col" className="px-3 py-2.5 text-right font-medium">
                           <MetricLabel k="attribution_gsc_impressions" />
                         </th>
-                        <th className="py-2 pl-4 font-medium">
+                        <th scope="col" className="px-4 py-2.5 font-medium">
                           <MetricLabel k="attribution_pattern" />
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="tnum divide-y divide-line">
+                    <tbody className="tnum divide-y divide-line font-mono">
                       {rows.map((u) => (
                         <Row key={u.url} u={u} />
                       ))}
@@ -294,17 +295,17 @@ function Row({ u }: { u: AttributionRow }) {
   const was = (n: number) => `was ${fmtInt(n)}`;
   return (
     <tr className={cx(u.pattern === "ai_substitution_candidate" && "bg-warn-bg/50")}>
-      <td className="py-2 font-medium text-fg">{path(u.url)}</td>
-      <td className="py-2 text-right">
-        {fmtInt(u.citations)} <span className="text-2xs text-muted">{was(u.citations_prior)}</span>
+      <td className="px-4 py-3 font-medium text-fg">{path(u.url)}</td>
+      <td className="px-3 py-3 text-right">
+        {fmtInt(u.citations)} <span className="font-sans text-2xs text-muted">{was(u.citations_prior)}</span>
       </td>
-      <td className="py-2 text-right">
-        {fmtInt(u.ai_sessions)} <span className="text-2xs text-muted">{was(u.ai_sessions_prior)}</span>
+      <td className="px-3 py-3 text-right">
+        {fmtInt(u.ai_sessions)} <span className="font-sans text-2xs text-muted">{was(u.ai_sessions_prior)}</span>
       </td>
-      <td className="py-2 text-right">{fmtInt(u.conversions)}</td>
-      <td className="py-2 text-right">{u.ai_sessions === 0 ? DASH : fmtPct(u.conversion_rate, 1)}</td>
-      <td className="py-2 text-right">{u.gsc_ai_impressions === null ? DASH : fmtInt(u.gsc_ai_impressions)}</td>
-      <td className="py-2 pl-4">
+      <td className="px-3 py-3 text-right">{fmtInt(u.conversions)}</td>
+      <td className="px-3 py-3 text-right">{u.ai_sessions === 0 ? DASH : fmtPct(u.conversion_rate, 1)}</td>
+      <td className="px-3 py-3 text-right">{u.gsc_ai_impressions === null ? DASH : fmtInt(u.gsc_ai_impressions)}</td>
+      <td className="px-4 py-3 font-sans">
         {p === null ? (
           <span className="text-muted">{ATTRIBUTION_COPY.insufficient}</span>
         ) : (

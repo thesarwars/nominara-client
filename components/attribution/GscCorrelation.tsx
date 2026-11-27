@@ -35,13 +35,13 @@ export function GscCorrelation({ projectId, ws, timeframe, tz }: { projectId: st
   // A plan limit is a state with its remedy, never an outage: the entitlement decides up front, and a stale read that still gets the refusal lands on the same gate.
   const gated = !ents.isPending && (!entitled || (q.error instanceof ApiError && q.error.problem.code === "feature_not_in_plan"));
   return (
-    <section aria-labelledby="gsc-h" className="rounded-lg border border-line bg-surface">
-      <header className="px-4 pt-4">
-        <h2 id="gsc-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
+    <section aria-labelledby="gsc-h" className="overflow-hidden rounded-xl border border-line bg-surface">
+      <header className="border-b border-line bg-canvas px-4 py-3">
+        <h2 id="gsc-h" className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">
           Search Console beside our data
         </h2>
       </header>
-      <div className="space-y-4 p-4">
+      <div className="space-y-4 p-5">
         {ents.isPending ? (
           <Skeleton className="h-64 w-full" />
         ) : gated ? (
@@ -72,7 +72,7 @@ export function GscCorrelation({ projectId, ws, timeframe, tz }: { projectId: st
             <p className="text-ui text-fg-2">{c.independence_note}</p>
             <ul aria-label="Signals" className="grid gap-3 md:grid-cols-3">
               {c.signals.map((s) => (
-                <li key={s.key} className="space-y-1 rounded-md border border-line p-3 text-xs/inherit">
+                <li key={s.key} className="space-y-1 rounded-xl border border-line bg-canvas p-4 text-xs/inherit">
                   <p className="text-ui font-medium text-fg">{s.label}</p>
                   <p className="text-muted">{s.source}</p>
                   <p className="text-muted">{s.frontier ? `Data through ${fmtDate(s.frontier, tz)}` : "No data yet"}</p>
@@ -88,23 +88,23 @@ export function GscCorrelation({ projectId, ws, timeframe, tz }: { projectId: st
             {c.pages.length === 0 ? (
               <p className="text-ui text-muted">{GSC_COPY.noPages}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-lg border border-line">
                 <table aria-label="Pages" className="w-full min-w-150 text-ui">
-                  <thead className="border-b border-line text-left text-2xs text-muted">
+                  <thead className="border-b border-line bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
                     <tr>
-                      <th scope="col" className="py-2 font-medium">URL</th>
-                      <th scope="col" className="py-2 text-right font-medium">Citations</th>
-                      <th scope="col" className="py-2 text-right font-medium">Search Console AI-surface impressions</th>
-                      <th scope="col" className="py-2 text-right font-medium">AI sessions</th>
+                      <th scope="col" className="px-4 py-2.5 font-medium">URL</th>
+                      <th scope="col" className="px-3 py-2.5 text-right font-medium">Citations</th>
+                      <th scope="col" className="px-3 py-2.5 text-right font-medium">Search Console AI-surface impressions</th>
+                      <th scope="col" className="px-3 py-2.5 text-right font-medium">AI sessions</th>
                     </tr>
                   </thead>
-                  <tbody className="tnum divide-y divide-line">
+                  <tbody className="tnum divide-y divide-line font-mono">
                     {c.pages.map((p) => (
                       <tr key={p.url}>
-                        <td className="py-2 font-medium text-fg">{path(p.url)}</td>
-                        <td className="py-2 text-right">{fmtInt(p.citations)}</td>
-                        <td className="py-2 text-right">{p.gsc_ai_impressions === null ? DASH : fmtInt(p.gsc_ai_impressions)}</td>
-                        <td className="py-2 text-right">{p.ai_sessions === null ? DASH : fmtInt(p.ai_sessions)}</td>
+                        <td className="px-4 py-3 font-medium text-fg">{path(p.url)}</td>
+                        <td className="px-3 py-3 text-right">{fmtInt(p.citations)}</td>
+                        <td className="px-3 py-3 text-right">{p.gsc_ai_impressions === null ? DASH : fmtInt(p.gsc_ai_impressions)}</td>
+                        <td className="px-3 py-3 text-right">{p.ai_sessions === null ? DASH : fmtInt(p.ai_sessions)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -115,25 +115,25 @@ export function GscCorrelation({ projectId, ws, timeframe, tz }: { projectId: st
             {c.search_queries.length === 0 ? (
               <p className="text-ui text-muted">{GSC_COPY.noQueries}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-lg border border-line">
                 <table aria-label="Search queries" className="w-full min-w-150 text-ui">
-                  <thead className="border-b border-line text-left text-2xs text-muted">
+                  <thead className="border-b border-line bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
                     <tr>
-                      <th scope="col" className="py-2 font-medium">Query</th>
-                      <th scope="col" className="py-2 font-medium">Kind</th>
-                      <th scope="col" className="py-2 text-right font-medium">Impressions</th>
-                      <th scope="col" className="py-2 text-right font-medium">Clicks</th>
-                      <th scope="col" className="py-2 pl-4 font-medium">Closest tracked prompt</th>
+                      <th scope="col" className="px-4 py-2.5 font-medium">Query</th>
+                      <th scope="col" className="px-4 py-2.5 font-medium">Kind</th>
+                      <th scope="col" className="px-3 py-2.5 text-right font-medium">Impressions</th>
+                      <th scope="col" className="px-3 py-2.5 text-right font-medium">Clicks</th>
+                      <th scope="col" className="px-4 py-2.5 font-medium">Closest tracked prompt</th>
                     </tr>
                   </thead>
-                  <tbody className="tnum divide-y divide-line">
+                  <tbody className="tnum divide-y divide-line font-mono">
                     {c.search_queries.map((r) => (
                       <tr key={r.query}>
-                        <td className="py-2 font-medium text-fg">{r.query}</td>
-                        <td className="py-2 text-muted">{r.label}</td>
-                        <td className="py-2 text-right">{fmtInt(r.impressions)}</td>
-                        <td className="py-2 text-right">{fmtInt(r.clicks)}</td>
-                        <td className="py-2 pl-4">
+                        <td className="px-4 py-3 font-medium text-fg">{r.query}</td>
+                        <td className="px-3 py-3 font-sans text-muted">{r.label}</td>
+                        <td className="px-3 py-3 text-right">{fmtInt(r.impressions)}</td>
+                        <td className="px-3 py-3 text-right">{fmtInt(r.clicks)}</td>
+                        <td className="px-4 py-3 font-sans">
                           {r.match === null ? (
                             <span className="text-muted">{GSC_COPY.noMatch}</span>
                           ) : (

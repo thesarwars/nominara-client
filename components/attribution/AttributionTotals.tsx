@@ -16,7 +16,7 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00
 function Delta({ f }: { f: Figure }) {
   if (f.prior === null) return null;
   return (
-    <span className="text-2xs text-muted">
+    <span className="font-sans text-2xs text-muted">
       was {fmtInt(f.prior)} · {f.delta === null ? DASH : fmtSigned(f.delta, 0)} · {f.delta_pct === null ? DASH : fmtSigned(f.delta_pct * 100, 1, "%")}
     </span>
   );
@@ -26,7 +26,7 @@ function Delta({ f }: { f: Figure }) {
 function Stat({ label, metric, children }: { label: string; metric?: MetricKey; children: ReactNode }) {
   return (
     <div className="space-y-0.5">
-      <p className="text-2xs text-muted">{metric ? <MetricLabel k={metric} /> : label}</p>
+      <p className="font-mono text-2xs tracking-wider text-muted uppercase">{metric ? <MetricLabel k={metric} /> : label}</p>
       <p className="tnum flex flex-wrap items-baseline gap-x-2 text-ui text-fg">{children}</p>
     </div>
   );
@@ -35,7 +35,7 @@ function Stat({ label, metric, children }: { label: string; metric?: MetricKey; 
 function FigureStat({ label, metric, f }: { label: string; metric?: MetricKey; f: Figure }) {
   return (
     <Stat label={label} metric={metric}>
-      <span className="text-base font-semibold">{fmtInt(f.current)}</span>
+      <span className="font-mono text-2xl leading-tight font-semibold tracking-tight">{fmtInt(f.current)}</span>
       <Delta f={f} />
     </Stat>
   );
@@ -70,13 +70,13 @@ export function AttributionTotals({ totals: t, windowStart, windowDays }: { tota
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <section aria-label={ATTRIBUTION_COPY.totalsAiHeading} className="space-y-3 rounded-md border border-line p-3">
-          <h2 className="text-ui font-semibold text-fg">{ATTRIBUTION_COPY.totalsAiHeading}</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
+        <section aria-label={ATTRIBUTION_COPY.totalsAiHeading} className="space-y-4 rounded-xl border border-line bg-surface p-5">
+          <h2 className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">{ATTRIBUTION_COPY.totalsAiHeading}</h2>
+          <div className="grid gap-4 sm:grid-cols-3">
             <FigureStat label="Sessions" metric="attribution_ai_sessions" f={t.ai_sessions} />
             <FigureStat label="Conversions" metric="attribution_conversions" f={t.conversions} />
             <Stat label="Conversion rate" metric="attribution_cvr">
-              <span className="text-base font-semibold">{fmtPct(t.conversion_rate, 1)}</span>
+              <span className="font-mono text-2xl leading-tight font-semibold tracking-tight">{fmtPct(t.conversion_rate, 1)}</span>
               {t.conversion_rate_prior !== null && (
                 <span className="text-2xs text-muted">
                   was {fmtPct(t.conversion_rate_prior, 1)}
@@ -86,32 +86,34 @@ export function AttributionTotals({ totals: t, windowStart, windowDays }: { tota
             </Stat>
           </div>
           {t.by_engine.length > 0 && (
+            <div className="overflow-hidden rounded-lg border border-line">
             <table aria-label="Sessions and conversions by AI referrer class" className="w-full text-ui">
-              <thead className="border-b border-line text-left text-2xs text-muted">
+              <thead className="border-b border-line bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
                 <tr>
-                  <th className="py-1.5 font-medium">Referrer class</th>
-                  <th className="py-1.5 text-right font-medium">Sessions</th>
-                  <th className="py-1.5 text-right font-medium">Conversions</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Referrer class</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Sessions</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Conversions</th>
                 </tr>
               </thead>
-              <tbody className="tnum divide-y divide-line">
+              <tbody className="tnum divide-y divide-line font-mono">
                 {t.by_engine.map((e) => (
                   <tr key={e.referrer_class}>
-                    <td className="py-1.5 text-fg">{e.referrer_class}</td>
-                    <td className="py-1.5 text-right">
+                    <td className="px-3 py-2 font-sans text-fg">{e.referrer_class}</td>
+                    <td className="px-3 py-2 text-right">
                       {fmtInt(e.sessions.current)} <Delta f={e.sessions} />
                     </td>
-                    <td className="py-1.5 text-right">
+                    <td className="px-3 py-2 text-right">
                       {fmtInt(e.conversions.current)} <Delta f={e.conversions} />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </section>
-        <section aria-label={ATTRIBUTION_COPY.totalsUnattributedHeading} className="space-y-3 rounded-md border border-dashed border-line p-3">
-          <h2 className="text-ui font-semibold text-fg">{ATTRIBUTION_COPY.totalsUnattributedHeading}</h2>
+        <section aria-label={ATTRIBUTION_COPY.totalsUnattributedHeading} className="space-y-4 rounded-xl border border-dashed border-line-strong bg-canvas p-5">
+          <h2 className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">{ATTRIBUTION_COPY.totalsUnattributedHeading}</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
             <FigureStat label="Sessions" f={t.unattributed.sessions} />
             <FigureStat label="Conversions" f={t.unattributed.conversions} />
