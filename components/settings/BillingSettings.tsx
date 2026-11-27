@@ -154,26 +154,26 @@ export function BillingSettings() {
     <>
       <Section title="Credit wallet">
         {w && (
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-4">
             <div>
               <p className="text-xs/inherit text-muted">Available</p>
-              <p className="tnum text-2xl font-semibold text-fg">{fmtInt(w.available)}</p>
+              <p className="tnum font-mono text-3xl leading-tight font-semibold text-fg">{fmtInt(w.available)}</p>
             </div>
             <div>
               <p className="text-xs/inherit text-muted">Reserved by running actions</p>
-              <p className="tnum text-lg font-semibold text-fg">{fmtInt(w.reserved)}</p>
+              <p className="tnum font-mono text-lg font-semibold text-fg">{fmtInt(w.reserved)}</p>
             </div>
             <div>
               <p className="text-xs/inherit text-muted">Expiring soon</p>
-              <p className="tnum text-lg font-semibold text-fg">{w.expiring_soon ? `${fmtInt(w.expiring_soon.credits)} on ${fmtDate(w.expiring_soon.expires_at, tz)}` : "—"}</p>
+              <p className="tnum font-mono text-lg font-semibold text-fg">{w.expiring_soon ? `${fmtInt(w.expiring_soon.credits)} on ${fmtDate(w.expiring_soon.expires_at, tz)}` : "—"}</p>
             </div>
             <div>
               <p className="text-xs/inherit text-muted">Cycle ends</p>
-              <p className="tnum text-lg font-semibold text-fg">{fmtDate(w.cycle_end, tz)}</p>
+              <p className="tnum font-mono text-lg font-semibold text-fg">{fmtDate(w.cycle_end, tz)}</p>
             </div>
           </div>
         )}
-        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs/inherit text-fg-2">
+        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-canvas px-3.5 py-2.5 text-xs/inherit text-fg-2">
           {daily && (
             <span>
               Tool runs today: {daily.cap === null ? `${daily.used}, no daily cap on your plan` : `${daily.used} of ${daily.cap}`} — a separate daily limit, not lifted by buying credits
@@ -217,8 +217,8 @@ export function BillingSettings() {
             }}
           >
             <label className="block text-ui">
-              <span className="mb-1 block text-fg-2">Pack</span>
-              <Select value={tu.pack_key} onChange={(e) => setTu({ ...tu, pack_key: e.target.value })} className="w-full">
+              <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Pack</span>
+              <Select size="md" value={tu.pack_key} onChange={(e) => setTu({ ...tu, pack_key: e.target.value })} className="w-full">
                 {(packs.data ?? []).map((p) => (
                   <option key={p.key} value={p.key}>
                     {fmtCredits(p.credits)} · ${p.price_usd}
@@ -227,11 +227,11 @@ export function BillingSettings() {
               </Select>
             </label>
             <label className="block text-ui">
-              <span className="mb-1 block text-fg-2">When balance is below</span>
+              <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">When balance is below</span>
               <input type="number" min={1} value={tu.threshold} onChange={(e) => setTu({ ...tu, threshold: e.target.value })} className={field} />
             </label>
             <label className="block text-ui">
-              <span className="mb-1 block text-fg-2">At most per cycle</span>
+              <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">At most per cycle</span>
               <input type="number" min={AUTO_TOPUP_MAX_PER_CYCLE.min} max={AUTO_TOPUP_MAX_PER_CYCLE.max} value={tu.max_per_cycle} onChange={(e) => setTu({ ...tu, max_per_cycle: e.target.value })} className={field} />
             </label>
             <div className="flex gap-2">
@@ -249,42 +249,42 @@ export function BillingSettings() {
       <Section title="What things cost" subtitle="The same schedule every price in the product comes from">
         <div className="grid gap-4 md:grid-cols-2">
           <table className="w-full text-ui">
-            <caption className="mb-1 text-left text-xs/inherit font-semibold text-fg-2">In a project</caption>
+            <caption className="mb-1 text-left font-mono text-2xs font-medium tracking-widest text-muted uppercase">In a project</caption>
             <tbody className="divide-y divide-line">
               <tr>
-                <td className="py-1.5 text-fg">Scheduled scans</td>
-                <td className="py-1.5 text-right text-fg-2">free</td>
+                <td className="py-2 text-fg">Scheduled scans</td>
+                <td className="py-2 text-right font-mono text-fg-2">free</td>
               </tr>
               <tr>
-                <td className="py-1.5 text-fg">Manual deep scan — one flat price</td>
-                <td className="tnum py-1.5 text-right text-fg-2">{deep === null ? "—" : priceLabel(deep)}</td>
+                <td className="py-2 text-fg">Manual deep scan — one flat price</td>
+                <td className="tnum py-2 text-right font-mono text-fg-2">{deep === null ? "—" : priceLabel(deep)}</td>
               </tr>
               <tr>
-                <td className="py-1.5 text-fg">Activating a generated prompt ({freePrompts === null ? "" : `first ${freePrompts} free; `}typed prompts free)</td>
-                <td className="tnum py-1.5 text-right text-fg-2">{keepRate === null ? "—" : priceLabel(keepRate)}</td>
+                <td className="py-2 text-fg">Activating a generated prompt ({freePrompts === null ? "" : `first ${freePrompts} free; `}typed prompts free)</td>
+                <td className="tnum py-2 text-right font-mono text-fg-2">{keepRate === null ? "—" : priceLabel(keepRate)}</td>
               </tr>
               <tr>
-                <td className="py-1.5 text-fg">Manual AUX re-audit (scheduled and post-fix free)</td>
-                <td className="tnum py-1.5 text-right text-fg-2">{priceLabel(auxScope.credits)} {auxScope.scope?.replace(/^≤/, "up to ")}</td>
+                <td className="py-2 text-fg">Manual AUX re-audit (scheduled and post-fix free)</td>
+                <td className="tnum py-2 text-right font-mono text-fg-2">{priceLabel(auxScope.credits)} {auxScope.scope?.replace(/^≤/, "up to ")}</td>
               </tr>
               <tr>
-                <td className="py-1.5 text-fg">GEO Insights, patches, re-parse, exports, reports</td>
-                <td className="py-1.5 text-right text-fg-2">free</td>
+                <td className="py-2 text-fg">GEO Insights, patches, re-parse, exports, reports</td>
+                <td className="py-2 text-right font-mono text-fg-2">free</td>
               </tr>
             </tbody>
           </table>
           <table className="w-full text-ui">
-            <caption className="mb-1 text-left text-xs/inherit font-semibold text-fg-2">Tools</caption>
+            <caption className="mb-1 text-left font-mono text-2xs font-medium tracking-widest text-muted uppercase">Tools</caption>
             <tbody className="divide-y divide-line">
               {TOOL_SCHEDULE.map((t) => (
                 <tr key={t.key}>
-                  <td className="py-1.5 text-fg">{t.name}</td>
-                  <td className="tnum py-1.5 text-right text-fg-2">{t.parts.map((p) => `${p.scope ? `${p.scope}: ` : ""}${priceLabel(p.credits)}${p.unit && p.credits > 0 ? ` per ${p.unit}` : ""}`).join(" · ")}</td>
+                  <td className="py-2 text-fg">{t.name}</td>
+                  <td className="tnum py-2 text-right font-mono text-fg-2">{t.parts.map((p) => `${p.scope ? `${p.scope}: ` : ""}${priceLabel(p.credits)}${p.unit && p.credits > 0 ? ` per ${p.unit}` : ""}`).join(" · ")}</td>
                 </tr>
               ))}
               <tr>
-                <td className="py-1.5 text-fg">Command bar, server-resolved (local and cached are free)</td>
-                <td className="py-1.5 text-right text-fg-2">{priceLabel(COMMAND_PARSE_CREDITS)}</td>
+                <td className="py-2 text-fg">Command bar, server-resolved (local and cached are free)</td>
+                <td className="py-2 text-right font-mono text-fg-2">{priceLabel(COMMAND_PARSE_CREDITS)}</td>
               </tr>
             </tbody>
           </table>
@@ -292,6 +292,7 @@ export function BillingSettings() {
       </Section>
 
       <Section
+        flush
         title="Credit ledger"
         subtitle="Every debit, with what it was for"
         actions={
@@ -300,8 +301,8 @@ export function BillingSettings() {
           </Button>
         }
       >
-        <div className="mb-3 flex flex-wrap gap-2">
-          <Select value={filters.action} onChange={(e) => setFilters({ ...filters, action: e.target.value })} aria-label="Action" size="xs">
+        <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+          <Select value={filters.action} onChange={(e) => setFilters({ ...filters, action: e.target.value })} aria-label="Action" size="sm">
             <option value="">All actions</option>
             {Object.entries(ACTION_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
@@ -309,7 +310,7 @@ export function BillingSettings() {
               </option>
             ))}
           </Select>
-          <Select value={filters.project_id} onChange={(e) => setFilters({ ...filters, project_id: e.target.value })} aria-label="Project" size="xs">
+          <Select value={filters.project_id} onChange={(e) => setFilters({ ...filters, project_id: e.target.value })} aria-label="Project" size="sm">
             <option value="">All projects</option>
             {(projects.data ?? []).map((p) => (
               <option key={p.id} value={p.id}>
@@ -317,7 +318,7 @@ export function BillingSettings() {
               </option>
             ))}
           </Select>
-          <Select value={filters.actor_id} onChange={(e) => setFilters({ ...filters, actor_id: e.target.value })} aria-label="Actor" size="xs">
+          <Select value={filters.actor_id} onChange={(e) => setFilters({ ...filters, actor_id: e.target.value })} aria-label="Actor" size="sm">
             <option value="">All actors</option>
             {(members.data ?? []).map((m) => (
               <option key={m.user_id} value={m.user_id}>
@@ -325,24 +326,25 @@ export function BillingSettings() {
               </option>
             ))}
           </Select>
-          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="From" className="h-7 rounded-md border border-line-input px-2 text-xs/inherit" />
-          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} aria-label="To" className="h-7 rounded-md border border-line-input px-2 text-xs/inherit" />
+          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} aria-label="From" className="h-8 rounded-lg border border-line-input bg-surface px-2 text-xs/inherit" />
+          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} aria-label="To" className="h-8 rounded-lg border border-line-input bg-surface px-2 text-xs/inherit" />
         </div>
-        <table className="w-full text-ui">
-          <thead className="border-b border-line text-left text-2xs text-muted">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-176 text-ui">
+          <thead className="bg-canvas text-left font-mono text-2xs tracking-widest text-muted uppercase">
             <tr>
-              <th className="py-1.5 font-medium">When</th>
-              <th className="py-1.5 font-medium">What</th>
-              <th className="py-1.5 font-medium">Project</th>
-              <th className="py-1.5 font-medium">Who</th>
-              <th className="py-1.5 text-right font-medium">Credits</th>
+              <th scope="col" className="px-5 py-2.5 font-medium">When</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">What</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Project</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Who</th>
+              <th scope="col" className="px-5 py-2.5 text-right font-medium">Credits</th>
             </tr>
           </thead>
           <tbody className="tnum divide-y divide-line">
             {ledgerRows.map((e) => (
               <tr key={e.id}>
-                <td className="py-1.5 text-fg-2">{fmtDateTime(e.occurred_at, tz)}</td>
-                <td className="py-1.5 text-fg">
+                <td className="px-5 py-2.5 font-mono text-xs/inherit text-fg-2">{fmtDateTime(e.occurred_at, tz)}</td>
+                <td className="px-2 py-2.5 text-fg">
                   {e.action_code ? (ACTION_LABEL[e.action_code] ?? ACTION_LABEL.other) : (ENTRY_LABEL[e.entry_type] ?? UNKNOWN_ENTRY)} <Badge className="ml-1">{e.entry_type}</Badge>
                   {e.unit_detail && (
                     <span className="block text-2xs text-muted">
@@ -351,9 +353,9 @@ export function BillingSettings() {
                   )}
                   {e.reason && !e.unit_detail && <span className="block text-2xs text-muted">{e.reason.replace(/_/g, " ")}</span>}
                 </td>
-                <td className="py-1.5 text-fg-2">{name(e.project_id)}</td>
-                <td className="py-1.5 text-fg-2">{whoLabel(e)}</td>
-                <td className={cx("py-1.5 text-right font-medium", e.credits < 0 ? "text-fg" : "text-ok")}>
+                <td className="px-2 py-2.5 text-fg-2">{name(e.project_id)}</td>
+                <td className="px-2 py-2.5 text-fg-2">{whoLabel(e)}</td>
+                <td className={cx("px-5 py-2.5 text-right font-mono font-semibold", e.credits < 0 ? "text-fg" : "text-ok")}>
                   {e.credits > 0 ? "+" : ""}
                   {fmtInt(e.credits)}
                 </td>
@@ -361,8 +363,9 @@ export function BillingSettings() {
             ))}
           </tbody>
         </table>
+        </div>
         {ledger.hasNextPage && (
-          <div className="mt-3 flex items-center justify-center gap-3">
+          <div className="flex border-t border-line px-5 py-3 items-center justify-center gap-3">
             {ledger.isFetchNextPageError && <span className="text-ui text-fg-2">Couldn't load more entries. The ones above are still correct.</span>}
             <Button size="sm" onClick={() => void ledger.fetchNextPage()} disabled={ledger.isFetchingNextPage}>
               {ledger.isFetchingNextPage ? "Loading…" : ledger.isFetchNextPageError ? "Retry" : "Load more"}
@@ -381,11 +384,11 @@ export function BillingSettings() {
           ) : ledger.isError && !ledger.data ? (
             <ErrorState message={ledger.error.message} onRetry={() => void ledger.refetch()} />
           ) : (
-            <ul className="space-y-1 text-ui">
+            <ul className="text-ui">
               {perProject.map(([pid, n]) => (
-                <li key={pid} className="flex justify-between">
+                <li key={pid} className="flex justify-between gap-3 border-b border-line py-2 last:border-b-0">
                   <span className="text-fg">{name(pid || null)}</span>
-                  <span className="tnum text-fg-2">{fmtInt(n)} credits</span>
+                  <span className="tnum font-mono text-fg-2">{fmtInt(n)} credits</span>
                 </li>
               ))}
               {perProject.length === 0 && <li className="text-muted">No committed debits in the entries loaded.</li>}
@@ -403,12 +406,12 @@ export function BillingSettings() {
           ) : invoices.data.length === 0 ? (
             <EmptyState title="No invoices yet" body="Invoices appear here after your first billing period closes." />
           ) : (
-            <ul className="space-y-1 text-ui">
+            <ul className="text-ui">
               {invoices.data.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-3">
+                <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-2 last:border-b-0">
                   <span className="text-fg">{i.hosted_invoice_url ? <a href={i.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-primary-ink hover:underline">{i.number ?? "Draft invoice"}</a> : (i.number ?? "Draft invoice")}</span>
                   <span className="text-fg-2">{fmtDate(i.period_start, tz)} – {fmtDate(i.period_end, tz)}</span>
-                  <span className="tnum text-fg-2">{i.total} {i.currency.toUpperCase()}</span>
+                  <span className="tnum font-mono text-fg-2">{i.total} {i.currency.toUpperCase()}</span>
                   <Badge tone={i.status === "paid" ? "ok" : "neutral"}>{i.status}</Badge>
                 </li>
               ))}

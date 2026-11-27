@@ -230,7 +230,7 @@ export function PlanSettings() {
   return (
     <>
       {pending && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-3 py-2 text-ui">
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg bg-canvas px-3.5 py-2.5 text-ui">
           <Icon name="info" size={14} className="shrink-0" />
           {pending.direction === "downgrade" ? (
             <>
@@ -253,13 +253,13 @@ export function PlanSettings() {
         </div>
       )}
       {cancelNote && (
-        <p role="alert" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg">
+        <p role="alert" className="flex items-center gap-2 rounded-lg bg-canvas px-3.5 py-2.5 text-ui text-fg">
           <Icon name="info" size={14} className="shrink-0" />
           {cancelNote}
         </p>
       )}
       {started && confirm && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
+        <p role="status" className="flex items-center gap-2 rounded-lg bg-canvas px-3.5 py-2.5 text-ui text-fg-2">
           <Icon name={confirm === "landed" ? "check" : "info"} size={14} className="shrink-0" />
           {confirm === "confirming"
             ? PLAN_CHANGE_COPY.confirming
@@ -271,18 +271,19 @@ export function PlanSettings() {
         </p>
       )}
       {(checkout || checkoutReturn === "cancel") && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
+        <p role="status" className="flex items-center gap-2 rounded-lg bg-canvas px-3.5 py-2.5 text-ui text-fg-2">
           <Icon name={checkout === "landed" ? "check" : "info"} size={14} className="shrink-0" />
           {checkout ? CHECKOUT_RETURN_COPY[checkout] : CHECKOUT_RETURN_COPY.cancel}
         </p>
       )}
       {returned && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
+        <p role="status" className="flex items-center gap-2 rounded-lg bg-canvas px-3.5 py-2.5 text-ui text-fg-2">
           <Icon name="info" size={14} className="shrink-0" />
           {returned === "success" ? PACK_RETURN_COPY.success : PACK_RETURN_COPY.cancel}
         </p>
       )}
       <Section
+        flush
         title={`You're on ${PLAN_NAME[current]}`}
         subtitle={`Scheduled tracking is always included at 0 credits. ${METRIC_COPY.scheduled_tracking_continues}`}
         actions={
@@ -293,12 +294,12 @@ export function PlanSettings() {
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-205 text-ui">
-            <thead className="border-b border-line text-left text-xs/inherit">
+            <thead className="bg-canvas text-left text-ui">
               <tr>
-                <th className="py-2 font-medium text-muted" />
-                <th className="bg-primary-soft/50 px-3 py-2 font-semibold text-primary-ink">Yours</th>
+                <th scope="col" className="py-3 pr-3 pl-5 font-mono text-2xs font-medium tracking-widest text-muted uppercase">Resolved for this workspace</th>
+                <th scope="col" className="border-t-[3px] border-primary bg-primary-soft/50 px-3 py-3 font-semibold text-primary-ink">Yours</th>
                 {TIERS.map((t) => (
-                  <th key={t} className={cx("px-3 py-2 font-semibold", t === current ? "text-primary-ink" : "text-fg")}>
+                  <th scope="col" key={t} className={cx("border-t-[3px] px-3 py-3 font-semibold", t === current ? "border-primary text-primary-ink" : "border-transparent text-fg")}>
                     {PLAN_NAME[t]}
                     {t === current && <span className="ml-1 text-2xs font-normal">(current)</span>}
                   </th>
@@ -308,10 +309,10 @@ export function PlanSettings() {
             <tbody className="tnum divide-y divide-line">
               {published.data && rows.map(([k, label]) => (
                 <tr key={k}>
-                  <td className="py-1.5 pr-3 text-fg-2">{label}</td>
-                  <td className="bg-primary-soft/30 px-3 py-1.5 font-medium text-fg">{show(ent(ents.data, k))}</td>
+                  <td className="py-2.5 pr-3 pl-5 text-fg-2">{label}</td>
+                  <td className="bg-primary-soft/30 px-3 py-2.5 font-medium text-fg">{show(ent(ents.data, k))}</td>
                   {TIERS.map((t) => (
-                    <td key={t} className={cx("px-3 py-1.5", t === current ? "font-medium text-fg" : "text-fg-2")}>
+                    <td key={t} className={cx("px-3 py-2.5", t === current ? "font-medium text-fg" : "text-fg-2")}>
                       {show(publicValue(published.data!, t, k))}
                     </td>
                   ))}
@@ -320,10 +321,10 @@ export function PlanSettings() {
               {published.data &&
                 published.data.engines.map((e) => (
                   <tr key={e.engine_key} data-freshness-row={e.engine_key}>
-                    <td className="py-1.5 pr-3 text-fg-2">{e.display_name} freshness</td>
-                    <td className="bg-primary-soft/30 px-3 py-1.5 font-medium text-fg" title={freshnessFor(e, current).detail ?? undefined}>{freshnessFor(e, current).label}</td>
+                    <td className="py-2.5 pr-3 pl-5 text-fg-2">{e.display_name} freshness</td>
+                    <td className="bg-primary-soft/30 px-3 py-2.5 font-medium text-fg" title={freshnessFor(e, current).detail ?? undefined}>{freshnessFor(e, current).label}</td>
                     {TIERS.map((t) => (
-                      <td key={t} className={cx("px-3 py-1.5", t === current ? "font-medium text-fg" : "text-fg-2")} title={freshnessFor(e, t).detail ?? undefined}>
+                      <td key={t} className={cx("px-3 py-2.5", t === current ? "font-medium text-fg" : "text-fg-2")} title={freshnessFor(e, t).detail ?? undefined}>
                         {freshnessFor(e, t).label}
                       </td>
                     ))}
@@ -333,16 +334,16 @@ export function PlanSettings() {
                 <td />
                 <td className="bg-primary-soft/30" />
                 {TIERS.map((t) => (
-                  <td key={t} className="px-3 py-2">
+                  <td key={t} className="px-3 py-3">
                     {tierControl(t)}
                   </td>
                 ))}
               </tr>
             </tbody>
           </table>
-          {published.isPending && <Skeleton className="mt-2 h-60 w-full" />}
+          {published.isPending && <Skeleton className="m-5 h-60 w-auto" />}
           {published.isError && (
-            <div role="alert" className="mt-2 flex items-center gap-3 text-ui text-fg-2">
+            <div role="alert" className="m-5 flex items-center gap-3 text-ui text-fg-2">
               <span>We couldn’t load the plan comparison.</span>
               <Button size="sm" onClick={() => published.refetch()}>
                 Try again
@@ -350,19 +351,19 @@ export function PlanSettings() {
             </div>
           )}
         </div>
-        <PermissionReason id="plan-change-reason" can={gate} className="mt-2 block" />
+        <PermissionReason id="plan-change-reason" can={gate} className="mt-2 block px-5" />
         {noAccess && (
-          <span id="plan-change-reason" className="mt-2 block text-2xs text-muted">
+          <span id="plan-change-reason" className="mt-2 block px-5 text-2xs text-muted">
             {PLAN_CHANGE_COPY.noBillingAccess}
           </span>
         )}
         {blocked && (
-          <p id="plan-change-blocked" className="mt-2 text-xs/inherit text-muted">
+          <p id="plan-change-blocked" className="mt-2 px-5 text-xs/inherit text-muted">
             {blocked === "plan_change_pending" ? PLAN_CHANGE_COPY.blockedPending : PLAN_CHANGE_COPY.blockedCancelling}
           </p>
         )}
         {mode === "unknown" && !canRead.pending && (
-          <p role="status" className="mt-2 flex items-center gap-3 text-xs/inherit text-muted">
+          <p role="status" className="mt-2 flex items-center gap-3 px-5 text-xs/inherit text-muted">
             {sub.isError ? PLAN_CHANGE_COPY.checkFailed : PLAN_CHANGE_COPY.checking}
             {sub.isError && (
               <Button size="sm" onClick={() => sub.refetch()}>
@@ -371,7 +372,7 @@ export function PlanSettings() {
             )}
           </p>
         )}
-        <p className="mt-2 text-xs/inherit text-muted">{PLAN_CHANGE_COPY.footnote}</p>
+        <p className="px-5 py-3 text-xs/inherit text-muted">{PLAN_CHANGE_COPY.footnote}</p>
       </Section>
 
       <Section title="Add-ons" subtitle="Billed monthly and pro-rated on your next invoice">
@@ -383,7 +384,7 @@ export function PlanSettings() {
             const req = requested[kind];
             const waiting = req && (req.quantity_requested === 0 ? qty > 0 : req.quantity_requested > qty);
             return (
-              <div key={kind} className="flex items-center gap-3 rounded-md border border-line px-3 py-3 text-ui">
+              <div key={kind} className="flex items-center gap-3 rounded-lg border border-line px-4 py-3.5 text-ui">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium text-fg">{a?.display_name ?? (kind === "extra_project" ? "Extra project" : "Extra seat")}</p>
                   <p className="text-xs/inherit text-fg-2">{a ? `${a.grant.statement}${a.grant.prompt_slots > 0 && !/prompt slot/i.test(a.grant.statement) ? ` ${ADDON_COPY.promptSlotGrant(a.grant.prompt_slots)}` : ""} · $${a.unit_price_usd}/month` : addons.isError ? "The price couldn’t be loaded." : "Loading the price…"}</p>
@@ -395,7 +396,7 @@ export function PlanSettings() {
                     </p>
                   )}
                 </div>
-                <span className="tnum text-fg">× {qty}</span>
+                <span className="tnum font-mono text-fg">× {qty}</span>
                 <Button size="sm" variant="ghost" onClick={() => remove.mutate(kind)} disabled={!canWrite.allowed || qty === 0 || remove.isPending || waiting === true || downgradePending} aria-describedby={reasonId(canWrite, "addon-perm-reason")} aria-label={`Remove all ${kind === "extra_project" ? "extra projects" : "extra seats"} at the end of the billing period`}>
                   Remove
                 </Button>
