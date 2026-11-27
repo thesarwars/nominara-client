@@ -155,9 +155,9 @@ export function LiveAnswerDrawer({
               ["Citations", `${d.metrics.citation_count} (${d.metrics.owned_citation_count} owned)`],
               ["Sentiment", <SentimentLabel key="s" label={d.metrics.sentiment_label} />],
             ].map(([k, v]) => (
-              <div key={String(k)} className="rounded-md border border-line px-3 py-2">
-                <dt className="text-2xs text-muted">{k}</dt>
-                <dd className="tnum text-ui font-medium text-fg">{v}</dd>
+              <div key={String(k)} className="rounded-lg border border-line bg-canvas px-3 py-2">
+                <dt className="font-mono text-3xs tracking-wider text-muted uppercase">{k}</dt>
+                <dd className="tnum mt-0.5 font-mono text-ui font-semibold text-fg">{v}</dd>
               </div>
             ))}
           </dl>
@@ -179,7 +179,7 @@ export function LiveAnswerDrawer({
           {diff && <ReparseDiffView diff={diff} />}
 
           <section aria-labelledby="ans-h">
-            <h3 id="ans-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
+            <h3 id="ans-h" className="mb-2 font-mono text-2xs tracking-widest text-muted uppercase">
               Verbatim answer
             </h3>
             {expired ? (
@@ -197,7 +197,7 @@ export function LiveAnswerDrawer({
                 </p>
               </>
             ) : (
-              <div className="rounded-lg border border-line bg-canvas p-4">
+              <div className="rounded-lg border border-line bg-canvas p-4 text-base leading-relaxed">
                 <HighlightedText text={d.raw_response.text} highlights={withheld ? [] : d.highlight_map} />
               </div>
             )}
@@ -209,7 +209,7 @@ export function LiveAnswerDrawer({
           </section>
 
           <section aria-labelledby="ent-h">
-            <h3 id="ent-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
+            <h3 id="ent-h" className="mb-2 font-mono text-2xs tracking-widest text-muted uppercase">
               Entities
             </h3>
             <ul className="divide-y divide-line rounded-lg border border-line">
@@ -235,7 +235,7 @@ export function LiveAnswerDrawer({
           </section>
 
           <section aria-labelledby="cit-h">
-            <h3 id="cit-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
+            <h3 id="cit-h" className="mb-2 font-mono text-2xs tracking-widest text-muted uppercase">
               Citations
             </h3>
             <ol className="divide-y divide-line rounded-lg border border-line">
@@ -254,7 +254,7 @@ export function LiveAnswerDrawer({
 
           {d.flags.length > 0 && (
             <section aria-labelledby="flag-h">
-              <h3 id="flag-h" className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">
+              <h3 id="flag-h" className="mb-2 font-mono text-2xs tracking-widest text-muted uppercase">
                 Flags
               </h3>
               <div className="flex flex-wrap gap-2">

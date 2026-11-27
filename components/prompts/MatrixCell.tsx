@@ -24,14 +24,15 @@ export function MatrixCell({ cell, timeZone, onOpen, engineDisabled = false }: {
   if (cell.status === "pending" || cell.status === "captured") {
     // An engine the catalog has switched off will not answer a PENDING cell: "waiting" would promise a capture that is not coming.
     // A `captured` cell already holds an answer awaiting the parse stage, which does not depend on the engine.
-    if (engineDisabled && cell.status === "pending") return <span className="inline-flex items-center gap-1 text-xs/inherit text-subtle" title="This engine is not running, so nothing will be captured for this cell."><Icon name="ban" size={12} /> not running</span>;
-    return <span className="text-xs/inherit text-subtle" title="Waiting for the first capture">…</span>;
+    if (engineDisabled && cell.status === "pending") return <span className="inline-flex min-h-11 w-21 flex-col items-center justify-center gap-px rounded-lg border border-line bg-canvas px-1 font-mono text-2xs text-subtle" title="This engine is not running, so nothing will be captured for this cell."><Icon name="ban" size={12} /> not running</span>;
+    return <span className="inline-flex min-h-11 w-21 items-center justify-center rounded-lg border border-line bg-canvas font-mono text-ui text-subtle" title="Waiting for the first capture">…</span>;
   }
   if (cell.status === "failed" || cell.status === "blocked")
     return (
-      <span className="inline-flex items-center gap-1 text-xs/inherit text-critical" title={`Capture failed (${cell.error_code ?? cell.status})${cell.last_success_at ? ` · last success ${fmtDateTime(cell.last_success_at, timeZone)}` : ""}`}>
-        <Icon name="ban" size={13} />
+      <span className="inline-flex min-h-11 w-21 flex-col items-center justify-center gap-px rounded-lg border border-line bg-canvas px-1 text-critical" title={`Capture failed (${cell.error_code ?? cell.status})${cell.last_success_at ? ` · last success ${fmtDateTime(cell.last_success_at, timeZone)}` : ""}`}>
+        <Icon name="ban" size={14} />
         <span className="sr-only">capture failed</span>
+        <span aria-hidden className="font-mono text-2xs text-muted">failed</span>
       </span>
     );
   const cached = cell.cache_layer && cell.cache_layer !== "live";
@@ -51,50 +52,67 @@ export function MatrixCell({ cell, timeZone, onOpen, engineDisabled = false }: {
           ? `Engine refused to answer${age_}. Open the answer.${demo}`
           : `Not mentioned${age_}. Open the answer.${demo}`;
   const s = cell.sentiment_label && cell.sentiment_label !== "absent" ? SENT[cell.sentiment_label] : null;
+  const tile = "tnum flex min-h-11 w-21 flex-col items-center justify-center gap-px rounded-lg border px-1 py-1 text-center";
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={label}
       title={[cell.captured_at ? `Captured ${fmtDateTime(cell.captured_at, timeZone)}` : null, placed ? `Placed as a ${POSITION_CLASS_WORD[cell.position_class!]}` : null].filter(Boolean).join(" · ") || undefined}
-      className="tnum inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs/inherit hover:bg-surface-2"
+      className={cx(tile, "cursor-pointer hover:border-fg focus-visible:border-fg", cell.brand_present ? "border-line bg-surface" : "border-line bg-canvas")}
     >
       {cell.brand_present ? (
         <>
-          <span className="grid size-4.5 place-items-center rounded-full border border-line-strong text-3xs font-semibold text-fg">{cell.brand_rank_position ?? DASH}</span>
-          <span className="text-fg-2">{sov ?? DASH}</span>
-          {s && <Icon name={s.glyph} size={8} className={s.cls} />}
+          <span className="flex items-center gap-1 text-ui font-semibold text-fg">
+            <span className="font-mono">{cell.brand_rank_position !== null ? `#${cell.brand_rank_position}` : DASH}</span>
+            {s && <Icon name={s.glyph} size={9} className={s.cls} />}
+          </span>
+          <span className="inline-flex items-center gap-1 font-mono text-2xs text-muted">
+            {sov ?? DASH}
+            {cached && <Icon name="clock" size={11} className="text-muted" />}
+          </span>
         </>
       ) : refused ? (
-        <span className="text-2xs text-muted">refused</span>
+        <span className="font-mono text-2xs text-muted">refused</span>
       ) : (
-        <span className="w-6 text-center text-subtle">—</span>
+        <>
+          <span className="text-ui font-semibold text-muted">—</span>
+          <span className="inline-flex items-center gap-1 font-mono text-2xs text-muted">
+            {cell.brand_present === null ? "not measured" : "absent"}
+            {cached && <Icon name="clock" size={11} className="text-muted" />}
+          </span>
+        </>
       )}
-      {cached && <Icon name="clock" size={11} className={cx("text-muted")} />}
     </button>
   );
 }
 
 export function MatrixLegend() {
   return (
-    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs/inherit text-muted">
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs/inherit text-fg-2">
       <span className="inline-flex items-center gap-1">
-        <span className="grid size-4 place-items-center rounded-full border border-line-strong text-3xs font-semibold text-fg">1</span> rank
+        <b className="font-mono font-semibold text-fg">#1</b> rank
       </span>
-      <span>% share of voice</span>
       <span className="inline-flex items-center gap-1">
-        <Icon name="up" size={8} className="text-positive" />
-        Pos <Icon name="flat" size={8} className="ml-1 text-neutral" />
-        Neu <Icon name="down" size={8} className="ml-1 text-negative" />
-        Neg
+        <b className="font-mono font-semibold text-fg">%</b> share of voice
+      </span>
+      <span className="inline-flex items-center gap-1 text-positive">
+        <Icon name="up" size={9} /> Pos
+      </span>
+      <span className="inline-flex items-center gap-1 text-neutral">
+        <Icon name="flat" size={9} /> Neu
+      </span>
+      <span className="inline-flex items-center gap-1 text-negative">
+        <Icon name="down" size={9} /> Neg
       </span>
       <span>— not mentioned</span>
       <span className="inline-flex items-center gap-1 text-critical">
-        <Icon name="ban" size={12} /> <span className="text-muted">capture failed</span>
+        <Icon name="ban" size={12} /> <span className="text-fg-2">capture failed</span>
       </span>
       <span className="inline-flex items-center gap-1">
         <Icon name="clock" size={11} /> cached (true capture time on hover)
       </span>
+      <span className="ml-auto text-muted">Click any cell for the verbatim answer</span>
     </p>
   );
 }
