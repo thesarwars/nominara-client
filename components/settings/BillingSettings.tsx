@@ -247,7 +247,7 @@ export function BillingSettings() {
       </Section>
 
       <Section title="What things cost" subtitle="The same schedule every price in the product comes from">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid items-start gap-4 md:grid-cols-2">
           <table className="w-full text-ui">
             <caption className="mb-1 text-left font-mono text-2xs font-medium tracking-widest text-muted uppercase">In a project</caption>
             <tbody className="divide-y divide-line">
