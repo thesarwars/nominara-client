@@ -13,6 +13,7 @@ import { ent, useWorkspaceTimezone } from "@/lib/session";
 import { EntitlementGate } from "@/components/cost/EntitlementGate";
 import { MetricLabel } from "@/components/metrics";
 import { useProject, useProjectFilters } from "@/components/project/useProject";
+import { ROW_PAD, useDensity } from "@/lib/design/density";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
@@ -75,6 +76,8 @@ export function SourcesSection() {
     router.replace(`${pathname}?${q}`, { scroll: false });
   };
 
+  const density = useDensity("general");
+  const pad = ROW_PAD[density];
   if (!project || !ws) return <Skeleton className="m-6 h-96" />;
   const domains = idx.data?.domains ?? [];
   const shown = all ? domains : domains.slice(0, 5);
@@ -90,141 +93,158 @@ export function SourcesSection() {
     URL.revokeObjectURL(a.href);
   };
 
+  const TH = "px-2 py-2.5 font-medium";
+
   return (
     <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
-      <section aria-labelledby="src-h" className="rounded-lg border border-line bg-surface">
-        <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
-          <div>
-            <h1 id="src-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
-              Source &amp; citation index
-            </h1>
-            <p className="text-xs text-muted">Domains feeding answers in this category</p>
-          </div>
-          {idx.data?.source_coverage !== undefined && (
-            <div className="ml-4 flex items-baseline gap-1.5 rounded-md border border-line px-3 py-1.5">
-              <span className="text-xs/inherit text-muted">
-                <MetricLabel k="source_coverage" />
-              </span>
-              <span className="tnum text-lg font-semibold text-fg">{idx.data.source_coverage === null ? "—" : fmtInt(idx.data.source_coverage)}</span>
-            </div>
-          )}
-          <div className="ml-auto flex items-start gap-2">
-            <Button size="sm" aria-pressed={compare} onClick={() => setCompare((c) => !c)}>
-              <Icon name="columns" size={13} /> {compare ? "Hide competitors" : "Compare to competitors"}
-            </Button>
-            {csv ? (
-              <Button size="sm" onClick={download} disabled={!domains.length}>
-                <Icon name="download" size={13} /> Export — free
-              </Button>
-            ) : (
-              <EntitlementGate plan={minPlanFor("exports.csv", (v) => v === true)}>
-                <Icon name="download" size={13} /> Export
-              </EntitlementGate>
+      <section aria-labelledby="src-h" className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="flex flex-col gap-1.5">
+          <p className="font-mono text-2xs tracking-widest text-muted uppercase">
+            Source &amp; citation index · <span className="tnum">{tf.toUpperCase()}</span>
+            {idx.data?.source_coverage !== undefined && (
+              <>
+                {" · "}
+                <MetricLabel k="source_coverage" />{" "}
+                <span className="tnum font-semibold text-fg">{idx.data.source_coverage === null ? "—" : fmtInt(idx.data.source_coverage)}</span>
+              </>
             )}
-          </div>
-        </header>
-        <div className="p-4">
-          {idx.isLoading ? (
-            <Skeleton className="h-64 w-full" />
-          ) : idx.isError ? (
-            <ErrorState message={idx.error.message} onRetry={() => idx.refetch()} />
-          ) : domains.length === 0 ? (
-            <EmptyState title="No citations yet" body="The index fills in from the sources engines cite in your tracked answers." />
+          </p>
+          <h1 id="src-h" className="text-3xl leading-tight font-semibold tracking-tight text-fg">
+            Which sites feed the answers — and are you on them
+          </h1>
+        </div>
+        <div className="ml-auto flex items-start gap-2">
+          {csv ? (
+            <Button size="sm" onClick={download} disabled={!domains.length}>
+              <Icon name="download" size={13} /> Export — free
+            </Button>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-225 text-ui" aria-label="Source and citation index">
-                <thead className="border-b border-line text-left text-2xs text-muted">
-                  <tr>
-                    <th className="w-8 px-2 py-2 font-medium">#</th>
-                    <th className="px-2 py-2 font-medium">Domain</th>
-                    <th className="px-2 py-2 text-right font-medium" title="Context weight: citations by slot, corrected for how many prompts the domain influences">
-                      Influence
-                    </th>
-                    <th className="px-2 py-2 text-right font-medium">Cites</th>
-                    <th className="px-2 py-2 text-right font-medium">Prompts</th>
-                    <th className="px-2 py-2 font-medium">Class</th>
-                    <th className="px-2 py-2 font-medium">You?</th>
-                    {compare && competitors.map((c) => <th key={c} className="px-2 py-2 font-medium">{c}</th>)}
-                    <th className="px-2 py-2 font-medium">Gap</th>
-                    <th className="w-28" aria-label="Actions" />
-                  </tr>
-                </thead>
-                <tbody className="tnum divide-y divide-line">
-                  {shown.map((d, i) => {
-                    const expanded = open.includes(d.domain);
-                    const playable = d.seedable && (d.gap_severity === "critical" || d.gap_severity === "high");
-                    return (
-                      <Fragment key={d.domain}>
-                        <tr>
-                          <td className="px-2 py-2.5 text-muted">{i + 1}</td>
-                          <td className="px-2 py-2.5">
-                            <button type="button" aria-expanded={expanded} onClick={() => setOpen((x) => (expanded ? x.filter((y) => y !== d.domain) : [...x, d.domain]))} className="inline-flex items-center gap-1 font-medium text-fg">
-                              <Icon name={expanded ? "chevronDown" : "chevronRight"} size={12} className="text-muted" />
-                              {d.domain}
-                            </button>
-                          </td>
-                          <td className="px-2 py-2.5 text-right font-medium text-fg">{fmtPct(d.influence, 1)}</td>
-                          <td className="px-2 py-2.5 text-right">{fmtInt(d.citations)}</td>
-                          <td className="px-2 py-2.5 text-right">{d.prompts}</td>
-                          <td className="px-2 py-2.5 text-fg-2">{CLASS[d.source_class]}</td>
-                          <td className="px-2 py-2.5">
-                            {d.brand_present === null || !d.verified_at ? (
-                              <span className="text-muted">not verified yet</span>
-                            ) : (
-                              <span className={cx("inline-flex flex-col", d.brand_present ? "text-ok" : "text-critical")} title={`Verified by fetching the cited page · ${fmtUtc(d.verified_at)}`}>
-                                <span className="inline-flex items-center gap-1">
-                                  <Icon name={d.brand_present ? "check" : "x"} size={13} />
-                                  {d.brand_present ? "yes" : "no"}
-                                </span>
-                                <span className="text-2xs text-muted">verified {fmtVerifiedAge(d.verified_at, tz)}</span>
+            <EntitlementGate plan={minPlanFor("exports.csv", (v) => v === true)}>
+              <Icon name="download" size={13} /> Export
+            </EntitlementGate>
+          )}
+          <Button size="sm" aria-pressed={compare} onClick={() => setCompare((c) => !c)}>
+            <Icon name="columns" size={13} /> {compare ? "Hide competitors" : "Compare to competitors"}
+          </Button>
+        </div>
+      </section>
+
+      <section aria-label="Source and citation index" className="overflow-hidden rounded-lg border border-line bg-surface">
+        {idx.isLoading ? (
+          <Skeleton className="m-4 h-64" />
+        ) : idx.isError ? (
+          <div className="p-4">
+            <ErrorState message={idx.error.message} onRetry={() => idx.refetch()} />
+          </div>
+        ) : domains.length === 0 ? (
+          <div className="p-4">
+            <EmptyState title="No citations yet" body="The index fills in from the sources engines cite in your tracked answers." />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-225 text-ui" aria-label="Source and citation index">
+              <thead className="border-b border-line bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
+                <tr>
+                  <th scope="col" className="w-10 px-4 py-2.5 font-medium">#</th>
+                  <th scope="col" className={TH}>Domain</th>
+                  <th scope="col" className={TH} title="Context weight: citations by slot, corrected for how many prompts the domain influences">
+                    Influence
+                  </th>
+                  <th scope="col" className={TH}>Cites</th>
+                  <th scope="col" className={TH}>Prompts</th>
+                  <th scope="col" className={TH}>Class</th>
+                  <th scope="col" className={TH}>You?</th>
+                  {compare && competitors.map((c) => <th key={c} scope="col" className={TH}>{c}</th>)}
+                  <th scope="col" className={TH}>Gap</th>
+                  <th scope="col" className="w-28" aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody className="tnum divide-y divide-line">
+                {shown.map((d, i) => {
+                  const expanded = open.includes(d.domain);
+                  const playable = d.seedable && (d.gap_severity === "critical" || d.gap_severity === "high");
+                  return (
+                    <Fragment key={d.domain}>
+                      <tr>
+                        <td className={cx("px-4 font-mono text-muted", pad)}>{i + 1}</td>
+                        <td className={cx("px-2", pad)}>
+                          <button type="button" aria-expanded={expanded} onClick={() => setOpen((x) => (expanded ? x.filter((y) => y !== d.domain) : [...x, d.domain]))} className="inline-flex min-h-6 items-center gap-1.5 font-semibold text-fg">
+                            <Icon name={expanded ? "chevronDown" : "chevronRight"} size={12} className="text-muted" />
+                            {d.domain}
+                          </button>
+                        </td>
+                        <td className={cx("px-2", pad)}>
+                          <div className="flex items-center gap-2">
+                            <span className="w-12 font-mono font-medium text-fg">{fmtPct(d.influence, 1)}</span>
+                            <span aria-hidden="true" className="h-1.5 w-18 overflow-hidden rounded-full bg-line">
+                              <span className="block h-full bg-primary" style={{ width: `${Math.max(0, Math.min(100, d.influence * 250))}%` }} />
+                            </span>
+                          </div>
+                        </td>
+                        <td className={cx("px-2 font-mono", pad)}>{fmtInt(d.citations)}</td>
+                        <td className={cx("px-2 font-mono", pad)}>{d.prompts}</td>
+                        <td className={cx("px-2 text-fg-2", pad)}>{CLASS[d.source_class]}</td>
+                        <td className={cx("px-2", pad)}>
+                          {d.brand_present === null || !d.verified_at ? (
+                            <span className="text-muted">not verified yet</span>
+                          ) : (
+                            <span className={cx("inline-flex flex-col font-semibold", d.brand_present ? "text-ok" : "text-critical")} title={`Verified by fetching the cited page · ${fmtUtc(d.verified_at)}`}>
+                              <span className="inline-flex items-center gap-1">
+                                <Icon name={d.brand_present ? "check" : "x"} size={13} />
+                                {d.brand_present ? "yes" : "no"}
                               </span>
-                            )}
-                          </td>
-                          {compare &&
-                            competitors.map((c) => (
-                              <td key={c} className="px-2 py-2.5">
-                                {d.competitors_present.includes(c) ? <Icon name="check" size={13} className="text-fg-2" title="present" /> : <span className="text-subtle">—</span>}
-                              </td>
-                            ))}
-                          <td className="px-2 py-2.5">
-                            <Gap d={d} />
-                          </td>
-                          <td className="px-2 py-2 text-right">
-                            {playable && (
-                              <Button size="sm" onClick={() => setPlaybook(d.domain)}>
-                                Playbook <Icon name="arrowRight" size={12} />
-                              </Button>
-                            )}
-                          </td>
-                        </tr>
-                        {expanded && (
-                          <tr className="bg-surface-2/50">
-                            <td />
-                            <td colSpan={compare ? 8 + competitors.length : 8} className="px-2 py-2 text-xs/inherit text-fg-2">
+                              <span className="text-2xs font-normal text-muted">verified {fmtVerifiedAge(d.verified_at, tz)}</span>
+                            </span>
+                          )}
+                        </td>
+                        {compare &&
+                          competitors.map((c) => (
+                            <td key={c} className={cx("px-2", pad)}>
+                              {d.competitors_present.includes(c) ? <Icon name="check" size={13} className="text-fg-2" title="present" /> : <span className="text-subtle">—</span>}
+                            </td>
+                          ))}
+                        <td className={cx("px-2", pad)}>
+                          <Gap d={d} />
+                        </td>
+                        <td className="px-4 py-2 text-right">
+                          {playable && (
+                            <Button size="sm" variant="primary" onClick={() => setPlaybook(d.domain)}>
+                              Playbook <Icon name="arrowRight" size={12} />
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                      {expanded && (
+                        <tr>
+                          <td />
+                          <td colSpan={compare ? 8 + competitors.length : 8} className="px-2 pb-3">
+                            <div className="flex flex-col gap-1 rounded-md bg-canvas px-3 py-2.5 text-xs/inherit text-fg-2">
                               {d.top_urls.map((u) => (
-                                <span key={u.url} className="mr-5 inline-flex items-center gap-1">
-                                  <a href={`https://${u.url}`} target="_blank" rel="noreferrer noopener" className="text-primary-ink hover:underline">
+                                <span key={u.url} className="flex items-center justify-between gap-3">
+                                  <a href={`https://${u.url}`} target="_blank" rel="noreferrer noopener" className="font-mono text-primary-ink hover:underline">
                                     {u.url.replace(d.domain, "")}
                                   </a>
                                   <span className="text-muted">{u.citations} cites</span>
                                 </span>
                               ))}
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="space-y-2 border-t border-line px-4 py-2.5">
           {domains.length > 5 && (
-            <button type="button" onClick={() => setAll((a) => !a)} className="mt-3 inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
+            <button type="button" onClick={() => setAll((a) => !a)} className="inline-flex min-h-6 items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
               {all ? "Show the top 5" : `${domains.length - 5} more domains`} <Icon name={all ? "chevronDown" : "chevronRight"} size={12} />
             </button>
           )}
-          <p className="mt-3 text-xs/inherit text-muted">Presence is verified by fetching each cited page and matching your brand — never assumed — and cached for 30 days. Only critical and high gaps on seedable domains get a playbook.</p>
+          <p className="text-xs/inherit text-muted">Presence is verified by fetching each cited page and matching your brand — never assumed — and cached for 30 days. Only critical and high gaps on seedable domains get a playbook.</p>
         </div>
       </section>
 
