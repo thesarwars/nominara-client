@@ -19,10 +19,10 @@ export function ThemeAssetField({ slot, title, inputLabel, src, busy, error, onP
     <div className="space-y-1">
       <span className="block text-fg-2">{title}</span>
       <div className="flex items-center gap-3">
-        <span className="grid h-10 w-28 shrink-0 place-items-center overflow-hidden rounded-md border border-line bg-surface-2 px-1">
+        <span className="grid h-10 w-28 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-canvas px-1">
           {src ? <img src={src} alt={`${title} (current)`} className="max-h-full max-w-full object-contain" /> : <span className="text-2xs text-muted">No {SLOT_NAME[slot]} uploaded</span>}
         </span>
-        <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-ui font-medium whitespace-nowrap text-fg transition-colors hover:bg-surface-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--n-primary)] has-[:disabled]:cursor-not-allowed has-[:disabled]:text-subtle">
+        <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-ui font-medium whitespace-nowrap text-fg transition-colors hover:bg-surface-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--n-primary)] has-[:disabled]:cursor-not-allowed has-[:disabled]:text-subtle">
           <Icon name="plus" size={14} />
           {busy ? "Uploading…" : src ? "Replace" : "Choose file"}
           <input
@@ -41,7 +41,7 @@ export function ThemeAssetField({ slot, title, inputLabel, src, busy, error, onP
       </div>
       <span className="block text-xs/inherit text-muted">{HINT[slot]} Uploads save immediately.</span>
       {error && (
-        <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
+        <p role="alert" className="rounded-lg bg-critical-bg px-3.5 py-2.5 text-critical">
           {error}
         </p>
       )}

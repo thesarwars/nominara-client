@@ -31,7 +31,7 @@ const isGoogleConsent = (u: string): boolean => {
   }
 };
 
-const box = "flex flex-wrap items-start justify-between gap-x-4 gap-y-3 rounded-md border border-line px-3 py-3 text-ui";
+const box = "flex flex-wrap items-start justify-between gap-x-4 gap-y-3 rounded-lg border border-line px-4 py-3 text-ui";
 
 /** Disconnect and manual sync address the connection by the id `GET /projects/{id}/gsc` serves. A step-up requirement re-authenticates and retries once. */
 export function GscActions({ connectionId, projectId, ws, email }: { connectionId: string; projectId: string; ws: string; email?: string }) {
@@ -155,7 +155,7 @@ export function GscProjectRow({ project, ws, tz, email }: { project: RowProject;
     >
       <label className="block text-xs/inherit text-muted">
         Search Console property
-        <input value={value} onChange={(e) => setProperty(e.target.value)} aria-invalid={!!invalid} className="mt-1 block h-8 w-full rounded-md border border-line-input bg-surface px-2 font-mono text-ui text-fg" />
+        <input value={value} onChange={(e) => setProperty(e.target.value)} aria-invalid={!!invalid} className="mt-1 block h-10 w-full rounded-lg border border-line-input bg-surface px-2 font-mono text-ui text-fg" />
       </label>
       {invalid && <p className="text-xs/inherit text-critical">{invalid}</p>}
       <p className="text-xs/inherit text-muted">{GSC_COPY.readOnly}</p>

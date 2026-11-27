@@ -23,7 +23,7 @@ export function SupportAccess({ ws, tz }: { ws: string | null; tz: string }) {
       ) : grants.isError ? (
         <ErrorState message={grants.error.message} onRetry={() => void grants.refetch()} />
       ) : grants.data.length === 0 ? (
-        <p className="flex items-center gap-2 text-ui text-ok">
+        <p className="flex items-center gap-2 rounded-lg bg-ok-bg px-3.5 py-2.5 text-ui text-ok">
           <Icon name="check" size={14} /> No one from Nominara has access right now.
         </p>
       ) : (

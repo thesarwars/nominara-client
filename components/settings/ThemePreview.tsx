@@ -15,8 +15,8 @@ import type { AgencyThemeAdmin } from "@/lib/api/contract";
 export function ThemePreview({ theme, agency, cssPending = false }: { theme: AgencyThemeAdmin; agency: string; cssPending?: boolean }) {
   const [tf, setTf] = useState<string | undefined>(undefined);
   return (
-    <div className="overflow-hidden rounded-lg border border-line" aria-label="Portal preview">
-      <p className="border-b border-line bg-surface-2 px-3 py-1.5 text-2xs text-muted">Sample figures — this shows how your theme looks in the client portal, not your client&apos;s data.{cssPending ? " Your unsaved CSS is not shown." : ""}</p>
+    <div className="overflow-hidden rounded-xl border border-line" aria-label="Portal preview">
+      <p className="border-b border-line bg-canvas px-3 py-1.5 text-2xs text-muted">Sample figures — this shows how your theme looks in the client portal, not your client&apos;s data.{cssPending ? " Your unsaved CSS is not shown." : ""}</p>
       <PortalReadsContext.Provider value={SAMPLE_READS}>
         <PortalReport overview={sampleOverview(theme, agency)} timeframe={tf} onTimeframe={setTf} onGone={noop} onGate={noop} beats={false} landmark={false} logoSrc={(u) => editorLogoSrc(u, theme.theme_id, "logo_light")} />
       </PortalReadsContext.Provider>

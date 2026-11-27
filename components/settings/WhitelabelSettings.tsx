@@ -169,7 +169,7 @@ export function WhitelabelSettings() {
                   setRefused(null);
                   setContrastError(null);
                 }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-ui ${t.theme_id === base.theme_id ? "border-primary bg-primary-soft font-semibold text-fg" : "border-line bg-surface text-fg-2 hover:bg-surface-2"}`}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-ui ${t.theme_id === base.theme_id ? "border-primary bg-primary-soft font-semibold text-fg" : "border-line bg-surface text-fg-2 hover:bg-surface-2"}`}
               >
                 {t.name}
                 {t.is_default && <Badge tone="ok">default</Badge>}
@@ -194,13 +194,13 @@ export function WhitelabelSettings() {
               }}
             >
               <label className="block">
-                <span className="mb-1 block text-fg-2">Name</span>
+                <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Name</span>
                 <input value={theme.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={field} />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 {COLORS.map((c) => (
                   <label key={c.key} className="block">
-                    <span className="mb-1 block text-fg-2">{c.label}</span>
+                    <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">{c.label}</span>
                     <span className="flex items-center gap-2">
                       <input type="color" value={theme[c.key] ?? PICKER_FALLBACK[c.key]} onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className="size-8 cursor-pointer rounded border border-line-input" aria-label={`${c.label} colour`} />
                       <input value={theme[c.key] ?? ""} placeholder="Default" onChange={(e) => setDraft({ ...draft, [c.key]: e.target.value })} className={`${field} font-mono`} aria-label={`${c.label} hex`} />
@@ -213,7 +213,7 @@ export function WhitelabelSettings() {
               ))}
               <div>
               <label className="block">
-                <span className="mb-1 block text-fg-2">Custom CSS</span>
+                <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Custom CSS</span>
                 <textarea
                   value={theme.custom_css ?? ""}
                   onChange={(e) => {
@@ -236,7 +236,7 @@ export function WhitelabelSettings() {
               {dropped && <DroppedReport title="Left out of your custom CSS" items={dropped.custom_css.map((d) => ({ construct: d.construct, reason: d.reason, kind: d.kind }))} />}
               <div>
               <label className="block">
-                <span className="mb-1 block text-fg-2">Email footer</span>
+                <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Email footer</span>
                 <textarea
                   value={theme.email_footer_html ?? ""}
                   onChange={(e) => {
@@ -255,7 +255,7 @@ export function WhitelabelSettings() {
               </div>
               {dropped && <DroppedReport title="Removed from your email footer" items={dropped.email_footer_html.map((d) => ({ construct: d.construct, reason: d.reason }))} />}
               {refused && (
-                <div role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
+                <div role="alert" className="rounded-lg bg-critical-bg px-3.5 py-2.5 text-critical">
                   <p className="font-medium">Refused — nothing was saved.</p>
                   <ul className="mt-1 list-disc pl-4">
                     {refused.map((x, i) => (
@@ -267,7 +267,7 @@ export function WhitelabelSettings() {
                 </div>
               )}
               <label className="block">
-                <span className="mb-1 block text-fg-2">Email sender name</span>
+                <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Email sender name</span>
                 <input
                   value={theme.email_from_name ?? ""}
                   onChange={(e) => setDraft({ ...draft, email_from_name: e.target.value.trim() === "" ? null : e.target.value })}
@@ -277,7 +277,7 @@ export function WhitelabelSettings() {
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-fg-2">Email reply-to</span>
+                <span className="mb-1.5 block text-xs/inherit font-medium text-fg-2">Email reply-to</span>
                 <input
                   type="email"
                   value={theme.email_reply_to ?? ""}
@@ -293,7 +293,7 @@ export function WhitelabelSettings() {
               </label>
               <p className="text-xs/inherit text-muted">The methodology footer stays on every export even with branding hidden.</p>
               {contrastError && (
-                <p role="alert" className="rounded-md bg-critical-bg px-3 py-2 text-critical">
+                <p role="alert" className="rounded-lg bg-critical-bg px-3.5 py-2.5 text-critical">
                   {contrastError.message}
                   {contrastError.suggestion && contrastError.field && (
                     <button type="button" className="ml-1 underline" onClick={() => contrastError.field && setDraft({ ...draft, [contrastError.field]: contrastError.suggestion })}>
@@ -323,29 +323,30 @@ export function WhitelabelSettings() {
         )}
       </Section>
 
-      <Section title="Share links" subtitle="Every read-only link in this workspace, with who opened it">
-        <table className="w-full text-ui">
-          <thead className="border-b border-line text-left text-2xs text-muted">
+      <Section flush title="Share links" subtitle="Every read-only link in this workspace, with who opened it">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-208 text-ui">
+          <thead className="bg-canvas text-left font-mono text-2xs tracking-widest text-muted uppercase">
             <tr>
-              <th className="py-1.5 font-medium">Label</th>
-              <th className="py-1.5 font-medium">Projects</th>
-              <th className="py-1.5 font-medium">Theme</th>
-              <th className="py-1.5 pr-6 text-right font-medium">Views</th>
-              <th className="py-1.5 font-medium">Last viewed</th>
-              <th className="py-1.5 font-medium">Status</th>
-              <th className="w-8" />
+              <th scope="col" className="px-5 py-2.5 font-medium">Label</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Projects</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Theme</th>
+              <th scope="col" className="px-2 py-2.5 pr-6 text-right font-medium">Views</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Last viewed</th>
+              <th scope="col" className="px-2 py-2.5 font-medium">Status</th>
+              <th scope="col" className="w-12 px-5 py-2.5"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {(tokens.data ?? []).map((t) => (
               <tr key={t.id}>
-                <td className="py-2 font-medium text-fg">{t.label}</td>
-                <td className="py-2 text-fg-2">{t.scope_project_ids.map(projectName).join(", ")}</td>
-                <td className="py-2 text-fg-2">{t.theme_id ? (themes.data?.find((x) => x.theme_id === t.theme_id)?.name ?? "Pinned theme") : "Default theme"}</td>
-                <td className="tnum py-2 pr-6 text-right text-fg-2">{fmtInt(t.view_count)}</td>
-                <td className="py-2 text-fg-2">{t.last_viewed_at ? fmtDateTime(t.last_viewed_at, tz) : "never"}</td>
-                <td className="py-2">{t.revoked_at ? <Badge>revoked</Badge> : <Badge tone="ok">active</Badge>}</td>
-                <td className="py-1.5 text-right">
+                <td className="px-5 py-2.5 font-medium text-fg">{t.label}</td>
+                <td className="px-2 py-2.5 text-fg-2">{t.scope_project_ids.map(projectName).join(", ")}</td>
+                <td className="px-2 py-2.5 text-fg-2">{t.theme_id ? (themes.data?.find((x) => x.theme_id === t.theme_id)?.name ?? "Pinned theme") : "Default theme"}</td>
+                <td className="tnum px-2 py-2.5 pr-6 text-right font-mono text-fg-2">{fmtInt(t.view_count)}</td>
+                <td className="px-2 py-2.5 font-mono text-xs/inherit text-fg-2">{t.last_viewed_at ? fmtDateTime(t.last_viewed_at, tz) : "never"}</td>
+                <td className="px-2 py-2.5">{t.revoked_at ? <Badge>revoked</Badge> : <Badge tone="ok">active</Badge>}</td>
+                <td className="px-5 py-1.5 text-right">
                   <RowMenu
                     label={`Actions for ${t.label}`}
                     actions={[{ label: "View access log", onSelect: () => setViewsOf(t.id), disabled: t.view_count === 0 }, ...(t.revoked_at ? [] : [{ label: "Revoke now", tone: "critical" as const, onSelect: () => revoke.mutate(t.id) }])]}
@@ -355,15 +356,16 @@ export function WhitelabelSettings() {
             ))}
             {(tokens.data ?? []).length === 0 && (
               <tr>
-                <td colSpan={7} className="py-2 text-muted">
+                <td colSpan={7} className="px-5 py-3 text-muted">
                   No share links yet — create one from a project&apos;s Reports page.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+        </div>
         {viewsOf && (
-          <div className="mt-3">
+          <div className="border-t border-line p-5">
             {views.isPending ? (
               <div data-testid="share-views-skeleton" className="space-y-2">
                 <Skeleton className="h-4 w-full" />
@@ -373,7 +375,7 @@ export function WhitelabelSettings() {
               <ErrorState message={views.error.message} onRetry={() => void views.refetch()} />
             ) : (
               <>
-                <ul className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
+                <ul className="space-y-1 rounded-lg bg-canvas px-3.5 py-2.5 text-xs/inherit text-fg-2">
                   {views.data.pages
                     .flatMap((p) => p.rows)
                     .map((v, i) => (
@@ -396,9 +398,9 @@ export function WhitelabelSettings() {
       </Section>
 
       <Section title="Scheduled reports">
-        <ul className="space-y-1 text-ui">
+        <ul className="text-ui">
           {(schedules.data ?? []).map((s) => (
-            <li key={s.id} className="flex flex-wrap items-center gap-2">
+            <li key={s.id} className="flex flex-wrap items-center gap-3 border-b border-line py-2.5 first:pt-0 last:border-b-0 last:pb-0">
               <span className="font-medium text-fg">{s.label}</span>
               <span className="text-fg-2">
                 {s.cadence} · {s.format.toUpperCase()} · {s.paused ? "paused" : `next ${fmtDate(s.next_run_at, tz)}`}
@@ -426,7 +428,7 @@ function DroppedReport({ title, items }: { title: string; items: { construct: st
       </p>
     );
   return (
-    <section aria-label={title} className="rounded-md bg-surface-2 px-3 py-2 text-xs/inherit text-fg-2">
+    <section aria-label={title} className="rounded-lg bg-canvas px-3.5 py-2.5 text-xs/inherit text-fg-2">
       <p className="font-medium text-fg">
         {title} ({items.length})
       </p>

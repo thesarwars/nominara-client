@@ -19,12 +19,12 @@ export function IntegrationsSettings() {
   const outcome = useSearchParams()?.get("gsc");
   const said = outcome === "connected" || outcome === "refused" || outcome === "unavailable" ? outcome : null;
   const allowed = ent(ents.data, "integrations.gsc") === true;
-  const linkBtn = "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-3 text-ui font-medium whitespace-nowrap text-fg transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  const linkBtn = "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-ui font-medium whitespace-nowrap text-fg transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
   return (
     <>
       <Section title="Google Search Console" subtitle="Read-only, connected per project. Classic Search Console data feeds attribution and prompt discovery. Free.">
         {said && (
-          <p role="status" className="mb-3 flex items-start gap-2 rounded-md bg-surface-2 px-3 py-2 text-ui text-fg-2">
+          <p role="status" className="mb-3 flex items-start gap-2 rounded-lg bg-canvas px-3.5 py-2.5 text-ui text-fg-2">
             <Icon name={said === "connected" ? "check" : "info"} size={14} className="mt-0.5" /> {GSC_COPY.outcome[said]}
           </p>
         )}
@@ -52,7 +52,7 @@ export function IntegrationsSettings() {
         ) : (
           <ul className="divide-y divide-line rounded-lg border border-line text-ui">
             {(projects.data ?? []).map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5.5">
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
                 <span className="min-w-0 font-medium text-fg">{p.name}</span>
                 <Link href={`/p/${p.slug}/attribution`} aria-label={`Set up referral tracking for ${p.name}`} className={linkBtn}>
                   Set up <Icon name="arrowRight" size={12} />

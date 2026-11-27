@@ -76,10 +76,11 @@ export function TrustSettings() {
     <>
       <SupportAccess ws={ws} tz={tz} />
       <Section
+        flush
         title="Audit log"
         actions={
           <>
-            <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" size="xs">
+            <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" size="sm">
               <option value="">All categories</option>
               {CATEGORIES.map((c) => (
                 <option key={c} value={c}>
@@ -100,39 +101,41 @@ export function TrustSettings() {
         }
       >
         {log.isPending && !log.data ? (
-          <Skeleton className="h-40 w-full" />
+          <Skeleton className="m-5 h-40 w-auto" />
         ) : log.isError && !log.data ? (
           <ErrorState message="The audit log could not be loaded." onRetry={() => void log.refetch()} />
         ) : rows.length === 0 ? (
           <EmptyState title="No audit events yet" body="Security, billing, workspace and sharing actions appear here as they happen." />
         ) : (
           <>
-            <table className="w-full text-ui">
-              <thead className="border-b border-line text-left text-2xs text-muted">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-176 text-ui">
+              <thead className="bg-canvas text-left font-mono text-2xs tracking-widest text-muted uppercase">
                 <tr>
-                  <th className="py-1.5 font-medium">When</th>
-                  <th className="py-1.5 font-medium">Who</th>
-                  <th className="py-1.5 font-medium">What</th>
-                  <th className="py-1.5 font-medium">Resource</th>
+                  <th scope="col" className="px-5 py-2.5 font-medium">When</th>
+                  <th scope="col" className="px-2 py-2.5 font-medium">Who</th>
+                  <th scope="col" className="px-2 py-2.5 font-medium">What</th>
+                  <th scope="col" className="px-5 py-2.5 font-medium">Resource</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {rows.map((e) => (
                   <tr key={e.id}>
-                    <td className="tnum py-1.5 text-fg-2">{fmtDateTime(e.occurred_at, tz)}</td>
-                    <td className="py-1.5 text-fg">
+                    <td className="tnum px-5 py-2.5 font-mono text-xs/inherit text-fg-2">{fmtDateTime(e.occurred_at, tz)}</td>
+                    <td className="px-2 py-2.5 text-fg">
                       <Actor e={e} />
                     </td>
-                    <td className="py-1.5">
+                    <td className="px-2 py-2.5">
                       <code className="font-mono text-xs/inherit text-fg">{e.action}</code> {e.severity !== "info" && <Badge tone={SEVERITY_TONE[e.severity]}>{e.severity}</Badge>}
                     </td>
-                    <td className="py-1.5 text-fg-2">{resourceText(e)}</td>
+                    <td className="px-5 py-2.5 text-fg-2">{resourceText(e)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            </div>
             {log.hasNextPage && (
-              <div className="mt-3">
+              <div className="border-t border-line px-5 py-3">
                 <Button size="sm" onClick={() => void log.fetchNextPage()} disabled={log.isFetchingNextPage}>
                   {log.isFetchingNextPage ? "Loading…" : "Load more"}
                 </Button>
@@ -142,10 +145,10 @@ export function TrustSettings() {
         )}
       </Section>
       <Section title="Security events" subtitle="Sign-ins, role changes, keys and integrations">
-        <ul className="space-y-1 text-ui">
+        <ul className="text-ui">
           {(security.data ?? []).slice(0, 8).map((e) => (
-            <li key={e.id} className="flex gap-2">
-              <span className="tnum w-32 shrink-0 text-fg-2">{fmtDateTime(e.occurred_at, tz)}</span>
+            <li key={e.id} className="flex gap-3 border-b border-line py-2 last:border-b-0">
+              <span className="tnum w-36 shrink-0 font-mono text-xs/inherit text-fg-2">{fmtDateTime(e.occurred_at, tz)}</span>
               <span className="text-fg">
                 <Actor e={e} /> · {e.action.replace(/[._]/g, " ")}
                 {e.resource_id ? ` — ${resourceText(e)}` : ""}
