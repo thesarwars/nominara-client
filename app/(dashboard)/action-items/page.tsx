@@ -11,15 +11,16 @@ export default function ActionItemsPage() {
   const items = useActionItems(ws, tier === "normal");
   return (
     <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
-      <header>
-        <h1 className="text-xl font-semibold tracking-tight text-fg">Action items</h1>
-        <p className="text-ui text-muted">Every open task across the projects you can see, in one queue — ranked by impact, then severity, then age.</p>
+      <header className="flex flex-col gap-1.5">
+        <p className="font-mono text-2xs tracking-widest text-muted uppercase">Action items · across your projects</p>
+        <h1 className="text-3xl leading-tight font-semibold tracking-tight text-fg">Action items</h1>
+        <p className="text-ui text-fg-2">Every open task across the projects you can see, in one queue — ranked by impact, then severity, then age.</p>
       </header>
       {tier === "zero" ? (
         // Nothing was asked, so nothing may be reported as found: no "Nothing to act on", no count.
         <section
           aria-label="Cross-project action items"
-          className="rounded-lg border border-line bg-surface"
+          className="overflow-hidden rounded-xl border border-line bg-surface"
         >
           <EmptyState
             title="No projects yet"
@@ -27,7 +28,7 @@ export default function ActionItemsPage() {
             action={
               <Link
                 href="/tools"
-                className="inline-flex h-8 items-center rounded-md border border-line px-3 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2"
+                className="inline-flex h-8 items-center rounded-lg border border-line-input px-3 text-xs/inherit font-medium text-fg hover:bg-surface-2"
               >
                 Go to Tools
               </Link>
