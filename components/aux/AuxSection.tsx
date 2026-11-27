@@ -171,29 +171,40 @@ export function AuxSection() {
 
   return (
     <div className="mx-auto w-full max-w-page space-y-4 px-6 py-6">
-      <section aria-labelledby="aux-h" className="rounded-lg border border-line bg-surface">
-        <header className="flex flex-wrap items-center gap-3 px-4 pt-4">
-          <div>
-            <h1 id="aux-h" className="text-ui font-semibold tracking-wide text-fg uppercase">
+      <section aria-labelledby="aux-h" className="space-y-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-col gap-1.5">
+            <p className="font-mono text-2xs tracking-widest text-muted uppercase">
               Agentic UX health
+              {audit && (
+                <>
+                  {" · "}Last audit {fmtDateTime(audit.completed_at, tz)} · {fmtInt(audit.pages_crawled)} pages · {TRIGGER[audit.trigger]}
+                  {audit.trigger === "manual" && audit.credits_charged !== undefined && ` · ${priceLabel(audit.credits_charged)}`}
+                </>
+              )}
+            </p>
+            <h1 id="aux-h" className="text-3xl leading-tight font-semibold tracking-tight text-fg">
+              Can AI agents read this site?
             </h1>
-            {audit && (
-              <p className="text-xs text-muted">
-                Last audit {fmtDateTime(audit.completed_at, tz)} · {fmtInt(audit.pages_crawled)} pages · {TRIGGER[audit.trigger]}
-                {audit.trigger === "manual" && audit.credits_charged !== undefined && ` · ${priceLabel(audit.credits_charged)}`} ·{" "}
-                {audit.scope !== "public_surface" ? (
-                  <span className="text-ok">domain verified ✓</span>
-                ) : (
-                  <button type="button" onClick={() => setVerify(true)} className="text-warn underline">
-                    domain not verified
-                  </button>
-                )}
-              </p>
-            )}
+            <p className="text-ui text-fg-2">
+              Whether AI agents can fetch, parse and fit this site.
+              {audit && (
+                <>
+                  {" "}
+                  {audit.scope !== "public_surface" ? (
+                    <span className="text-ok">domain verified ✓</span>
+                  ) : (
+                    <button type="button" onClick={() => setVerify(true)} className="inline-flex min-h-6 items-center text-warn underline">
+                      domain not verified
+                    </button>
+                  )}
+                </>
+              )}
+            </p>
           </div>
           {audit && price === null && (
             <div className="ml-auto flex flex-col items-end gap-1">
-              <Button size="sm" disabled title="The manual re-audit isn’t available yet.">
+              <Button size="sm" disabled title="The manual re-audit isn’t available yet." className="min-h-8">
                 <Icon name="refresh" size={13} /> Re-audit — not available yet
               </Button>
               <span className="text-2xs text-muted">Scheduled audits continue and cost nothing.</span>
@@ -209,82 +220,80 @@ export function AuxSection() {
               </span>
             </div>
           )}
-        </header>
-        <div className="p-4">
-          {audits.isLoading ? (
-            <Skeleton className="h-28 w-full" />
-          ) : audits.isError ? (
-            <ErrorState message={audits.error.message} onRetry={() => audits.refetch()} />
-          ) : !audit ? (
-            <EmptyState title="No audit yet" body="The onboarding audit runs with the first scan, at no cost." />
-          ) : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-                <div>
-                  <p className="text-xs/inherit text-muted">
-                    <MetricLabel k="aux_score" />
-                  </p>
-                  <p className="tnum text-3xl font-semibold text-fg">
-                    {audit.aux_score === null ? "—" : fmtInt(Math.round(audit.aux_score))}
-                    <span className="text-base font-normal text-muted"> / 100</span>
-                    {audit.delta !== null && audit.delta !== 0 && (
-                      <span className={cx("ml-2 text-ui font-medium", audit.delta > 0 ? "text-ok" : "text-critical")}>
-                        {audit.delta > 0 ? "▲ +" : "▼ −"}
-                        {Math.abs(audit.delta).toFixed(1)} since last audit
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <div className="grid flex-1 grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-5">
-                  {SLOTS.map((s) => {
-                    const v = slotScore(audit, s.cats);
-                    return (
-                      <div key={s.label}>
-                        <div className="flex items-baseline justify-between text-xs/inherit">
-                          <span className="text-fg-2">{s.label}</span>
-                          <span className="tnum font-medium text-fg">{v === null ? "—" : Math.round(v)}</span>
-                        </div>
-                        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-surface-2">
-                          <span className={cx("block h-full rounded-full", (v ?? 0) < 75 ? "bg-warn" : "bg-primary")} style={{ width: `${v ?? 0}%` }} />
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              {audit.capped && (
-                <p role="status" className="flex items-start gap-2 rounded-md bg-critical-bg px-3 py-2 text-ui text-critical">
-                  <Icon name="alert" size={14} className="mt-0.5" />
-                  <span>
-                    Capped at 72 while a critical crawler-access failure is open
-                    {audit.uncapped_score != null && audit.uncapped_score > 72 ? ` (${Math.round(audit.uncapped_score)} without the cap)` : ""}. Perfect structured data on a site engines cannot fetch is worth nothing — fix access first.
-                  </span>
-                </p>
-              )}
-              {audit.scope === "public_surface" && (
-                <div className="flex flex-wrap items-start gap-3 rounded-md bg-warn-bg px-3 py-2 text-ui text-warn">
-                  <Icon name="shield" size={14} className="mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">Public surface only — this is a partial score, not a full one.</p>
-                    <p className="mt-0.5 text-xs/inherit">Not run until you verify the domain: {audit.excluded_rules.map((r) => `${r.rule_code} ${r.title}`).join(" · ")}.</p>
-                  </div>
-                  <Button size="sm" variant="primary" onClick={() => setVerify(true)}>
-                    Verify domain
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
         </div>
+
+        {audits.isLoading ? (
+          <Skeleton className="h-44 w-full" />
+        ) : audits.isError ? (
+          <ErrorState message={audits.error.message} onRetry={() => audits.refetch()} />
+        ) : !audit ? (
+          <EmptyState title="No audit yet" body="The onboarding audit runs with the first scan, at no cost." />
+        ) : (
+          <>
+            {audit.scope === "public_surface" && (
+              <div className="flex flex-wrap items-start gap-3 rounded-xl border border-line bg-canvas px-4 py-3.5 text-ui text-fg-2">
+                <Icon name="shield" size={14} className="mt-0.5 text-warn" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-fg">Public surface only — this is a partial score, not a full one.</p>
+                  <p className="mt-0.5 text-xs/inherit">Not run until you verify the domain: {audit.excluded_rules.map((r) => `${r.rule_code} ${r.title}`).join(" · ")}.</p>
+                </div>
+                <Button size="sm" variant="primary" onClick={() => setVerify(true)}>
+                  Verify domain
+                </Button>
+              </div>
+            )}
+            <div className="grid rounded-xl border border-line bg-surface md:grid-cols-[minmax(220px,300px)_minmax(0,1fr)]">
+              <div className="flex flex-col gap-2 rounded-t-xl border-b border-line bg-canvas p-5 md:rounded-t-none md:rounded-l-xl md:border-r md:border-b-0">
+                <p className="font-mono text-2xs tracking-widest text-fg-2 uppercase">
+                  <MetricLabel k="aux_score" />
+                </p>
+                <p className="tnum flex items-baseline gap-2 font-mono text-7xl leading-none text-fg">
+                  {audit.aux_score === null ? "—" : fmtInt(Math.round(audit.aux_score))}
+                  <span className="font-sans text-base font-normal text-muted">/ 100</span>
+                </p>
+                {audit.delta !== null && audit.delta !== 0 && (
+                  <p className={cx("tnum text-ui font-semibold", audit.delta > 0 ? "text-ok" : "text-critical")}>
+                    {audit.delta > 0 ? "▲ +" : "▼ −"}
+                    {Math.abs(audit.delta).toFixed(1)} since last audit
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-col justify-center gap-3 p-5">
+                {SLOTS.map((s) => {
+                  const v = slotScore(audit, s.cats);
+                  return (
+                    <div key={s.label} className="grid grid-cols-[minmax(110px,150px)_40px_minmax(0,1fr)] items-center gap-3 text-ui">
+                      <span className="text-fg-2">{s.label}</span>
+                      <span className="tnum font-mono font-semibold text-fg">{v === null ? "—" : Math.round(v)}</span>
+                      <span className="block h-2 overflow-hidden rounded-full bg-surface-2">
+                        <span className={cx("block h-full rounded-full", (v ?? 0) < 75 ? "bg-warn" : "bg-primary")} style={{ width: `${v ?? 0}%` }} />
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            {audit.capped && (
+              <p role="status" className="flex items-start gap-2 rounded-xl border border-line bg-critical-bg px-4 py-3 text-ui text-critical">
+                <Icon name="alert" size={14} className="mt-0.5" />
+                <span>
+                  Capped at 72 while a critical crawler-access failure is open
+                  {audit.uncapped_score != null && audit.uncapped_score > 72 ? ` (${Math.round(audit.uncapped_score)} without the cap)` : ""}. Perfect structured data on a site engines cannot fetch is worth nothing — fix access first.
+                </span>
+              </p>
+            )}
+          </>
+        )}
       </section>
 
-      <section aria-labelledby="aux-f" className="rounded-lg border border-line bg-surface">
-        <header className="flex items-center justify-between gap-3 px-4 pt-4">
-          <h2 id="aux-f" className="text-ui font-semibold text-fg">
-            Findings <span className="font-normal text-muted">· ordered by {byImpact ? "impact" : "severity"}</span>
+      <section aria-labelledby="aux-f" className="overflow-hidden rounded-xl border border-line bg-surface">
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-canvas px-4 py-3">
+          <h2 id="aux-f" className="font-mono text-ui font-medium tracking-widest text-fg-2 uppercase">
+            Findings · ordered by {byImpact ? "impact" : "severity"}
           </h2>
+          <span className="text-xs/inherit text-muted">Resolved only when a later audit fails to reproduce it</span>
           {untasked.length > 0 && (
-            <Button size="sm" variant="primary" onClick={() => bulk.mutate(untasked)} disabled={bulk.isPending}>
+            <Button size="sm" variant="primary" className="ml-auto" onClick={() => bulk.mutate(untasked)} disabled={bulk.isPending}>
               Create tasks from all {untasked.length} open finding{untasked.length === 1 ? "" : "s"}
             </Button>
           )}
@@ -299,27 +308,27 @@ export function AuxSection() {
               <Icon name="check" size={14} /> No open findings in the last audit.
             </p>
           ) : (
-            <ul className="divide-y divide-line rounded-md border border-line">
+            <ul className="divide-y divide-line rounded-xl border border-line">
               {open.map((f) => {
                 const showPatch = patchOpen.includes(f.finding_id);
                 return (
-                  <li key={f.finding_id} id={`finding-${f.rule_code}`} data-finding-id={f.finding_id} className={cx("scroll-mt-24 space-y-2 px-3 py-3", (focus === f.finding_id || focus === f.rule_code) && "bg-primary-soft/40")}>
-                    <div className="flex flex-wrap items-start gap-2">
+                  <li key={f.finding_id} id={`finding-${f.rule_code}`} data-finding-id={f.finding_id} className={cx("scroll-mt-24 space-y-2.5 px-4 py-3.5", (focus === f.finding_id || focus === f.rule_code) && "bg-primary-soft/40")}>
+                    <div className="flex flex-wrap items-start gap-3">
                       <Badge tone={SEV_TONE[f.severity]}>
                         <Icon name={SEV_ICON[f.severity]} size={11} />
                         {f.severity.toUpperCase()}
                       </Badge>
                       <div className="min-w-0 flex-1">
                         <p className="text-ui font-medium text-fg">{f.consequence ?? f.title}</p>
-                        <p className="text-xs/inherit text-fg-2">
-                          {f.title} · <span className="font-mono text-2xs">{f.rule_code}</span>
+                        <p className="font-mono text-xs/inherit text-fg-2">
+                          {f.title} · <span className="text-2xs">{f.rule_code}</span>
                           {pathOf(f.url) && ` · ${pathOf(f.url)}`}
                           {"selector" in f.evidence && f.evidence.selector && ` ${f.evidence.selector}`}
                           {f.affected_pages > 1 && ` · ${f.affected_pages} pages`}
                         </p>
                       </div>
                       {f.impact_score !== undefined && (
-                        <span className="tnum text-xs/inherit text-muted" title="Impact score">
+                        <span className="tnum font-mono text-xs/inherit text-muted" title="Impact score">
                           {f.impact_score}
                         </span>
                       )}
@@ -332,7 +341,7 @@ export function AuxSection() {
                         ]}
                       />
                     </div>
-                    <dl className="grid gap-x-6 gap-y-1 text-xs/inherit sm:grid-cols-[auto_1fr]">
+                    <dl className="grid gap-x-3 gap-y-1.5 rounded-lg bg-canvas px-3.5 py-3 text-xs/inherit sm:grid-cols-[90px_1fr]">
                       <dt className="text-muted">Measured</dt>
                       <dd className="text-fg">{f.measured_text ?? (f.measured_value === null ? "—" : String(f.measured_value))}</dd>
                       <dt className="text-muted">Threshold</dt>
@@ -357,30 +366,30 @@ export function AuxSection() {
                     </dl>
                     <div className="flex flex-wrap items-center gap-2">
                       {f.patch && (
-                        <Button size="sm" variant={showPatch ? "secondary" : "primary"} className="h-7 px-2.5 text-xs/inherit" aria-expanded={showPatch} onClick={() => setPatchOpen((x) => (showPatch ? x.filter((y) => y !== f.finding_id) : [...x, f.finding_id]))}>
+                        <Button size="sm" variant={showPatch ? "secondary" : "primary"} className="min-h-7 px-2.5 text-xs/inherit" aria-expanded={showPatch} onClick={() => setPatchOpen((x) => (showPatch ? x.filter((y) => y !== f.finding_id) : [...x, f.finding_id]))}>
                           <Icon name="copy" size={12} /> {showPatch ? "Hide patch" : "Copy patch"} · free
                         </Button>
                       )}
                       {f.task_id ? (
-                        <Link href={`${base}/plan?task=${f.task_id}`} className="inline-flex h-7 items-center gap-1 rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
+                        <Link href={`${base}/plan?task=${f.task_id}`} className="inline-flex min-h-7 items-center gap-1 rounded-md border border-line px-2.5 text-xs/inherit font-medium text-fg-2 hover:bg-surface-2">
                           Task <Icon name="arrowRight" size={12} />
                         </Link>
                       ) : (
-                        <Button size="sm" className="h-7 px-2.5 text-xs/inherit" onClick={() => task.mutate(f)} disabled={task.isPending}>
+                        <Button size="sm" className="min-h-7 px-2.5 text-xs/inherit" onClick={() => task.mutate(f)} disabled={task.isPending}>
                           <Icon name="plus" size={12} /> Create task
                         </Button>
                       )}
                       {(suppresses.get(f.rule_code) ?? []).length > 0 && (
-                        <Link href={`${base}/overview#rendering`} className="inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
+                        <Link href={`${base}/overview#rendering`} className="inline-flex min-h-6 items-center gap-1 text-xs/inherit font-semibold text-primary-ink hover:underline">
                           Suppresses {suppresses.get(f.rule_code)!.join(" and ")} in rendering quality <Icon name="arrowRight" size={12} />
                         </Link>
                       )}
                       {(f.links ?? []).map((l) => (
-                        <Link key={l.href} href={`${base}/${l.href}`} className="inline-flex items-center gap-1 text-xs/inherit font-medium text-primary-ink hover:underline">
+                        <Link key={l.href} href={`${base}/${l.href}`} className="inline-flex min-h-6 items-center gap-1 text-xs/inherit font-semibold text-primary-ink hover:underline">
                           {l.label} <Icon name="arrowRight" size={12} />
                         </Link>
                       ))}
-                      <span className="ml-auto text-2xs text-muted">first seen {fmtDate(f.first_detected_at, tz)}</span>
+                      <span className="ml-auto text-2xs text-muted">first seen <span className="tnum">{fmtDate(f.first_detected_at, tz)}</span></span>
                     </div>
                     {showPatch && f.patch && <PatchBlock patch={patchView(f.patch)} />}
                   </li>
@@ -399,7 +408,7 @@ export function AuxSection() {
           )}
           {wont.length > 0 && (
             <div className="mt-4">
-              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">Won&apos;t fix · excluded from the score</h3>
+              <h3 className="mb-1 font-mono text-2xs tracking-widest text-muted uppercase">Won&apos;t fix · excluded from the score</h3>
               <ul className="space-y-1 text-ui">
                 {wont.map((f) => (
                   <li key={f.finding_id} className="text-fg-2">
@@ -411,7 +420,7 @@ export function AuxSection() {
           )}
           {resolved.length > 0 && (
             <div className="mt-4">
-              <h3 className="mb-1 text-xs/inherit font-semibold tracking-wide text-muted uppercase">Resolved</h3>
+              <h3 className="mb-1 font-mono text-2xs tracking-widest text-muted uppercase">Resolved</h3>
               <ul className="space-y-1 text-ui">
                 {resolved.map((f) => (
                   <li key={f.finding_id} className="flex items-center gap-2 text-fg-2">
