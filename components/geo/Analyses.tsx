@@ -30,7 +30,7 @@ const POSITION_LABEL: Record<string, string> = {
 };
 
 function H({ children }: { children: string }) {
-  return <h3 className="mb-2 text-xs/inherit font-semibold tracking-wide text-muted uppercase">{children}</h3>;
+  return <h3 className="mb-2 font-mono text-2xs font-medium tracking-widest text-muted uppercase">{children}</h3>;
 }
 
 function Bar({ value, tone = "primary" }: { value: number; tone?: "primary" | "muted" }) {
@@ -50,19 +50,19 @@ export function EntityPanel({ d }: { d: GeoEntityDetail }) {
       <section>
         <H>Authoritative nodes</H>
         <table className="w-full text-ui">
-          <thead className="text-left text-2xs text-muted">
+          <thead className="bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
             <tr className="border-b border-line">
-              <th className="py-1.5 font-medium">Node</th>
-              <th className="py-1.5 text-right font-medium">Weight</th>
-              <th className="py-1.5 pl-4 font-medium">Status</th>
-              <th className="py-1.5 font-medium">Fix</th>
+              <th scope="col" className="py-2.5 font-medium">Node</th>
+              <th scope="col" className="py-2.5 text-right font-medium">Weight</th>
+              <th scope="col" className="py-2.5 pl-4 font-medium">Status</th>
+              <th scope="col" className="py-2.5 font-medium">Fix</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {d.nodes.map((n) => (
               <tr key={n.node}>
                 <td className="py-2 pr-3 font-medium whitespace-nowrap text-fg">{ENTITY_NODE_LABEL[n.node]}</td>
-                <td className="tnum py-2 text-right text-fg-2">{n.weight.toFixed(2)}</td>
+                <td className="tnum py-2 text-right font-mono text-fg-2">{n.weight.toFixed(2)}</td>
                 <td className="py-2 pr-3 pl-4 whitespace-nowrap">
                   <span className={cx("inline-flex items-center gap-1", n.status === "complete" ? "text-ok" : n.status === "thin" ? "text-warn" : n.status === "absent" ? "text-critical" : "text-muted")}>
                     <Icon name={n.status === "complete" ? "check" : n.status === "thin" ? "alert" : n.status === "absent" ? "x" : "clock"} size={13} />
@@ -84,7 +84,7 @@ export function EntityPanel({ d }: { d: GeoEntityDetail }) {
             </p>
           ) : (
             <p className="text-ui text-fg">
-              <span className="tnum font-semibold">{Math.round(d.authority.score)}</span> / 100{d.authority.reason && <span className="mt-1 block text-xs/inherit text-muted">{d.authority.reason}</span>}
+              <span className="tnum font-mono text-2xl font-semibold">{Math.round(d.authority.score)}</span> / 100{d.authority.reason && <span className="mt-1 block text-xs/inherit text-muted">{d.authority.reason}</span>}
             </p>
           )}
         </section>
@@ -94,7 +94,7 @@ export function EntityPanel({ d }: { d: GeoEntityDetail }) {
             <p className="text-ui text-fg-2">{NOT_MEASURED}: it needs every authoritative node checked and at least one present.</p>
           ) : (
             <p className="text-ui text-fg">
-              <span className="tnum font-semibold">{fmtPct(d.sameas_coverage)}</span> of the profiles you hold are linked from your own schema.
+              <span className="tnum font-mono text-2xl font-semibold">{fmtPct(d.sameas_coverage)}</span> of the profiles you hold are linked from your own schema.
             </p>
           )}
           {linkGaps.length > 0 && <p className="mt-1 text-xs/inherit text-muted">Not linked: {linkGaps.join(", ")}</p>}
@@ -160,7 +160,7 @@ export function StructurePanel({ d }: { d: GeoStructureDetail }) {
           Your page: {d.page_forms.length > 0 ? <span className="font-medium text-fg">{d.page_forms.join(", ")}</span> : <span className="text-muted">{NOT_MEASURED}</span>}
         </p>
         {(d.template || d.rationale) && (
-          <div className="mt-3 rounded-md border border-line bg-surface-2 p-3">
+          <div className="mt-3 rounded-lg border border-line bg-canvas p-3">
             {d.rationale && <p className="text-xs/inherit text-fg-2">{d.rationale}</p>}
             {d.template && (
               <>
@@ -177,12 +177,12 @@ export function StructurePanel({ d }: { d: GeoStructureDetail }) {
           <p className="text-ui text-fg-2">{NOT_MEASURED}: your brand was in no answer in this window, so there is no position to report.</p>
         ) : (
           <table className="w-full text-ui">
-            <thead className="text-left text-2xs text-muted">
+            <thead className="bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
               <tr className="border-b border-line">
-                <th className="py-1.5 font-medium">Position class</th>
-                <th className="py-1.5 text-right font-medium">Now</th>
-                <th className="py-1.5 text-right font-medium">Prior window</th>
-                <th className="py-1.5 text-right font-medium">Move</th>
+                <th scope="col" className="py-2.5 font-medium">Position class</th>
+                <th scope="col" className="py-2.5 text-right font-medium">Now</th>
+                <th scope="col" className="py-2.5 text-right font-medium">Prior window</th>
+                <th scope="col" className="py-2.5 text-right font-medium">Move</th>
               </tr>
             </thead>
             <tbody className="tnum divide-y divide-line">
@@ -192,9 +192,9 @@ export function StructurePanel({ d }: { d: GeoStructureDetail }) {
                 return (
                   <tr key={p.cls}>
                     <td className="py-2 text-fg">{POSITION_LABEL[p.cls] ?? p.cls}</td>
-                    <td className="py-2 text-right font-medium text-fg">{fmtPct(p.share)}</td>
-                    <td className="py-2 text-right text-fg-2">{fmtPct(p.prior)}</td>
-                    <td className={cx("py-2 text-right", move === null || move === 0 ? "text-muted" : bad ? "text-critical" : "text-ok")}>{move === null ? "—" : move === 0 ? "▬ 0pt" : `${move > 0 ? "▲ +" : "▼ −"}${Math.abs(move)}pt`}</td>
+                    <td className="py-2 text-right font-mono font-medium text-fg">{fmtPct(p.share)}</td>
+                    <td className="py-2 text-right font-mono text-fg-2">{fmtPct(p.prior)}</td>
+                    <td className={cx("py-2 text-right font-mono", move === null || move === 0 ? "text-muted" : bad ? "text-critical" : "text-ok")}>{move === null ? "—" : move === 0 ? "▬ 0pt" : `${move > 0 ? "▲ +" : "▼ −"}${Math.abs(move)}pt`}</td>
                   </tr>
                 );
               })}
@@ -227,7 +227,7 @@ export function DivergencePanel({ d, base }: { d: GeoDivergenceDetail; base: str
       ) : (
         <section>
           <H>{`${d.prompts.length} divergent prompts`}</H>
-          <ul className="divide-y divide-line rounded-md border border-line">
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
             {d.prompts.slice(0, 8).map((p) => (
               <li key={p.prompt_id} className="space-y-2 px-3 py-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -301,12 +301,12 @@ export function TopicsPanel({ d }: { d: GeoTopicsDetail }) {
     <div className="space-y-6">
       <section className="overflow-x-auto">
         <table className="w-full min-w-120 text-ui">
-          <thead className="text-left text-2xs text-muted">
+          <thead className="bg-canvas text-left font-mono text-2xs tracking-wider text-muted uppercase">
             <tr className="border-b border-line">
-              <th className="py-1.5 font-medium">Topic</th>
-              <th className="py-1.5 text-right font-medium">Intent</th>
-              <th className="w-[22%] px-1 py-1.5 text-center font-medium">Your authority</th>
-              <th className="py-1.5 pl-3 font-medium">Owner</th>
+              <th scope="col" className="py-2.5 font-medium">Topic</th>
+              <th scope="col" className="py-2.5 text-right font-medium">Intent</th>
+              <th scope="col" className="w-[22%] px-1 py-2.5 text-center font-medium">Your authority</th>
+              <th scope="col" className="py-2.5 pl-3 font-medium">Owner</th>
             </tr>
           </thead>
           <tbody className="tnum">
@@ -318,7 +318,7 @@ export function TopicsPanel({ d }: { d: GeoTopicsDetail }) {
               return (
                 <tr key={t.cluster_id} className="border-b border-line last:border-0">
                   <td className="py-1.5 pr-3 font-medium text-fg">{t.label}</td>
-                  <td className="py-1.5 text-right text-fg-2">{t.commercial_intent.toFixed(1)}</td>
+                  <td className="py-1.5 text-right font-mono text-fg-2">{t.commercial_intent.toFixed(1)}</td>
                   <td className="px-1 py-1">
                     <span className="block rounded py-1 text-center text-fg" style={{ background: `color-mix(in oklab, var(--n-primary) ${Math.round(Math.min(1, Math.max(0, t.brand_authority)) * 45)}%, transparent)` }}>
                       {Math.round(t.brand_authority * 100)}
@@ -342,7 +342,7 @@ export function TopicsPanel({ d }: { d: GeoTopicsDetail }) {
         {d.gaps.length === 0 ? (
           <p className="text-ui text-fg-2">No topic has both a commercial reason and a realistic basis to win.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-md border border-line">
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
             {d.gaps.map((g) => {
               const t = byCluster.get(g.cluster_id);
               return (
@@ -413,7 +413,7 @@ export function SentimentPanel({ d }: { d: GeoSentimentDetail }) {
         {d.mentions.length === 0 ? (
           <p className="text-ui text-fg-2">No non-positive mention of the brand in this window.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-md border border-line">
+          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
             {d.mentions.map((m) => (
               <li key={m.result_id} className="space-y-1 px-3 py-2.5 text-ui">
                 <div className="flex flex-wrap items-center gap-2">
