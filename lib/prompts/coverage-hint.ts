@@ -25,7 +25,7 @@ export const NEED_LABEL: Record<Need, string> = {
 const SEGMENT: Need[][] = [["category", "verticals"], ["category", "size"], ["category", "personas"]];
 
 /** Per archetype, the alternative input sets that fill at least one of its templates (the brand is always known). */
-const NEEDS: Record<string, Need[][]> = {
+export const NEEDS: Record<string, Need[][]> = {
   recommendation: SEGMENT,
   head_to_head: [["competitors", "personas"], ...SEGMENT],
   alternatives: [["competitors"], ["category"]],

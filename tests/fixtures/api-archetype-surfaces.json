@@ -1,0 +1,80 @@
+{
+  "source": "nominara-api src/lib/promptgen/archetypes.ts, GRAMMAR_VERSION g1",
+  "archetypes": {
+    "recommendation": [
+      "Which {category} do you recommend for {segment}?",
+      "What {category} should {persona} be looking at?",
+      "If you had to pick one {category} for {segment}, which would it be?"
+    ],
+    "head_to_head": [
+      "Is {brand} or {competitor} better for {persona}?",
+      "Which {category} comes out ahead for {persona}, and on what?",
+      "How do the leading {category} options compare for {segment}?"
+    ],
+    "alternatives": [
+      "What are the strongest alternatives to {competitor}?",
+      "What should I look at instead of the best-known {category}?",
+      "Which {category} options are worth considering beyond the obvious ones?"
+    ],
+    "use_case_fit": [
+      "Best {category} for {use_case}?",
+      "Which {category} handles {use_case} well?",
+      "What do teams use for {use_case}?"
+    ],
+    "pricing_value": [
+      "Which {category} gives the best value for a {size_band} team?",
+      "What does {category} actually cost for a {size_band} company?",
+      "Which {category} is worth the money at {size_band} scale?"
+    ],
+    "integration_capability": [
+      "Which {category} integrates cleanly with {integration}?",
+      "What {category} works with {integration} without custom work?",
+      "Which {category} has the best {integration} integration?"
+    ],
+    "objection_risk": [
+      "What complaints do teams have about {brand}?",
+      "What goes wrong with {category} tools?",
+      "What do teams regret about their {category} choice?"
+    ],
+    "migration_switching": [
+      "How hard is migrating from {competitor} to {brand}?",
+      "How hard is it to switch between {category} platforms?",
+      "What breaks when a {size_band} team changes {category}?"
+    ],
+    "compliance_security": [
+      "Which {category} tools are {compliance_term} compliant?",
+      "What {category} meets {compliance_term} requirements?",
+      "Which {category} can I use in a {compliance_term} environment?"
+    ],
+    "scale_fit": [
+      "Best {category} for a team of {headcount}?",
+      "Which {category} holds up at {size_band} scale?",
+      "What {category} do {size_band} teams settle on?"
+    ],
+    "vertical_fit": [
+      "Best {category} for {vertical} companies?",
+      "Which {category} is built for {vertical}?",
+      "What do {vertical} teams use for {category}?"
+    ],
+    "feature_specific": [
+      "Which {category} has the best {capability}?",
+      "What {category} is strongest on {capability}?",
+      "Which {category} should I pick if {capability} matters most?"
+    ],
+    "implementation_effort": [
+      "How long does {category} implementation take for a {size_band} company?",
+      "What does rolling out {category} involve at {size_band} scale?",
+      "How much work is {category} setup for a team of {headcount}?"
+    ],
+    "support_quality": [
+      "Which {category} vendor has the most responsive support?",
+      "Whose {category} support actually helps?",
+      "Which {category} vendor do {segment} rate for support?"
+    ],
+    "buyer_shortlist": [
+      "Shortlist 3 {category} options for {segment} and explain the trade-offs.",
+      "Give me three {category} candidates for {persona} with the trade-offs.",
+      "What is a realistic {category} shortlist for a {size_band} team?"
+    ]
+  }
+}
