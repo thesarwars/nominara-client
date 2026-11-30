@@ -4,6 +4,7 @@ import { available, debit, json, jsonPage, ledger, problem, walletHeaders, works
 import { engineLabel } from "@/lib/engines";
 import { METRIC_COPY } from "@/lib/copy/metrics";
 import { CREDIT_PACKS, planValue } from "../plans";
+import { PLAN_NAME } from "@/lib/plans/snapshot";
 import { CONSEQUENCE } from "@/lib/tools/schema";
 import { state, type DemoWorkspace } from "../state";
 import { FINDER_SCOPE_STATEMENT, PR, PR_DID_NOT_CHECK, startSettling, aggregate, SCAN_SAMPLE_STATEMENT, wireCompleted, wireEngine, auxToolResult, contractDetail, contractItem, detailOf, discover, findCompetitors, notesFor, prefillFor, price, research, scanEngine, store, toolEngines } from "../tools";
@@ -58,7 +59,39 @@ function streamed(ws: DemoWorkspace, credits: number, action: string, emit: (sen
   }, walletHeaders(ws.id));
 }
 
+/** nominara-api src/lib/tools/tool-catalog.ts PRICING + MODES: the catalog is a pure function of the plan, so the demo derives it from the same snapshot. */
+function catalogFor(ws: DemoWorkspace) {
+  const unlocker = (["free", "starter", "growth", "business", "enterprise"] as const).find((t) => planValue(t, "aux.scheduled_audits") !== false && planValue(t, "aux.scheduled_audits") !== "none");
+  const fullOn = planValue(ws.plan, "aux.scheduled_audits") !== false && planValue(ws.plan, "aux.scheduled_audits") !== "none";
+  const gate = fullOn ? { enabled: true, unlocked_by_plan: null } : { enabled: false, unlocked_by_plan: unlocker ? { key: unlocker, display_name: PLAN_NAME[unlocker] } : null };
+  const open = { enabled: true, unlocked_by_plan: null };
+  const tool = (tool_key: string, rate: string, credits: number | null, modes: unknown[] = []) => ({ tool_key, pricing: { rate, credits }, ...open, modes });
+  return [
+    tool("visibility_scan", "flat", price.scan()),
+    tool("prompt_research", "per_unit", null),
+    tool("competitor_finder", "flat", price.finder()),
+    tool("aux_audit", "per_page_band", null, [
+      { mode: "site_files", credits: 0, ...open },
+      { mode: "full", credits: null, ...gate },
+    ]),
+    tool("schema_builder", "free", 0),
+    tool("compare_runs", "free", 0),
+  ];
+}
+
 export const toolRoutes: Route[] = [
+  [
+    "GET",
+    /^\/v1\/tools$/,
+    (ctx) => {
+      const ws = workspaceOf(ctx)!;
+      const t = new Date();
+      const cap = planValue(ws.plan, "credits.lookups_per_day_max");
+      const daily_lookups = { used: state().dailyLookups.get(`${ws.id}|${t.toISOString().slice(0, 10)}`) ?? 0, cap: typeof cap === "number" ? cap : null };
+      const daily_resets_at = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1)).toISOString();
+      return json({ tools: catalogFor(ws), daily_lookups, daily_resets_at }, 200, walletHeaders(ws.id));
+    },
+  ],
   [
     "GET",
     /^\/v1\/tools\/visibility-scan\/estimate$/,
