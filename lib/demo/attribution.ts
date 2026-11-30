@@ -6,9 +6,9 @@ import type { DemoProject } from "./state";
 
 type Ext = DemoProject & { attribution?: { enabledAt: number; siteToken: string; origins: string[] } };
 
-/** HubSpot ships with tracking installed; other projects start without it. */
+/** HubSpot and Stripe ship with tracking installed; other projects start without it. */
 function configOf(p: Ext) {
-  if (!p.attribution && p.slug === "hubspot-crm") p.attribution = { enabledAt: (p.lastRunAt ?? Date.now()) - 60 * DAY, siteToken: `st_${(hash(p.id) >>> 0).toString(36)}`, origins: [`https://${p.rootDomain}`] };
+  if (!p.attribution && (p.slug === "hubspot-crm" || p.slug === "stripe-payments")) p.attribution = { enabledAt: (p.lastRunAt ?? Date.now()) - 60 * DAY, siteToken: `st_${(hash(p.id) >>> 0).toString(36)}`, origins: [`https://${p.rootDomain}`] };
   return p.attribution ?? null;
 }
 
@@ -57,6 +57,26 @@ export function disableAttribution(p: Ext) {
 
 const MIN_SESSIONS = 30;
 
+type Page = { path: string; citations: number; cp: number; sessions: number; sp: number; conv: number; imp: number };
+const HUBSPOT_PAGES: Page[] = [
+    { path: "/products/crm", citations: 41, cp: 35, sessions: 612, sp: 540, conv: 28, imp: 5200 },
+    { path: "/pricing", citations: 18, cp: 14, sessions: 204, sp: 262, conv: 6, imp: 3100 },
+    { path: "/integrations", citations: 9, cp: 9, sessions: 118, sp: 108, conv: 4, imp: 2400 },
+    { path: "/blog/crm-buyers-guide", citations: 12, cp: 9, sessions: 86, sp: 82, conv: 2, imp: 1700 },
+    { path: "/security", citations: 3, cp: 3, sessions: 4, sp: 2, conv: 0, imp: 0 },
+    { path: "/legacy", citations: 0, cp: 0, sessions: 0, sp: 0, conv: 0, imp: 0 },
+  ];
+/** Demo pages for stripe.com: one substitution candidate (citations up, AI sessions down), one below the 30-session evidence minimum, one never cited. */
+const STRIPE_PAGES: Page[] = [
+  { path: "/payments", citations: 52, cp: 44, sessions: 734, sp: 688, conv: 31, imp: 6400 },
+  { path: "/pricing", citations: 23, cp: 17, sessions: 241, sp: 318, conv: 7, imp: 3800 },
+  { path: "/docs/payments/accept-a-payment", citations: 15, cp: 15, sessions: 162, sp: 149, conv: 9, imp: 2900 },
+  { path: "/guides/payment-methods", citations: 11, cp: 8, sessions: 93, sp: 88, conv: 3, imp: 1800 },
+  { path: "/legal/ssa", citations: 3, cp: 3, sessions: 5, sp: 3, conv: 0, imp: 0 },
+  { path: "/newsroom", citations: 0, cp: 0, sessions: 0, sp: 0, conv: 0, imp: 0 },
+];
+
+
 /** scoring-models §11 pattern lookup (the API's classifier: a side below its evidence minimum is insufficient_data). */
 function pattern(citations: number, citationsPrior: number, sessions: number, sessionsPrior: number): AttributionPattern {
   if (citations < 1 || sessions < MIN_SESSIONS) return citations === 0 && sessions === 0 ? "invisible_both" : "insufficient_data";
@@ -71,14 +91,7 @@ export function attributionOf(p: Ext, timeframe: string): AttributionReport {
   if (!c && !gsc) return { window_days: days as 7 | 30 | 90, window_start: null, computed_at: null, gsc_connected: false, substitution_candidates: 0, measured_floor_note: ATTRIBUTION_FLOOR, totals: null, rows: [] };
   const k = days / 30;
   const now = p.lastRunAt ?? Date.now();
-  const rows: AttributionRow[] = [
-    { path: "/products/crm", citations: 41, cp: 35, sessions: 612, sp: 540, conv: 28, imp: 5200 },
-    { path: "/pricing", citations: 18, cp: 14, sessions: 204, sp: 262, conv: 6, imp: 3100 },
-    { path: "/integrations", citations: 9, cp: 9, sessions: 118, sp: 108, conv: 4, imp: 2400 },
-    { path: "/blog/crm-buyers-guide", citations: 12, cp: 9, sessions: 86, sp: 82, conv: 2, imp: 1700 },
-    { path: "/security", citations: 3, cp: 3, sessions: 4, sp: 2, conv: 0, imp: 0 },
-    { path: "/legacy", citations: 0, cp: 0, sessions: 0, sp: 0, conv: 0, imp: 0 },
-  ].map((r) => {
+  const rows: AttributionRow[] = (p.slug === "stripe-payments" ? STRIPE_PAGES : HUBSPOT_PAGES).map((r) => {
     const sessions = c ? Math.round(r.sessions * k) : 0;
     const sessionsPrior = c ? Math.round(r.sp * k) : 0;
     const citations = Math.round(r.citations * k);

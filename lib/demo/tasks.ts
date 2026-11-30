@@ -11,6 +11,9 @@ import { uuidFrom } from "./prompts";
 import { DAY } from "./random";
 import type { DemoProject } from "./state";
 
+/** Projects whose demo carries one active goal and a measured milestone. */
+const GOAL_DEMO = new Set(["hubspot-crm", "stripe-payments"]);
+
 type WithPlan = DemoProject & { tasks?: Task[]; goals?: Goal[] };
 
 function sourceFor(rule: string, slug: string): Task["source"] {
@@ -42,7 +45,7 @@ export function tasksOf(p: WithPlan): Task[] {
     source: sourceFor(a.rule_code, p.slug),
     affects_engines: ["perplexity", "google_aio", "chatgpt"].slice(0, 1 + (i % 3)),
     assignee: i % 3 === 1 ? "Dana Kim" : i % 3 === 2 ? "Sam Patel" : null,
-    goal_id: i < 2 && p.slug === "hubspot-crm" ? uuidFrom(p.id, "goal", 0) : null,
+    goal_id: i < 2 && GOAL_DEMO.has(p.slug) ? uuidFrom(p.id, "goal", 0) : null,
     due_date: null,
     created_at: new Date(now - (i + 1) * DAY).toISOString(),
     completed_at: null,
@@ -68,12 +71,12 @@ export function tasksOf(p: WithPlan): Task[] {
       source: sourceFor("AUX-R-014", p.slug),
       affects_engines: ["chatgpt", "perplexity", "google_aio"],
       assignee: "Sam Patel",
-      goal_id: p.slug === "hubspot-crm" ? uuidFrom(p.id, "goal", 0) : null,
+      goal_id: GOAL_DEMO.has(p.slug) ? uuidFrom(p.id, "goal", 0) : null,
       due_date: null,
       created_at: new Date(now - 30 * DAY).toISOString(),
       completed_at: new Date(now - 14 * DAY).toISOString(),
       review: null,
-      measured: p.slug === "hubspot-crm" ? { delta: 6.4, confidence: "medium", window_days: 14, caveat: METRIC_COPY.milestone_caveat } : null,
+      measured: GOAL_DEMO.has(p.slug) ? { delta: 6.4, confidence: "medium", window_days: 14, caveat: METRIC_COPY.milestone_caveat } : null,
       dismissed: null,
       patch: null,
       playbook_slug: null,
@@ -113,21 +116,26 @@ export function goalsOf(p: WithPlan): Goal[] {
   if (p.goals) return p.goals;
   const tasks = tasksOf(p);
   const goals: Goal[] = [];
-  if (p.slug === "hubspot-crm") {
+  const spec = p.slug === "hubspot-crm"
+    ? { title: "Be recommended for enterprise CRM reliability", cluster: "t-scale", base: 61, now: 74, target: 80, days: 24 }
+    : p.slug === "stripe-payments"
+      ? { title: "Be recommended for global payments", cluster: "t-global", base: 58, now: 69, target: 78, days: 30 }
+      : null;
+  if (spec) {
     const id = uuidFrom(p.id, "goal", 0);
     const mine = tasks.filter((t) => t.goal_id === id);
     goals.push({
       id,
       project_id: p.id,
-      title: "Be recommended for enterprise CRM reliability",
+      title: spec.title,
       kind: "topic_authority",
-      target: { metric: "visibility_score", target_value: 80, prompt_cluster_id: uuidFrom(p.id, "cluster", "t-scale") },
-      baseline: { value: 61, cells: 120, at: new Date(Date.now() - 20 * DAY).toISOString() },
-      current: { value: 74, cells: 120, at: new Date().toISOString() },
-      progress_pct: Math.round(((74 - 61) / (80 - 61)) * 10000) / 100,
+      target: { metric: "visibility_score", target_value: spec.target, prompt_cluster_id: uuidFrom(p.id, "cluster", spec.cluster) },
+      baseline: { value: spec.base, cells: 120, at: new Date(Date.now() - 20 * DAY).toISOString() },
+      current: { value: spec.now, cells: 120, at: new Date().toISOString() },
+      progress_pct: Math.round(((spec.now - spec.base) / (spec.target - spec.base)) * 10000) / 100,
       sample_state: "sufficient",
       status: "active",
-      target_date: new Date(Date.now() + 24 * DAY).toISOString().slice(0, 10),
+      target_date: new Date(Date.now() + spec.days * DAY).toISOString().slice(0, 10),
       achieved_at: null,
       tasks_done: mine.filter((t) => t.status === "done").length,
       tasks_total: mine.length,

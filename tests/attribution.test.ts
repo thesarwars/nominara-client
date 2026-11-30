@@ -14,7 +14,7 @@ describe("Outcome attribution (page-inventory §12)", () => {
     const cookie = res.headers.get("set-cookie")!.split(";")[0]!;
     const projects = (await call("GET", "/v1/projects", cookie)).json.data as { id: string; slug: string }[];
     const hub = projects.find((p) => p.slug === "hubspot-crm")!;
-    const stripe = projects.find((p) => p.slug === "stripe-payments")!;
+    const stripe = projects.find((p) => p.slug === "zendesk-service-hub")!;
     expect((await call("GET", `/v1/projects/${stripe.id}/attribution/config`, cookie)).json.data.config).toBeNull();
     const empty = (await call("GET", `/v1/projects/${stripe.id}/attribution`, cookie)).json.data;
     expect(empty.rows).toEqual([]);

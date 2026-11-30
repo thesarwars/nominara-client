@@ -25,7 +25,7 @@ test("STORY-116 #1/#3/#10/#12: a connected project shows the floor, the flagged 
 
 test("STORY-116 #1: with nothing connected the section is usable and sets up from the page", async ({ page }) => {
   await signInDemo(page);
-  await page.goto("/p/stripe-payments/attribution");
+  await page.goto("/p/zendesk-service-hub/attribution");
   await expect(page.getByText(/what this shows once it/i)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: /get the snippet/i }).click();
   await expect(page.locator("pre")).toContainText("data-site", { timeout: 20_000 });
