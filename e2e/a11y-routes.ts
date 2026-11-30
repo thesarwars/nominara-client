@@ -22,6 +22,8 @@ export const AUTHED_ROUTES = [
   "/tools/aux-audit",
   "/tools/schema-builder",
   "/tools/compare-runs",
+  // The seeded demo run (lib/demo/seed.ts: tr-1, a pinned Visibility Scan in the demo workspace): a deterministic persisted id.
+  "/tools/runs/tr-1",
   "/settings",
   "/settings/workspace",
   "/settings/team",
@@ -45,6 +47,5 @@ export const PORTAL_ROUTES = [`/r/${"s".repeat(43)}`];
 
 /** Page files not walked by the pass, each with its reason. */
 export const EXEMPT: Record<string, string> = {
-  "app/(dashboard)/tools/runs/[id]/page.tsx": "needs a persisted run id; the run result components are covered inside the tool pages",
   "app/(onboarding)/onboarding/auth/callback/page.tsx": "an OAuth return handler that redirects; it renders no page of its own",
 };
