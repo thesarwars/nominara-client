@@ -33,6 +33,9 @@ async function settle(page: Page, route: string, signedIn = false) {
     await document.fonts.ready;
   });
   // The `next dev` indicator badge (bottom-left) animates and is not part of the app: hide it so only the app's own pixels are compared.
+  // Hover must not leak into the capture: a matrix cell under the pointer shows its hover:border-fg outline (a different cell per run order) and changes the page height.
+  // Park the pointer in the top-left corner, over no interactive element, and clear any hover the page already applied.
+  await page.mouse.move(0, 0);
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 }
 
