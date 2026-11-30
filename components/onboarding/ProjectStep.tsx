@@ -111,7 +111,7 @@ export function ProjectStep() {
     const list = await listProjects();
     const slug = list.ok ? list.data.find((p) => p.id === projectId)?.slug : undefined;
     if (ws) qc.invalidateQueries({ queryKey: qk.projects(ws) });
-    router.push(`/p/${slug ?? projectId}/overview?onboarding=first-results`);
+    router.push(`/p/${slug ?? projectId}/overview?onboarding=first-results${chosen === 0 ? "&free=discovery" : ""}`);
   };
 
   // The first results open once the prompts exist, so the first scan has something to run.

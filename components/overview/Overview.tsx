@@ -90,8 +90,10 @@ export function Overview() {
           ws={ws}
           projectId={project.id}
           engineCount={sc.data.engines.length}
+          freeAllowance={search.get("free") === "discovery" ? (entNumber(ents.data, "prompts.free_at_creation") ?? 0) : 0}
           onDone={() => {
             dropParam("onboarding");
+            dropParam("free");
             setTour(true);
           }}
         />

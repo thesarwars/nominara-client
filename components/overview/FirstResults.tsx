@@ -1,11 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CONFIRMABLE_FIELDS } from "@/lib/api/discovery-fields";
 import { unwrap } from "@/lib/api/errors";
 import { confirmDiscovery, getDiscovery } from "@/lib/api/projects";
 import { retryFirstRun } from "@/lib/api/tracking";
+import { activatePrompts, listPrompts, previewPromptActivation } from "@/lib/api/prompts";
+import { activateFreeAllowance } from "@/lib/prompts/activate-free";
 import { FIRST_CELL_MARK, FIRST_RESULTS_MARK } from "@/lib/onboarding/first-cell";
 import { DISCOVERY_POLL_MS, discoveryLine, discoveryUnsettled } from "@/lib/onboarding/discovery";
 import { RETRY_WAIT_MS, retryRefusal } from "@/lib/onboarding/free-retry";
@@ -25,7 +27,7 @@ import { categoryLabel, useBusinessCategories } from "@/components/project/Categ
  * and the first auto-generated task. If every engine is degraded the panel SAYS SO and offers a
  * retry — never an empty dashboard.
  */
-export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: string; projectId: string; engineCount: number; onDone: () => void }) {
+export function FirstResults({ ws, projectId, engineCount, freeAllowance = 0, onDone }: { ws: string; projectId: string; engineCount: number; freeAllowance?: number; onDone: () => void }) {
   const run = useLiveRunForProject(ws, projectId);
   const discovery = useQuery({
     queryKey: qk.discovery(ws, projectId),
@@ -33,6 +35,28 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
     refetchInterval: (q) => (q.state.data && !discoveryUnsettled(q.state.data.discovery_status) ? false : DISCOVERY_POLL_MS),
   });
   const qc = useQueryClient();
+  // A project created with 0 generation passes: discovery writes its prompts after creation, so the free allowance is
+  // activated here once discovery has settled (free only; once per project per session, so a reload does not repeat it).
+  const activated = useRef(false);
+  const settledStatus = discovery.data?.discovery_status;
+  useEffect(() => {
+    if (freeAllowance <= 0 || activated.current || !discovery.data || discoveryUnsettled(settledStatus)) return;
+    const key = `nm:free-activated:${projectId}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      /* storage unavailable: the ref still guards this mount */
+    }
+    activated.current = true;
+    void activateFreeAllowance(projectId, freeAllowance, {
+      list: listPrompts,
+      preview: (ids) => previewPromptActivation(projectId, ids),
+      activate: (ids) => activatePrompts(projectId, ids),
+    }).then((n) => {
+      if (n > 0) void qc.invalidateQueries({ queryKey: qk.prompts(ws, projectId) });
+    });
+  }, [freeAllowance, discovery.data, settledStatus, projectId, ws, qc]);
   const confirm = useMutation({
     mutationFn: async (field: string) => unwrap(await confirmDiscovery(projectId, { [field]: { decision: "accept" } })),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.discovery(ws, projectId) }),
