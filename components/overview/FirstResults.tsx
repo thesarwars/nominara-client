@@ -54,11 +54,11 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
   }, [firstCell]);
 
   return (
-    <section aria-labelledby="fr-h" className="rounded-lg border border-primary-soft bg-surface p-5 ring-1 ring-primary-soft">
-      <p className="text-2xs font-semibold tracking-wide text-primary-ink uppercase">
+    <section aria-labelledby="fr-h" className={`rounded-2xl border p-6 ${allDegraded ? "border-critical bg-critical-bg" : "border-line bg-surface"}`}>
+      <p className="font-mono text-2xs tracking-widest text-muted uppercase">
         Step 5 of {STEPS.length} · {STEPS[4]}
       </p>
-      <h2 id="fr-h" className="mt-1 text-lg font-semibold text-fg">
+      <h2 id="fr-h" className="mt-1 text-xl font-semibold tracking-tight text-fg">
         {allDegraded ? "Every engine is unavailable right now" : run?.state === "completed" ? "Your first results are in" : "Getting your first answers"}
       </h2>
       {allDegraded ? (
@@ -88,12 +88,12 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
       ) : (
         <div className="mt-3 space-y-4">
           <div>
-            <div className="flex justify-between text-xs/inherit text-muted">
+            <div className="flex justify-between font-mono text-xs/inherit tracking-wide text-fg-2">
               <span>{run ? `${fmtInt(run.captured)} of ${fmtInt(run.planned)} answers captured` : d?.discovery_status === "completed" ? "Starting the first scan…" : "Discovering your brand…"}</span>
               <span className="tnum">{run ? `${run.pct}%` : ""}</span>
             </div>
-            <div className="mt-1 h-2 rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={run?.pct ?? 0} aria-label="First scan progress">
-              <div className="h-2 rounded-full bg-primary transition-[width]" style={{ width: `${run?.pct ?? 2}%` }} />
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={run?.pct ?? 0} aria-label="First scan progress">
+              <div className="h-1.5 rounded-full bg-primary transition-[width]" style={{ width: `${run?.pct ?? 2}%` }} />
             </div>
             {run?.state === "running" && run.eta_seconds != null && run.eta_seconds > 0 && <p className="mt-1 text-xs/inherit text-muted">About {run.eta_seconds}s left. First answers usually appear within 90 seconds.</p>}
           </div>
@@ -103,10 +103,10 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
             </p>
           )}
           {d && Object.keys(d.fields).length > 0 && (
-            <ul className="grid gap-1.5 text-ui sm:grid-cols-3">
+            <ul className="grid gap-2 text-ui sm:grid-cols-3">
               {Object.entries(d.fields).map(([k, f]) => (
-                <li key={k} className="rounded-md border border-line px-3 py-2">
-                  <span className="block text-2xs text-muted">{k.replace(/_/g, " ")}</span>
+                <li key={k} className="rounded-xl border border-line bg-canvas px-3 py-2.5">
+                  <span className="block font-mono text-2xs tracking-wide text-muted uppercase">{k.replace(/_/g, " ")}</span>
                   <span className="text-fg">{k === "category" && typeof f.value === "string" ? (categoryLabel(cats.data, f.value) ?? f.value) : String(f.value)}</span>
                   <span className={`ml-1 text-2xs ${d.low_confidence_fields.includes(k) ? "text-warn" : "text-muted"}`}>
                     {Math.round(f.confidence * 100)}%{d.low_confidence_fields.includes(k) ? " · confirm" : ""}
@@ -134,10 +134,10 @@ export function FirstResults({ ws, projectId, engineCount, onDone }: { ws: strin
           )}
           {d && d.competitors_proposed.length > 0 && (
             <div>
-              <h3 className="text-2xs font-semibold tracking-wide text-muted uppercase">Proposed competitors</h3>
-              <ul className="mt-1 grid gap-1.5 text-ui sm:grid-cols-3">
+              <h3 className="font-mono text-2xs tracking-widest text-muted uppercase">Proposed competitors</h3>
+              <ul className="mt-2 grid gap-2 text-ui sm:grid-cols-3">
                 {d.competitors_proposed.map((c) => (
-                  <li key={c.name} className="rounded-md border border-line px-3 py-2">
+                  <li key={c.name} className="rounded-xl border border-line bg-canvas px-3 py-2.5">
                     <span className="text-fg">{c.name}</span> <span className="text-2xs text-muted">{Math.round(c.confidence * 100)}%</span>
                     <span className="mt-0.5 block text-2xs text-muted">
                       {c.basis_url && comparisonPage(c.basis_url) ? (
